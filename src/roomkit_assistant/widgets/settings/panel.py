@@ -161,6 +161,10 @@ class SettingsPanel(QDialog):
             # A token typed in Providers & keys serves downloads before Settings saves it.
             page.llms.token = self._huggingface_token
         privacy = self._page_widgets.get("privacy")
+        integrations = self._page_widgets.get("integrations")
+        if key in ("privacy", "integrations") and privacy and integrations:
+            privacy.conversation_memory.toggled.connect(integrations.events.set_memory)
+            integrations.events.set_memory(privacy.conversation_memory.isChecked())
         diagnostics = self._page_widgets.get("diagnostics")
         if key in ("privacy", "diagnostics") and privacy and diagnostics:
             privacy.recording_directory_changed.connect(diagnostics.set_recording_directory)

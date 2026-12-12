@@ -1,0 +1,162 @@
+"""Event Sources settings are independent of model tool permissions."""
+
+import pytest
+import shiboken6
+
+from roomkit_assistant import desktop_events
+from roomkit_assistant.conversations import Conversation, ConversationStore
+from roomkit_assistant.settings import load_settings, save_settings
+from roomkit_assistant.widgets.settings.event_sources_page import EventSourcesPage
+
+
+@pytest.fixture
+def page(qapp):
+    page = EventSourcesPage(load_settings())
+    yield page
+    shiboken6.delete(page)
+
+
+def test_desktop_events_start_off(page):
+    saved = page.get_settings()
+    assert saved[desktop_events.DOWNLOADS_SETTING] is False
+    assert saved[desktop_events.DOWNLOADS_FOLDER_SETTING] == ""
+    assert saved[desktop_events.FOLDER_SETTING] == ""
+
+
+def test_desktop_events_turned_on_are_kept_after_a_save_and_reload(
+    qapp, page, monkeypatch, tmp_path
+):
+    page.downloads_events.setChecked(True)
+    folders = iter([str(tmp_path / "Inbox"), str(tmp_path / "Events")])
+    monkeypatch.setattr(
+        "roomkit_assistant.widgets.settings.event_sources_page.QFileDialog.getExistingDirectory",
+        lambda *args, **kwargs: next(folders),
+    )
+    page.change_downloads.click()
+    page.events_folder_button.click()
+
+    save_settings(page.get_settings())
+    reloaded = EventSourcesPage(load_settings())
+
+    try:
+        assert reloaded.downloads_events.isChecked()
+        assert reloaded.get_settings()[desktop_events.DOWNLOADS_FOLDER_SETTING] == str(
+            tmp_path / "Inbox"
+        )
+        assert reloaded.get_settings()[desktop_events.FOLDER_SETTING] == str(tmp_path / "Events")
+        reloaded.events_folder_button.click()  # Remove
+        assert reloaded.get_settings()[desktop_events.FOLDER_SETTING] == ""
+    finally:
+        shiboken6.delete(reloaded)
+
+
+def test_rule_survives_rename_and_missing_room_never_selects_another(qtbot):
+    store = ConversationStore()
+    one = Conversation(
+        id="one", title="Home", entries=[{"kind": "message", "role": "user", "text": "Hi"}]
+    )
+    two = Conversation(id="two", title="Other", entries=one.entries)
+    store.save(one)
+    store.save(two)
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    page.downloads_events.setChecked(True)
+    page.pdf_only.setChecked(True)
+    delivery = page.downloads
+    delivery.mode.setCurrentIndex(delivery.mode.findData("save_notify"))
+    assert not delivery.warning.isHidden()
+    delivery.room.setCurrentIndex(delivery.room.findData("one"))
+    assert delivery.warning.isHidden()
+    page.set_memory(False)
+    assert not delivery.warning.isHidden()
+    save_settings(page.get_settings())
+    one.rename("House")
+    store.save(one)
+    reloaded = EventSourcesPage(load_settings())
+    qtbot.addWidget(reloaded)
+    assert reloaded.downloads.room.currentText() == "House"
+    assert reloaded.pdf_only.isChecked()
+    missing = EventSourcesPage({**load_settings(), "desktop_events_downloads_room": "gone"})
+    qtbot.addWidget(missing)
+    assert not missing.downloads.warning.isHidden()
+    assert missing.get_settings()["desktop_events_downloads_room"] == "gone"
+
+
+def test_missing_native_schedule_keeps_the_settings_without_running_them(qtbot, monkeypatch):
+    from roomkit_assistant import scheduled_events as scheduled
+    from roomkit_assistant.event_sources import configured_sources
+
+    monkeypatch.setattr(scheduled, "_schedule", None)
+    raw = '[{"id":"one","when":{"cron":"0 8 * * *","timezone":"UTC"},"mode":"notify"}]'
+    save_settings({scheduled.SETTING: raw})
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    assert not page.schedules.add.isEnabled()
+    assert page.get_settings()[scheduled.SETTING] == raw
+    assert not configured_sources()
+
+
+def test_add_preview_reload_and_remove_reminders(qtbot, monkeypatch):
+    import json
+    from datetime import UTC, datetime
+
+    from roomkit_assistant import scheduled_events as scheduled
+
+    class Preview:
+        def __init__(self, **options):
+            self.options = options
+
+        def next_after(self, after):
+            if self.options.get("cron") == "bad":
+                return None
+            return datetime.now(UTC).isoformat()
+
+    if not scheduled.available():
+        monkeypatch.setattr(scheduled, "_schedule", Preview)
+        monkeypatch.setattr(scheduled, "_stream", object())
+
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    page.schedules.add.click()
+    first = page.schedules.editors[0]
+    assert first.delivery.mode.currentData() == "notify"
+    assert first.delivery.mode.findData("live") == -1
+    first.name.setText("Inbox")
+    first.kind.setCurrentIndex(first.kind.findData("cron"))
+    first.zone.setText("America/Toronto")
+    first.cron.setText("bad")
+    assert "Paused" in first.preview.text()
+    first.cron.setText("0 8 * * 1-5")
+    assert "Next reminder" in first.preview.text()
+    page.schedules.add.click()
+    second = page.schedules.editors[1]
+    second.kind.setCurrentIndex(second.kind.findData("interval_seconds"))
+    second.minutes.setValue(90)
+    saved = page.get_settings()
+    one, two = json.loads(saved[scheduled.SETTING])
+    assert one["when"] == {"cron": "0 8 * * 1-5", "timezone": "America/Toronto"}
+    assert one["id"] != two["id"]
+    assert two["when"]["interval_seconds"] == 5400
+    save_settings(saved)
+    reloaded = EventSourcesPage(load_settings())
+    qtbot.addWidget(reloaded)
+    assert reloaded.get_settings()[scheduled.SETTING] == saved[scheduled.SETTING]
+    reloaded.schedules.editors[0].remove.click()
+    assert json.loads(reloaded.get_settings()[scheduled.SETTING]) == [two]
+
+
+def test_new_devices_start_off_and_never_offer_voice(qtbot, monkeypatch):
+    from roomkit_assistant import network_events as network
+
+    monkeypatch.setattr(network, "_stream", object())
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    assert not page.devices.isChecked()
+    assert page.network.mode.findData("live") < 0
+    assert not page.network.isEnabled()
+    page.devices.click()
+    assert page.network.isEnabled()
+    assert page.get_settings()["network_events_mode"] == "notify"
+    page.network.mode.setCurrentIndex(page.network.mode.findData("save"))
+    page.set_memory(False)
+    assert not page.network.warning.isHidden()

@@ -420,25 +420,74 @@ enrolled with this model) it answers no one, and the chat says why.
   Data fetched by the page itself is saved too, so views such as the dice tray
   can retrieve their original display data when reopened.
 
-### Desktop events (Settings → Integrations → Tools)
+### Event sources (Settings → Integrations → Event sources)
 
-While a Live session runs, what happens on the desktop reaches the assistant
-as a reported event: it judges whether the user needs to know, says so after
-the speech under way, and acts only on their yes. Two sources, both off until
-turned on under Desktop events, read again at each session:
+Choose a delivery option independently for **Finished downloads** and **Event
+folder**. Both start off. Existing folder settings keep **Live only** until you
+change them. Settings apply when you close the dialog.
 
-- **Finished downloads**: each file that finishes downloading in the desktop's
-  Downloads folder, or another one chosen there (a browser's partial files and
-  placeholders are waited out), with its path, which the file tools take: "the
-  report finished, file it in Documents?".
-- **Event folder**: each file that appears in the folder chosen there; a small
-  text file's text stands in for a notification (`echo "…" > <folder>/note.txt`).
-  A name starting `urgent-` is a high-priority event, `fyi-` a low one, shown
-  in the chat and read by no agent.
+| Delivery | When a file arrives |
+| --- | --- |
+| Live only | During a personal Live session the assistant can respond after the current speech finishes. Joined calls and typed sessions are excluded. |
+| Notify me | A desktop notification shows the file name. The conversation stays unchanged. |
+| Save silently | A notice appears in the selected saved conversation. |
+| Save and notify | The app adds the notice and shows a desktop notification. |
 
-Each event shows in the chat as "Desktop event: …". Typed conversations take
-none. A folder is read once a second; links and subfolders are no events, and a
-folder holding more than 16,384 entries is not watched.
+The last three options work while the app runs, even with its window closed
+to the tray. They never start Live or call a model. Background folder notices use
+file names only. The system may show notifications on the lock screen.
+Saving needs **Remember conversations** in Privacy & memory and a saved
+conversation. If you delete that conversation, choose another one to resume.
+Silent reports stay out of the assistant's context.
+
+- **Finished downloads** waits for a file to stop changing and skips browser
+  placeholders. Choose **PDFs only** to match the `.pdf` extension regardless
+  of case. Live can receive the full path for use with permitted file tools.
+  Watching a folder grants no file tool permissions and moves no files.
+- **Event folder** watches files added or rewritten directly in the chosen
+  folder. In Live, a small text file can supply the text of a notification.
+  A name starting with `urgent-` sets high priority. A name starting with
+  `fyi-` stays silent in Live.
+
+Watching starts with a snapshot. Files already present produce no notice.
+Each folder is checked once a second. Hidden files, links and subfolders
+are skipped. A folder holding more than 16,384 entries exceeds the limit.
+
+#### New network devices
+
+Turn on **New devices** on a trusted local network. The app checks for
+devices already present and listens for new arrivals while it runs. It
+skips departures and returns that the source recognizes. It keeps no device
+inventory across restarts. The system may ask for local network access.
+Turn the setting off before joining a network you do not want to monitor.
+
+A desktop notification leaves out the device name. A silent note in your
+chosen conversation can show the device's name or model. The app does not
+save network addresses or device identifiers in these notes.
+
+#### Scheduled reminders
+
+Select **Add reminder**, give the reminder a label and choose a schedule.
+Each reminder has its own delivery choice. The preview shows the next
+occurrence in your computer's local time.
+
+- **Once** uses a local date and time, stored as an absolute instant.
+- **At intervals** counts elapsed minutes from a saved starting point, so a
+  restart keeps the same cadence.
+- **Cron** uses five numeric fields and an IANA time zone. For example,
+  `0 8 * * 1-5` and `America/Toronto` give 8 a.m. on weekdays in Toronto.
+  A missing minute at a spring clock change is skipped. A repeated minute
+  at a fall clock change fires once, at its earlier occurrence.
+
+After sleep an armed reminder may arrive late. The app skips missed repeats
+and past reminders when reopened. A past one-time reminder stays visible in
+Settings so you can change its date or remove it. Labels can appear on the
+lock screen if you choose notifications.
+
+Network arrivals and reminders offer **Notify me**, **Save silently** and
+**Save and notify**. They never wake the assistant or run a tool. Each
+requires its corresponding event source in `roomkit-tools`. With version
+0.4.0 the controls stay disabled and existing rules are preserved.
 
 ### Images the assistant draws (Settings → Conversation → Images)
 

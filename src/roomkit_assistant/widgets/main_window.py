@@ -14,9 +14,9 @@ from PySide6.QtWidgets import QMainWindow, QStackedWidget, QVBoxLayout
 
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
-from roomkit_assistant.desktop_events import DesktopEvents
 from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.event_sources import EventSources
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.stt_engine import STTEngine
@@ -61,8 +61,6 @@ class MainWindow(QMainWindow):
 
         self._engine = Engine(self)
         self._stt = STTEngine(self)
-        # Desktop events to the live session (Settings → Integrations → Tools).
-        self.desktop_events = DesktopEvents(self._engine)
         # Join a call: the user's voice in the call, sessions or not, while a call records
         # from roomkit microphone; polled, so joining or leaving the call is noticed.
         self._call_relay = CallRelay()
@@ -121,6 +119,9 @@ class MainWindow(QMainWindow):
         self._closed = False
         self._request_task: asyncio.Future | None = None
         self._history = ConversationHistory(self)
+        self.event_sources = EventSources(self._engine, self._history.can_record)
+        self.event_sources.recorded.connect(self._history.record_event)
+        self.settings_saved.connect(self.event_sources.apply)
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
         self._history.drawer.activity_requested.connect(self._agent_activity.present)
         self._session_drawer = SessionDrawer(self._surface)
@@ -711,7 +712,7 @@ class MainWindow(QMainWindow):
             and self._engine.state != EngineState.STOPPING
         ):
             self._request_task.cancel()
-        await self.desktop_events.stop()
+        await self.event_sources.stop()
         await self._engine.shutdown()
         self._history.save()  # the last words of the session that just ended
         self._history.close()

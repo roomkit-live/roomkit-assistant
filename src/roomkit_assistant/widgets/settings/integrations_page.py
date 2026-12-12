@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QWidget
 from roomkit_assistant.widgets.settings.acp_page import ACPPage
 from roomkit_assistant.widgets.settings.cli_tools_page import _CliToolsPage
 from roomkit_assistant.widgets.settings.controls import SettingsTabs, page_layout
+from roomkit_assistant.widgets.settings.event_sources_page import EventSourcesPage
 from roomkit_assistant.widgets.settings.mcp_page import _MCPPage
 from roomkit_assistant.widgets.settings.skills import _SkillsPage
 from roomkit_assistant.widgets.settings.tool_search_section import ToolSearchSection
@@ -22,6 +23,7 @@ class IntegrationsPage(QWidget):
         self.cli = _CliToolsPage(settings)
         self.tools = ToolsPage(settings)
         self.acp = ACPPage(settings)
+        self.events = EventSourcesPage(settings)
         self.tabs = SettingsTabs(
             [
                 ("MCP servers", self.mcp),
@@ -29,6 +31,7 @@ class IntegrationsPage(QWidget):
                 ("Skills", self.skills),
                 ("Tools", self.tools),
                 ("ACP agents", self.acp),
+                ("Event sources", self.events),
             ]
         )
         layout.addWidget(self.tabs)
@@ -62,6 +65,7 @@ class IntegrationsPage(QWidget):
             **self.mcp.get_settings(),
             **self.cli.get_settings(),
             **self.tools.get_settings(),
+            **self.events.get_settings(),
             **self.acp.get_settings(),
             **self.tool_search.get_settings(),
         }

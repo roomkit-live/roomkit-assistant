@@ -487,6 +487,25 @@ PAGE_SPECS = (
                 (("tabs", 3),),
             ),
             SearchTarget(
+                "Event sources",
+                "events desktop notifications conversation downloads téléchargements dossier "
+                "événements sources pdf silent live",
+                "events.downloads_events",
+                (("tabs", 5),),
+            ),
+            SearchTarget(
+                "New network devices",
+                "network local devices appareil réseau printer imprimante",
+                "events.devices",
+                (("tabs", 5),),
+            ),
+            SearchTarget(
+                "Scheduled reminders",
+                "schedule cron reminder interval time rappel heure planifier horaire",
+                "events.schedules.add",
+                (("tabs", 5),),
+            ),
+            SearchTarget(
                 "File folders",
                 "fichiers dossiers files folders read lire pdf downloads téléchargements "
                 "documents bureau desktop",

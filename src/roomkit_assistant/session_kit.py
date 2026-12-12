@@ -1,14 +1,14 @@
 """What one session attaches to the app's kit, and takes off at its end.
 
-The app runs one roomkit kit for its lifetime (``Engine._kit``: built at the
-first session over the conversation store, closed when the app quits), which
+The app runs one roomkit kit for its lifetime (``Engine._kit``: built for the
+first source or session, closed when the app quits), which
 is roomkit's own model: a room per conversation, and each session attaching
 its channels, hooks and sources to its room on start and removing them on end.
 :class:`SessionKit` is the kit as one session uses it: every registration goes
 through it and is noted, and :meth:`SessionKit.detach` takes each one off, in
 the order the kit needs, leaving the kit open for the next session:
 
-1. the sources (no event reaches the room from them any more);
+1. the session's own sources (app subscriptions belong to EventSources);
 2. the channels, unregistered: nothing is routed to them, and the tools set up
    for an agent (``work_in_background``) go with its id;
 3. the background tasks started from the session, cancelled: they end with it;

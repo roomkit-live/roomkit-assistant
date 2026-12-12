@@ -61,6 +61,19 @@ class ConversationHistory(QObject):
             return
         self._append_to_room(room, result.message())
 
+    def can_record(self, room: str) -> bool:
+        if self.current is not None and self.current.id == room:
+            return self.current.persistent
+        return self.store.is_saved(room)
+
+    def record_event(self, room: str, text: str) -> None:
+        """Mirror a silent REPORT in the right snapshot, outside the transcript."""
+        if self.current is not None and self.current.id == room:
+            self.window._chat.add_report(text)
+            self.save()
+        else:
+            self._append_to_room(room, {"kind": "report", "text": text})
+
     def assistant_followup(self, room: str, text: str) -> None:
         if self.current is not None and self.current.id == room:
             self.window._chat.add_assistant_followup(text)
@@ -77,7 +90,7 @@ class ConversationHistory(QObject):
             self.store.save(conversation)
         except Exception:
             self.store.keep_unsaved(conversation)
-            logger.exception("Could not save the coding agent's result yet")
+            logger.exception("Could not save the conversation update yet")
         if not self.drawer.isHidden():
             self._refresh()
 
@@ -298,6 +311,7 @@ class ConversationHistory(QObject):
 
     async def _delete(self, conversation_id: str) -> None:
         try:
+            await self.window.event_sources.forget(conversation_id)
             await self.window._engine.cancel_project_tasks(conversation_id)
             await self.store.delete(conversation_id)
             self.window._agent_activity.forget(conversation_id)

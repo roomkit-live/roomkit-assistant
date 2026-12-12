@@ -1,58 +1,23 @@
-"""Desktop events handed to the live session's agent, through roomkit's
-reported events (RFC §10.1.2, §6.5 A source that delivers).
+"""Local file observations for the application's event sources.
 
-While the user talks with the assistant, something happens on the desktop:
-the agent hears of it, judges whether the user needs to know, tells them, and
-acts only on their yes.
-
-- The folders are watched by roomkit-tools' ``FolderEventSource``: the
-  regular files created or written again directly in a folder, links and
-  subfolders left out, what it holds at the start no event. roomkit-tools'
-  ``reported_events`` makes it a roomkit source; :func:`folder_source` gives
-  it the app's reports. A small text file's text is the event
-  (``echo "…" > <folder>/x.txt`` stands in for any notification), any other
-  file "a new file: <name>"; a name starting ``urgent-`` reports at the
-  ``high`` priority, ``fyi-`` at ``low``. A downloads folder reports each file
-  once it has stopped changing and is whole (``files.download_finished``, with
-  its absolute path, which the file tools take). Hidden files and files a
-  browser is still writing are no event.
-- :class:`DesktopEvents` attaches them to each Live session on the app's kit
-  (``attach_source(..., delivery=...)`` through its ``SessionKit``); the
-  session's end detaches them.
-  :func:`decide` is the app's choice for each event: to the session's agent
-  after the speech under way (``wait_for_idle``), a ``low`` one silent (shown
-  in the room, read by no agent), none outside a Live session.
-- Each report is a REPORT event stored in the session's room; an
-  ``AFTER_BROADCAST`` hook shows it in the chat, as the room's members are
-  shown what their agents are told.
-
-roomkit marks the event as one nobody in the conversation said, its content
-fenced, and submits it to the speak policy (a realtime session takes it with
-the ``event`` intent): the app writes no prompt of its own. Logs name no file
-and quote no notification.
-
-Turned on in Settings → Integrations → Tools (Desktop events), read again at
-each session: finished downloads (the desktop's Downloads folder, or another
-the user picks) and an event folder whose files stand in for notifications.
-Live sessions only (Voice Channel and realtime), not typed turns.
+roomkit-tools watches the folder and adapts its stream to RoomKit. Only the
+application interprets filenames, reads bounded notifications and decides
+what to share. A local notification never needs the contents of a file.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import os
 import stat
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from roomkit.models import (
     EventReport,
-    EventType,
-    HookExecution,
-    HookTrigger,
     InboundMessage,
     TextContent,
 )
@@ -63,7 +28,7 @@ from roomkit_assistant.engine_state import EngineState
 
 logger = logging.getLogger(__name__)
 
-# Settings → Integrations → Tools: finished downloads on or off, and their
+# Settings → Integrations → Event sources: finished downloads on or off, and their
 # folder (empty for the desktop's Downloads); the event folder (empty: none).
 DOWNLOADS_SETTING = "desktop_events_downloads"
 DOWNLOADS_FOLDER_SETTING = "desktop_events_downloads_folder"
@@ -81,31 +46,61 @@ _PARTIAL_SUFFIXES = (".crdownload", ".download", ".part", ".partial", ".tmp")
 _PRIORITIES = (("urgent-", "high"), ("fyi-", "low"))
 
 
+@dataclass(frozen=True)
+class FolderWatch:
+    """An unchanged folder keeps its baseline when other settings change."""
+
+    folder: Path
+    downloads: bool
+    pdf_only: bool
+    live_details: bool
+
+    def __call__(self) -> SourceProvider:
+        return folder_source(
+            self.folder,
+            downloads=self.downloads,
+            pdf_only=self.pdf_only,
+            live_details=self.live_details,
+        )
+
+
 def folder_source(
-    folder: Path, *, downloads: bool = False, poll_ms: int = POLL_MS
+    folder: Path,
+    *,
+    downloads: bool = False,
+    poll_ms: int = POLL_MS,
+    pdf_only: bool = False,
+    live_details: bool = True,
 ) -> SourceProvider:
     """roomkit-tools' events of *folder*, reported as the app's desktop events.
 
-    The folder is created when missing. Each session (each start of the
-    source) opens a stream of its own, so what the folder holds then is no
-    event. A downloads folder waits for a file to stop changing.
+    A new stream starts with the files already there as its baseline.
+    A downloads folder waits for a file to stop changing. Only Live reports
+    include full download paths or read a small notification file.
     """
     folder = folder.absolute()
 
     async def open_events() -> FolderEventSource:
-        await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
-        return await FolderEventSource.create(
-            folder, wait_for_stable=downloads, poll_interval_ms=poll_ms
-        )
+        try:
+            await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
+            return await FolderEventSource.create(
+                folder, wait_for_stable=downloads, poll_interval_ms=poll_ms
+            )
+        except Exception:
+            # RoomKit logs source failures, including the exception message.
+            raise RuntimeError("Could not open the event folder") from None
 
     async def to_message(event: dict[str, Any]) -> InboundMessage | None:
-        # Off the loop: a notification's text is read from the file.
-        return await asyncio.to_thread(_message, folder, event, downloads)
+        if pdf_only and not str(event.get("name", "")).lower().endswith(".pdf"):
+            return None
+        return await asyncio.to_thread(_message, folder, event, downloads, live_details)
 
     return reported_events(SOURCE_ID, open_events, to_message=to_message)
 
 
-def _message(folder: Path, event: dict[str, Any], downloads: bool) -> InboundMessage | None:
+def _message(
+    folder: Path, event: dict[str, Any], downloads: bool, live_details: bool = True
+) -> InboundMessage | None:
     """The report of one observed file, None for no event: a hidden file, one
     still being written, or one that is no longer the file observed (its next
     event will tell, once it stops changing)."""
@@ -122,9 +117,11 @@ def _message(folder: Path, event: dict[str, Any], downloads: bool) -> InboundMes
                 return None
             if not _still(path.lstat(), size):
                 return None
-            message = _download(path)
+            message = _download(path, live_details)
         else:
-            message = _notification(path, size)
+            if not live_details and not _still(path.lstat(), size):
+                return None
+            message = _notification(path, size, live_details)
     except OSError:
         return None  # gone since it was observed
     if message is not None:
@@ -149,9 +146,9 @@ def _still(info: os.stat_result, size: int) -> bool:
     return stat.S_ISREG(info.st_mode) and info.st_size == size
 
 
-def _notification(path: Path, size: int) -> InboundMessage | None:
+def _notification(path: Path, size: int, live_details: bool) -> InboundMessage | None:
     try:
-        text = _text_of(path, size)
+        text = _text_of(path, size) if live_details else ""
     except PermissionError:
         text = ""
     if text is None:
@@ -169,16 +166,19 @@ def _notification(path: Path, size: int) -> InboundMessage | None:
     )
 
 
-def _download(path: Path) -> InboundMessage:
-    """A file that finished downloading, named by its absolute path: the file
-    tools take one."""
-    where = str(path.absolute())
+def _download(path: Path, live_details: bool) -> InboundMessage:
+    metadata = {"file": path.name}
+    text = f"A download finished: {path.name}"
+    if live_details:
+        # Only a Live tool call needs the absolute path.
+        metadata["path"] = str(path.absolute())
+        text += f", at {metadata['path']}."
     return InboundMessage(
         channel_id=DOWNLOADS_CHANNEL,
         sender_id=SOURCE_ID,
-        content=TextContent(body=f"A download finished: {path.name}, at {where}."),
+        content=TextContent(body=text),
         report=EventReport(source=SOURCE_ID, kind="files.download_finished"),
-        metadata={"file": path.name, "path": where},
+        metadata=metadata,
     )
 
 
@@ -201,7 +201,7 @@ def _text_of(path: Path, size: int) -> str | None:
     return data.decode("utf-8", errors="replace").strip() if len(data) <= MAX_TEXT_BYTES else ""
 
 
-def _summary(text: str, limit: int = 120) -> str:
+def summary(text: str, limit: int = 120) -> str:
     line = " ".join(text.split())
     return line if len(line) <= limit else line[: limit - 1] + "…"
 
@@ -238,7 +238,12 @@ def decide(engine: Any, message: InboundMessage) -> SourceDelivery | None:
     """The integrator's decision for one desktop event (RFC §6.5): to the
     live session's agent after the speech under way, a ``low`` one silent;
     nothing outside a Live session."""
-    if engine.state != EngineState.ACTIVE or engine.is_text or engine._session is None:
+    if (
+        engine.state != EngineState.ACTIVE
+        or engine.is_text
+        or engine._session is None
+        or engine.in_call
+    ):
         logger.info("Desktop event skipped because there is no active voice session")
         return None
     silent = message.report is not None and message.report.priority == "low"
@@ -252,89 +257,3 @@ def decide(engine: Any, message: InboundMessage) -> SourceDelivery | None:
         strategy="wait_for_idle",
         silent=silent,
     )
-
-
-def show_reports(engine: Any, kit: Any) -> None:
-    """Show each report the session's room stores in the chat, once the room
-    broadcast it (RFC §10.1.2 rule 1): what the user sees is the room's
-    record, a hook's silence or block included. *kit* is the session's
-    ``SessionKit``, which removes the hook at its end."""
-
-    @kit.hook(HookTrigger.AFTER_BROADCAST, HookExecution.ASYNC)
-    async def _shown(event: Any, context: Any) -> None:
-        if event.type != EventType.REPORT:
-            return
-        silent = bool(event.metadata.get("silent"))
-        label = "Desktop event (silent)" if silent else "Desktop event"
-        text = getattr(event.content, "body", "") or ""
-        engine._safe_emit(engine.session_notice, f"{label}: {_summary(text)}")
-
-
-class DesktopEvents:
-    """The app's desktop events: the folder sources the settings turn on,
-    attached to each Live session (its ``SessionKit``), whose end detaches
-    them. Folders given here stand for the settings (tests)."""
-
-    def __init__(
-        self, engine: Any, folder: Path | None = None, downloads: Path | None = None
-    ) -> None:
-        self._engine = engine
-        self._folder = folder
-        self._downloads = downloads
-        self._given = folder is not None or downloads is not None
-        self._attached_to: Any = None
-        self._tasks: set[asyncio.Future[None]] = set()
-        self._started = False
-
-    def start(self) -> None:
-        if not self._started:
-            self._engine.state_changed.connect(self._on_state)
-            self._started = True
-
-    async def stop(self) -> None:
-        if self._started:
-            self._started = False
-            with contextlib.suppress(Exception):
-                self._engine.state_changed.disconnect(self._on_state)
-        for task in list(self._tasks):
-            task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
-
-    def _on_state(self, state: str) -> None:
-        session = self._engine._session_kit
-        if state != EngineState.ACTIVE or self._engine.is_text or session is None:
-            return
-        if session is self._attached_to:
-            return  # this session holds them already
-        self._attached_to = session
-        task = asyncio.ensure_future(self.attach(session))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-
-    async def attach(self, session: Any) -> None:
-        """Attach fresh folder sources to *session* (a ``SessionKit``), each
-        event delivered as :func:`decide` says; its end detaches them. A
-        session that ended meanwhile gets none."""
-        if session.detached:
-            return
-        folder, downloads = (self._folder, self._downloads) if self._given else chosen_sources()
-        if folder is None and downloads is None:
-            return
-        logger.info("Attaching desktop event sources to the live session")
-        sources = []
-        if folder is not None:
-            sources.append((SOURCE_ID, folder_source(folder)))
-        if downloads is not None:
-            sources.append((DOWNLOADS_CHANNEL, folder_source(downloads, downloads=True)))
-        try:
-            show_reports(self._engine, session)
-            for channel_id, source in sources:
-                if session.detached:
-                    return  # it ended while the source before attached
-                await session.attach_source(
-                    channel_id,
-                    source,
-                    delivery=lambda message: decide(self._engine, message),
-                )
-        except Exception:
-            logger.exception("Desktop events not attached to the session")

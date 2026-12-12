@@ -305,13 +305,25 @@ tabs. Filter models by use or download status, and components by installation st
 Downloads continue when you close Settings; reopening shows their current progress.
 Use downloaded files in Conversation, Dictation, Audio & voice or Wake Word.
 
-**Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools** and
-**ACP agents**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
+**Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
+**ACP agents** and **Event sources**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
 skills with a **Browse skills.sh** button at the top and a **Manage sources** link for
 folders/repositories. MCP and CLI editors keep
 environment variables and other advanced options in a disclosure below the main fields.
 An MCP server's page also says whether its skills and the instructions it publishes on
 using its tools reach the assistant (both on by default).
+
+In **Event sources**, choose how to handle finished downloads or files added to
+a folder. For example, turn on **Watch downloads** and **PDFs only**, select
+**Save and notify**, then pick a saved conversation. With the app running in
+the tray, a new PDF gets a desktop notification and a silent entry in that
+conversation. The file stays where it is. [Delivery options](docs/features.md#event-sources-settings--integrations--event-sources)
+
+With a build of `roomkit-tools` that includes network and schedule events,
+the same tab lets you opt in to new device notices and set reminders.
+For example, use `0 8 * * 1-5` in `America/Toronto` to add a silent reminder
+to a chosen conversation every weekday morning. Both features work while
+the app is running, including in the tray.
 
 **Desktop context** on macOS is off by default. In **Settings → Integrations → Tools → Desktop context**,
 turn on **Share desktop context** and choose apps from **Add an app…** or enter their

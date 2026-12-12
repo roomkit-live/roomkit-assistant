@@ -11,6 +11,15 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Settings → Integrations → Event sources** can notify you of a finished
+  download or a file arriving in a folder, save a silent notice in a chosen
+  conversation, or do both while the app runs in the tray. Downloads can
+  be limited to PDFs. Existing desktop events keep their Live-only setting.
+- With support from `roomkit-tools`, **Event sources** can also notify you
+  about new devices and deliver one-time, interval or cron reminders to
+  individual conversations. Neither source starts a voice session.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

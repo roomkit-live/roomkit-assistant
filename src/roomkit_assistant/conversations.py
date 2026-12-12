@@ -60,6 +60,9 @@ def _decode_entries(raw: str) -> list[dict]:
                 not isinstance(entry.get(key, ""), str) for key in ("speaker", "time")
             ):
                 raise ValueError("Invalid message text")
+        elif entry.get("kind") == "report":
+            if not isinstance(entry.get("text"), str):
+                raise ValueError("Invalid event report")
         elif entry.get("kind") == "tool":
             AppToolResults.restore(entry.get("app_results", []))
             if not isinstance(entry.get("app_html", ""), str):
@@ -230,6 +233,12 @@ class ConversationStore:
             # Do not expose an old noisy snapshot while its repair is in flight.
             items.pop(memory.LEGACY_ROOM_ID)
         return sorted(items.values(), key=lambda item: item.updated_at, reverse=True)
+
+    def is_saved(self, conversation_id: str) -> bool:
+        """Check the destination without loading attachments or a private continuation."""
+        if pending := self._temporary.get(conversation_id):
+            return pending.persistent
+        return bool(self._read("SELECT 1 FROM ui_conversations WHERE id=?", (conversation_id,)))
 
     def get(self, conversation_id: str) -> Conversation | None:
         if conversation_id in self._temporary:

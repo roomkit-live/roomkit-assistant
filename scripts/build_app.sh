@@ -97,6 +97,8 @@ if [ -f "$APP_PLIST" ]; then
     /usr/libexec/PlistBuddy -c \
         "Add :NSCameraUsageDescription string 'roomkit assistant uses your camera to take a photo you attach to a message, or one you ask the assistant to take.'" \
         "$APP_PLIST" 2>/dev/null || true
+    /usr/bin/plutil -replace NSLocalNetworkUsageDescription -string \
+        "roomkit assistant looks for new devices when you enable local network events." "$APP_PLIST"
     /usr/bin/plutil -replace NSAppleEventsUsageDescription -string \
         "roomkit assistant checks the active browser tab to share only the sites you select in Desktop context." "$APP_PLIST"
     echo "==> Patched Info.plist (bundle ID, microphone, camera and Automation permissions)"

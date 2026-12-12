@@ -113,12 +113,19 @@ _DEFAULTS = {
     # The folders the file tools reach (file_tools.py): a JSON array of paths,
     # empty for Downloads, Desktop and Documents.
     "file_tool_folders": "",
-    # Desktop events to a live session (desktop_events.py): finished downloads
-    # on or off and their folder (empty for the desktop's Downloads), and an
-    # event folder whose files stand in for notifications (empty: none).
+    # Existing sources stay scoped to Live until the user opts into background delivery.
     "desktop_events_downloads": False,
     "desktop_events_downloads_folder": "",
     "desktop_events_folder": "",
+    "desktop_events_downloads_mode": "live",
+    "desktop_events_downloads_room": "",
+    "desktop_events_downloads_pdf_only": False,
+    "desktop_events_folder_mode": "live",
+    "desktop_events_folder_room": "",
+    "network_events": False,
+    "network_events_mode": "notify",
+    "network_events_room": "",
+    "event_schedules": "[]",
     # Desktop context is shared only in an open conversation, with separate
     # consent for browser sites and each kind of keyboard activity.
     "desktop_context_enabled": False,

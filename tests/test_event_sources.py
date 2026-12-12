@@ -1,0 +1,424 @@
+"""Real local folder streams and RoomKit, with no audio devices or model requests."""
+
+import asyncio
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel
+from roomkit.channels import AIChannel
+from roomkit.models import ChannelCategory, EventType
+from roomkit.providers.ai.mock import MockAIProvider
+from roomkit.sources import SourceStatus
+
+from roomkit_assistant import desktop_events as desktop
+from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
+from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.event_sources import PDF_SETTING, configured_sources
+from roomkit_assistant.settings import save_settings
+from roomkit_assistant.widgets.main_window import MainWindow
+
+
+async def until(check):
+    async with asyncio.timeout(4):
+        while not check():
+            await asyncio.sleep(0.01)
+
+
+@pytest.fixture
+async def window(qtbot, monkeypatch):
+    original = desktop.folder_source
+    monkeypatch.setattr(desktop, "folder_source", lambda *a, **kw: original(*a, poll_ms=50, **kw))
+    app = MainWindow()
+    qtbot.addWidget(app)
+    yield app
+    await app.shutdown()
+
+
+def saved(room):
+    return Conversation(
+        id=room, title=room, entries=[{"kind": "message", "role": "user", "text": "Hello"}]
+    )
+
+
+async def test_notify_in_tray_pdf_filter_no_turn_and_reload(window, tmp_path):
+    (tmp_path / "old.pdf").write_text("old")
+    save_settings(
+        {
+            desktop.DOWNLOADS_SETTING: True,
+            desktop.DOWNLOADS_FOLDER_SETTING: str(tmp_path),
+            "desktop_events_downloads_mode": "notify",
+            PDF_SETTING: True,
+        }
+    )
+    alerts = []
+    sources = window.event_sources
+    sources.notification.connect(lambda *args: alerts.append(args))
+    sources.start()
+    await sources.sync()
+    kit = window._engine._kit
+    await until(lambda: kit.list_sources().get("desktop-downloads") == SourceStatus.CONNECTED)
+    window.close()
+    (tmp_path / "skip.txt").write_text("no")
+    (tmp_path / "x.pdf.part").write_text("partial")
+    (tmp_path / "done.PDF").write_text("done")
+    await until(lambda: alerts)
+    assert alerts == [("Download finished", "done.PDF")]
+    assert window._engine.state == EngineState.IDLE
+    assert window._history.store.list() == []
+    assert window._engine._session_kit is None
+    assert not await kit.store.find_rooms()
+    save_settings({desktop.DOWNLOADS_SETTING: False})
+    window.settings_saved.emit()
+    await sources.sync()
+    assert kit.list_sources() == {}
+
+
+async def test_saved_report_targets_only_the_selected_room_and_survives_reload(window, tmp_path):
+    folder = tmp_path / "events"
+    save_settings(
+        {
+            desktop.FOLDER_SETTING: str(folder),
+            "desktop_events_folder_mode": "save_notify",
+            "desktop_events_folder_room": "home",
+        }
+    )
+    history = window._history
+    for room in ("home", "work"):
+        history.store.save(saved(room))
+    history.select("work")
+    engine = window._engine
+    kit = await engine.event_kit()
+    await kit.create_room(room_id="home")
+    await kit.create_room(room_id="work")
+    model = MockAIProvider(responses=["No reply expected"])
+    kit.register_channel(AIChannel("ai", provider=model))
+    await kit.attach_channel("home", "ai", category=ChannelCategory.INTELLIGENCE)
+    engine._room_id = "work"
+    sources = window.event_sources
+    seen = []
+    alerts = []
+    sources.notification.connect(lambda *args: alerts.append(args))
+    sources.recorded.connect(lambda *args: seen.append(args))
+    sources.start()
+    await sources.sync()
+    await until(lambda: kit.list_sources().get("desktop") == SourceStatus.CONNECTED)
+    window._controls._input.setPlainText("unfinished")
+    (folder / "first.txt").write_text("PRIVATE CONTENT")
+    await until(lambda: seen)
+    assert alerts == [("New file", "first.txt")]
+    assert seen == [("home", "A new file appeared: first.txt")]
+    assert not model.calls
+    assert history.current.id == "work"
+    assert window._controls._input.toPlainText() == "unfinished"
+    assert not [e for e in window._chat.snapshot() if e["kind"] == "report"]
+    assert not [e for e in await kit.store.list_events("work") if e.type == EventType.REPORT]
+    reports = [e for e in await kit.store.list_events("home") if e.type == EventType.REPORT]
+    assert len(reports) == 1 and reports[0].metadata["silent"]
+    assert "PRIVATE CONTENT" not in reports[0].model_dump_json()
+    history.select("home")
+    assert window._chat.snapshot()[-1] == {"kind": "report", "text": seen[0][1]}
+    (folder / "second.txt").write_text("ignored")
+    await until(lambda: len(seen) == 2)
+    assert not model.calls
+    labels = [w for w in window._chat.findChildren(QLabel) if w.property("reportText")]
+    assert len(labels) == 2 and all(w.textFormat() == Qt.PlainText for w in labels)
+    history.select("work")
+    entries = ConversationStore().get("home").entries
+    assert [e["text"] for e in entries if e["kind"] == "report"] == [r[1] for r in seen]
+    assert "first.txt" not in conversation_context(entries)
+    await history._delete("home")
+    assert not await kit.store.room_exists("home")
+    assert not kit.list_sources()
+    assert history.store.get("home") is None
+
+
+async def test_unchanged_rule_keeps_watcher_settings_changes_revoke_it(window, tmp_path):
+    save_settings({desktop.FOLDER_SETTING: str(tmp_path), "desktop_events_folder_mode": "notify"})
+    sources = window.event_sources
+    sources.start()
+    await sources.sync()
+    kit = window._engine._kit
+    await until(lambda: kit.list_sources().get("desktop") == SourceStatus.CONNECTED)
+    arrivals = []
+    sources.notification.connect(lambda *args: arrivals.append(args))
+    opened = []
+
+    @kit.on("source_attached")
+    async def attached(event):
+        opened.append(event)
+
+    for state in (EngineState.ACTIVE, EngineState.STOPPING, EngineState.IDLE):
+        window._engine.state_changed.emit(state)
+        window.settings_saved.emit()
+        await sources.sync()
+    (tmp_path / "once.txt").write_text("text")
+    await until(lambda: arrivals)
+    assert not opened
+    assert arrivals == [("New file", "once.txt")]
+    save_settings({desktop.FOLDER_SETTING: ""})
+    sources.apply()
+    await sources.sync()
+    assert kit.list_sources() == {}
+
+
+@pytest.mark.parametrize(
+    "mode,room,memory", [("save", "", True), ("save", "home", False), ("bogus", "", True)]
+)
+def test_no_fallback_to_the_open_conversation(mode, room, memory, tmp_path):
+    save_settings(
+        {
+            desktop.FOLDER_SETTING: str(tmp_path),
+            "desktop_events_folder_mode": mode,
+            "desktop_events_folder_room": room,
+            "conversation_memory": memory,
+        }
+    )
+    assert configured_sources() == []
+
+
+async def test_unavailable_folder_warns_without_a_path_and_can_be_reconfigured(
+    window, tmp_path, caplog
+):
+    bad = tmp_path / "private-folder-name"
+    bad.write_text("a file")
+    save_settings({desktop.FOLDER_SETTING: str(bad), "desktop_events_folder_mode": "notify"})
+    events = window.event_sources
+    notices = []
+    events.notification.connect(lambda *args: notices.append(args))
+    events.start()
+    await until(lambda: notices)
+    assert "Retrying" in notices[0][1]
+    assert bad.name not in str(notices) + caplog.text
+    save_settings({desktop.FOLDER_SETTING: str(tmp_path)})
+    events.apply()
+    await events.sync()
+    kit = window._engine._kit
+    await until(lambda: kit.list_sources().get("desktop") == SourceStatus.CONNECTED)
+    (tmp_path / "new.txt").write_text("new")
+    await until(lambda: len(notices) == 2)
+    assert notices[-1] == ("New file", "new.txt")
+
+
+async def test_save_only_has_no_notification_and_no_path_then_stops_on_memory_revocation(
+    window, tmp_path
+):
+    save_settings(
+        {
+            desktop.DOWNLOADS_SETTING: True,
+            desktop.DOWNLOADS_FOLDER_SETTING: str(tmp_path),
+            "desktop_events_downloads_mode": "save",
+            "desktop_events_downloads_room": "home",
+        }
+    )
+    window._history.store.save(saved("home"))
+    kit = await window._engine.event_kit()
+    await kit.create_room(room_id="home")
+    sources = window.event_sources
+    alerts = []
+    recorded = []
+    sources.notification.connect(lambda *args: alerts.append(args))
+    sources.recorded.connect(lambda *args: recorded.append(args))
+    sources.start()
+    await sources.sync()
+    await until(lambda: kit.list_sources().get("desktop-downloads") == SourceStatus.CONNECTED)
+    (tmp_path / "statement.pdf").write_text("do not read me")
+    await until(lambda: recorded)
+    assert not alerts
+    assert recorded == [("home", "A download finished: statement.pdf")]
+    reports = [e for e in await kit.store.list_events("home") if e.type == EventType.REPORT]
+    assert len(reports) == 1
+    assert str(tmp_path) not in reports[0].model_dump_json()
+    save_settings({"conversation_memory": False})
+    window.settings_saved.emit()
+    await sources.sync()
+    assert not kit.list_sources()
+
+
+async def test_missing_room_pauses_even_after_settings_reload(window, tmp_path):
+    save_settings(
+        {
+            desktop.FOLDER_SETTING: str(tmp_path),
+            "desktop_events_folder_mode": "save_notify",
+            "desktop_events_folder_room": "deleted",
+        }
+    )
+    sources = window.event_sources
+    sources.start()
+    await sources.sync()
+    assert window._engine._kit is None
+    assert not window._history.store.list()
+
+
+async def test_background_source_follows_rebuilt_kit(window, tmp_path):
+    save_settings({desktop.FOLDER_SETTING: str(tmp_path), "desktop_events_folder_mode": "notify"})
+    sources = window.event_sources
+    sources.start()
+    await sources.sync()
+    old = window._engine._kit
+    assert "desktop" in old.list_sources()
+    save_settings({"conversation_memory": False})
+    sources.apply()
+    await sources.sync()
+    new = window._engine._kit
+    assert old is not new
+    assert not old.list_sources()
+    assert "desktop" in new.list_sources()
+    await sources.stop()
+    assert not new.list_sources()
+
+
+async def test_reminder_saved_to_its_own_room_then_ends(window):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from roomkit_assistant import scheduled_events as scheduled
+
+    if not scheduled.available():
+        pytest.skip("Requires the native schedule source")
+
+    window._history.store.save(saved("home"))
+    engine = window._engine
+    kit = await engine.event_kit()
+    await kit.create_room(room_id="home")
+    model = MockAIProvider(responses=["No reply expected"])
+    kit.register_channel(AIChannel("ai", provider=model))
+    await kit.attach_channel("home", "ai", category=ChannelCategory.INTELLIGENCE)
+    due = datetime.now(UTC) + timedelta(milliseconds=700)
+    reminder = {
+        "id": "morning",
+        "when": {"once": due.isoformat()},
+        "label": "Review downloads",
+        "mode": "save_notify",
+        "room": "home",
+    }
+    other = dict(reminder, id="coffee", mode="notify", label="Coffee break", room="")
+    save_settings({scheduled.SETTING: json.dumps([reminder, other])})
+    sources = window.event_sources
+    alerts, seen = [], []
+    sources.notification.connect(lambda *args: alerts.append(args))
+    sources.recorded.connect(lambda *args: seen.append(args))
+    sources.start()
+    await sources.sync()
+    await until(lambda: seen and len(alerts) == 2)
+    assert sorted(alerts) == [("Reminder", "Coffee break"), ("Reminder", "Review downloads")]
+    assert seen == [("home", "Reminder · Review downloads")]
+    assert not model.calls
+    assert engine.state == EngineState.IDLE
+    assert engine._session_kit is None
+    reports = [e for e in await kit.store.list_events("home") if e.type == EventType.REPORT]
+    assert len(reports) == 1 and reports[0].metadata["silent"]
+    assert reports[0].metadata["report"]["kind"] == "schedule_due"
+    assert datetime.fromisoformat(reports[0].metadata["scheduled_at"]) == due
+    assert reports[0].metadata["schedule_id"] == "morning"
+    sources.apply()
+    await sources.sync()
+    assert not kit.list_sources()
+    assert configured_sources() == []
+
+
+async def test_removing_a_reminder_stops_just_that_source(window):
+    import json
+
+    from roomkit_assistant import scheduled_events as scheduled
+
+    if not scheduled.available():
+        pytest.skip("Requires the native schedule source")
+    interval = {
+        "id": "one",
+        "when": {"interval_seconds": 1800, "anchor": "2026-01-01T00:00:00Z"},
+        "mode": "notify",
+    }
+    other = dict(interval, id="two", when={"cron": "0 8 * * 1-5", "timezone": "America/Toronto"})
+    rules = [
+        interval,
+        dict(interval, mode="live", id="forbidden"),
+        dict(interval, mode="save", id="missing"),
+        dict(interval, when={"cron": "impossible"}, id="bad"),
+        other,
+    ]
+    save_settings({scheduled.SETTING: json.dumps(rules)})
+    sources = window.event_sources
+    sources.start()
+    await sources.sync()
+    kit = window._engine._kit
+    assert set(kit.list_sources()) == {"schedule-one", "schedule-two"}
+    save_settings({scheduled.SETTING: json.dumps([other])})
+    sources.apply()
+    await sources.sync()
+    assert set(kit.list_sources()) == {"schedule-two"}
+    await sources.stop()
+    assert not kit.list_sources()
+
+
+async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch):
+    from roomkit_assistant import network_events as network
+
+    class Devices:
+        opens = 0
+        closed = False
+
+        @classmethod
+        async def create(cls):
+            cls.opens += 1
+            return cls()
+
+        async def __aiter__(self):
+            device = {"name": "Printer", "address": "192.0.2.20", "ids": ["internal-id"]}
+            for kind in ("device_left", "device_returned", "device_appeared"):
+                yield {"kind": kind, "device": device}
+            await asyncio.Event().wait()
+
+        def close(self):
+            Devices.closed = True
+
+    monkeypatch.setattr(network, "_stream", Devices)
+    assert not configured_sources()
+    window._history.store.save(saved("home"))
+    engine = window._engine
+    kit = await engine.event_kit()
+    await kit.create_room(room_id="home")
+    model = MockAIProvider(responses=["No reply expected"])
+    kit.register_channel(AIChannel("ai", provider=model))
+    await kit.attach_channel("home", "ai", category=ChannelCategory.INTELLIGENCE)
+    sources = window.event_sources
+    alerts, seen = [], []
+    sources.notification.connect(lambda *args: alerts.append(args))
+    sources.recorded.connect(lambda *args: seen.append(args))
+    sources.start()
+    await sources.sync()
+    assert not Devices.opens
+    save_settings(
+        {
+            "network_events": True,
+            "network_events_mode": "save_notify",
+            "network_events_room": "home",
+        }
+    )
+    sources.apply()
+    await sources.sync()
+    await until(lambda: seen)
+    assert alerts == [("New device", network.NOTICE)]
+    assert seen == [("home", "New network device · Printer")]
+    assert not model.calls
+    reports = [e for e in await kit.store.list_events("home") if e.type == EventType.REPORT]
+    assert len(reports) == 1
+    assert "192.0.2.20" not in reports[0].model_dump_json()
+    assert "internal-id" not in reports[0].model_dump_json()
+    sources.apply()
+    await sources.sync()
+    assert Devices.opens == 1
+    save_settings({"network_events": False})
+    sources.apply()
+    await sources.sync()
+    assert Devices.closed and not kit.list_sources()
+
+
+def test_devices_stay_off_when_unavailable_or_set_to_live(monkeypatch):
+    from roomkit_assistant import network_events as network
+
+    save_settings({"network_events": True, "network_events_mode": "notify"})
+    monkeypatch.setattr(network, "_stream", None)
+    assert not configured_sources()
+    monkeypatch.setattr(network, "_stream", object())
+    save_settings({"network_events_mode": "live"})
+    assert not configured_sources()

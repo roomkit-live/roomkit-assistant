@@ -198,10 +198,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        # The app's roomkit kit, for its lifetime: built at the first session
+        # The app's roomkit kit, built for the first source or session
         # over the conversation store, closed when the app quits (shutdown).
         # Each session attaches to it (_session_kit) and takes it all off.
         self._kit: Any = None
+        self._kit_lock = asyncio.Lock()
         self._acp: ACPAgents | None = None
         # What the kit was built from (kit_config), and the durable store it
         # runs over (None: in memory, conversation memory off).
@@ -833,8 +834,25 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                 register_call_routes(session, self)
         return self._session_kit, self._kit_store
 
+    async def event_kit(self) -> Any:
+        """Share the conversation kit with app sources, even before the first turn."""
+        from roomkit import RoomKit
+
+        from roomkit_assistant.settings import load_setting
+
+        async with self._kit_lock:
+            # Only a session may select a new kit during setup or teardown.
+            if self.state not in (EngineState.IDLE, EngineState.ERROR):
+                return self._kit
+            settings = {key: load_setting(key) for key in ("conversation_memory", *_KIT_TELEMETRY)}
+            return await self._ensure_kit(RoomKit, settings)
+
     async def _app_kit(self, kit_cls: type, settings: dict | None) -> Any:
-        """The app's kit: built at the first session, and again when a
+        async with self._kit_lock:
+            return await self._ensure_kit(kit_cls, settings)
+
+    async def _ensure_kit(self, kit_cls: type, settings: dict | None) -> Any:
+        """The app's kit: built for the first source or session, and again when a
         session's settings change what it is built from (conversation memory,
         telemetry, ``kit_config``) — no session holds the old one then.
 

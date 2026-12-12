@@ -204,6 +204,8 @@ jobs:
             "Add :NSCameraUsageDescription string 'roomkit assistant uses your camera to take a photo you attach to a message, or one you ask the assistant to take.'" \
             "$PLIST" 2>/dev/null || true
 
+          /usr/bin/plutil -replace NSLocalNetworkUsageDescription -string \
+            "roomkit assistant looks for new devices when you enable local network events." "$PLIST"
           /usr/bin/plutil -replace NSAppleEventsUsageDescription -string \
             "roomkit assistant checks the active browser tab to share only the sites you select in Desktop context." "$PLIST"
 

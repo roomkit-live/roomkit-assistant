@@ -72,6 +72,7 @@ def test_integrations_groups_skills_servers_and_cli_tools(panel):
         "Skills",
         "Tools",
         "ACP agents",
+        "Event sources",
     ]
     assert not {"skills", "mcp", "cli_tools", "tools"} & {spec.key for spec in PAGE_SPECS}
 
@@ -429,6 +430,15 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "desktop_events_downloads",
         "desktop_events_downloads_folder",
         "desktop_events_folder",
+        "desktop_events_downloads_mode",
+        "desktop_events_downloads_room",
+        "desktop_events_downloads_pdf_only",
+        "desktop_events_folder_mode",
+        "desktop_events_folder_room",
+        "network_events",
+        "network_events_mode",
+        "network_events_room",
+        "event_schedules",
         "web_search_provider",
         "web_search_openai_model",
     }

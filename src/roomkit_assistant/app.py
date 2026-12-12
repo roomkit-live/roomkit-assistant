@@ -492,7 +492,8 @@ def main() -> None:
     # The call stops hearing the user through roomkit microphone only when the app quits.
     app.aboutToQuit.connect(window._call_relay.close)
     _start_update_check(window)
-    window.desktop_events.start()
+    window.event_sources.notification.connect(tray.on_event)
+    window.event_sources.start()
     sigint_timer = _quit_on_sigint(app)  # noqa: F841
 
     with loop:

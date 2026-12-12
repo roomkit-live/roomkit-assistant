@@ -159,6 +159,10 @@ class TrayService(QObject):
             "Coding agent", f"{project} — {status}", QSystemTrayIcon.MessageIcon.Information, 5000
         )
 
+    @Slot(str, str)
+    def on_event(self, title: str, detail: str) -> None:
+        self._tray.showMessage(title, detail, QSystemTrayIcon.MessageIcon.Information, 5000)
+
     @Slot(str)
     def on_error(self, message: str) -> None:
         self._tray.showMessage(

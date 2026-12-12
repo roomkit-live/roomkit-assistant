@@ -417,6 +417,7 @@ class ChatView(QScrollArea):
         a centered pill that interrupts it.
         """
         label = QLabel(text)
+        label.setTextFormat(Qt.PlainText)
         label.setWordWrap(True)
         label.setAlignment(Qt.AlignLeft)
         themed_style(
@@ -465,6 +466,13 @@ class ChatView(QScrollArea):
         self._finalize_current_bubble()
         self._insert_status_row(self._make_status_label(message, "TEXT_SECONDARY"))
 
+    def add_report(self, text: str) -> None:
+        """Keep silent reports separate from both speakers, even mid-stream."""
+        label = self._make_status_label(f"Desktop event · {text}", "TEXT_SECONDARY")
+        label.setProperty("reportText", text)
+        self._hide_live_prompt()
+        self._insert_status_row(label)
+
     def add_tool_call(self, call: ToolCall) -> ToolActivity:
         """Insert one compact row, updated by invocation ID when it finishes."""
         if call.id in self._tool_calls:
@@ -490,6 +498,10 @@ class ChatView(QScrollArea):
             widget = item.widget() if item else None
             if isinstance(widget, (ChatBubble, ToolActivity)):
                 entries.append(widget.snapshot())
+            elif (
+                isinstance(widget, QLabel) and (text := widget.property("reportText")) is not None
+            ):
+                entries.append({"kind": "report", "text": text})
         return entries
 
     def restore(self, entries: list[dict]) -> None:
@@ -509,6 +521,8 @@ class ChatView(QScrollArea):
                 bubble.restore(entry)
                 self._hide_live_prompt()
                 self._layout.insertWidget(max(self._layout.count() - 1, 0), bubble)
+            elif entry.get("kind") == "report":
+                self.add_report(entry["text"])
             elif entry.get("kind") == "tool":
                 call = ToolCall(**entry["call"])
                 row = self.add_tool_call(call)
