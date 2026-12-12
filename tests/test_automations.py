@@ -5,8 +5,8 @@ import json
 import pytest
 
 from roomkit_assistant import network_events, scheduled_events
-from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, rules
-from roomkit_assistant.event_sources import configured_sources
+from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, Rule, rules
+from roomkit_assistant.event_sources import NEW_ROOM, configured_sources
 from roomkit_assistant.settings import load_setting, save_settings
 from roomkit_assistant.widgets.automations import Automations
 from roomkit_assistant.widgets.buttons import KeyboardButton
@@ -77,6 +77,51 @@ def test_network_requires_explicit_save_and_excludes_live(panel, monkeypatch):
     assert load_setting("network_events_mode") == "notify"
 
 
+def test_edit_trigger_keeps_task_until_a_valid_replacement_is_saved(panel, monkeypatch, tmp_path):
+    monkeypatch.setattr(network_events, "_stream", object())
+    original = Rule(DEVICE, "task", NEW_ROOM, instruction="What appeared?")
+    original.save()
+    panel.open_rules()
+    panel._scroll.widget().findChild(KeyboardButton, "editRule").click()
+    assert panel.form.when.isEnabled() and panel.form.when.currentData() == DEVICE
+    choose(panel.form.when, FOLDER)
+    panel.save.click()
+    assert panel.warning.text() and rules() == [original]
+    panel.cancel.click()
+    assert rules() == [original]
+
+    panel.open_rules(DEVICE)
+    choose(panel.form.when, DOWNLOAD)
+    panel.form.paths[DOWNLOAD] = str(tmp_path)
+    assert panel.form.delivery.mode.findData("live") >= 0
+    assert not panel.form.delivery.read_file.isChecked()
+    panel.save.click()
+    (moved,) = rules()
+    assert moved == Rule(
+        DOWNLOAD, "task", NEW_ROOM, str(tmp_path), instruction=original.instruction
+    )
+    assert not load_setting("network_events_instruction")
+    assert [source.channel for source in configured_sources()] == [DOWNLOAD]
+
+
+def test_changing_trigger_does_not_overwrite_another_rule(panel, tmp_path):
+    download = Rule(DOWNLOAD, "notify", folder=str(tmp_path))
+    download.save()
+    panel.open_rules(DOWNLOAD)
+    choose(panel.form.when, FOLDER)
+    panel.form.paths[FOLDER] = str(tmp_path)
+    other = Rule(FOLDER, "activity", folder=str(tmp_path))
+    other.save()
+    panel.save.click()
+    assert "already uses" in panel.warning.text()
+    assert rules() == [download, other]
+    panel.cancel.click()
+    panel.open_rules(DOWNLOAD)
+    index = panel.form.when.findData(FOLDER)
+    assert "already in use" in panel.form.when.itemText(index)
+    assert not panel.form.when.model().item(index).isEnabled()
+
+
 def test_saving_one_trigger_preserves_other_legacy_settings(panel, tmp_path):
     save_settings(
         {"desktop_events_downloads": True, "desktop_events_downloads_folder": str(tmp_path)}
@@ -118,5 +163,15 @@ def test_editing_a_reminder_preserves_id_phase_and_other_rules(panel, monkeypatc
     assert edited.reminder["when"] == original.reminder["when"]
     assert edited.room == "home" and edited.mode == "save_notify"
     assert same == other
-    edited.save(remove=True)
+    panel.open_rules(edited.channel)
+    choose(panel.form.when, FOLDER)
+    panel.form.paths[FOLDER] = "/example"
+    panel.save.click()
+    folder, same = rules()
+    assert folder == Rule(FOLDER, "save_notify", "home", "/example")
     assert json.loads(load_setting("event_schedules")) == [other.reminder]
+    panel.open_rules(FOLDER)
+    choose(panel.form.when, TIMER)
+    panel.save.click()
+    same, added = rules()
+    assert same == other and added.trigger == TIMER and added.channel != original.channel

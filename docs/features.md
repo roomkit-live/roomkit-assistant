@@ -424,10 +424,11 @@ enrolled with this model) it answers no one, and the chat says why.
 
 Open **Automations → New automation**. Choose **When** something happens and
 **Then** what the app should do. **Save automation** applies immediately.
-Edit an existing rule to change it. **Remove** asks for confirmation and
-stops future observations. You can set one rule for downloads, one for a
-second folder, one for the local network, and multiple reminders. Triggers
-already in use are available through **Edit**.
+**Edit** lets you change **When** and **Then** together. The original rule
+stays active until you save. **Remove** asks for confirmation and stops
+future observations. You can set one rule for downloads, one for a second
+folder, one for the local network, and multiple reminders. If a trigger is
+marked **already in use**, edit the rule that uses it.
 
 For example, select **A download finishes**, choose the folder, select
 **PDFs only** and keep the default **Keep in Activity**. New PDFs appear

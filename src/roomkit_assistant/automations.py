@@ -68,7 +68,16 @@ class Rule:
                 action += " · New conversation" if new else f" · {rooms[self.room]}"
         return title, action, info
 
-    def save(self, *, remove: bool = False) -> None:
+    def save(self, *, remove: bool = False, previous: Rule | None = None) -> None:
+        changes = self._settings(remove=remove)
+        if previous and previous.trigger != self.trigger:
+            # Moving a rule must not replace a different rule created while editing.
+            if self.trigger in _KEYS and load_setting(_KEYS[self.trigger]):
+                raise ValueError("Another automation already uses this trigger.")
+            changes.update(previous._settings(remove=True))
+        save_settings(changes)
+
+    def _settings(self, *, remove: bool) -> dict:
         if self.reminder:
             # Re-read so editing one reminder preserves all of its neighbours.
             entries = json.loads(load_setting(reminders.SETTING))
@@ -84,8 +93,7 @@ class Rule:
                     updated.append(item)
             if not found and not remove:
                 updated.append(self.reminder)
-            save_settings({reminders.SETTING: json.dumps(updated)})
-            return
+            return {reminders.SETTING: json.dumps(updated)}
         key = _KEYS[self.trigger]
         changes: dict = {
             key: ("" if remove else self.folder) if self.trigger == FOLDER else not remove,
@@ -98,7 +106,7 @@ class Rule:
         if self.trigger == DOWNLOAD:
             changes[files.DOWNLOADS_FOLDER_SETTING] = self.folder
             changes[PDF_SETTING] = self.pdf_only
-        save_settings(changes)
+        return changes
 
 
 def rules() -> list[Rule]:

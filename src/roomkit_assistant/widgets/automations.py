@@ -8,6 +8,7 @@ from functools import partial
 from uuid import uuid4
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QStandardItemModel
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -62,14 +63,21 @@ class RuleForm(QWidget):
         layout.setContentsMargins(0, 6, 0, 0)
         layout.setSpacing(12)
         layout.addWidget(_label("When", "step"))
+        self.existing = existing
+        rule = existing or Rule(triggers[0])
         self.when = QComboBox()
         self.when.setAccessibleName("When")
         for trigger in triggers:
             self.when.addItem(TRIGGERS[trigger], trigger)
-        self.when.setEnabled(len(triggers) > 1)
+        if existing and isinstance(model := self.when.model(), QStandardItemModel):
+            for trigger, title in TRIGGERS.items():
+                if trigger not in triggers and _available(trigger):
+                    self.when.addItem(f"{title} (already in use)", trigger)
+                    model.item(self.when.count() - 1).setEnabled(False)
+        self.when.setCurrentIndex(self.when.findData(rule.trigger))
+        self.when.setEnabled(self.when.count() > 1)
         layout.addWidget(self.when)
 
-        rule = existing or Rule(triggers[0])
         self.paths = {FOLDER: "", DOWNLOAD: ""}
         self.paths[rule.trigger] = rule.folder
         self.folder = _button("Choose folder…", "secondary")
@@ -106,6 +114,8 @@ class RuleForm(QWidget):
         self.delivery.mode.currentIndexChanged.connect(self._live_hint)
         self.when.currentIndexChanged.connect(self._trigger_changed)
         self._trigger_changed()
+        # File access is a choice for this trigger only.
+        self.when.currentIndexChanged.connect(lambda: self.delivery.read_file.setChecked(False))
         layout.addStretch()
 
     def _choose(self) -> None:
@@ -309,7 +319,9 @@ class Automations(SlidingPanel):
         return card
 
     def _edit(self, existing: Rule | None) -> None:
-        triggers = [existing.trigger] if existing else self._triggers
+        triggers = [
+            t for t in TRIGGERS if t in self._triggers or (existing and t == existing.trigger)
+        ]
         self.form = RuleForm(existing, triggers, self._destinations)
         self._page(self.form, True)
         self.form.when.setFocus()
@@ -319,7 +331,7 @@ class Automations(SlidingPanel):
             return
         try:
             rule = self.form.result()
-            rule.save()
+            rule.save(previous=self.form.existing)
         except ValueError as exc:
             self.warning.setText(str(exc))
             return
