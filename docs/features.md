@@ -485,8 +485,9 @@ model charges. Earlier events are not replayed.
 
 Choose **New conversation** for a separate thread per event, or a saved
 conversation to keep answers together and use its recent messages as context.
-The model receives a file name, a generic notice about a new device, or the
-reminder label. Device names and addresses stay out of the trigger. The answer
+The model receives a file name, a generic device arrival or return notice,
+or the reminder label. You can opt in to sharing the device make and model.
+Device names, addresses and identifiers stay out of the trigger. The answer
 is written silently. **Activity → Agent tasks** shows the triggering event,
 progress and result. **Stop task** cancels that run. Removing the rule stops
 future runs.
@@ -545,11 +546,28 @@ are skipped. A folder holding more than 16,384 entries exceeds the limit.
 
 #### New network devices
 
-Turn on **New devices** on a trusted local network. The app checks for
-devices already present and listens for new arrivals while it runs. It
-skips departures and returns that the source recognizes. It keeps no device
-inventory across restarts. The system may ask for local network access.
+Turn on **New devices** on a trusted local network. RoomKit first checks
+which devices are already present. These devices do not trigger an arrival.
+It keeps no device inventory across restarts. The system may ask for local network access.
 Turn the setting off before joining a network you do not want to monitor.
+
+To include devices that come back, choose **Automations → Edit** on the
+device rule and turn on **Include returning devices**. The same action runs
+for each new arrival and each detected return on the network. Departures
+never trigger an action. **Activity** distinguishes **Device returned** from
+**New device**.
+
+RoomKit has to observe a device leave before it can recognize its return.
+A quick restart can go unnoticed. To try it, save the rule with the device
+online, wait about a minute, then leave the device off for about six minutes
+before reconnecting it. Keep the app running throughout. Without a departure
+announcement, the source normally waits five minutes and checks for the
+device several times before considering it absent.
+
+For **Run a task**, **Share device make and model with AI** sends the
+manufacturer and model, if advertised, to your selected model. The device
+supplies these details and they may be inaccurate. This option and
+**Include returning devices** are independent and both start off.
 
 A desktop notification leaves out the device name. A silent note in your
 chosen conversation can show the device's name or model. The app does not

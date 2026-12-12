@@ -119,7 +119,7 @@ class ReminderEditor(ReminderTiming):
             },
             "schedule",
             rooms,
-            background_only=True,
+            source="reminder",
         )
         self.add_widget(self.delivery)
         self.remove = QPushButton("Remove")

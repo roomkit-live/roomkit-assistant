@@ -329,6 +329,8 @@ conversation. The file stays where it is. [Delivery options](docs/features.md#ev
 
 With a build of `roomkit-tools` that includes network and schedule events,
 the same tab lets you opt in to new device notices and set reminders.
+Enable **Include returning devices** to run the same automation when a
+device comes back after a detected departure. [How to test a return](docs/features.md#new-network-devices)
 For example, use `0 8 * * 1-5` in `America/Toronto` to add a silent reminder
 to a chosen conversation every weekday morning. Both features work while
 the app is running, including in the tray.

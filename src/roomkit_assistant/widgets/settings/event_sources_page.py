@@ -77,7 +77,7 @@ class EventSourcesPage(QWidget):
         devices = SettingsSection(
             "Local network",
             "Checks the local network when enabled, then listens for new devices. "
-            "Devices already present and returning devices are skipped. "
+            "Devices already present are skipped. "
             "Saved notes can show the device name. Notifications keep it private.",
         )
         self.devices = SettingsToggle("New devices", bool(settings.get(network.SETTING)))
@@ -90,7 +90,19 @@ class EventSourcesPage(QWidget):
             else "Requires a version of roomkit-tools with network events.",
             self.devices,
         )
-        self.network = Delivery(settings, network.SETTING, rooms, background_only=True)
+        returns_key = network.SETTING + "_include_returns"
+        self.include_returns = SettingsToggle(
+            "Include returning devices", bool(settings.get(returns_key))
+        )
+        self.include_returns.setObjectName(returns_key)
+        self.include_returns.setEnabled(self.devices.isChecked() and network.available())
+        self.devices.toggled.connect(self.include_returns.setEnabled)
+        devices.add_row(
+            "Include returning devices",
+            "Only after a detected departure. A quick restart may go unnoticed.",
+            self.include_returns,
+        )
+        self.network = Delivery(settings, network.SETTING, rooms, source="device")
         self.network.setEnabled(self.devices.isChecked())
         self.devices.toggled.connect(self.network.setEnabled)
         devices.add_widget(self.network)
@@ -152,6 +164,7 @@ class EventSourcesPage(QWidget):
             **self.downloads.get_settings(),
             **self.folder.get_settings(),
             network.SETTING: self.devices.isChecked(),
+            network.SETTING + "_include_returns": self.include_returns.isChecked(),
             **self.network.get_settings(),
             **self.schedules.get_settings(),
         }

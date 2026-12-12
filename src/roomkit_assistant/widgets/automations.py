@@ -23,12 +23,12 @@ from PySide6.QtWidgets import (
 
 from roomkit_assistant import desktop_events, network_events, scheduled_events
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, TRIGGERS, Rule, rules
-from roomkit_assistant.event_sources import DESTINATION_MODES, MODES
+from roomkit_assistant.event_sources import DESTINATION_MODES
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.theme_live import bind_theme
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel
-from roomkit_assistant.widgets.settings.event_delivery import Delivery
+from roomkit_assistant.widgets.settings.event_delivery import Delivery, DeliverySource
 from roomkit_assistant.widgets.settings.schedules import ReminderTiming
 from roomkit_assistant.widgets.sliding_panel import SlidingPanel
 
@@ -54,6 +54,14 @@ def _available(trigger: str) -> bool:
     if trigger == TIMER:
         return scheduled_events.available()
     return True
+
+
+def _delivery_source(trigger: str) -> DeliverySource:
+    if trigger == DEVICE:
+        return "device"
+    if trigger == TIMER:
+        return "reminder"
+    return "file"
 
 
 class RuleForm(QWidget):
@@ -86,10 +94,22 @@ class RuleForm(QWidget):
         self.pdf = QCheckBox("PDFs only")
         self.pdf.setChecked(rule.pdf_only)
         self.network = _label(
-            "Use on trusted networks only. This checks your local network, then listens "
-            "for new devices. Devices already present and returns are skipped."
+            "Use on trusted networks only. Devices present when listening starts are skipped."
         )
-        for field in (self.folder, self.path, self.pdf, self.network):
+        self.include_returns = QCheckBox("Include returning devices")
+        self.include_returns.setChecked(rule.include_returns)
+        self.return_hint = _label(
+            "RoomKit must detect a departure first. A quick restart may go unnoticed."
+        )
+        self.include_returns.toggled.connect(self.return_hint.setVisible)
+        for field in (
+            self.folder,
+            self.path,
+            self.pdf,
+            self.network,
+            self.include_returns,
+            self.return_hint,
+        ):
             layout.addWidget(field)
         self.timing = None
         if TIMER in triggers:
@@ -103,11 +123,12 @@ class RuleForm(QWidget):
                 "rule_room": rule.room,
                 "rule_instruction": rule.instruction,
                 "rule_read_file": rule.read_file,
+                "rule_share_model": rule.share_model,
                 "conversation_memory": load_setting("conversation_memory"),
             },
             "rule",
             list(rooms.items()),
-            background_only=rule.trigger in (DEVICE, TIMER),
+            source=_delivery_source(rule.trigger),
             compact=True,
         )
         layout.addWidget(self.delivery)
@@ -128,23 +149,18 @@ class RuleForm(QWidget):
     def _trigger_changed(self) -> None:
         trigger = self.when.currentData()
         folder = trigger in (FOLDER, DOWNLOAD)
-        self.delivery.set_file_source(folder)
+        self.delivery.set_source(_delivery_source(trigger))
         self.folder.setVisible(folder)
         self.path.setVisible(folder)
         self.pdf.setVisible(trigger == DOWNLOAD)
         self.network.setVisible(trigger == DEVICE)
+        self.include_returns.setVisible(trigger == DEVICE)
+        self.return_hint.setVisible(trigger == DEVICE and self.include_returns.isChecked())
         if self.timing is not None:
             self.timing.setVisible(trigger == TIMER)
         if folder:
             default = desktop_events.default_downloads() if trigger == DOWNLOAD else None
             self.path.setText(self.paths[trigger] or str(default or "Choose a folder to watch."))
-        mode = self.delivery.mode
-        if not folder and mode.findData("live") != -1:
-            if mode.currentData() == "live":
-                mode.setCurrentIndex(mode.findData("activity"))
-            mode.removeItem(mode.findData("live"))
-        elif folder and mode.findData("live") == -1:
-            mode.addItem(MODES["live"], "live")
         self._live_hint()
 
     def _live_hint(self) -> None:
@@ -197,6 +213,8 @@ class RuleForm(QWidget):
             trigger == DOWNLOAD and self.pdf.isChecked(),
             instruction=instruction,
             read_file=values.get("rule_read_file", False),
+            include_returns=trigger == DEVICE and self.include_returns.isChecked(),
+            share_model=values.get("rule_share_model", False),
         )
 
 

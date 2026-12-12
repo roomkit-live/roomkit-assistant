@@ -152,9 +152,12 @@ def test_new_devices_start_off_and_never_offer_voice(qtbot, monkeypatch):
     page = EventSourcesPage(load_settings())
     qtbot.addWidget(page)
     assert not page.devices.isChecked()
+    assert not page.include_returns.isChecked() and not page.include_returns.isEnabled()
+    assert not page.network.share_model.isChecked()
     assert page.network.mode.findData("live") < 0
     assert not page.network.isEnabled()
     page.devices.click()
+    assert page.include_returns.isEnabled()
     assert page.network.isEnabled()
     assert page.get_settings()["network_events_mode"] == "notify"
     page.network.mode.setCurrentIndex(page.network.mode.findData("save"))

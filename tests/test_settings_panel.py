@@ -440,6 +440,8 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "desktop_events_folder_instruction",
         "desktop_events_folder_read_file",
         "network_events",
+        "network_events_include_returns",
+        "network_events_share_model",
         "network_events_mode",
         "network_events_room",
         "network_events_instruction",

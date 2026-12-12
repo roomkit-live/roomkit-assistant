@@ -136,7 +136,10 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
         if mode != "live":
             add(
                 network.SOURCE,
-                network.source,
+                network.DeviceWatch(
+                    include_returns=read(f"{network.SETTING}_include_returns") is True,
+                    share_model=mode == "task" and read(f"{network.SETTING}_share_model") is True,
+                ),
                 mode,
                 read(f"{network.SETTING}_room"),
                 "New device",
@@ -305,24 +308,34 @@ class EventSources(QObject):
             return None
         # Keep device names, file paths and contents out of Activity and the lock screen.
         filename = str(message.metadata.get("file", ""))
+        title = rule.title
         text = desktop.summary(rule.notice or filename)
+        if (
+            rule.channel == network.SOURCE
+            and message.report
+            and message.report.kind == "device_returned"
+        ):
+            title, text = "Device returned", network.RETURN_NOTICE
         room = rule.room
         if rule.mode == "task" and self._run_task is not None:
             path = None
+            labels = ""
+            if isinstance(rule.open_source, network.DeviceWatch) and rule.open_source.share_model:
+                labels = message.metadata.get("device_labels", "")
             if isinstance(rule.open_source, desktop.FolderWatch):
                 if not desktop.reported_name(filename):
                     return None
                 if rule.read_file:
                     path = rule.open_source.folder / filename
             try:
-                room = self._run_task(rule, TaskEvent(rule.title, text, path))
+                room = self._run_task(rule, TaskEvent(title, text, path, device_labels=labels))
             except (ValueError, sqlite3.Error, RuntimeError):
                 self.notification.emit(
                     "Event sources", "Could not start the task. Check the rule."
                 )
-        self.observed.emit(Observation(rule.channel, rule.title, text, room))
+        self.observed.emit(Observation(rule.channel, title, text, room))
         if rule.mode in ("notify", "save_notify"):
-            self.notification.emit(rule.title, text)
+            self.notification.emit(title, text)
         if rule.mode not in SAVE_MODES or self._engine._kit_store is None:
             return None
         if not await kit.store.room_exists(rule.room):

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 from roomkit_assistant.event_sources import DESTINATION_MODES, MODES, NEW_ROOM
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, SettingRow, label
+
+type DeliverySource = Literal["file", "device", "reminder"]
 
 _HINT = {
     "live": "Share with the assistant only during a personal Live conversation.",
@@ -27,22 +31,22 @@ class Delivery(QWidget):
         key: str,
         rooms: list[tuple[str, str]],
         *,
-        background_only: bool = False,
+        source: DeliverySource = "file",
         compact: bool = False,
     ) -> None:
         super().__init__()
         self.key = key
-        self.file_source = not background_only
+        self.source = source
         self._memory = bool(settings.get("conversation_memory", True))
         self.mode = QComboBox()
         self.mode.setObjectName(key + "_mode")
         for mode, title in MODES.items():
-            if mode == "live" and background_only:
+            if mode == "live" and source != "file":
                 continue
             self.mode.addItem(title, mode)
         self.mode.setCurrentIndex(
             self.mode.findData(
-                settings.get(key + "_mode", "notify" if background_only else "live")
+                settings.get(key + "_mode", "live" if source == "file" else "notify")
             )
         )
         self.room = QComboBox()
@@ -99,6 +103,11 @@ class Delivery(QWidget):
             "settingsHint",
         )
         fields.addWidget(self.access)
+        self.share_model = QCheckBox("Share device make and model with AI")
+        self.share_model.setChecked(settings.get(key + "_share_model") is True)
+        fields.addWidget(self.share_model)
+        self.device_hint = label("", "settingsHint")
+        fields.addWidget(self.device_hint)
         layout.addWidget(self.task)
         self.warning.setContentsMargins(20, 0, 20, 16)
         layout.addWidget(self.warning)
@@ -106,10 +115,18 @@ class Delivery(QWidget):
         self.room.currentIndexChanged.connect(self._update)
         self.instruction.textChanged.connect(self._update)
         self.read_file.toggled.connect(self._update)
+        self.share_model.toggled.connect(self._update)
         self._update()
 
-    def set_file_source(self, enabled: bool) -> None:
-        self.file_source = enabled
+    def set_source(self, source: DeliverySource) -> None:
+        self.source = source
+        live = self.mode.findData("live")
+        if source != "file" and live >= 0:
+            if self.mode.currentData() == "live":
+                self.mode.setCurrentIndex(self.mode.findData("activity"))
+            self.mode.removeItem(live)
+        elif source == "file" and live < 0:
+            self.mode.addItem(MODES["live"], "live")
         self._update()
 
     def set_memory(self, enabled: bool) -> None:
@@ -135,8 +152,15 @@ class Delivery(QWidget):
         self.hint.setText(hint)
         self.target.setVisible(mode in DESTINATION_MODES)
         self.task.setVisible(task)
-        self.read_file.setVisible(self.file_source)
-        self.access.setVisible(self.file_source and self.read_file.isChecked())
+        self.read_file.setVisible(self.source == "file")
+        self.access.setVisible(self.source == "file" and self.read_file.isChecked())
+        self.share_model.setVisible(self.source == "device")
+        self.device_hint.setVisible(self.source == "device")
+        self.device_hint.setText(
+            "Only the make and model are shared when available. These details are unverified."
+            if self.share_model.isChecked()
+            else "The assistant only knows that a device appeared or returned."
+        )
         warning = ""
         if mode in DESTINATION_MODES:
             if not self._memory:
@@ -154,6 +178,8 @@ class Delivery(QWidget):
             self.key + "_room": self.room.currentData() or "",
             self.key + "_instruction": self.instruction.toPlainText().strip() if task else "",
         }
-        if self.file_source:
+        if self.source == "file":
             result[self.key + "_read_file"] = task and self.read_file.isChecked()
+        elif self.source == "device":
+            result[self.key + "_share_model"] = task and self.share_model.isChecked()
         return result

@@ -7,10 +7,11 @@ import pytest
 from roomkit_assistant import network_events, scheduled_events
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, Rule, rules
 from roomkit_assistant.event_sources import NEW_ROOM, configured_sources
-from roomkit_assistant.settings import load_setting, save_settings
+from roomkit_assistant.settings import load_setting, load_settings, save_settings
 from roomkit_assistant.widgets.automations import Automations
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.conversation_home import ConversationSurface
+from roomkit_assistant.widgets.settings.event_sources_page import EventSourcesPage
 
 
 @pytest.fixture
@@ -77,9 +78,49 @@ def test_network_requires_explicit_save_and_excludes_live(panel, monkeypatch):
     assert load_setting("network_events_mode") == "notify"
 
 
+def test_device_options_round_trip_through_both_editors(panel, qtbot, monkeypatch):
+    monkeypatch.setattr(network_events, "_stream", object())
+    panel.open_rules(new=True)
+    form = panel.form
+    assert form.include_returns.isHidden()
+    choose(form.when, DEVICE)
+    assert form.include_returns.isVisible() and not form.include_returns.isChecked()
+    assert not form.delivery.share_model.isVisible()
+    form.include_returns.click()
+    choose(form.delivery.mode, "task")
+    assert form.delivery.share_model.isVisible() and not form.delivery.share_model.isChecked()
+    form.delivery.share_model.click()
+    form.delivery.instruction.setPlainText("Identify this device")
+    panel.save.click()
+    (rule,) = rules()
+    assert rule.include_returns and rule.share_model
+    assert "returns" in rule.summary({})[0]
+    assert configured_sources()[0].open_source == network_events.DeviceWatch(True, True)
+
+    settings = EventSourcesPage(load_settings())
+    qtbot.addWidget(settings)
+    assert settings.include_returns.isChecked() and settings.network.share_model.isChecked()
+    settings.include_returns.click()
+    save_settings(settings.get_settings())
+    panel.open_rules(DEVICE)
+    assert not panel.form.include_returns.isChecked()
+    assert panel.form.delivery.share_model.isChecked()
+    choose(panel.form.delivery.mode, "notify")
+    panel.save.click()
+    assert not rules()[0].share_model
+    assert configured_sources()[0].open_source == network_events.DeviceWatch()
+
+
 def test_edit_trigger_keeps_task_until_a_valid_replacement_is_saved(panel, monkeypatch, tmp_path):
     monkeypatch.setattr(network_events, "_stream", object())
-    original = Rule(DEVICE, "task", NEW_ROOM, instruction="What appeared?")
+    original = Rule(
+        DEVICE,
+        "task",
+        NEW_ROOM,
+        instruction="What appeared?",
+        include_returns=True,
+        share_model=True,
+    )
     original.save()
     panel.open_rules()
     panel._scroll.widget().findChild(KeyboardButton, "editRule").click()
@@ -101,6 +142,8 @@ def test_edit_trigger_keeps_task_until_a_valid_replacement_is_saved(panel, monke
         DOWNLOAD, "task", NEW_ROOM, str(tmp_path), instruction=original.instruction
     )
     assert not load_setting("network_events_instruction")
+    assert not load_setting("network_events_include_returns")
+    assert not load_setting("network_events_share_model")
     assert [source.channel for source in configured_sources()] == [DOWNLOAD]
 
 

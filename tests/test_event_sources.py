@@ -371,7 +371,8 @@ async def test_removing_a_reminder_stops_just_that_source(window):
     assert not kit.list_sources()
 
 
-async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch):
+@pytest.mark.parametrize("include_returns", [False, True])
+async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch, include_returns):
     from roomkit_assistant import network_events as network
 
     class Devices:
@@ -411,20 +412,27 @@ async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch):
     save_settings(
         {
             "network_events": True,
+            "network_events_include_returns": include_returns,
             "network_events_mode": "save_notify",
             "network_events_room": "home",
         }
     )
     sources.apply()
     await sources.sync()
-    await until(lambda: seen)
-    assert alerts == [("New device", network.NOTICE)]
-    assert seen == [("home", "New network device · Printer")]
+    await until(lambda: ("home", "New network device · Printer") in seen)
+    expected_alerts = [("New device", network.NOTICE)]
+    expected_notes = [("home", "New network device · Printer")]
+    if include_returns:
+        expected_alerts.insert(0, ("Device returned", network.RETURN_NOTICE))
+        expected_notes.insert(0, ("home", "Device returned · Printer"))
+    assert alerts == expected_alerts
+    assert seen == expected_notes
     assert not model.calls
     reports = [e for e in await kit.store.list_events("home") if e.type == EventType.REPORT]
-    assert len(reports) == 1
-    assert "192.0.2.20" not in reports[0].model_dump_json()
-    assert "internal-id" not in reports[0].model_dump_json()
+    assert len(reports) == len(expected_notes)
+    for report in reports:
+        assert "192.0.2.20" not in report.model_dump_json()
+        assert "internal-id" not in report.model_dump_json()
     sources.apply()
     await sources.sync()
     assert Devices.opens == 1
@@ -694,7 +702,11 @@ async def test_event_task_uses_selected_room_without_file_access_and_pauses_when
     assert not rules()
 
 
-async def test_device_task_gets_only_a_generic_observation(window, monkeypatch):
+@pytest.mark.parametrize("include_returns", [False, True])
+@pytest.mark.parametrize("share_model", [False, True])
+async def test_device_task_only_gets_opted_in_labels(
+    window, monkeypatch, include_returns, share_model
+):
     from roomkit_assistant import network_events as network
     from roomkit_assistant.automations import DEVICE, Rule
     from roomkit_assistant.event_sources import NEW_ROOM
@@ -705,10 +717,17 @@ async def test_device_task_gets_only_a_generic_observation(window, monkeypatch):
             return cls()
 
         async def __aiter__(self):
-            yield {
-                "kind": "device_appeared",
-                "device": {"name": "untrusted label", "address": "192.0.2.20"},
+            device = {
+                "name": "untrusted label",
+                "address": "192.0.2.20",
+                "ids": ["internal-id"],
+                "manufacturer": "Google",
+                "model": "Home Mini",
             }
+            yield {"kind": "device_left", "device": device}
+            yield {"kind": "device_returned", "device": device}
+            if not include_returns:
+                yield {"kind": "device_appeared", "device": device}
             await asyncio.Event().wait()
 
         def close(self):
@@ -719,12 +738,30 @@ async def test_device_task_gets_only_a_generic_observation(window, monkeypatch):
     monkeypatch.setattr(
         "roomkit_assistant.conversation_tasks.create_ai_provider", lambda *a, **kw: model
     )
-    Rule(DEVICE, "task", NEW_ROOM, instruction="Offer setup help").save()
+    Rule(
+        DEVICE,
+        "task",
+        NEW_ROOM,
+        instruction="Offer setup help",
+        include_returns=include_returns,
+        share_model=share_model,
+    ).save()
+    observations = []
+    window.event_sources.observed.connect(observations.append)
     window.event_sources.start()
     await until(lambda: model.calls and not window._engine.conversation_tasks._running)
     (request,) = model.calls
-    assert network.NOTICE in request.system_prompt
-    assert "untrusted label" not in str(request) and "192.0.2.20" not in str(request)
+    (event,) = observations
+    assert event.title == ("Device returned" if include_returns else "New device")
+    assert event.detail == (network.RETURN_NOTICE if include_returns else network.NOTICE)
+    assert event.detail in request.system_prompt
+    for private in ("untrusted label", "192.0.2.20", "internal-id"):
+        assert private not in str(request)
+    for label in ("Google", "Home Mini"):
+        assert (label in request.system_prompt) == share_model
+        assert label not in str(event)
+        assert label not in window._history.store.get(event.room).title
+    assert "untrusted data" in request.system_prompt
     assert not request.tools and not window._engine._session_kit
 
 

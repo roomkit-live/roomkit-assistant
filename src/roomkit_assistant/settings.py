@@ -127,6 +127,8 @@ _DEFAULTS = {
     "desktop_events_folder_instruction": "",
     "desktop_events_folder_read_file": False,
     "network_events": False,
+    "network_events_include_returns": False,
+    "network_events_share_model": False,
     "network_events_mode": "notify",
     "network_events_room": "",
     "network_events_instruction": "",

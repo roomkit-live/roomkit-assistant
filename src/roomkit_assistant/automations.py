@@ -35,6 +35,8 @@ class Rule:
     reminder: dict | None = None
     instruction: str = ""
     read_file: bool = False
+    include_returns: bool = False
+    share_model: bool = False
 
     @property
     def channel(self) -> str:
@@ -51,8 +53,11 @@ class Rule:
                 info = f"Next · {at:%a, %b %d at %H:%M}"
             else:
                 info = "No upcoming reminder"
-        elif self.trigger == DEVICE and not network.available():
-            info = "Network events unavailable"
+        elif self.trigger == DEVICE:
+            if self.include_returns:
+                title = "A device appears or returns"
+            if not network.available():
+                info = "Network events unavailable"
         elif self.trigger in (DOWNLOAD, FOLDER):
             if self.pdf_only:
                 title = "A PDF finishes downloading"
@@ -103,6 +108,9 @@ class Rule:
         }
         if self.trigger in (DOWNLOAD, FOLDER):
             changes[f"{key}_read_file"] = self.mode == "task" and not remove and self.read_file
+        if self.trigger == DEVICE:
+            changes[f"{key}_include_returns"] = not remove and self.include_returns
+            changes[f"{key}_share_model"] = self.mode == "task" and not remove and self.share_model
         if self.trigger == DOWNLOAD:
             changes[files.DOWNLOADS_FOLDER_SETTING] = self.folder
             changes[PDF_SETTING] = self.pdf_only
@@ -128,6 +136,8 @@ def rules() -> list[Rule]:
                 trigger == DOWNLOAD and bool(load_setting(PDF_SETTING)),
                 instruction=load_setting(f"{key}_instruction"),
                 read_file=trigger in (DOWNLOAD, FOLDER) and load_setting(f"{key}_read_file"),
+                include_returns=trigger == DEVICE and load_setting(f"{key}_include_returns"),
+                share_model=trigger == DEVICE and load_setting(f"{key}_share_model"),
             )
         )
     for item in reminders.definitions(load_setting(reminders.SETTING)):
