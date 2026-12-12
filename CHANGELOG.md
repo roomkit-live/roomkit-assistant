@@ -23,6 +23,11 @@ Each released section is the source for that version's GitHub release notes.
   about new devices and deliver one-time, interval or cron reminders to
   individual conversations. Neither source starts a voice session.
 
+### Fixed
+- **Notify me** and **Save and notify** now show a silent banner when the
+  desktop notification service is unavailable, including on macOS when
+  launched from an unbundled Python interpreter. Click it to open **Activity**.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

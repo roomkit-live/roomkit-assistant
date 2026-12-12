@@ -459,6 +459,14 @@ change them. These settings edit the same rules as **Automations** and apply whe
 The last four options work while the app runs, even with its window closed
 to the tray. They never start Live or call a model. Background folder notices use
 file names only. The system may show notifications on the lock screen.
+
+If desktop notifications are unavailable, as can happen when running from
+`uv` on macOS, **Notify me** and **Save and notify** show a silent RoomKit
+banner for five seconds. It leaves keyboard focus where it is. Click the
+banner to open **Activity**, or click the × to close just the banner.
+The banner is outside the system notification center and its Focus settings.
+Choose **Keep in Activity** to avoid banners.
+
 Saving needs **Remember conversations** in Privacy & memory and a saved
 conversation. If you delete that conversation, choose another one to resume.
 Silent reports stay out of the assistant's context.

@@ -40,7 +40,17 @@ def saved(room):
     )
 
 
-async def test_notify_in_tray_pdf_filter_no_turn_and_reload(window, tmp_path):
+async def test_notify_in_tray_pdf_filter_no_turn_and_reload(
+    window, tmp_path, monkeypatch, qtbot, qapp
+):
+    from roomkit_assistant.app import _wire_tray_and_dictation
+    from roomkit_assistant.tray import TrayService
+
+    monkeypatch.setattr("roomkit_assistant.tray.QSystemTrayIcon.show", lambda self: None)
+    monkeypatch.setattr("roomkit_assistant.tray._has_notification_host", lambda: False)
+    tray = TrayService(window)
+    log = _wire_tray_and_dictation(qapp, window, window._stt, tray)
+    qtbot.addWidget(log)
     (tmp_path / "old.pdf").write_text("old")
     save_settings(
         {
@@ -57,12 +67,23 @@ async def test_notify_in_tray_pdf_filter_no_turn_and_reload(window, tmp_path):
     await sources.sync()
     kit = window._engine._kit
     await until(lambda: kit.list_sources().get("desktop-downloads") == SourceStatus.CONNECTED)
+    window.show()
     window.close()
     (tmp_path / "skip.txt").write_text("no")
     (tmp_path / "x.pdf.part").write_text("partial")
     (tmp_path / "done.PDF").write_text("done")
     await until(lambda: alerts)
     assert alerts == [("Download finished", "done.PDF")]
+    banner = tray._event_banner
+    qtbot.addWidget(banner)
+    assert banner.isVisible() and not window.isVisible()
+    assert banner.title.text() == "Download finished"
+    assert banner.detail.text() == "done.PDF"
+    qtbot.mouseClick(banner.open_activity, Qt.LeftButton)
+    assert not banner.isVisible() and window.isVisible()
+    inbox = window._agent_activity.inbox
+    assert inbox.isVisible() and inbox.items.count() == 1
+    assert "done.PDF" in inbox.detail.toPlainText()
     assert window._engine.state == EngineState.IDLE
     assert window._history.store.list() == []
     assert window._engine._session_kit is None

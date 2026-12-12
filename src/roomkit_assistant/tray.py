@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Slot
+from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from roomkit_assistant.component_installer import quit_app
 from roomkit_assistant.icons import svg_icon
+from roomkit_assistant.widgets.event_banner import EventBanner
 
 logger = logging.getLogger(__name__)
 
@@ -47,11 +49,29 @@ def _icon_with_dot(base_icon: QIcon, color: str, size: int = 64) -> QIcon:
     return QIcon(pixmap)
 
 
+def _has_notification_host() -> bool:
+    if not QSystemTrayIcon.isSystemTrayAvailable() or not QSystemTrayIcon.supportsMessages():
+        return False
+    if sys.platform != "darwin":
+        return True
+    # The Cocoa plugin advertises message support even when its native
+    # notification center is nil, as with Python launched directly via uv.
+    try:
+        from AppKit import NSUserNotificationCenter
+
+        return NSUserNotificationCenter.defaultUserNotificationCenter() is not None
+    except (ImportError, AttributeError):
+        return bool(getattr(sys, "frozen", False))
+
+
 class TrayService(QObject):
     """Manages a ``QSystemTrayIcon`` showing dictation and session status."""
 
+    activity_requested = Signal()
+
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._event_banner: EventBanner | None = None
 
         self._recording = False
         self._session_active = False
@@ -161,7 +181,15 @@ class TrayService(QObject):
 
     @Slot(str, str)
     def on_event(self, title: str, detail: str) -> None:
-        self._tray.showMessage(title, detail, QSystemTrayIcon.MessageIcon.Information, 5000)
+        if _has_notification_host():
+            logger.info("Event notification requested from the system tray")
+            self._tray.showMessage(title, detail, QSystemTrayIcon.MessageIcon.Information, 5000)
+            return
+        if self._event_banner is None:
+            self._event_banner = EventBanner()
+            self._event_banner.activated.connect(self.activity_requested.emit)
+        logger.info("Showing local event banner because native notifications are unavailable")
+        self._event_banner.present(title, detail)
 
     @Slot(str)
     def on_error(self, message: str) -> None:

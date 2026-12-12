@@ -299,6 +299,9 @@ def _wire_tray_and_dictation(
     )
     window._engine.acp_result.connect(tray.on_agent_result)
     tray.show_action.triggered.connect(_show_window)
+    window.event_sources.notification.connect(tray.on_event)
+    tray.activity_requested.connect(_show_window)
+    tray.activity_requested.connect(window._agent_activity.open_activity)
     tray.dictate_action.triggered.connect(stt.toggle_recording)
 
     dictation_log = DictationLog()
@@ -492,7 +495,6 @@ def main() -> None:
     # The call stops hearing the user through roomkit microphone only when the app quits.
     app.aboutToQuit.connect(window._call_relay.close)
     _start_update_check(window)
-    window.event_sources.notification.connect(tray.on_event)
     window.event_sources.start()
     sigint_timer = _quit_on_sigint(app)  # noqa: F841
 
