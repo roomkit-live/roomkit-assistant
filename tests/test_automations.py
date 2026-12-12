@@ -90,24 +90,28 @@ def test_device_options_round_trip_through_both_editors(panel, qtbot, monkeypatc
     choose(form.delivery.mode, "task")
     assert form.delivery.share_model.isVisible() and not form.delivery.share_model.isChecked()
     form.delivery.share_model.click()
+    assert not form.delivery.share_services.isChecked()
+    form.delivery.share_services.click()
     form.delivery.instruction.setPlainText("Identify this device")
     panel.save.click()
     (rule,) = rules()
-    assert rule.include_returns and rule.share_model
+    assert rule.include_returns and rule.share_model and rule.share_services
     assert "returns" in rule.summary({})[0]
-    assert configured_sources()[0].open_source == network_events.DeviceWatch(True, True)
+    assert configured_sources()[0].open_source == network_events.DeviceWatch(True, True, True)
 
     settings = EventSourcesPage(load_settings())
     qtbot.addWidget(settings)
     assert settings.include_returns.isChecked() and settings.network.share_model.isChecked()
+    assert settings.network.share_services.isChecked()
     settings.include_returns.click()
     save_settings(settings.get_settings())
     panel.open_rules(DEVICE)
     assert not panel.form.include_returns.isChecked()
     assert panel.form.delivery.share_model.isChecked()
+    assert panel.form.delivery.share_services.isChecked()
     choose(panel.form.delivery.mode, "notify")
     panel.save.click()
-    assert not rules()[0].share_model
+    assert not rules()[0].share_model and not rules()[0].share_services
     assert configured_sources()[0].open_source == network_events.DeviceWatch()
 
 

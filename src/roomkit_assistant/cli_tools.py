@@ -28,6 +28,7 @@ from roomkit_assistant.cli_tools_config import (
     tool_timeout,
 )
 from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
+from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,9 @@ HELP_BYTE_CAP = 64_000
 # with --limit. Truncation says so explicitly rather than lying by omission.
 OUTPUT_CAP = 8_000
 
-_BUILTIN_NAMES = frozenset(t["name"] for t in BUILTIN_TOOLS) | frozenset(DESKTOP_TOOL_NAMES)
+_BUILTIN_NAMES = frozenset(t["name"] for t in BUILTIN_TOOLS) | frozenset(
+    (*DESKTOP_TOOL_NAMES, *NETWORK_TOOL_NAMES)
+)
 
 # Deliberately names no real command: this text goes into EVERY declared
 # tool's description, so a concrete example from one CLI would be nonsense in

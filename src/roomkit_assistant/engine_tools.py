@@ -14,7 +14,7 @@ import sqlite3
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from roomkit_assistant import desktop_context
+from roomkit_assistant import desktop_context, network_tools
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cleanup import cleanup_stale_fds
@@ -83,6 +83,7 @@ class ToolMixin:
     _memory_recap: str
     _session_settings: dict
     _desktop_context: desktop_context.DesktopContext | None
+    _network: dict[str, Any]
     _ai_channel: Any
     _channel: Any
     _session: Any
@@ -188,6 +189,8 @@ class ToolMixin:
             if name == desktop_context.TOOL_NAME and not failed:
                 # The tool row is saved with the transcript. Keep the snapshot out of it.
                 text = '{"status": "Desktop context checked"}'
+            if name in network_tools.NETWORK_TOOL_NAMES and not failed:
+                text = '{"status": "Local network checked"}'
             self._show_tool_result(ToolResult(call.id, "failed" if failed else "completed", text))
             return output
 
@@ -247,6 +250,8 @@ class ToolMixin:
             return context.snapshot()
         if serves(name):
             return await self._call_desktop_tool(name, arguments)
+        if name in network_tools.NETWORK_TOOL_NAMES:
+            return await self._call_network_tool(name, arguments)
         for tools in (self._files, self._web):  # type: ignore[attr-defined]
             if tools is not None and tools.serves(name):
                 return await self._call_roomkit_tool(tools.call, name, arguments)
@@ -269,6 +274,32 @@ class ToolMixin:
             acp = self._acp  # type: ignore[attr-defined]
             return json.dumps(acp.models_in(room) if acp and room == self._room_id else [])
         return None
+
+    async def _call_network_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutput:
+        from roomkit.tools.context import current_tool_call, current_tool_room_id
+
+        adapter = self._network.get(name)
+        if adapter is None:
+            return '{"error": "Unknown tool"}'
+
+        def allowed() -> bool:
+            return (
+                self._network.get(name) is adapter
+                and not self.in_call
+                and current_tool_room_id() == self._room_id
+                and network_tools.still_enabled(name)
+            )
+
+        if not allowed():
+            return '{"error": "Unknown tool"}'
+        result = await self._call_roomkit_tool(adapter.handler, name, arguments)
+        # The adapter also supplies a structured inventory for host UIs. We only
+        # need its model-facing text, never the extra device IDs on tool events.
+        if call := current_tool_call():
+            call.structured_content = None
+        if not allowed():
+            return '{"error": "Network access ended"}'
+        return result
 
     async def _recall_conversations(self, arguments: dict[str, Any]) -> str:
         """Search every conversation in the history but this session's words

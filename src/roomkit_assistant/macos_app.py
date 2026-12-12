@@ -64,6 +64,9 @@ def prepare_app(python: Path, bundle: Path) -> Path:
         "NSMicrophoneUsageDescription": (
             "roomkit assistant needs microphone access for voice conversations."
         ),
+        "NSLocalNetworkUsageDescription": (
+            "roomkit assistant looks for devices when you enable network tools or events."
+        ),
         "RoomKitPythonPath": str(source),
         "RoomKitPythonMtime": stat.st_mtime_ns,
         "RoomKitPythonSize": stat.st_size,

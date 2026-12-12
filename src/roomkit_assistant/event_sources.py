@@ -139,6 +139,8 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
                 network.DeviceWatch(
                     include_returns=read(f"{network.SETTING}_include_returns") is True,
                     share_model=mode == "task" and read(f"{network.SETTING}_share_model") is True,
+                    share_services=mode == "task"
+                    and read(f"{network.SETTING}_share_services") is True,
                 ),
                 mode,
                 read(f"{network.SETTING}_room"),
@@ -319,8 +321,8 @@ class EventSources(QObject):
         room = rule.room
         if rule.mode == "task" and self._run_task is not None:
             path = None
-            labels = ""
-            if isinstance(rule.open_source, network.DeviceWatch) and rule.open_source.share_model:
+            labels = None
+            if isinstance(rule.open_source, network.DeviceWatch):
                 labels = message.metadata.get("device_labels", "")
             if isinstance(rule.open_source, desktop.FolderWatch):
                 if not desktop.reported_name(filename):

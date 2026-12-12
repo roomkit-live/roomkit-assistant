@@ -80,6 +80,18 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("copy", "Files", "Copy", "Copy a file or a folder, never overwriting."),
     ToolEntry("make_directory", "Files", "New folder", "Make a folder."),
     ToolEntry("trash", "Files", "Move to the Trash", "Nothing is deleted for good."),
+    ToolEntry(
+        "network_devices",
+        "Local network",
+        "List devices",
+        "Find devices that announce themselves, such as speakers, TVs and printers.",
+    ),
+    ToolEntry(
+        "network_check",
+        "Local network",
+        "Check network settings",
+        "Review what devices announce and explain settings worth checking.",
+    ),
     ToolEntry("web_search", "Web", "Search the web", "Look something up on the web."),
     ToolEntry("web_fetch", "Web", "Read web pages", "A page's text, from its address."),
 )

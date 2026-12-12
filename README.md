@@ -313,6 +313,12 @@ environment variables and other advanced options in a disclosure below the main 
 An MCP server's page also says whether its skills and the instructions it publishes on
 using its tools reach the assistant (both on by default).
 
+To ask which devices are on your home network, turn on **Settings →
+Integrations → Tools → Local network → Allow network tools**. This lets
+your conversation model receive device names, addresses, models and
+services. Use it only on trusted networks. Device automations have their
+own sharing options.
+
 Open the conversation sidebar and choose **Automations → New automation**
 to make a rule. For example, choose **A download finishes**, turn on **PDFs
 only**, then select **Keep in Activity**. The next PDF appears under

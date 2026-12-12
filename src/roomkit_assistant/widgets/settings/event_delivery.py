@@ -87,7 +87,7 @@ class Delivery(QWidget):
         self.task.setObjectName("taskOptions")
         fields = QVBoxLayout(self.task)
         fields.setContentsMargins(*((0, 0, 0, 0) if compact else (20, 0, 20, 12)))
-        fields.setSpacing(8)
+        fields.setSpacing(6 if compact else 8)
         fields.addWidget(label("Task instructions", "step"))
         self.instruction = QPlainTextEdit()
         self.instruction.setAccessibleName("Task instructions")
@@ -106,6 +106,9 @@ class Delivery(QWidget):
         self.share_model = QCheckBox("Share device make and model with AI")
         self.share_model.setChecked(settings.get(key + "_share_model") is True)
         fields.addWidget(self.share_model)
+        self.share_services = QCheckBox("Share advertised services with AI")
+        self.share_services.setChecked(settings.get(key + "_share_services") is True)
+        fields.addWidget(self.share_services)
         self.device_hint = label("", "settingsHint")
         fields.addWidget(self.device_hint)
         layout.addWidget(self.task)
@@ -116,6 +119,7 @@ class Delivery(QWidget):
         self.instruction.textChanged.connect(self._update)
         self.read_file.toggled.connect(self._update)
         self.share_model.toggled.connect(self._update)
+        self.share_services.toggled.connect(self._update)
         self._update()
 
     def set_source(self, source: DeliverySource) -> None:
@@ -155,9 +159,12 @@ class Delivery(QWidget):
         self.read_file.setVisible(self.source == "file")
         self.access.setVisible(self.source == "file" and self.read_file.isChecked())
         self.share_model.setVisible(self.source == "device")
+        self.share_services.setVisible(self.source == "device")
         self.device_hint.setVisible(self.source == "device")
         self.device_hint.setText(
-            "Only the make and model are shared when available. These details are unverified."
+            "Services can suggest what a device does."
+            if self.share_services.isChecked()
+            else "Only the make and model are shared when available. These details are unverified."
             if self.share_model.isChecked()
             else "The assistant only knows that a device appeared or returned."
         )
@@ -182,4 +189,5 @@ class Delivery(QWidget):
             result[self.key + "_read_file"] = task and self.read_file.isChecked()
         elif self.source == "device":
             result[self.key + "_share_model"] = task and self.share_model.isChecked()
+            result[self.key + "_share_services"] = task and self.share_services.isChecked()
         return result

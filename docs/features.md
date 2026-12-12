@@ -363,6 +363,16 @@ enrolled with this model) it answers no one, and the chat says why.
   Settings → Integrations → Tools names (Downloads, Desktop and Documents by default);
   a path anywhere else (`~/.ssh`, the rest of the home folder) is refused before
   anything is read. Background tasks get them. (`file_tools.py`)
+- **Local network** (roomkit-tools) requires **Settings → Integrations → Tools →
+  Allow network tools**, which starts off. In a personal text or Live conversation,
+  **List devices** (`network_devices`) lists devices that answer Bonjour or UPnP.
+  **Check network settings** (`network_check`) reviews the settings they advertise.
+  Both run on demand, accept no target and leave optional device probes off.
+  Devices that are asleep or do not advertise may be missing. Only allow this
+  on trusted networks. Names, models, addresses and advertised services can
+  reach your conversation model, including a cloud provider. Joined calls and
+  background tasks have no access. These switches are independent of device
+  automations. (`network_tools.py`)
 - **Web tools** (roomkit-tools): search the web (Exa without an account, or OpenAI's web
   search with the Providers key) and read a public page. Background tasks get them, to
   look things up while the conversation goes on. (`web_tools.py`)
@@ -486,7 +496,7 @@ model charges. Earlier events are not replayed.
 Choose **New conversation** for a separate thread per event, or a saved
 conversation to keep answers together and use its recent messages as context.
 The model receives a file name, a generic device arrival or return notice,
-or the reminder label. You can opt in to sharing the device make and model.
+or the reminder label. You can opt in to sharing the make and model or advertised services.
 Device names, addresses and identifiers stay out of the trigger. The answer
 is written silently. **Activity → Agent tasks** shows the triggering event,
 progress and result. **Stop task** cancels that run. Removing the rule stops
@@ -566,8 +576,12 @@ device several times before considering it absent.
 
 For **Run a task**, **Share device make and model with AI** sends the
 manufacturer and model, if advertised, to your selected model. The device
-supplies these details and they may be inaccurate. This option and
-**Include returning devices** are independent and both start off.
+supplies these details and they may be inaccurate. **Share advertised
+services with AI** lets the model see up to eight service labels or DNS-SD
+types for that device. A service like Google Cast can suggest a use even
+when the device reports no model. These options and **Include returning
+devices** are independent and start off. The task does not get the inventory
+of other devices or the ability to query the network.
 
 A desktop notification leaves out the device name. A silent note in your
 chosen conversation can show the device's name or model. The app does not

@@ -46,7 +46,7 @@ class TaskEvent:
     title: str
     detail: str
     file: Path | None = None
-    device_labels: str = ""
+    device_labels: str | None = None
 
     @property
     def label(self) -> str:
@@ -133,6 +133,12 @@ class ConversationTasks(QObject):
             from roomkit.tools import fence
 
             data = event.label
+            if event.device_labels is not None:
+                context += (
+                    "\n\nOnly the device details below are available. Services can suggest a use "
+                    "but cannot confirm a device's identity. If identification is uncertain, "
+                    "say so briefly. An arrival alone is no evidence of a problem."
+                )
             if event.device_labels:
                 data += "\nSelf-reported device labels (unverified): " + event.device_labels
             context += (

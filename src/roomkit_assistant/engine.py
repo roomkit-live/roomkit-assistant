@@ -28,7 +28,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from roomkit_assistant import desktop_context
+from roomkit_assistant import desktop_context, network_tools
 from roomkit_assistant.acp_model import MODEL_TOOL
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.audio_focus import SETTING_KEYS as AUDIO_FOCUS_SETTINGS
@@ -326,6 +326,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # engine refuses even when a model calls one by its name.
         self._files: Any = None
         self._web: Any = None
+        self._network: dict[str, Any] = {}
         self._disabled_tools: frozenset[str] = frozenset()
         # Why the live session cannot take an image the user shares, "" when
         # it can: its model sees (Voice Channel), its voice injects (realtime).
@@ -981,6 +982,15 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
         builtin += await self._open_file_and_web_tools(settings, off)
+        self._network = {}
+        if settings.get(network_tools.SETTING) is True and not self.in_call:
+            try:
+                adapters = network_tools.adapters(off)
+                builtin += [{"type": "function", **tool.definition} for tool in adapters.values()]
+                self._network = adapters
+            except Exception:
+                logger.exception("Network tools not declared")
+                self.session_notice.emit("Local network tools are unavailable.")
         # An MCP tool named like an app tool is dropped even when the user
         # turned that tool off: the name stays the app's.
         mcp_tools, dropped = reachable_mcp_tools(builtin, cli_tools, mcp_tools)
@@ -1259,6 +1269,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._channel = None
         self._files = None
         self._web = None
+        self._network = {}
         self._disabled_tools = frozenset()
         self._live_images_reason = ""
         self._text_ready = False

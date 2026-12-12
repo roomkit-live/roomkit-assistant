@@ -96,6 +96,14 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "agreed to.",
     ),
     (
+        frozenset({"network_devices"}),
+        "List devices announcing themselves on the local network.",
+    ),
+    (
+        frozenset({"network_check"}),
+        "Review local devices’ advertised settings and suggest what to check.",
+    ),
+    (
         frozenset({"web_search", "web_fetch"}),
         "The web: search it, read a page.",
     ),

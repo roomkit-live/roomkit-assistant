@@ -113,6 +113,7 @@ _DEFAULTS = {
     # The folders the file tools reach (file_tools.py): a JSON array of paths,
     # empty for Downloads, Desktop and Documents.
     "file_tool_folders": "",
+    "network_tools_enabled": False,
     # Existing sources stay scoped to Live until the user opts into background delivery.
     "desktop_events_downloads": False,
     "desktop_events_downloads_folder": "",
@@ -129,6 +130,7 @@ _DEFAULTS = {
     "network_events": False,
     "network_events_include_returns": False,
     "network_events_share_model": False,
+    "network_events_share_services": False,
     "network_events_mode": "notify",
     "network_events_room": "",
     "network_events_instruction": "",

@@ -487,6 +487,13 @@ PAGE_SPECS = (
                 (("tabs", 3),),
             ),
             SearchTarget(
+                "Local network tools",
+                "network_devices network_check réseau local appareils diagnostic "
+                "Bonjour mDNS UPnP Google Home Cast",
+                "tools.network_access",
+                (("tabs", 3),),
+            ),
+            SearchTarget(
                 "Event sources",
                 "events desktop notifications conversation downloads téléchargements dossier "
                 "événements sources pdf silent live",

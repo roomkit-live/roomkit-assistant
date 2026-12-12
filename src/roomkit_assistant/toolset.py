@@ -18,6 +18,7 @@ from typing import Any
 
 from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES
+from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 
 # session_info truncates for display anyway; this just keeps a seeded --help
 # blob (tens of KB) from crossing the Qt signal once per tool.
@@ -54,6 +55,7 @@ SESSION_TOOLS = frozenset(
         "coding_task_models",
         *DESKTOP_TOOL_NAMES,
         *FILE_CHANGE_TOOL_NAMES,
+        *NETWORK_TOOL_NAMES,
     }
 )
 
@@ -196,6 +198,7 @@ def reachable_mcp_tools(
     """
     taken = {t["name"] for t in (*builtin, *cli)}
     taken.add("get_desktop_context")  # reserved even when sharing is off
+    taken.update(NETWORK_TOOL_NAMES)
     kept: list[dict] = []
     dropped: list[str] = []
     for tool in mcp:

@@ -704,8 +704,9 @@ async def test_event_task_uses_selected_room_without_file_access_and_pauses_when
 
 @pytest.mark.parametrize("include_returns", [False, True])
 @pytest.mark.parametrize("share_model", [False, True])
+@pytest.mark.parametrize("share_services", [False, True])
 async def test_device_task_only_gets_opted_in_labels(
-    window, monkeypatch, include_returns, share_model
+    window, monkeypatch, include_returns, share_model, share_services
 ):
     from roomkit_assistant import network_events as network
     from roomkit_assistant.automations import DEVICE, Rule
@@ -721,13 +722,28 @@ async def test_device_task_only_gets_opted_in_labels(
                 "name": "untrusted label",
                 "address": "192.0.2.20",
                 "ids": ["internal-id"],
-                "manufacturer": "Google",
-                "model": "Home Mini",
+                "manufacturer": None,
+                "model": "Google Nest Hub Max",
+                "services": [{"kind": "_googlecast._tcp", "label": "Google Cast", "port": 8009}],
             }
             yield {"kind": "device_left", "device": device}
             yield {"kind": "device_returned", "device": device}
             if not include_returns:
-                yield {"kind": "device_appeared", "device": device}
+                yield {
+                    "kind": "device_appeared",
+                    "device": {
+                        **device,
+                        "model": None,
+                        "services": [
+                            {
+                                "kind": "_spotify-social-listening._tcp",
+                                "label": None,
+                                "port": 42087,
+                            },
+                            {"kind": "internal-id._service._tcp.local", "label": None},
+                        ],
+                    },
+                }
             await asyncio.Event().wait()
 
         def close(self):
@@ -745,6 +761,7 @@ async def test_device_task_only_gets_opted_in_labels(
         instruction="Offer setup help",
         include_returns=include_returns,
         share_model=share_model,
+        share_services=share_services,
     ).save()
     observations = []
     window.event_sources.observed.connect(observations.append)
@@ -755,10 +772,14 @@ async def test_device_task_only_gets_opted_in_labels(
     assert event.title == ("Device returned" if include_returns else "New device")
     assert event.detail == (network.RETURN_NOTICE if include_returns else network.NOTICE)
     assert event.detail in request.system_prompt
-    for private in ("untrusted label", "192.0.2.20", "internal-id"):
+    for private in ("untrusted label", "192.0.2.20", "internal-id", "42087", "8009"):
         assert private not in str(request)
-    for label in ("Google", "Home Mini"):
-        assert (label in request.system_prompt) == share_model
+    for label, expected in (
+        ("Google Nest Hub Max", share_model and include_returns),
+        ("Google Cast", share_services and include_returns),
+        ("_spotify-social-listening._tcp", share_services and not include_returns),
+    ):
+        assert (label in request.system_prompt) == expected
         assert label not in str(event)
         assert label not in window._history.store.get(event.room).title
     assert "untrusted data" in request.system_prompt

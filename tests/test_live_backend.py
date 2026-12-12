@@ -17,6 +17,7 @@ from roomkit_assistant.file_tools import FILE_TOOL_NAMES
 from roomkit_assistant.image_generation import GENERATE_IMAGE_TOOL
 from roomkit_assistant.live_backend import BACKEND_INSTRUCTIONS, describe_tools
 from roomkit_assistant.memory import RECALL_TOOL
+from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 from roomkit_assistant.realtime_providers import build_realtime_provider
 from roomkit_assistant.toolset import ToolSet
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
@@ -56,7 +57,7 @@ def test_every_builtin_has_its_words():
     names = {
         t["name"] for t in (*BUILTIN_TOOLS, RECALL_TOOL, GENERATE_IMAGE_TOOL, DESKTOP_CONTEXT_TOOL)
     }
-    app_tools = {*DESKTOP_TOOL_NAMES, *FILE_TOOL_NAMES, *WEB_TOOL_NAMES}
+    app_tools = {*DESKTOP_TOOL_NAMES, *FILE_TOOL_NAMES, *WEB_TOOL_NAMES, *NETWORK_TOOL_NAMES}
     assert names | app_tools == described
 
 

@@ -26,6 +26,22 @@ def test_every_tool_starts_on(page):
     assert json.loads(page.get_settings()["disabled_tools"]) == []
 
 
+def test_network_tools_require_separate_consent(page, qtbot):
+    assert not page.network_access.isChecked()
+    assert not page.toggles["network_devices"].isEnabled()
+    assert not page.toggles["network_check"].isEnabled()
+    page.network_access.click()
+    assert page.toggles["network_devices"].isEnabled()
+    page.toggles["network_check"].click()
+    save_settings(page.get_settings())
+    reloaded = ToolsPage(load_settings())
+    qtbot.addWidget(reloaded)
+    assert reloaded.network_access.isChecked()
+    assert reloaded.toggles["network_devices"].isChecked()
+    assert not reloaded.toggles["network_check"].isChecked()
+    assert not load_settings()["network_events"]
+
+
 def test_a_tool_turned_off_stays_off_after_a_save_and_reload(qapp, page):
     page.toggles["web_search"].setChecked(False)
     page.toggles["clipboard_paste"].setChecked(False)

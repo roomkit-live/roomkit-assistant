@@ -94,22 +94,15 @@ class RuleForm(QWidget):
         self.pdf = QCheckBox("PDFs only")
         self.pdf.setChecked(rule.pdf_only)
         self.network = _label(
-            "Use on trusted networks only. Devices present when listening starts are skipped."
+            "Use on trusted networks only. Devices already present are skipped. "
+            "A quick restart can go unnoticed."
         )
         self.include_returns = QCheckBox("Include returning devices")
         self.include_returns.setChecked(rule.include_returns)
-        self.return_hint = _label(
-            "RoomKit must detect a departure first. A quick restart may go unnoticed."
+        self.include_returns.setToolTip(
+            "RoomKit must detect a departure before it can recognize a return."
         )
-        self.include_returns.toggled.connect(self.return_hint.setVisible)
-        for field in (
-            self.folder,
-            self.path,
-            self.pdf,
-            self.network,
-            self.include_returns,
-            self.return_hint,
-        ):
+        for field in (self.folder, self.path, self.pdf, self.network, self.include_returns):
             layout.addWidget(field)
         self.timing = None
         if TIMER in triggers:
@@ -124,6 +117,7 @@ class RuleForm(QWidget):
                 "rule_instruction": rule.instruction,
                 "rule_read_file": rule.read_file,
                 "rule_share_model": rule.share_model,
+                "rule_share_services": rule.share_services,
                 "conversation_memory": load_setting("conversation_memory"),
             },
             "rule",
@@ -155,7 +149,6 @@ class RuleForm(QWidget):
         self.pdf.setVisible(trigger == DOWNLOAD)
         self.network.setVisible(trigger == DEVICE)
         self.include_returns.setVisible(trigger == DEVICE)
-        self.return_hint.setVisible(trigger == DEVICE and self.include_returns.isChecked())
         if self.timing is not None:
             self.timing.setVisible(trigger == TIMER)
         if folder:
@@ -215,6 +208,7 @@ class RuleForm(QWidget):
             read_file=values.get("rule_read_file", False),
             include_returns=trigger == DEVICE and self.include_returns.isChecked(),
             share_model=values.get("rule_share_model", False),
+            share_services=values.get("rule_share_services", False),
         )
 
 

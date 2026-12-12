@@ -37,6 +37,7 @@ class Rule:
     read_file: bool = False
     include_returns: bool = False
     share_model: bool = False
+    share_services: bool = False
 
     @property
     def channel(self) -> str:
@@ -111,6 +112,9 @@ class Rule:
         if self.trigger == DEVICE:
             changes[f"{key}_include_returns"] = not remove and self.include_returns
             changes[f"{key}_share_model"] = self.mode == "task" and not remove and self.share_model
+            changes[f"{key}_share_services"] = (
+                self.mode == "task" and not remove and self.share_services
+            )
         if self.trigger == DOWNLOAD:
             changes[files.DOWNLOADS_FOLDER_SETTING] = self.folder
             changes[PDF_SETTING] = self.pdf_only
@@ -138,6 +142,7 @@ def rules() -> list[Rule]:
                 read_file=trigger in (DOWNLOAD, FOLDER) and load_setting(f"{key}_read_file"),
                 include_returns=trigger == DEVICE and load_setting(f"{key}_include_returns"),
                 share_model=trigger == DEVICE and load_setting(f"{key}_share_model"),
+                share_services=trigger == DEVICE and load_setting(f"{key}_share_services"),
             )
         )
     for item in reminders.definitions(load_setting(reminders.SETTING)):

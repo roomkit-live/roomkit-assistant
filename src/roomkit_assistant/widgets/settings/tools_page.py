@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant import file_tools, tool_catalog, web_tools
+from roomkit_assistant import file_tools, network_tools, tool_catalog, web_tools
 from roomkit_assistant.widgets.settings.controls import (
     SettingRow,
     SettingsSection,
@@ -38,6 +38,10 @@ _GROUP_HINTS = {
     "Images": "Offered once the Images tab names a provider that can run.",
     "Desktop": "What the assistant does beside you on this computer.",
     "Files": "Only in the folders below; nothing elsewhere is read.",
+    "Local network": (
+        "Use on trusted networks only. Your conversation model may receive device names, "
+        "addresses, models and services. Unavailable in joined calls and background tasks."
+    ),
     "Web": "Background tasks get these too, to look things up while you talk.",
 }
 
@@ -62,9 +66,22 @@ class ToolsPage(QWidget):
         self.first_toggle: SettingsToggle | None = None
         for group in tool_catalog.GROUPS:
             section = SettingsSection(group, _GROUP_HINTS.get(group, ""))
+            if group == "Local network":
+                self.network_access = SettingsToggle(
+                    "Allow network tools", settings.get(network_tools.SETTING) is True
+                )
+                self.network_access.setObjectName(network_tools.SETTING)
+                section.add_row(
+                    "Allow network tools",
+                    "Check the network on request. Device automations are managed separately.",
+                    self.network_access,
+                )
             for entry in (e for e in tool_catalog.CATALOG if e.group == group):
                 toggle = SettingsToggle(entry.label, entry.name not in off)
                 toggle.setObjectName(f"tool_{entry.name}")
+                if group == "Local network":
+                    toggle.setEnabled(self.network_access.isChecked())
+                    self.network_access.toggled.connect(toggle.setEnabled)
                 self.toggles[entry.name] = toggle
                 self.first_toggle = self.first_toggle or toggle
                 section.add_row(entry.label, f"{entry.description} · {entry.name}", toggle)
@@ -171,6 +188,7 @@ class ToolsPage(QWidget):
                 "" if self._folders_were_default else file_tools.stored(self.folders)
             ),
             **self.desktop_context.get_settings(),
+            network_tools.SETTING: self.network_access.isChecked(),
             web_tools.PROVIDER_SETTING: self.search_provider.currentData() or "exa",
             web_tools.MODEL_SETTING: self.search_model.text().strip(),
         }

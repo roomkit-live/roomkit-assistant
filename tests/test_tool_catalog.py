@@ -9,6 +9,7 @@ from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
 from roomkit_assistant.file_tools import FILE_TOOL_NAMES
 from roomkit_assistant.image_generation import GENERATE_IMAGE_TOOL
 from roomkit_assistant.memory import RECALL_TOOL
+from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 from roomkit_assistant.speaker_naming import NAME_SPEAKER_TOOL
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
@@ -19,6 +20,7 @@ def test_every_tool_the_app_serves_has_its_switch():
         t["name"] for t in (*BUILTIN_TOOLS, RECALL_TOOL, GENERATE_IMAGE_TOOL, DESKTOP_CONTEXT_TOOL)
     }
     served |= {NAME_SPEAKER_TOOL["name"], *DESKTOP_TOOL_NAMES, *FILE_TOOL_NAMES, *WEB_TOOL_NAMES}
+    served.update(NETWORK_TOOL_NAMES)
 
     names = [entry.name for entry in tool_catalog.CATALOG]
     assert len(names) == len(set(names))

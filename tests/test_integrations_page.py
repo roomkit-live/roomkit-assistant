@@ -158,6 +158,7 @@ def panel(qapp):
         ("skill sources", 2, 2, "skills.sources.search"),
         ("MCP servers", 0, None, "mcp.catalog.search"),
         ("CLI tools", 1, None, "cli.catalog.search"),
+        ("network_devices", 3, None, "tools.network_access"),
     ],
 )
 def test_global_search_opens_each_integration_destination(panel, qapp, query, tab, subtab, path):
@@ -222,6 +223,7 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
             "desktop_events",
             "desktop_context",
             "network_events",
+            "network_tools",
         )
         if key.startswith(not_json):
             assert str(saved[key]) == str(value)

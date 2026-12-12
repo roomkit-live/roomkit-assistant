@@ -28,6 +28,7 @@ def test_cached_bundle_is_separate_from_python_and_refreshes_on_upgrade(tmp_path
     assert executable.stat().st_ino != source.stat().st_ino
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     assert info["NSCameraUsageDescription"] and info["NSMicrophoneUsageDescription"]
+    assert info["NSLocalNetworkUsageDescription"]
     assert info["CFBundleIdentifier"] == "com.roomkit.assistant.development"
     assert sign.call_args.args[0][-1] == str(bundle)
     cached_mtime = executable.stat().st_mtime_ns
