@@ -19,6 +19,11 @@ NOTICE = "A new device appeared on your local network."
 RETURN_NOTICE = "A device returned to your local network."
 _stream = getattr(roomkit_tools, "NetworkEventSource", None)
 
+_THREAD_LABELS = {
+    "_meshcop._udp": "Thread border router (smart home)",
+    "_trel._udp": "Thread radio link (smart home)",
+}
+
 
 def available() -> bool:
     return _stream is not None
@@ -28,11 +33,12 @@ def _services(device: dict[str, Any]) -> list[str]:
     """Prefer well-known service labels. Fall back to a DNS-SD type, never an instance."""
     services: list[str] = []
     for service in device.get("services") or ():
-        label = service.get("label")
+        kind = service.get("kind") or ""
+        label = _THREAD_LABELS.get(kind.lower()) or service.get("label")
         if not label:
-            label = service.get("kind", "")
-            if not re.fullmatch(r"_[a-zA-Z0-9-]{1,63}\._(?:tcp|udp)", label):
+            if not re.fullmatch(r"_[a-zA-Z0-9-]{1,63}\._(?:tcp|udp)", kind):
                 continue
+            label = kind
         name = summary(label, limit=72)
         if name and name not in services:
             services.append(name)

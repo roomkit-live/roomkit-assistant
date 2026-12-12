@@ -722,9 +722,12 @@ async def test_device_task_only_gets_opted_in_labels(
                 "name": "untrusted label",
                 "address": "192.0.2.20",
                 "ids": ["internal-id"],
-                "manufacturer": None,
+                "manufacturer": "Google LLC",
                 "model": "Google Nest Hub Max",
-                "services": [{"kind": "_googlecast._tcp", "label": "Google Cast", "port": 8009}],
+                "services": [
+                    {"kind": "_googlecast._tcp", "label": "Google Cast", "port": 8009},
+                    {"kind": "_meshcop._udp", "label": "Thread border router", "port": 49154},
+                ],
             }
             yield {"kind": "device_left", "device": device}
             yield {"kind": "device_returned", "device": device}
@@ -733,6 +736,7 @@ async def test_device_task_only_gets_opted_in_labels(
                     "kind": "device_appeared",
                     "device": {
                         **device,
+                        "manufacturer": None,
                         "model": None,
                         "services": [
                             {
@@ -781,13 +785,15 @@ async def test_device_task_only_gets_opted_in_labels(
     elif not include_returns and not share_services:
         assert "No make or model announced" in event.display_detail
         assert "Service sharing is off" in event.display_detail
-    for private in ("untrusted label", "192.0.2.20", "internal-id", "42087", "8009"):
+    for private in ("untrusted label", "192.0.2.20", "internal-id", "42087", "8009", "49154"):
         assert private not in str(request)
         assert private not in board.detail.toPlainText()
         assert private not in board.inbox.detail.toPlainText()
     for label, expected in (
+        ("Google LLC", share_model and include_returns),
         ("Google Nest Hub Max", share_model and include_returns),
         ("Google Cast", share_services and include_returns),
+        ("Thread border router (smart home)", share_services and include_returns),
         ("_spotify-social-listening._tcp", share_services and not include_returns),
     ):
         assert (label in request.system_prompt) == expected
@@ -795,6 +801,7 @@ async def test_device_task_only_gets_opted_in_labels(
         assert label not in str(event)
         assert label not in window._history.store.get(event.room).title
     assert "untrusted data" in request.system_prompt
+    assert "lead with the reported make and model" in request.system_prompt
     assert not request.tools and not window._engine._session_kit
 
 

@@ -618,8 +618,11 @@ manufacturer and model, if advertised, to your selected model. The device
 supplies these details and they may be inaccurate. **Share advertised
 services with AI** lets the model see up to eight service labels or DNS-SD
 types for that device. To help identify a device, enable both options.
-A service like Google Cast can suggest a use even when the device reports
-no model. These options and **Include returning devices** are independent
+A service like **Thread border router** describes a smart home function.
+For example, a smart display can offer it alongside Google Cast. When a
+Thread device reports no model, the source checks once more after ten
+seconds for services that started later. The task still runs if the product
+remains unidentified. These options and **Include returning devices** are independent
 and start off. The task does not get the inventory of other devices or the
 ability to query the network.
 

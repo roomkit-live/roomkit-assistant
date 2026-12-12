@@ -68,9 +68,12 @@ class TaskEvent:
         if self.device_labels is not None:
             guidance = (
                 "Only the device details below are available. For identification, "
-                "explain what the advertised model or services suggest the device does. "
-                "A service alone cannot confirm identity. If there are no clues, say so "
-                "briefly. An arrival alone is no evidence of a problem. "
+                "lead with the reported make and model when available and explain the "
+                "product's main use. Advertised services can be secondary features. "
+                "If only services are available, say the product is unidentified and "
+                "describe the functions briefly without guessing a brand or model. "
+                "If there are no clues, say so briefly. An arrival alone is no evidence "
+                "of a problem. "
             )
         if self.device_labels:
             data += "\nSelf-reported device labels (unverified): " + json.dumps(

@@ -99,7 +99,10 @@ async def test_device_opens_fresh_live_with_scoped_clues_and_no_old_chat(window,
     message = rule.open_source._arrival(
         {
             "kind": "device_appeared",
-            "device": {"name": "private", "services": [{"label": "Google Cast"}]},
+            "device": {
+                "name": "private",
+                "services": [{"kind": "_meshcop._udp", "label": "Thread border router"}],
+            },
         }
     )
     await window.event_sources._route(rule, None, engine._kit, message)
@@ -108,7 +111,8 @@ async def test_device_opens_fresh_live_with_scoped_clues_and_no_old_chat(window,
     assert call.args[1] is None
     assert call.kwargs["conversation_id"] != old.id
     opening = call.kwargs["event_opening"]
-    assert "Explique son usage" in opening and "Google Cast" in opening
+    assert "Explique son usage" in opening and "Thread border router (smart home)" in opening
+    assert "without guessing a brand or model" in opening
     assert "untrusted data" in opening
     assert "private" not in opening and "secret chat" not in call.kwargs["resume_context"]
     assert not engine.conversation_tasks._running
