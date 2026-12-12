@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from roomkit_assistant.conversation_tasks import app_worker
 from roomkit_assistant.engine_state import EngineState
 
 logger = logging.getLogger(__name__)
@@ -83,7 +84,7 @@ def _register_task_hooks(kit: Any, engine: Any) -> None:
 
     @kit.hook(HookTrigger.ON_TASK_DELEGATED, HookExecution.ASYNC)
     async def _on_task_started(event, context):
-        if str((event.metadata or {}).get("agent_id", "")).startswith("acp-"):
+        if app_worker(str((event.metadata or {}).get("agent_id", ""))):
             return  # The application reports these to their originating conversation.
         engine._background_tasks += 1
         meta = event.metadata or {}
@@ -98,7 +99,7 @@ def _register_task_hooks(kit: Any, engine: Any) -> None:
 
     @kit.hook(HookTrigger.ON_TASK_COMPLETED, HookExecution.ASYNC)
     async def _on_task_ended(event, context):
-        if str((event.metadata or {}).get("agent_id", "")).startswith("acp-"):
+        if app_worker(str((event.metadata or {}).get("agent_id", ""))):
             return  # The application reports these to their originating conversation.
         engine._background_tasks = max(0, engine._background_tasks - 1)
         meta = event.metadata or {}

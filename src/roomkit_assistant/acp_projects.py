@@ -85,11 +85,6 @@ class ACPProject:
         return argv
 
 
-def is_project_room(context: Any) -> bool:
-    metadata = getattr(getattr(context, "room", None), "metadata", None) or {}
-    return str(metadata.get("task_agent_id", "")).startswith("acp-")
-
-
 def acp_projects(settings: dict | None) -> list[ACPProject]:
     raw = (settings or {}).get("acp_projects", "[]")
     try:

@@ -12,6 +12,10 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Activity → Agent tasks → New task** runs an instruction in a saved
+  conversation without starting Live. Keep chatting while it works,
+  stop it from Activity, or read the answer in the chosen conversation.
+  Each task can optionally read files in your allowed folders.
 - The conversation sidebar now has **Activity** and **Automations**.
   Review recent events alongside agent tasks, prepare a question for
   chat, or set a rule for future arrivals without opening Settings.

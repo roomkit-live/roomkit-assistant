@@ -12,6 +12,7 @@ import functools
 import logging
 from typing import Any
 
+from roomkit_assistant.conversation_tasks import app_task_room
 from roomkit_assistant.mcp_config import has_enabled_mcp_servers
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,8 @@ def register_local_tool_hint(kit: Any, emit_error) -> None:
     @kit.hook(HookTrigger.ON_ERROR, HookExecution.ASYNC)
     async def _on_tool_refusal(event: Any, context: Any) -> None:
         nonlocal shown
+        if app_task_room(context):
+            return
         error = str((getattr(event, "metadata", None) or {}).get("error", ""))
         if shown or LOCAL_TOOL_REFUSAL not in error:
             return

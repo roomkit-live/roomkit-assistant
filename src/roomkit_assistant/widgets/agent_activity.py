@@ -1,10 +1,10 @@
-"""Events and coding tasks from all conversations in this app run."""
+"""Events, conversation tasks and coding tasks from this app run."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -17,17 +17,23 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant.conversation_tasks import ConversationTask
 from roomkit_assistant.theme_live import bind_theme, themed_style
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.event_inbox import EventInbox
 from roomkit_assistant.widgets.sliding_panel import SlidingPanel
+from roomkit_assistant.widgets.task_form import TaskForm
 from roomkit_assistant.widgets.tool_activity import ActivityIcon, ElidedLabel
 
 if TYPE_CHECKING:
     from roomkit_assistant.acp_agents import ACPTask
 
 _STATUS = {"completed": "Completed", "failed": "Failed", "cancelled": "Cancelled"}
+
+
+def _target(task: ACPTask | ConversationTask) -> str:
+    return task.title if isinstance(task, ConversationTask) else task.project.name
 
 
 class AgentActivityButton(KeyboardButton):
@@ -99,6 +105,8 @@ class _ActivityTab(KeyboardButton):
 
 
 class AgentActivity(SlidingPanel):
+    cancel_requested = Signal(str)
+
     def __init__(
         self, parent: QWidget, approvals: ACPPermissions, link: AgentActivityButton
     ) -> None:
@@ -135,8 +143,8 @@ class AgentActivity(SlidingPanel):
         task_layout.setContentsMargins(0, 0, 0, 0)
         self.body.addWidget(self.tasks, 1)
         self.table = QTreeWidget()
-        self.table.setAccessibleName("Coding tasks this app session")
-        self.table.setHeaderLabels(["Task", "Project", "Status"])
+        self.table.setAccessibleName("Tasks this app session")
+        self.table.setHeaderLabels(["Task", "Target", "Status"])
         self.table.setRootIsDecorated(False)
         self.table.setItemsExpandable(False)
         self.table.setUniformRowHeights(True)
@@ -156,6 +164,18 @@ class AgentActivity(SlidingPanel):
         self.review.setCursor(Qt.PointingHandCursor)
         self.review.clicked.connect(self._review)
         task_layout.addWidget(self.review)
+        self.stop_task = KeyboardButton("Stop task")
+        self.stop_task.setCursor(Qt.PointingHandCursor)
+        self.stop_task.clicked.connect(self._cancel)
+        task_layout.addWidget(self.stop_task)
+        self.form = TaskForm()
+        self.body.addWidget(self.form, 1)
+        self.form.hide()
+        self.form.cancel.clicked.connect(self.close_form)
+        self.new_task = KeyboardButton("New task")
+        self.new_task.setCursor(Qt.PointingHandCursor)
+        self.new_task.setObjectName("primaryAction")
+        self.body.addWidget(self.new_task, 0, Qt.AlignHCenter)
         self.table.currentItemChanged.connect(self._selection)
         self._approvals.changed.connect(self._refresh)
         self._approvals.task_requested.connect(self._show_task)
@@ -170,26 +190,41 @@ class AgentActivity(SlidingPanel):
     def _switch(self, tasks: bool) -> None:
         self.tasks_tab.setChecked(tasks)
         self.events_tab.setChecked(not tasks)
+        self.form.hide()
         self._show_content()
+
+    def open_form(self, rooms: dict[str, str], selected: str) -> None:
+        self.form.prepare(rooms, selected)
+        self.form.show()
+        self._show_content()
+        self.form.instruction.setFocus()
+
+    def close_form(self, task_id: str = "") -> None:
+        self.form.hide()
+        self._show_content()
+        if task_id in self._items:
+            self.table.setCurrentItem(self._items[task_id])
 
     def _show_content(self) -> None:
         tasks = self.tasks_tab.isChecked()
         events = self.inbox.items.count()
         self.tasks_tab.set_count(len(self._items))
         self.events_tab.set_count(events)
-        self.tasks.setVisible(tasks and bool(self._items))
+        editing = not self.form.isHidden()
+        self.new_task.setVisible(tasks and not editing)
+        self.tasks.setVisible(tasks and bool(self._items) and not editing)
         self.inbox.setVisible(not tasks and bool(events))
-        self.empty.setVisible(not (self._items if tasks else events))
+        self.empty.setVisible(not editing and not (self._items if tasks else events))
         self.new_rule.setVisible(not tasks and not events)
         self.empty.setText(
-            "Tasks you give a coding agent will appear here."
+            "Run a task in a saved conversation. You can keep chatting while it works."
             if tasks
             else "No events yet.\nNew files, devices and reminders appear here while the app runs."
         )
         if not tasks and self.isVisible():
             self.inbox.mark_read()
 
-    def update_task(self, task: ACPTask) -> None:
+    def update_task(self, task: ACPTask | ConversationTask) -> None:
         item = self._items.get(task.id)
         if item is None:
             item = QTreeWidgetItem()
@@ -198,8 +233,10 @@ class AgentActivity(SlidingPanel):
         item.setData(0, Qt.UserRole, task)
         item.setText(0, " ".join(task.instruction.split()))
         item.setToolTip(0, task.instruction)
-        item.setText(1, task.project.name)
-        item.setToolTip(1, task.project.label)
+        item.setText(1, _target(task))
+        item.setToolTip(
+            1, task.title if isinstance(task, ConversationTask) else task.project.label
+        )
         if self.table.currentItem() is None:
             self.table.setCurrentItem(item)
         self._refresh()
@@ -252,11 +289,11 @@ class AgentActivity(SlidingPanel):
         if active:
             if len(active) == 1:
                 task = active[0]
-                title = f"{task.project.name} · {self._items[task.id].text(2)}"
+                title = f"{_target(task)} · {self._items[task.id].text(2)}"
                 summary = " ".join(task.instruction.split())
             else:
                 title = f"{len(active)} active tasks"
-                summary = " · ".join(task.project.name for task in active)
+                summary = " · ".join(_target(task) for task in active)
             self._link.indicator.set_status("running" if working else "waiting")
             self._link.title.set_full_text(title)
             self._link.summary.set_full_text(summary)
@@ -272,13 +309,18 @@ class AgentActivity(SlidingPanel):
         if item is None:
             self.detail.clear()
             self.review.hide()
+            self.stop_task.hide()
             return
         task = item.data(0, Qt.UserRole)
         status = item.text(2)
         if task.steps:
             status += f" · {task.steps} action{'s' if task.steps != 1 else ''} reported"
-        model = task.model.label if task.model else "Not reported"
-        text = f"{task.project.label} · {status}\nModel at start · {model}\n\n{task.instruction}"
+        if isinstance(task, ConversationTask):
+            target, model = task.title, task.model or "Not started"
+        else:
+            target = task.project.label
+            model = task.model.label if task.model else "Not reported"
+        text = f"{target} · {status}\nModel at start · {model}\n\n{task.instruction}"
         if task.last_action:
             text += f"\n\nLast reported action · {task.last_action}"
         if task.output:
@@ -286,6 +328,11 @@ class AgentActivity(SlidingPanel):
         if self.detail.toPlainText() != text:
             self.detail.setPlainText(text)
         self.review.setVisible(self._approvals.for_task(task.id) is not None)
+        self.stop_task.setVisible(isinstance(task, ConversationTask) and task.status == "running")
+
+    def _cancel(self) -> None:
+        if item := self.table.currentItem():
+            self.cancel_requested.emit(item.data(0, Qt.UserRole).id)
 
     def _review(self) -> None:
         item = self.table.currentItem()
@@ -302,6 +349,14 @@ class AgentActivity(SlidingPanel):
             f"QPushButton#activityTab:checked, QPushButton#primaryAction {{"
             f"background: {c['selected']}; color: {c['accent']}; text-align: center; }}"
             f"QLabel#subtle {{ color: {c['muted']}; font-size: 11px; }}"
+            "QWidget#taskForm { background: transparent; }"
+            f"QLabel#taskError {{ color: {c['error']}; }}"
+            f"QLabel#taskHint {{ color: {c['muted']}; }}"
+            f"QComboBox {{ background: {c['surface']}; border: 1px solid {c['outline']};"
+            f" color: {c['text']}; border-radius: 7px; padding: 7px 10px; min-height: 20px; }}"
+            f"QCheckBox {{ background: transparent; color: {c['text']}; }}"
+            "QPushButton#primaryAction:disabled {"
+            f" background: {c['soft']}; color: {c['muted']}; }}"
             f"QListWidget#eventList {{ border: none; background: transparent; color: {c['text']};"
             "font-size: 13px; outline: none; }"
             f"QTreeWidget, QPlainTextEdit {{ background: {c['surface']}; color: {c['text']};"

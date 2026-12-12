@@ -13,7 +13,7 @@ import dataclasses
 import logging
 from typing import Any
 
-from roomkit_assistant.acp_projects import is_project_room
+from roomkit_assistant.conversation_tasks import app_task_room
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.engine_vc import LOCAL_LLMS, _model_pricing
 from roomkit_assistant.engine_vc_helpers import local_window, reasoning_options, start_local_llm
@@ -116,7 +116,7 @@ class TextMixin:
 
             @session.hook(HookTrigger.ON_AI_RESPONSE, HookExecution.ASYNC)
             async def usage(event: Any, context: Any) -> None:
-                if event.usage and not is_project_room(context):
+                if event.usage and not app_task_room(context):
                     self._accumulate_usage(dict(event.usage))  # type: ignore[attr-defined]
 
             self._text_ready = True

@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import sqlite3
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -19,7 +20,7 @@ from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.event_sources import EventSources, Observation
 from roomkit_assistant.providers.llamacpp import release_unused
-from roomkit_assistant.settings import load_settings
+from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.stt_engine import STTEngine
 from roomkit_assistant.text_chat import image_chat_unavailable, text_chat_unavailable
 from roomkit_assistant.tool_events import ToolCall, ToolResult
@@ -125,10 +126,14 @@ class MainWindow(QMainWindow):
         self.event_sources.recorded.connect(self._history.record_event)
         self.settings_saved.connect(self.event_sources.apply)
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
-        self._automations = Automations(
-            central,
-            lambda: {c.id: c.title for c in self._history.store.list() if c.persistent},
-        )
+        tasks = self._engine.conversation_tasks
+        tasks.updated.connect(self._agent_activity.update_task)
+        tasks.completed.connect(self._history.assistant_followup)
+        self.settings_saved.connect(tasks.settings_changed)
+        self._agent_activity.new_task.clicked.connect(self._new_task)
+        self._agent_activity.form.run.clicked.connect(self._run_task)
+        self._agent_activity.cancel_requested.connect(tasks.cancel)
+        self._automations = Automations(central, self._saved_rooms)
         self._automations.saved.connect(self.event_sources.apply)
         drawer = self._history.drawer
         drawer.activity_requested.connect(self._agent_activity.open_activity)
@@ -210,6 +215,41 @@ class MainWindow(QMainWindow):
             self._on_stop()
         else:
             self._on_start()
+
+    def _saved_rooms(self) -> dict[str, str]:
+        return {c.id: c.title for c in self._history.store.list() if c.persistent}
+
+    def _new_task(self) -> None:
+        self._history.save()
+        current = self._history.current
+        try:
+            rooms = self._saved_rooms() if load_setting("conversation_memory") else {}
+        except sqlite3.Error:
+            self._agent_activity.open_form({}, "")
+            self._agent_activity.form.error.setText("Saved conversations are unavailable.")
+            return
+        self._agent_activity.open_form(rooms, current.id if current else "")
+
+    def _run_task(self) -> None:
+        form = self._agent_activity.form
+        if reason := busy_reason():
+            form.error.setText(reason)
+            return
+        self._history.save()
+        try:
+            task_id = self._engine.conversation_tasks.start(
+                self._history.store,
+                form.room.currentData(),
+                form.instruction.toPlainText(),
+                files=form.files.isChecked(),
+            )
+        except ValueError as exc:
+            form.error.setText(str(exc))
+            return
+        except sqlite3.Error:
+            form.error.setText("Saved conversations are unavailable.")
+            return
+        self._agent_activity.close_form(task_id)
 
     def _draft_event(self, event: Observation) -> None:
         """The user reviews and sends the draft. Never send or start Live here."""

@@ -312,6 +312,7 @@ class ConversationHistory(QObject):
     async def _delete(self, conversation_id: str) -> None:
         try:
             await self.window.event_sources.forget(conversation_id)
+            await self.window._engine.conversation_tasks.stop(room=conversation_id)
             await self.window._engine.cancel_project_tasks(conversation_id)
             await self.store.delete(conversation_id)
             self.window._agent_activity.forget(conversation_id)

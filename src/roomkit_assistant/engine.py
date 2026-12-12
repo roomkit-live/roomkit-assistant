@@ -37,6 +37,7 @@ from roomkit_assistant.builtin_tools import BUILTIN_TOOLS
 from roomkit_assistant.cleanup import cleanup_stale_fds, post_cleanup_monitor, registered_fds
 from roomkit_assistant.cli_tools import CliToolManager
 from roomkit_assistant.cli_tools_config import enabled_cli_tools
+from roomkit_assistant.conversation_tasks import ConversationTasks
 from roomkit_assistant.desktop_tools import desktop_tools
 from roomkit_assistant.engine_callbacks import CallbackMixin
 from roomkit_assistant.engine_realtime import RealtimeMixin
@@ -203,6 +204,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # Each session attaches to it (_session_kit) and takes it all off.
         self._kit: Any = None
         self._kit_lock = asyncio.Lock()
+        self.conversation_tasks = ConversationTasks(self)
         self._acp: ACPAgents | None = None
         # What the kit was built from (kit_config), and the durable store it
         # runs over (None: in memory, conversation memory off).
@@ -384,6 +386,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         while self._state != EngineState.IDLE:
             await self.stop()  # returns at once while another one runs
             await asyncio.sleep(0.02)
+        await self.conversation_tasks.stop()
         self._standby_settings = None
         await self._standby.close()
         await self._cancel_cleanup_monitor()
@@ -890,6 +893,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     async def _close_kit(self) -> None:
         """Close the app's kit: when the app quits, or before one built from
         other settings.  No session is attached to it then."""
+        if self._kit is not None:
+            await self.conversation_tasks.stop(kit=self._kit)
         kit, self._kit = self._kit, None
         self._acp = None
         self._kit_config = self._kit_store = None

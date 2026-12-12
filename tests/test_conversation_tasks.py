@@ -1,0 +1,319 @@
+"""App-owned tasks use real RoomKit delegation with a local model double."""
+
+import asyncio
+from pathlib import Path
+
+import pytest
+from roomkit.channels import AIChannel
+from roomkit.models import ChannelCategory
+from roomkit.providers.ai import AIResponse, AIToolCall
+from roomkit.providers.ai.mock import MockAIProvider
+
+from roomkit_assistant import conversation_tasks as tasks
+from roomkit_assistant.agent_hooks import register_agent_hooks
+from roomkit_assistant.conversations import Conversation, ConversationStore
+from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.settings import save_settings
+from roomkit_assistant.widgets.main_window import MainWindow
+
+
+class WaitingModel(MockAIProvider):
+    def __init__(self):
+        super().__init__(responses=["Three decisions."])
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.closed = False
+
+    async def generate(self, context):
+        self.started.set()
+        await self.release.wait()
+        return await super().generate(context)
+
+    async def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+async def window(qtbot):
+    window = MainWindow()
+    qtbot.addWidget(window)
+    for room in ("home", "work"):
+        window._history.store.save(
+            Conversation(
+                id=room,
+                title=room.title(),
+                entries=[
+                    {"kind": "message", "role": "user", "text": f"private to {room}"},
+                    {"kind": "report", "text": "silent report"},
+                ],
+            )
+        )
+    window._history.select("work")
+    window.show()
+    yield window
+    await window.shutdown()
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    provider = WaitingModel()
+    monkeypatch.setattr(tasks, "create_ai_provider", lambda *a, **kw: provider)
+    return provider
+
+
+async def wait_for(check):
+    async with asyncio.timeout(4):
+        while not check():
+            await asyncio.sleep(0.01)
+
+
+def open_form(window):
+    board = window._agent_activity
+    board.open_activity()
+    board.tasks_tab.click()
+    board.new_task.click()
+    assert board.form.isVisible()
+    return board.form
+
+
+async def test_offline_task_from_activity_survives_window_close(window, worker):
+    board = window._agent_activity
+    window._controls._input.setPlainText("Draft in Work")
+    form = open_form(window)
+    assert form.room.currentData() == "work"
+    assert not form.run.isEnabled() and not form.files.isChecked()
+    form.room.setCurrentIndex(form.room.findData("home"))
+    form.instruction.setPlainText("Summarize the decisions")
+    form.run.click()
+    assert not form.isVisible() and board.tasks.isVisible()
+    assert board.stop_task.isVisible()
+    assert board.table.currentItem().text(1) == "Home"
+    assert board.table.currentItem().text(2) == "Working"
+    await asyncio.wait_for(worker.started.wait(), 4)
+    window.close()
+    worker.release.set()
+    await wait_for(lambda: board.table.currentItem().text(2) == "Completed")
+    assert worker.closed and len(worker.calls) == 1
+    prompt = str(worker.calls[0])
+    assert "private to home" in prompt and "Summarize the decisions" in prompt
+    assert "private to work" not in prompt and "silent report" not in prompt
+    assert not worker.calls[0].tools
+    assert not window.isVisible()
+    assert window._history.current.id == "work"
+    assert window._controls._input.toPlainText() == "Draft in Work"
+    assert "Three decisions." not in str(window._chat.snapshot())
+    assert ConversationStore().get("home").entries[-1]["text"] == "Three decisions."
+    assert "Three decisions." in board.detail.toPlainText()
+    engine = window._engine
+    assert engine.state == EngineState.IDLE and engine._session_kit is None
+    children = await engine._kit.store.find_rooms(metadata_filter={"parent_room_id": "home"})
+    assert len(children) == 1
+    assert not engine._kit.get_channel(children[0].metadata["task_agent_id"])
+
+
+@pytest.mark.parametrize("action", ["stop", "delete", "disable", "quit"])
+async def test_interrupt_while_working_suppresses_late_delivery(window, worker, action):
+    board = window._agent_activity
+    service = window._engine.conversation_tasks
+    answers = []
+    service.completed.connect(lambda *args: answers.append(args))
+    form = open_form(window)
+    form.room.setCurrentIndex(form.room.findData("home"))
+    form.instruction.setPlainText("Do some work")
+    form.run.click()
+    await asyncio.wait_for(worker.started.wait(), 4)
+    if action == "stop":
+        board.stop_task.click()
+    elif action == "delete":
+        await window._history._delete("home")
+    elif action == "disable":
+        save_settings({"conversation_memory": False})
+        window.settings_saved.emit()
+    else:
+        await window.shutdown()
+    await wait_for(lambda: not service._running)
+    assert not answers and worker.closed
+    if action == "delete":
+        assert not window._history.store.get("home") and not board.table.topLevelItemCount()
+        assert not await window._engine._kit.store.find_rooms()
+    else:
+        assert board.table.currentItem().text(2) == "Cancelled"
+        assert not board.stop_task.isVisible()
+
+
+async def test_worker_does_not_wake_attached_agent_or_count_as_live_work(window, worker):
+    engine = window._engine
+    kit = await engine.event_kit()
+    await kit.create_room(room_id="work")
+    foreground = MockAIProvider()
+    kit.register_channel(AIChannel("ai", provider=foreground))
+    await kit.attach_channel("work", "ai", category=ChannelCategory.INTELLIGENCE)
+    register_agent_hooks(kit, engine)
+    service = engine.conversation_tasks
+    service.start(window._history.store, "work", "Task while another model is attached")
+    await asyncio.wait_for(worker.started.wait(), 4)
+    assert not engine._background_tasks
+    worker.release.set()
+    await wait_for(lambda: not service._running)
+    assert window._chat.snapshot()[-1]["text"] == "Three decisions."
+    assert not foreground.calls and not engine._background_tasks
+    assert await kit.store.get_binding("work", "ai")
+
+
+@pytest.mark.parametrize("name", ["read", "pdf_read"])
+async def test_opt_in_read_tools_only_and_selected_background_model(window, monkeypatch, name):
+    folder = Path.home() / "Downloads"
+    folder.mkdir(parents=True)
+    if name == "pdf_read":
+        from PySide6.QtGui import QPainter, QPdfWriter
+
+        note = folder / "demo.pdf"
+        pdf = QPdfWriter(str(note))
+        painter = QPainter(pdf)
+        painter.drawText(240, 240, "Invoice4718")
+        painter.end()
+        del pdf
+    else:
+        note = folder / "demo.txt"
+        note.write_text("Invoice4718")
+    save_settings({"vc_background_model": "openai", "disabled_tools": '["list"]'})
+    provider = MockAIProvider(
+        ai_responses=[
+            AIResponse(
+                content="",
+                tool_calls=[AIToolCall(id="read", name=name, arguments={"path": str(note)})],
+            ),
+            AIResponse(content="Read the file."),
+        ]
+    )
+    requested = []
+
+    def create(name, settings, *, role):
+        requested.append((name, role))
+        return provider
+
+    monkeypatch.setattr(tasks, "create_ai_provider", create)
+    service = window._engine.conversation_tasks
+    form = open_form(window)
+    form.files.setChecked(True)
+    form.instruction.setPlainText(f"Read {note.name}")
+    form.run.click()
+    await wait_for(lambda: not service._running)
+    assert requested == [("openai", "background")]
+    assert {t.name for t in provider.calls[0].tools} - {"read_stored_result"} == {
+        "read",
+        "pdf_read",
+    }
+    assert "Invoice4718" in str(provider.calls[1].messages)
+    assert window._history.store.get("work").entries[-1]["text"] == "Read the file."
+
+
+async def test_unavailable_model_and_private_destination(window, monkeypatch):
+    def fail(*args, **kwargs):
+        raise ValueError("secret in a provider failure")
+
+    monkeypatch.setattr(tasks, "create_ai_provider", fail)
+    board = window._agent_activity
+    service = window._engine.conversation_tasks
+    store = window._history.store
+    service.start(store, "work", "Get ready")
+    await wait_for(lambda: not service._running)
+    assert board.table.currentItem().text(2) == "Failed"
+    assert "secret" not in board.detail.toPlainText()
+    assert len(store.get("work").entries) == 2
+    with pytest.raises(ValueError):
+        service.start(store, "unknown", "Hello")
+    save_settings({"conversation_memory": False})
+    with pytest.raises(ValueError):
+        service.start(store, "work", "Hello")
+    form = open_form(window)
+    form.instruction.setPlainText("Private")
+    assert not form.run.isEnabled() and "Remember conversations" in form.error.text()
+
+
+async def test_next_turn_in_open_text_session_sees_the_result_once(window, worker, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from roomkit_assistant.settings import load_settings
+    from roomkit_assistant.toolset import ToolSet
+
+    engine = window._engine
+    foreground = MockAIProvider(responses=["First reply", "Second reply"])
+    monkeypatch.setattr("roomkit_assistant.engine_text.text_chat_unavailable", lambda _: "")
+    monkeypatch.setattr(
+        "roomkit_assistant.engine_text.create_ai_provider", lambda *a, **kw: foreground
+    )
+    monkeypatch.setattr(
+        engine, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+    )
+    monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
+    settings = load_settings()
+    await engine.start(settings, text="Hello", conversation_id="work")
+    assert engine.state == EngineState.READY
+    service = engine.conversation_tasks
+    service.start(window._history.store, "work", "Do some work")
+    worker.release.set()
+    await wait_for(lambda: not service._running)
+    assert len(foreground.calls) == 1 and engine.state == EngineState.READY
+    await engine.start(settings, text="Use the result", conversation_id="work")
+    assert len(foreground.calls) == 2
+    context = foreground.calls[-1].messages
+    assert [m.role for m in context if m.content == "Three decisions."] == ["assistant"]
+
+
+async def test_concurrent_tasks_in_fresh_room_finish_independently(window, monkeypatch):
+    first = WaitingModel()
+    second = MockAIProvider(responses=["Another answer"])
+    providers = iter([first, second])
+    monkeypatch.setattr(tasks, "create_ai_provider", lambda *a, **kw: next(providers))
+    service = window._engine.conversation_tasks
+    store = window._history.store
+    one = service.start(store, "home", "First")
+    two = service.start(store, "home", "Second")
+    await asyncio.wait_for(first.started.wait(), 4)
+    await wait_for(lambda: two not in service._running)
+    assert one in service._running
+    assert store.get("home").entries[-1]["text"] == "Another answer"
+    first.release.set()
+    await wait_for(lambda: not service._running)
+    assert [e["text"] for e in store.get("home").entries[-2:]] == [
+        "Another answer",
+        "Three decisions.",
+    ]
+    assert len(window._agent_activity._items) == 2
+
+
+async def test_cancel_before_first_step_never_creates_a_room(window, worker):
+    service = window._engine.conversation_tasks
+    task_id = service.start(window._history.store, "work", "Stop immediately")
+    service.cancel(task_id)
+    await wait_for(lambda: not service._running)
+    assert not worker.started.is_set() and window._engine._kit is None
+    assert window._agent_activity.table.currentItem().text(2) == "Cancelled"
+
+
+async def test_switching_from_target_room_while_task_runs_does_not_redirect_it(window, worker):
+    service = window._engine.conversation_tasks
+    service.start(window._history.store, "work", "Prepare an answer")
+    await asyncio.wait_for(worker.started.wait(), 4)
+    window._history.select("home")
+    window._controls._input.setPlainText("Keep this")
+    worker.release.set()
+    await wait_for(lambda: not service._running)
+    assert window._history.current.id == "home"
+    assert window._controls._input.toPlainText() == "Keep this"
+    assert "Three decisions." not in str(window._chat.snapshot())
+    assert window._history.store.get("work").entries[-1]["text"] == "Three decisions."
+
+
+async def test_replacing_kit_drains_only_work_using_old_store(window, worker):
+    engine = window._engine
+    service = engine.conversation_tasks
+    service.start(window._history.store, "home", "Wait while settings change")
+    await asyncio.wait_for(worker.started.wait(), 4)
+    old = engine._kit
+    from roomkit import RoomKit
+
+    await asyncio.wait_for(engine._app_kit(RoomKit, {"conversation_memory": False}), 4)
+    assert engine._kit is not old and not service._running and worker.closed
+    assert window._agent_activity.table.currentItem().text(2) == "Cancelled"
