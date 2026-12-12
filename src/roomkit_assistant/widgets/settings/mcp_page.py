@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import uuid
+from pathlib import Path
 from urllib.parse import urlparse
 
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QTextEdit,
     QVBoxLayout,
@@ -19,11 +22,14 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from roomkit_assistant.mcp_bundle import BundleError
+from roomkit_assistant.mcp_bundle_install import uninstall_bundle
 from roomkit_assistant.mcp_config import (
     invalid_header_lines,
     is_blank_mcp_server,
     mcp_server_problem,
     parse_mcp_servers,
+    server_enabled,
     uses_instructions,
     uses_skills,
     validate_mcp_http_url,
@@ -47,6 +53,7 @@ from roomkit_assistant.widgets.settings.integration_controls import (
     DetailStack,
     IntegrationCatalog,
 )
+from roomkit_assistant.widgets.settings.mcp_bundles import BundleImport, BundleSettings
 
 MCP_TRANSPORTS = [
     ("Local process (stdio)", "stdio"),
@@ -67,6 +74,9 @@ class _MCPPage(QWidget):
         layout.setSpacing(24)
         self._stack = DetailStack()
         layout.addWidget(self._stack)
+        self.install_button = QPushButton("Install bundle…")
+        self.install_button.setAutoDefault(False)
+        self.install_button.clicked.connect(self._choose_bundle)
         self.catalog = IntegrationCatalog(
             "Connected tools",
             "MCP servers expose tools your assistant can use.",
@@ -74,6 +84,7 @@ class _MCPPage(QWidget):
             "No MCP servers yet",
             "Connect a server to bring external tools into your conversations.",
             "plug",
+            secondary_action=self.install_button,
         )
         self.catalog.add_requested.connect(self._add_server)
         self.catalog.edit_requested.connect(self._show_edit)
@@ -81,8 +92,8 @@ class _MCPPage(QWidget):
         self._stack.addWidget(self.catalog)
         layout.addWidget(
             CatalogNotice(
-                "Enabled servers connect when a conversation starts. Configuration, authorization "
-                "and connection are separate states; connectivity is not tested here.",
+                "Enabled servers connect at conversation start or during voice standby. "
+                "Connections are not tested here.",
             )
         )
         edit_page = QWidget()
@@ -95,6 +106,9 @@ class _MCPPage(QWidget):
         self._edit_title = label("", "settingsSectionTitle")
         self._edit_title.setTextFormat(Qt.PlainText)
         edit_layout.addWidget(self._edit_title)
+        self.bundle_settings = BundleSettings()
+        self.bundle_settings.changed.connect(self._sync_to_model)
+        edit_layout.addWidget(self.bundle_settings)
         enabled = SettingsSection("Availability")
         self._enabled_check = SettingsToggle("Enable server", True)
         enabled.add_row(
@@ -118,6 +132,7 @@ class _MCPPage(QWidget):
         )
         edit_layout.addWidget(enabled)
         section = SettingsSection("Connection")
+        self._connection_section = section
         section.content.setContentsMargins(18, 16, 18, 16)
         section.content.setSpacing(10)
         form = SettingsForm()
@@ -214,6 +229,10 @@ class _MCPPage(QWidget):
         self.advanced = AdvancedSection("Advanced options", advanced)
         edit_layout.addWidget(self.advanced)
         self._stack.addWidget(edit_page)
+        self.bundle_import = BundleImport(self._servers)
+        self.bundle_import.cancelled.connect(self._show_list)
+        self.bundle_import.installed.connect(self._installed)
+        self._stack.addWidget(self.bundle_import)
         for server in self._servers:
             self.catalog.append(*self._entry(server))
         self._transport_combo.currentIndexChanged.connect(self._on_transport_changed)
@@ -250,7 +269,9 @@ class _MCPPage(QWidget):
         )
         if address:
             detail += f" · {address}"
-        if not server.get("enabled", True):
+        if isinstance(bundle := server.get("bundle"), dict):
+            detail = f"MCP bundle · {bundle.get('version', '')} · {bundle.get('type', '')}"
+        if not server_enabled(server):
             return name, detail, "Disabled", "neutral"
         if mcp_server_problem(server):
             return name, detail, "Needs setup", "error"
@@ -265,6 +286,7 @@ class _MCPPage(QWidget):
 
     def _show_list(self) -> None:
         self._editing_row = -1
+        self.bundle_import.reset()
         self._stack.setCurrentIndex(0)
         self.catalog.refresh()
 
@@ -277,6 +299,13 @@ class _MCPPage(QWidget):
             srv["id"] = uuid.uuid4().hex
 
         self._edit_title.setText(srv.get("name") or "New Server")
+        bundled = "bundle" in srv
+        self.bundle_settings.setVisible(bundled)
+        self._connection_section.setVisible(not bundled)
+        self.advanced.setVisible(not bundled)
+        self._enabled_check.setEnabled(True)
+        if bundled:
+            self.bundle_settings.load(srv)
 
         # Block signals while populating
         for w in (
@@ -297,14 +326,14 @@ class _MCPPage(QWidget):
         ):
             w.blockSignals(True)
 
-        self._enabled_check.setChecked(srv.get("enabled", True))
+        self._enabled_check.setChecked(server_enabled(srv))
         self._skills_check.setChecked(uses_skills(srv))
         self._instructions_check.setChecked(uses_instructions(srv))
         self._name_edit.setText(srv.get("name", ""))
         self._command_edit.setText(srv.get("command", ""))
         self._args_edit.setText(srv.get("args", ""))
         self._url_edit.setText(srv.get("url", ""))
-        self._env_edit.setPlainText(srv.get("env", ""))
+        self._env_edit.setPlainText("" if bundled else srv.get("env", ""))
         self._fill_authentication(HTTPAuthentication.from_server(srv))
 
         transport = srv.get("transport", "stdio")
@@ -344,6 +373,26 @@ class _MCPPage(QWidget):
 
     # -- add / remove --------------------------------------------------------
 
+    def _choose_bundle(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Install MCP bundle", str(Path.home() / "Downloads"), "MCP bundles (*.mcpb)"
+        )
+        if path:
+            self._editing_row = -1
+            self._stack.setCurrentIndex(2)
+            self.bundle_import.inspect(Path(path))
+
+    def _installed(self, server: dict, row: int) -> None:
+        self.catalog.search.clear()
+        if row < 0:
+            row = len(self._servers)
+            self._servers.append(server)
+            self.catalog.append(*self._entry(server))
+        else:
+            self._servers[row] = server
+            self.catalog.update_entry(row, *self._entry(server))
+        self._show_edit(row)
+
     def _add_server(self) -> None:
         srv = {
             "id": uuid.uuid4().hex,
@@ -371,6 +420,21 @@ class _MCPPage(QWidget):
     def _remove_server(self, row: int) -> None:
         if row < 0 or row >= len(self._servers):
             return
+        if "bundle" in self._servers[row]:
+            answer = QMessageBox.question(
+                self,
+                "Remove MCP bundle?",
+                "Remove the installed files and settings? Your download will be kept.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if answer != QMessageBox.Yes:
+                return
+            try:
+                uninstall_bundle(self._servers[row])
+            except BundleError as exc:
+                QMessageBox.warning(self, "Cannot remove bundle", str(exc))
+                return
         self._servers.pop(row)
         self.catalog.remove(row)
         self._show_list()
@@ -484,6 +548,15 @@ class _MCPPage(QWidget):
         srv["enabled"] = self._enabled_check.isChecked()
         srv["skills"] = self._skills_check.isChecked()
         srv["instructions"] = self._instructions_check.isChecked()
+        if "bundle" in srv:
+            valid = self.bundle_settings.save(srv)
+            if not valid:
+                srv["enabled"] = False
+                with QSignalBlocker(self._enabled_check):
+                    self._enabled_check.setChecked(False)
+            self._enabled_check.setEnabled(valid)
+            self.catalog.update_entry(row, *self._entry(srv))
+            return
         srv["name"] = self._name_edit.text().strip()
         srv["transport"] = MCP_TRANSPORTS[self._transport_combo.currentIndex()][1]
         srv["command"] = self._command_edit.text().strip()

@@ -394,6 +394,9 @@ enrolled with this model) it answers no one, and the chat says why.
   explained before connecting. An MCP tool named like a built-in or CLI tool, or with a
   name providers refuse, is left out and named in the chat. A session speaks the 2026
   protocol when the server offers it, the initialize handshake otherwise. (`mcp_manager.py`)
+- **Local MCP bundles**: [install a .mcpb file](#installing-an-mcp-bundle) from
+  the MCP servers page. Imported servers, their skills and their instructions
+  start disabled.
 - **Skills from MCP servers** (MCP Skills extension, SEP-2640): a server that publishes
   skills brings them beside the user's own, named after it (`hugging_face:hf-cli`), in
   both modes. The model sees their names and descriptions; a skill's text is read from
@@ -429,6 +432,37 @@ enrolled with this model) it answers no one, and the chat says why.
   historical output stays readable after it ends.
   Data fetched by the page itself is saved too, so views such as the dice tray
   can retrieve their original display data when reopened.
+
+#### Installing an MCP bundle
+
+1. In **Settings → Integrations → MCP servers**, choose **Install bundle…**
+   and select a local `.mcpb` file. Review the declared publisher, version,
+   runtime requirements and launch command. Cancel to leave Settings unchanged.
+2. Click **Install bundle** to copy the files into the app's data folder.
+   Installation runs no package code. Fill in any required fields. Values
+   marked sensitive are masked and use the existing MCP secret store.
+3. Switch on **Enable server** only for code you trust. Close Settings to save.
+   Enabled servers can start when a conversation opens or when voice standby
+   prepares the next session. They run with your account's permissions.
+   RoomKit does not sandbox them or verify publisher signatures.
+4. Use **Manage** to change the settings or disable the server. To update,
+   select the new file and review **Replace bundle**. Replacing a bundle
+   removes the previous installation and settings, including saved credentials.
+   The new copy starts disabled. The remove button deletes the managed copy
+   and keeps the original download.
+
+RoomKit accepts local [MCPB manifests](https://github.com/modelcontextprotocol/mcpb/blob/main/MANIFEST.md)
+through version 0.4 for stdio servers using Node.js, Python, a bundled native
+executable, or `uv run`. Install the declared runtime on your system. The
+preview checks the platform and looks for the executable. Version requirements
+are shown as declared. Bundles with links, unsafe paths, unknown variables or
+sensitive settings in command arguments are rejected. Limits are 256 MB
+compressed, 512 MB extracted and 30,000 entries.
+
+For example, the [Blender Lab bundle](https://www.blender.org/lab/mcp-server/)
+uses `uv run blender-mcp` in its own directory. The first launch may download
+Python and dependencies. Install the matching Blender add-on separately to
+work with an open scene.
 
 ### Activity and Automations in the conversation sidebar
 

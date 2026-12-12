@@ -275,6 +275,19 @@ def test_search_opens_personality_and_focuses_instructions(panel, qapp):
     assert panel.page("conversation").prompt.property("settingsSearchHit") is True
 
 
+def test_mcpb_search_points_to_the_import_button_without_opening_a_picker(panel, qapp):
+    panel.show()
+    panel.activateWindow()
+    qapp.processEvents()
+    panel._search.setText("mcpb")
+    QTest.keyClick(panel._search, Qt.Key_Return)
+    qapp.processEvents()
+    integrations = panel.page("integrations")
+    assert integrations.tabs.bar.currentIndex() == 0
+    assert integrations.mcp.install_button.hasFocus()
+    assert integrations.mcp._stack.currentIndex() == 0
+
+
 def test_task_model_search_pending_preview_and_independent_save(open_panel, qapp):
     save_settings({"vc_background_model": "anthropic", "vc_background_anthropic_model": "voice"})
     panel = open_panel()

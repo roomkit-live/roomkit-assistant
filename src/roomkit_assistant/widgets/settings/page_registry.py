@@ -477,6 +477,12 @@ PAGE_SPECS = (
                 fallback="mcp.catalog.empty.button",
             ),
             SearchTarget(
+                "Install MCP bundle",
+                "MCPB installer paquet extension serveur local",
+                "mcp.install_button",
+                (("tabs", 0),),
+            ),
+            SearchTarget(
                 "ACP agents",
                 "agents projets code roomkit-code Claude Code Codex install adapter adaptateur",
                 "acp.catalog.search",

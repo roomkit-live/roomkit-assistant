@@ -30,6 +30,16 @@ def is_blank_mcp_server(server: dict[str, Any]) -> bool:
 
 def mcp_server_problem(server: dict[str, Any]) -> str | None:
     """Why this server cannot be started, said for the user; None when it can."""
+    if "bundle" in server:
+        from roomkit_assistant.mcp_bundle import BundleError, installed_manifest
+
+        if server.get("transport") != "stdio":
+            return "bundles require a local connection"
+        try:
+            installed_manifest(server).launch(server)
+        except BundleError as exc:
+            return str(exc)
+        return None
     if server.get("transport", "stdio") == "stdio":
         return None if str(server.get("command") or "").strip() else "it has no command"
     if not str(server.get("url") or "").strip():
@@ -44,8 +54,15 @@ def enabled_mcp_servers(raw: Any) -> list[dict[str, Any]]:
     return [
         server
         for server in parse_mcp_servers(raw)
-        if server.get("enabled", True) and not is_blank_mcp_server(server)
+        if server_enabled(server) and not is_blank_mcp_server(server)
     ]
+
+
+def server_enabled(server: dict[str, Any]) -> bool:
+    """Only a deliberate opt-in can start an imported local program."""
+    if "bundle" in server:
+        return server.get("enabled") is True
+    return bool(server.get("enabled", True))
 
 
 def uses_skills(server: dict[str, Any]) -> bool:

@@ -310,8 +310,11 @@ Use downloaded files in Conversation, Dictation, Audio & voice or Wake Word.
 skills with a **Browse skills.sh** button at the top and a **Manage sources** link for
 folders/repositories. MCP and CLI editors keep
 environment variables and other advanced options in a disclosure below the main fields.
-An MCP server's page also says whether its skills and the instructions it publishes on
-using its tools reach the assistant (both on by default).
+Under **MCP servers**, use **Install bundle…** to review a local
+[`.mcpb` file](docs/features.md#installing-an-mcp-bundle). Complete any required
+fields and turn on **Enable server** only if you trust the publisher's code.
+The switches for skills and server instructions start off for imported bundles
+and on for manually configured servers.
 
 To ask which devices are on your home network, turn on **Settings →
 Integrations → Tools → Local network → Allow network tools**. This lets

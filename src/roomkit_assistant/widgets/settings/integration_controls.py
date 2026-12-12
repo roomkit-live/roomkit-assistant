@@ -208,6 +208,8 @@ class IntegrationCatalog(QWidget):
         empty_title: str,
         empty_description: str,
         icon: str,
+        *,
+        secondary_action: QPushButton | None = None,
     ) -> None:
         super().__init__()
         self._icon = icon
@@ -221,6 +223,8 @@ class IntegrationCatalog(QWidget):
         self.add_button.setAutoDefault(False)
         self.add_button.clicked.connect(self.add_requested)
         heading.addWidget(self.add_button)
+        if secondary_action is not None:
+            heading.addWidget(secondary_action)
         layout.addLayout(heading)
         layout.addWidget(label(description, "settingsHint"))
         self.search = QLineEdit()

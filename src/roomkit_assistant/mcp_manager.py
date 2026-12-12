@@ -28,6 +28,7 @@ from roomkit_assistant.mcp_config import (
     invalid_header_lines,
     mcp_server_problem,
     parse_mcp_headers,
+    server_enabled,
     uses_instructions,
     uses_skills,
     validate_mcp_http_url,
@@ -238,7 +239,7 @@ class MCPManager:
     """
 
     def __init__(self, server_configs: list[dict[str, Any]], *, standby: bool = False) -> None:
-        self._configs = server_configs
+        self._configs = [cfg for cfg in server_configs if server_enabled(cfg)]
         self._standby = standby
         self._tools: list[dict[str, Any]] = []
         self._tool_to_session: dict[str, Any] = {}  # tool name → ClientSession
@@ -333,13 +334,16 @@ class MCPManager:
             return
         stack = AsyncExitStack()
         aborted = False
+        # uv may need to prepare the package's private environment on first use.
+        timeout = 90 if (cfg.get("bundle") or {}).get("type") == "uv" else _CONNECT_TIMEOUT
         try:
             await stack.__aenter__()
             logger.info("Connecting to MCP server %r ...", name)
             session = await asyncio.wait_for(
                 self._connect_one(cfg, name, stack),
-                timeout=_CONNECT_TIMEOUT,
+                timeout=timeout,
             )
+            timeout = _CONNECT_TIMEOUT
             tools = await asyncio.wait_for(
                 _list_all_tools(session, name),
                 timeout=_CONNECT_TIMEOUT,
@@ -358,7 +362,7 @@ class MCPManager:
                 logger.info("MCP server %r shutting down", name)
 
         except TimeoutError:
-            logger.error("MCP server %r: timed out after %ds", name, _CONNECT_TIMEOUT)
+            logger.error("MCP server %r: timed out after %ds", name, timeout)
             self.failed_servers.append(name)
         except asyncio.CancelledError:
             aborted = name not in self._connected
@@ -530,12 +534,19 @@ class MCPManager:
         transport = cfg.get("transport", "stdio")
 
         if transport == "stdio":
-            command, arg_list, env = _parse_stdio_config(cfg)
+            cwd = None
+            if "bundle" in cfg:
+                from roomkit_assistant.mcp_bundle import installed_manifest
+
+                command, arg_list, env, cwd = installed_manifest(cfg).launch(cfg)
+            else:
+                command, arg_list, env = _parse_stdio_config(cfg)
 
             params = StdioServerParameters(
                 command=command,
                 args=arg_list,
                 env=env,
+                cwd=cwd,
             )
             streams = await stack.enter_async_context(
                 stdio_client(params),
