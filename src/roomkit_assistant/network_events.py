@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -53,6 +52,21 @@ class DeviceWatch:
             raise RuntimeError("Network observations are unavailable")
         return reported_events(SOURCE, _stream.create, to_message=self._arrival)
 
+    def task_summary(self, labels: dict[str, Any]) -> str:
+        """Explain the selected clues, including why a task got only an alert."""
+        parts = [labels[key] for key in ("manufacturer", "model") if labels.get(key)]
+        if services := labels.get("services"):
+            parts.append("Services · " + ", ".join(services))
+        if parts:
+            return " · ".join(parts)
+        if self.share_model and self.share_services:
+            return "No make, model or services announced."
+        if self.share_model:
+            return "No make or model announced. Service sharing is off."
+        if self.share_services:
+            return "No services announced. Make and model sharing is off."
+        return "Alert only. Device sharing is off for this rule."
+
     def _arrival(self, event: dict[str, Any]) -> InboundMessage | None:
         kind = event.get("kind")
         if kind == "device_appeared":
@@ -64,7 +78,6 @@ class DeviceWatch:
         device = event["device"]
         # The local silent note may show the name. Tasks only get opted-in fields.
         name = summary(str(device.get("name") or device.get("model") or ""), limit=80)
-        metadata = {}
         labels: dict[str, Any] = {}
         if self.share_model:
             labels = {
@@ -74,12 +87,10 @@ class DeviceWatch:
             }
         if self.share_services and (services := _services(device)):
             labels["services"] = services
-        if labels:
-            metadata["device_labels"] = json.dumps(labels, ensure_ascii=False)
         return InboundMessage(
             channel_id=SOURCE,
             sender_id=SOURCE,
             content=TextContent(body=f"{title} · {name}" if name else notice),
             report=EventReport(source=SOURCE, kind=kind),
-            metadata=metadata,
+            metadata={"device_labels": labels} if labels else {},
         )

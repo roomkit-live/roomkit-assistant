@@ -342,7 +342,10 @@ With a build of `roomkit-tools` that includes network and schedule events,
 the same tab lets you opt in to new device notices and set reminders.
 Enable **Include returning devices** to run the same automation when a
 device comes back after a detected departure. [How to test a return](docs/features.md#new-network-devices)
-For example, use `0 8 * * 1-5` in `America/Toronto` to add a silent reminder
+For help identifying a device, select **Run a task** and share its make,
+model and advertised services. **Activity** shows the available clues.
+
+For a scheduled reminder, use `0 8 * * 1-5` in `America/Toronto` to add a silent reminder
 to a chosen conversation every weekday morning. Both features work while
 the app is running, including in the tray.
 

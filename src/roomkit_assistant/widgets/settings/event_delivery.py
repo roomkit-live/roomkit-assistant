@@ -171,13 +171,15 @@ class Delivery(QWidget):
         self.share_model.setVisible(self.source == "device")
         self.share_services.setVisible(self.source == "device")
         self.device_hint.setVisible(self.source == "device")
-        self.device_hint.setText(
-            "Services can suggest what a device does."
-            if self.share_services.isChecked()
-            else "Only the make and model are shared when available. These details are unverified."
-            if self.share_model.isChecked()
-            else "The assistant only knows that a device appeared or returned."
-        )
+        if self.share_model.isChecked() and self.share_services.isChecked():
+            hint = "With no details, the task still runs on the alert alone."
+        elif self.share_model.isChecked():
+            hint = "Some devices only announce services. Include them for more clues."
+        elif self.share_services.isChecked():
+            hint = "Services such as Google Cast can suggest what a device does."
+        else:
+            hint = "The task gets only the alert. Share details to help identify it."
+        self.device_hint.setText(hint)
         warning = ""
         if mode in DESTINATION_MODES:
             if not self._memory:

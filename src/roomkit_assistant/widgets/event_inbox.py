@@ -56,7 +56,7 @@ class _EventRow(QStyledItemDelegate):
         painter.setPen(QColor(c["muted"]))
         painter.drawText(title, Qt.AlignRight | Qt.AlignVCenter, event.received.strftime("%H:%M"))
         detail = title.translated(0, 21)
-        line = QFontMetrics(font).elidedText(event.detail, Qt.ElideRight, detail.width())
+        line = QFontMetrics(font).elidedText(event.display_detail, Qt.ElideRight, detail.width())
         painter.drawText(detail, Qt.AlignLeft | Qt.AlignVCenter, line)
         painter.restore()
 
@@ -112,7 +112,7 @@ class EventInbox(QWidget):
 
     def receive(self, event: Observation) -> None:
         current = self.items.currentItem()
-        item = QListWidgetItem(f"{event.received:%H:%M}   {event.title}\n{event.detail}")
+        item = QListWidgetItem(f"{event.received:%H:%M}   {event.title}\n{event.display_detail}")
         item.setData(Qt.UserRole, event)
         self.items.insertItem(0, item)
         if not self.isVisible():
@@ -143,7 +143,7 @@ class EventInbox(QWidget):
         if item := self.items.currentItem():
             event = item.data(Qt.UserRole)
             self.detail.setPlainText(
-                f"{event.received:%a, %b %d · %H:%M}  ·  {event.title}\n{event.detail}"
+                f"{event.received:%a, %b %d · %H:%M}  ·  {event.title}\n{event.display_detail}"
             )
             self.message.setText(_RETENTION)
 

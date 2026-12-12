@@ -59,6 +59,13 @@ class Rule:
                 title = "A device appears or returns"
             if not network.available():
                 info = "Network events unavailable"
+            elif self.mode == "task":
+                shared = []
+                if self.share_model:
+                    shared.append("make and model")
+                if self.share_services:
+                    shared.append("advertised services")
+                info = "Shared with AI · " + (", ".join(shared) or "alert only")
         elif self.trigger in (DOWNLOAD, FOLDER):
             if self.pdf_only:
                 title = "A PDF finishes downloading"

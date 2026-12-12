@@ -449,8 +449,9 @@ event. You can change it before sending. The app preserves existing drafts.
 
 The badge counts unseen events. Activity keeps the last 100 background events
 in memory until you quit, including events that also notified you or went
-to a saved conversation. It shows file names, reminder labels and a generic
-device notice. Dismissing an event leaves saved notes and files intact.
+to a saved conversation. It shows file names, reminder labels and device
+notices. For device tasks it also shows the details selected for the model.
+Dismissing an event leaves saved notes and files intact.
 **Activity → Agent tasks** shows the tasks you started, tasks from automations
 and the coding agent's task details and approvals. Its badge counts tasks with
 unread updates. Selecting a task marks it read. A new status, such as a result
@@ -585,10 +586,18 @@ For **Run a task**, **Share device make and model with AI** sends the
 manufacturer and model, if advertised, to your selected model. The device
 supplies these details and they may be inaccurate. **Share advertised
 services with AI** lets the model see up to eight service labels or DNS-SD
-types for that device. A service like Google Cast can suggest a use even
-when the device reports no model. These options and **Include returning
-devices** are independent and start off. The task does not get the inventory
-of other devices or the ability to query the network.
+types for that device. To help identify a device, enable both options.
+A service like Google Cast can suggest a use even when the device reports
+no model. These options and **Include returning devices** are independent
+and start off. The task does not get the inventory of other devices or the
+ability to query the network.
+
+Check **Activity → Events** or **Triggered by** in **Agent tasks** to see
+which details were available to the task. If the device announces none of
+the selected details, the task still runs with the generic alert. Activity
+explains when a sharing option is off. Device names, addresses, identifiers
+and port numbers are excluded from the trigger. New conversation titles
+show only **New device** or **Device returned**.
 
 A desktop notification leaves out the device name. A silent note in your
 chosen conversation can show the device's name or model. The app does not

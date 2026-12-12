@@ -102,14 +102,18 @@ def test_device_options_round_trip_through_both_editors(panel, qtbot, monkeypatc
     form.include_returns.click()
     choose(form.delivery.mode, "task")
     assert form.delivery.share_model.isVisible() and not form.delivery.share_model.isChecked()
+    assert "only the alert" in form.delivery.device_hint.text()
     form.delivery.share_model.click()
     assert not form.delivery.share_services.isChecked()
+    assert "only announce services" in form.delivery.device_hint.text()
     form.delivery.share_services.click()
+    assert "still runs" in form.delivery.device_hint.text()
     form.delivery.instruction.setPlainText("Identify this device")
     panel.save.click()
     (rule,) = rules()
     assert rule.include_returns and rule.share_model and rule.share_services
     assert "returns" in rule.summary({})[0]
+    assert "make and model, advertised services" in rule.summary({})[2]
     assert configured_sources()[0].open_source == network_events.DeviceWatch(True, True, True)
 
     settings = EventSourcesPage(load_settings())

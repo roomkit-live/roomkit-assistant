@@ -56,6 +56,11 @@ class Observation:
     detail: str
     room: str
     received: datetime = field(default_factory=datetime.now)
+    device_summary: str = field(default="", repr=False)
+
+    @property
+    def display_detail(self) -> str:
+        return self.device_summary or self.detail
 
 
 @dataclass(frozen=True)
@@ -319,23 +324,30 @@ class EventSources(QObject):
         ):
             title, text = "Device returned", network.RETURN_NOTICE
         room = rule.room
+        device_summary = ""
         if rule.mode == "task" and self._run_task is not None:
             path = None
             labels = None
             if isinstance(rule.open_source, network.DeviceWatch):
-                labels = message.metadata.get("device_labels", "")
+                labels = message.metadata.get("device_labels", {})
+                device_summary = rule.open_source.task_summary(labels)
             if isinstance(rule.open_source, desktop.FolderWatch):
                 if not desktop.reported_name(filename):
                     return None
                 if rule.read_file:
                     path = rule.open_source.folder / filename
             try:
-                room = self._run_task(rule, TaskEvent(title, text, path, device_labels=labels))
+                event = TaskEvent(
+                    title, text, path, device_labels=labels, device_summary=device_summary
+                )
+                room = self._run_task(rule, event)
             except (ValueError, sqlite3.Error, RuntimeError):
                 self.notification.emit(
                     "Event sources", "Could not start the task. Check the rule."
                 )
-        self.observed.emit(Observation(rule.channel, title, text, room))
+        self.observed.emit(
+            Observation(rule.channel, title, text, room, device_summary=device_summary)
+        )
         if rule.mode in ("notify", "save_notify"):
             self.notification.emit(title, text)
         if rule.mode not in SAVE_MODES or self._engine._kit_store is None:

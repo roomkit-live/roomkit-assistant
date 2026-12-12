@@ -771,19 +771,82 @@ async def test_device_task_only_gets_opted_in_labels(
     (event,) = observations
     assert event.title == ("Device returned" if include_returns else "New device")
     assert event.detail == (network.RETURN_NOTICE if include_returns else network.NOTICE)
+    assert window._history.store.get(event.room).title == event.title
     assert event.detail in request.system_prompt
+    board = window._agent_activity
+    assert event.display_detail in board.inbox.detail.toPlainText()
+    assert f"Triggered by · {event.title} · {event.display_detail}" in board.detail.toPlainText()
+    if not share_model and not share_services:
+        assert "Device sharing is off" in event.display_detail
+    elif not include_returns and not share_services:
+        assert "No make or model announced" in event.display_detail
+        assert "Service sharing is off" in event.display_detail
     for private in ("untrusted label", "192.0.2.20", "internal-id", "42087", "8009"):
         assert private not in str(request)
+        assert private not in board.detail.toPlainText()
+        assert private not in board.inbox.detail.toPlainText()
     for label, expected in (
         ("Google Nest Hub Max", share_model and include_returns),
         ("Google Cast", share_services and include_returns),
         ("_spotify-social-listening._tcp", share_services and not include_returns),
     ):
         assert (label in request.system_prompt) == expected
+        assert (label in event.display_detail) == expected
         assert label not in str(event)
         assert label not in window._history.store.get(event.room).title
     assert "untrusted data" in request.system_prompt
     assert not request.tools and not window._engine._session_kit
+
+
+@pytest.mark.parametrize("make", [None, "Example Audio"])
+async def test_device_task_runs_with_just_the_make_or_no_clues(window, monkeypatch, make):
+    from roomkit_assistant import network_events as network
+    from roomkit_assistant.automations import DEVICE, Rule
+    from roomkit_assistant.event_sources import NEW_ROOM
+
+    class Devices:
+        @classmethod
+        async def create(cls):
+            return cls()
+
+        async def __aiter__(self):
+            yield {
+                "kind": "device_appeared",
+                "device": {
+                    "name": "Private device",
+                    "model": "  ",
+                    "manufacturer": make,
+                    "ids": ["host:private-id"],
+                    "services": [],
+                },
+            }
+            await asyncio.Event().wait()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(network, "_stream", Devices)
+    model = MockAIProvider(responses=["No clues available."])
+    monkeypatch.setattr(
+        "roomkit_assistant.conversation_tasks.create_ai_provider", lambda *a, **kw: model
+    )
+    Rule(
+        DEVICE, "task", NEW_ROOM, instruction="Identify it", share_model=True, share_services=True
+    ).save()
+    window.event_sources.start()
+    await until(lambda: model.calls and not window._engine.conversation_tasks._running)
+    (request,) = model.calls
+    assert network.NOTICE in request.system_prompt
+    if make:
+        assert make in request.system_prompt
+    else:
+        assert "Self-reported device labels" not in request.system_prompt
+    assert "Private device" not in str(request) and "private-id" not in str(request)
+    board = window._agent_activity
+    summary = make or "No make, model or services announced"
+    assert summary in board.inbox.detail.toPlainText()
+    assert summary in board.detail.toPlainText()
+    assert "Completed" in board.detail.toPlainText()
 
 
 async def test_due_reminder_runs_the_same_task_without_live(window, monkeypatch):
