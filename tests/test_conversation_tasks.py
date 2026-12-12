@@ -317,3 +317,81 @@ async def test_replacing_kit_drains_only_work_using_old_store(window, worker):
     await asyncio.wait_for(engine._app_kit(RoomKit, {"conversation_memory": False}), 4)
     assert engine._kit is not old and not service._running and worker.closed
     assert window._agent_activity.table.currentItem().text(2) == "Cancelled"
+
+
+async def test_new_destination_starts_only_on_run_and_keeps_current_chat(window, worker):
+    history = window._history
+    board = window._agent_activity
+    window._controls._input.setPlainText("Draft in Work")
+    form = open_form(window)
+    assert form.room.currentData() == "work"
+    assert form.room.itemText(0) == "New conversation"
+    form.room.setCurrentIndex(0)
+    assert "recent messages" not in form.hint.text()
+    form.instruction.setPlainText("Do not start")
+    form.cancel.click()
+    assert {thread.id for thread in history.store.list()} == {"work", "home"}
+    assert not worker.started.is_set()
+
+    board.new_task.click()
+    form.room.setCurrentIndex(0)
+    instruction = "Plan a garden"
+    form.instruction.setPlainText(instruction)
+    form.run.click()
+    await asyncio.wait_for(worker.started.wait(), 4)
+    item = board.table.currentItem()
+    assert item.text(1) == instruction
+    created = next(c for c in history.store.list() if c.id not in ("work", "home"))
+    assert created.title == instruction
+    assert history.store.get(created.id).entries == [
+        {"kind": "message", "role": "user", "text": instruction}
+    ]
+    worker.release.set()
+    await wait_for(lambda: not window._engine.conversation_tasks._running)
+    assert item.text(2) == "Completed"
+    assert history.current.id == "work"
+    assert window._controls._input.toPlainText() == "Draft in Work"
+    assert "Three decisions." not in str(window._chat.snapshot())
+    assert len(worker.calls) == 1
+    assert "private to" not in str(worker.calls[0])
+    assert instruction not in worker.calls[0].system_prompt
+    assert [m.content for m in worker.calls[0].messages] == [instruction]
+    expected = [("user", instruction), ("assistant", "Three decisions.")]
+    entries = ConversationStore().get(created.id).entries
+    assert [(e["role"], e["text"]) for e in entries] == expected
+    events = await window._engine._kit.store.get_conversation(created.id)
+    assert [(e.metadata["role"], e.content.body) for e in events] == expected
+
+
+async def test_can_start_from_empty_history(qtbot, worker):
+    app = MainWindow()
+    qtbot.addWidget(app)
+    app.show()
+    try:
+        form = open_form(app)
+        assert form.room.count() == 1 and form.room.currentText() == "New conversation"
+        assert not form.error.text() and not form.run.isEnabled()
+        form.instruction.setPlainText("First task")
+        assert form.run.isEnabled() and not app._history.store.list()
+        worker.release.set()
+        form.run.click()
+        await wait_for(lambda: not app._engine.conversation_tasks._running)
+        (thread,) = app._history.store.list()
+        assert thread.title == "First task"
+        assert app._history.current is None
+        app._agent_activity.dismiss(immediate=True)
+        app._history.select(thread.id)
+        assert [e["text"] for e in app._chat.snapshot()] == ["First task", "Three decisions."]
+    finally:
+        await app.shutdown()
+
+
+async def test_new_target_checks_memory_and_instruction_before_saving(window):
+    service = window._engine.conversation_tasks
+    store = window._history.store
+    with pytest.raises(ValueError):
+        service.start(store, None, "   ")
+    save_settings({"conversation_memory": False})
+    with pytest.raises(ValueError):
+        service.start(store, None, "Private")
+    assert {c.id for c in store.list()} == {"work", "home"}

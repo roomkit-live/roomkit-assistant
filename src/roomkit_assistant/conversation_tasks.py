@@ -12,7 +12,7 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, Signal
 
 from roomkit_assistant.cleanup import app_sockets
-from roomkit_assistant.conversations import ConversationStore, conversation_context
+from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES, FILE_TOOL_NAMES, FileTools
 from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
 from roomkit_assistant.settings import load_setting, load_settings
@@ -54,6 +54,7 @@ class ConversationTask:
 @dataclass
 class _Run:
     item: ConversationTask
+    new_conversation: bool
     future: asyncio.Task[str] | None = None
     kit: Any = None
     cancelled: bool = False
@@ -73,21 +74,29 @@ class ConversationTasks(QObject):
         self._running: dict[str, _Run] = {}
 
     def start(
-        self, store: ConversationStore, room: str, instruction: str, *, files: bool = False
+        self, store: ConversationStore, room: str | None, instruction: str, *, files: bool = False
     ) -> str:
-        """Capture only the chosen saved thread, before the user can switch away."""
+        """None explicitly starts a new conversation. A missing saved ID stays an error."""
         instruction = instruction.strip()
         if not instruction:
             raise ValueError("Enter a task first.")
-        if not load_setting("conversation_memory") or not store.is_saved(room):
-            raise ValueError("Choose a saved conversation with Remember conversations enabled.")
-        thread = store.get(room)
-        if thread is None or not thread.persistent:
-            raise ValueError("Choose a saved conversation.")
-        item = ConversationTask(WORKER_PREFIX + uuid4().hex, room, thread.title, instruction)
-        run = _Run(item)
-        context = conversation_context(thread.entries)
-        run.future = asyncio.get_running_loop().create_task(self._run(run, store, context, files))
+        if not load_setting("conversation_memory"):
+            raise ValueError("Enable Remember conversations in Settings to run tasks.")
+        loop = asyncio.get_running_loop()
+        if room is None:
+            thread = Conversation()
+            thread.update([{"kind": "message", "role": "user", "text": instruction}])
+            store.save(thread)
+            context = ""  # Delegation supplies the instruction once, as the task itself.
+        else:
+            saved = store.get(room)
+            if saved is None or not saved.persistent:
+                raise ValueError("Choose a saved conversation.")
+            thread = saved
+            context = conversation_context(thread.entries)
+        item = ConversationTask(WORKER_PREFIX + uuid4().hex, thread.id, thread.title, instruction)
+        run = _Run(item, new_conversation=room is None)
+        run.future = loop.create_task(self._run(run, store, context, files))
         self._running[item.id] = run
         run.future.add_done_callback(lambda done: self._finish(run, done, store))
         self.updated.emit(item)
@@ -199,7 +208,7 @@ class ConversationTasks(QObject):
     ) -> str:
         from roomkit import RoomAlreadyExistsError
         from roomkit.channels import AIChannel
-        from roomkit.models import TaskStatus
+        from roomkit.models import ChannelType, EventSource, RoomEvent, TaskStatus, TextContent
 
         from roomkit_assistant.engine_vc_helpers import reasoning_options
 
@@ -222,6 +231,16 @@ class ConversationTasks(QObject):
         if not await kit.store.room_exists(item.room):
             with suppress(RoomAlreadyExistsError):
                 await kit.create_room(room_id=item.room)
+        if run.new_conversation:
+            await kit.commit_event(
+                item.room,
+                RoomEvent(
+                    room_id=item.room,
+                    source=EventSource(channel_id="text", channel_type=ChannelType.WEBSOCKET),
+                    content=TextContent(body=item.instruction),
+                    metadata={"role": "user", "conversation_task": item.id},
+                ),
+            )
         tools = ToolSet(builtin=files.definitions if files else [], cli=[], mcp=[])
         worker = AIChannel(
             item.id,

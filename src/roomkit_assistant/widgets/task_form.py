@@ -1,4 +1,4 @@
-"""One written task for a saved conversation, launched from Activity."""
+"""One written task for a new or existing conversation, launched from Activity."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -25,13 +25,12 @@ class TaskForm(QWidget):
         layout.setSpacing(10)
         layout.addWidget(QLabel("Save the answer in"))
         self.room = QComboBox()
-        self.room.setAccessibleName("Saved conversation")
+        self.room.setAccessibleName("Destination conversation")
         self.room.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         layout.addWidget(self.room)
         layout.addWidget(QLabel("What should the assistant do?"))
         self.instruction = QPlainTextEdit()
         self.instruction.setAccessibleName("Task instructions")
-        self.instruction.setPlaceholderText("Summarize our decisions and list the open questions.")
         self.instruction.setMaximumHeight(150)
         self.instruction.setMinimumHeight(74)
         layout.addWidget(self.instruction)
@@ -55,12 +54,15 @@ class TaskForm(QWidget):
             button.setCursor(Qt.PointingHandCursor)
             actions.addWidget(button)
         layout.addLayout(actions)
-        self.room.currentIndexChanged.connect(self._ready)
+        self.room.currentIndexChanged.connect(self._destination_changed)
         self.instruction.textChanged.connect(self._ready)
 
     def prepare(self, rooms: dict[str, str], selected: str) -> None:
+        model = load_setting("vc_background_model") or load_setting("text_llm_provider")
+        model = model or load_setting("vc_llm_provider")
+        self._provider = next((label for label, key in LLM_PROVIDERS if key == model), model)
         self.room.clear()
-        self.room.addItem("Choose a conversation…", "")
+        self.room.addItem("New conversation", None)
         for key, title in rooms.items():
             self.room.addItem(title, key)
             self.room.setItemData(self.room.count() - 1, title, Qt.ToolTipRole)
@@ -68,20 +70,28 @@ class TaskForm(QWidget):
         self.instruction.clear()
         self.files.setChecked(False)
         self.error.clear()
-        model = load_setting("vc_background_model") or load_setting("text_llm_provider")
-        model = model or load_setting("vc_llm_provider")
-        provider = next((label for label, key in LLM_PROVIDERS if key == model), model)
-        self.hint.setText(
-            f"{provider} receives recent messages from this conversation and any file content "
-            "the task reads. You can close the window. Quitting stops the task."
-        )
-        if not load_setting("conversation_memory"):
+        self.room.setEnabled(bool(load_setting("conversation_memory")))
+        if not self.room.isEnabled():
             self.error.setText("Enable Remember conversations in Settings to run tasks.")
-        elif not rooms:
-            self.error.setText("Save a conversation first by sending a message in chat.")
+        self._destination_changed()
+
+    def _destination_changed(self) -> None:
+        new = self.room.currentData() is None
+        self.instruction.setPlaceholderText(
+            "Draft a checklist for planning a trip."
+            if new
+            else "Summarize our decisions and list the open questions."
+        )
+        context = "your instructions" if new else "your instructions and recent messages"
+        self.hint.setText(
+            f"{self._provider} receives {context}, plus any file content the task reads. "
+            "You can close the window. Quitting stops the task."
+        )
         self._ready()
 
     def _ready(self) -> None:
         self.run.setEnabled(
-            bool(self.room.currentData() and self.instruction.toPlainText().strip())
+            self.room.isEnabled()
+            and self.room.currentIndex() >= 0
+            and bool(self.instruction.toPlainText().strip())
         )

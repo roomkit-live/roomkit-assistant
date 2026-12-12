@@ -444,17 +444,23 @@ device notice. Dismissing an event leaves saved notes and files intact.
 
 ### Run a task without Live
 
-Open **Activity → Agent tasks → New task**. Choose a saved conversation,
-describe what you want and click **Run task**. For example, ask the assistant
-to summarize the decisions in that conversation and list open questions.
-**Remember conversations** must be on. You can keep chatting, switch
-conversations or close the window to the tray. The task posts one written
-answer to the chosen conversation when it finishes. It never opens the
-microphone or starts a spoken turn.
+Open **Activity → Agent tasks → New task**. Choose **New conversation**
+or a saved conversation and describe what you want. **Run task** starts
+one task immediately, without an automation. **Remember conversations**
+must be on.
+
+**New conversation** starts a separate thread with your instruction as
+its first message and uses it to suggest a title. The thread is created only
+when you click **Run task**. No other chat's messages go to the model.
+To summarize earlier decisions, choose the conversation where you made them.
+
+You can keep chatting, switch conversations or close the window to the tray.
+The task posts one written answer to the chosen conversation when it finishes.
+It never opens the microphone or starts a spoken turn.
 
 The task uses the configured background model, falling back to the text
 chat model only when no separate background model is selected. The model
-receives recent messages from the chosen conversation and your instructions.
+receives your instructions and, for an existing conversation, recent messages.
 Silent activity reports stay out of that context. Each task starts with
 file access off. **Read files in allowed folders for this task** lets it use
 the enabled list, text and PDF readers in the folders you allow under
