@@ -326,6 +326,11 @@ only**, then select **Keep in Activity**. The next PDF appears under
 chat, **Edit rule** to change what happens next time, or **Dismiss**.
 The inbox keeps up to 100 events in memory until you quit.
 
+**Activity → Agent tasks → New task** and **Automations → Run a task** use
+the Text chat model by default. To pick a separate model for both, open
+**Settings → Conversation → Tasks**. The choice applies to future runs of
+existing rules too. The **Agent tasks** badge counts unread updates.
+
 **Settings → Integrations → Event sources** edits these same rules.
 In **Event sources**, choose how to handle finished downloads or files added to
 a folder. For example, turn on **Watch downloads** and **PDFs only**, select

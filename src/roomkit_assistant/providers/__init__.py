@@ -43,12 +43,13 @@ MODEL_FIELDS: dict[str, tuple[str, ...]] = {
 _REPLY_REASONING = ("vc_anthropic_thinking", "vc_anthropic_effort", "vc_gemini_thinking")
 
 # role → (the settings key naming its provider, the prefix of its model
-# fields).  The conversation is Think · LLM; the others run on it while their
-# provider key is empty.
+# fields). Text chat and voice delegation inherit Think · LLM. Written tasks
+# inherit Text chat, as resolved by task_model.task_role.
 LLM_ROLES: dict[str, tuple[str, str]] = {
     "conversation": ("vc_llm_provider", "vc_"),
     "background": ("vc_background_model", "vc_background_"),
     "text": ("text_llm_provider", "text_"),
+    "task": ("task_llm_provider", "task_"),
 }
 
 

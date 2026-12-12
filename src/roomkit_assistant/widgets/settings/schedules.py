@@ -145,6 +145,7 @@ class Schedules(QWidget):
     def __init__(self, settings: dict, rooms: list[tuple[str, str]]) -> None:
         super().__init__()
         self._rooms = rooms
+        self.task_model = ""
         self._memory = bool(settings.get("conversation_memory", True))
         self._raw = settings.get(scheduled.SETTING, "[]")
         self._available = scheduled.available()
@@ -180,6 +181,8 @@ class Schedules(QWidget):
 
     def _append(self, item: dict) -> ReminderEditor:
         editor = ReminderEditor(item, self._rooms, self._memory)
+        if self.task_model:
+            editor.delivery.set_task_model(self.task_model)
         self.editors.append(editor)
         self._list.addWidget(editor)
         editor.remove.clicked.connect(partial(self._remove, editor))

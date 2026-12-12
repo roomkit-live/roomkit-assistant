@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant.providers import LLM_PROVIDERS
 from roomkit_assistant.settings import load_setting
+from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.buttons import KeyboardButton
 
 
@@ -37,6 +37,8 @@ class TaskForm(QWidget):
         self.files = QCheckBox("Read files in allowed folders for this task")
         layout.addWidget(self.files)
         self.hint = QLabel()
+        self.hint.setTextFormat(Qt.PlainText)
+        self.hint.setToolTip("Settings → Conversation → Tasks")
         self.hint.setWordWrap(True)
         self.hint.setObjectName("taskHint")
         layout.addWidget(self.hint)
@@ -60,9 +62,7 @@ class TaskForm(QWidget):
         self.instruction.textChanged.connect(self._ready)
 
     def prepare(self, rooms: dict[str, str], selected: str) -> None:
-        model = load_setting("vc_background_model") or load_setting("text_llm_provider")
-        model = model or load_setting("vc_llm_provider")
-        self._provider = next((label for label, key in LLM_PROVIDERS if key == model), model)
+        self._model = model_label()
         self.room.clear()
         self.room.addItem("New conversation", None)
         for key, title in rooms.items():
@@ -86,7 +86,8 @@ class TaskForm(QWidget):
         )
         context = "your instructions" if new else "your instructions and recent messages"
         self.hint.setText(
-            f"{self._provider} receives {context}, plus any file content the task reads. "
+            f"Task model · {self._model}\n"
+            f"The model receives {context}, plus any file content the task reads. "
             "You can close the window. Quitting stops the task."
         )
         self._ready()

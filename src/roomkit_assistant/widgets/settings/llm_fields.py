@@ -1,14 +1,10 @@
 """The rows that choose an LLM, the same in every place one is chosen.
 
-Think · LLM (the conversation), the Agent tab's background tasks and the Text
-chat tab each pick a provider, its model, its reasoning (Claude's thinking and
-effort, Gemini's thinking level) and a local server's or a GGUF's own fields,
-with one component, :class:`LLMFields`, so no place offers what another does
-not. Each saves under its role's keys (``providers.LLM_ROLES``): Think · LLM's
-``vc_*``, the tasks' ``vc_background_*``, typed messages' ``text_*``; a role
-other than the conversation also offers Think · LLM's model, and an empty field
-of its own takes Think · LLM's (``providers.llm_settings``), save its reasoning,
-where empty means the model's default.
+Think · LLM, voice delegation, Text chat and written tasks each save under
+their own keys (``providers.LLM_ROLES``). Each role can inherit a model or
+choose its own provider. Empty fields on a chosen provider take Think · LLM's
+values (``providers.llm_settings``), except for reasoning which uses the
+model's default.
 """
 
 from __future__ import annotations
@@ -605,7 +601,7 @@ class LLMFields:
             field.setText(path)
 
     def current(self) -> str:
-        """The provider chosen; empty for Think · LLM's model."""
+        """The provider chosen, empty for an inherited model."""
         return self.entries[self.provider.currentIndex()][1]
 
     def update_visibility(self, enabled: bool | None = None) -> None:

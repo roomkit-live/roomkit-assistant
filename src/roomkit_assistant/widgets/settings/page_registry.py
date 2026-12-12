@@ -87,6 +87,12 @@ PAGE_SPECS = (
                 (("tabs", 1),),
             ),
             SearchTarget(
+                "Task model",
+                "tasks automation automations manual activity agent modèle tâches automatisations",
+                "tasks.llm.provider",
+                (("tabs", 4),),
+            ),
+            SearchTarget(
                 "Image generation",
                 "images draw drawing picture illustration génération d'images dessin "
                 "openai gemini nano banana grok imagine muse",
@@ -169,7 +175,7 @@ PAGE_SPECS = (
                 unavailable="Select Voice Channel mode and a deciding model to set its role.",
             ),
             SearchTarget(
-                "Background tasks model",
+                "Voice background tasks model",
                 "work in the background tasks worker llm model tâches de fond",
                 "voice._agent.tasks_llm.provider",
                 (("tabs", 0), ("voice.pipeline_tabs", 3)),

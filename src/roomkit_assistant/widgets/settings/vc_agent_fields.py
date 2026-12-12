@@ -49,10 +49,8 @@ _THINKER_HINT = (
 _BACKGROUND_HINT = (
     "The assistant can hand a long request (a search, a report, several tool calls) "
     "to a task that runs while you keep talking, then tells you the result. The task "
-    "has the same tools. On a model of its own it runs beside the conversation model: "
-    "a stronger one for the work, or llama.cpp on this computer, with the same fields "
-    "as Think · LLM: its reasoning left at Model default, it reasons as that model "
-    "does. The session stays open until the task ends."
+    "has the same tools. The voice session stays open until the task ends. "
+    "For manual tasks and automations, choose a model in Conversation → Tasks."
 )
 
 _TASK_THINKING_HINT = (
@@ -135,7 +133,7 @@ class VCAgentPage(QFrame):
             thinking_hints=dict.fromkeys(("local", "llamacpp"), _TASK_THINKING_HINT),
             tool_use=False,
         )
-        self.tasks_llm.add_rows(form, "Tasks run on")
+        self.tasks_llm.add_rows(form, "Voice tasks run on")
         form.addRow("", _hint(_BACKGROUND_HINT))
 
         self.speak_policy.currentIndexChanged.connect(self._update_visibility)

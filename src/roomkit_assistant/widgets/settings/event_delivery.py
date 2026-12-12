@@ -8,6 +8,7 @@ from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 from roomkit_assistant.event_sources import DESTINATION_MODES, MODES, NEW_ROOM
+from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, SettingRow, label
 
 type DeliverySource = Literal["file", "device", "reminder"]
@@ -37,6 +38,7 @@ class Delivery(QWidget):
         super().__init__()
         self.key = key
         self.source = source
+        self._task_model = model_label(settings if "vc_llm_provider" in settings else None)
         self._memory = bool(settings.get("conversation_memory", True))
         self.mode = QComboBox()
         self.mode.setObjectName(key + "_mode")
@@ -66,6 +68,7 @@ class Delivery(QWidget):
             self.room.addItem("Unavailable conversation", saved)
         self.room.setCurrentIndex(self.room.findData(saved))
         self.hint = label("", "settingsHint")
+        self.hint.setTextFormat(Qt.PlainText)
         self.warning = FeedbackLabel()
         self.target = SettingRow(
             "Conversation", "" if compact else "Saved on this computer", self.room
@@ -137,6 +140,10 @@ class Delivery(QWidget):
         self._memory = enabled
         self._update()
 
+    def set_task_model(self, model: str) -> None:
+        self._task_model = model
+        self._update()
+
     def _update(self) -> None:
         mode = self.mode.currentData()
         task = mode == "task"
@@ -151,8 +158,11 @@ class Delivery(QWidget):
                     self.room.setCurrentIndex(0)
                 self.room.removeItem(new_index)
         hint = _HINT.get(mode, "Paused. Choose a delivery option.")
-        if task and self.room.currentData() == NEW_ROOM:
-            hint = "Each event sends its summary to the model and starts a new conversation."
+        if task:
+            if self.room.currentData() == NEW_ROOM:
+                hint = "Each event sends its summary to the model and starts a new conversation."
+            hint = f"Task model · {self._task_model}\n{hint}"
+        self.hint.setToolTip("Settings → Conversation → Tasks" if task else "")
         self.hint.setText(hint)
         self.target.setVisible(mode in DESTINATION_MODES)
         self.task.setVisible(task)

@@ -31,6 +31,19 @@ def choose(combo, value):
     combo.setCurrentIndex(index)
 
 
+def test_task_preview_only_for_run_a_task(panel):
+    save_settings({"text_llm_provider": "chatgpt", "text_chatgpt_model": "chat-model"})
+    panel.add_rule.click()
+    delivery = panel.form.delivery
+    choose(delivery.mode, "task")
+    assert "chat-model" in delivery.hint.text()
+    assert "new conversation" in delivery.hint.text()
+    choose(delivery.room, "home")
+    assert "chat-model" in delivery.hint.text() and "recent" in delivery.hint.text()
+    choose(delivery.mode, "notify")
+    assert "chat-model" not in delivery.hint.text()
+
+
 def test_folder_validation_cancel_remove_and_missing_destination(panel, tmp_path):
     panel.add_rule.click()
     form = panel.form

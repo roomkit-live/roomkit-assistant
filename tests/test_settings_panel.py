@@ -275,6 +275,36 @@ def test_search_opens_personality_and_focuses_instructions(panel, qapp):
     assert panel.page("conversation").prompt.property("settingsSearchHit") is True
 
 
+def test_task_model_search_pending_preview_and_independent_save(open_panel, qapp):
+    save_settings({"vc_background_model": "anthropic", "vc_background_anthropic_model": "voice"})
+    panel = open_panel()
+    panel.show()
+    panel._sidebar.select_page("conversation")
+    page = panel.page("conversation")
+    page.tabs.bar.setCurrentIndex(1)
+    chat = page.text_chat.llm
+    chat.provider.setCurrentIndex([value for _, value in chat.entries].index("local"))
+    chat.fields["local_model"].setText("my-chat")
+    panel._search.setText("modèle automatisations")
+    QTest.keyClick(panel._search, Qt.Key_Return)
+    qapp.processEvents()
+    tasks = page.tasks.llm
+    assert tasks.provider.isVisible() and tasks.provider.currentText() == "Same as Text chat"
+    assert page.tasks.inherited.isVisible() and "my-chat" in page.tasks.inherited.text()
+    tasks.provider.setCurrentIndex([value for _, value in tasks.entries].index("local"))
+    tasks.fields["local_model"].setText("my-worker")
+    assert page.tasks.inherited.isHidden()
+    panel._sidebar.select_page("integrations")
+    downloads = panel.page("integrations").events.downloads
+    downloads.mode.setCurrentIndex(downloads.mode.findData("task"))
+    assert "my-worker" in downloads.hint.text()
+    panel.close()
+    saved = load_settings()
+    assert saved["task_llm_provider"] == "local" and saved["task_local_model"] == "my-worker"
+    assert saved["text_local_model"] == "my-chat"
+    assert saved["vc_background_anthropic_model"] == "voice"
+
+
 def test_search_finds_credentials_by_french_alias_without_indexing_their_values(panel, qapp):
     panel.show()
     page = panel.page("providers")

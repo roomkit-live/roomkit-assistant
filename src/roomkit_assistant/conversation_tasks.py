@@ -15,8 +15,9 @@ from PySide6.QtCore import QObject, Signal
 from roomkit_assistant.cleanup import app_sockets
 from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES, FILE_TOOL_NAMES, FileTools
-from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
+from roomkit_assistant.providers import create_ai_provider, llm_settings
 from roomkit_assistant.settings import load_setting, load_settings
+from roomkit_assistant.task_model import task_role
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.toolset import ToolSet
 
@@ -215,8 +216,7 @@ class ConversationTasks(QObject):
                 "Saved conversations are unavailable. Try again after the session."
             )
         settings = load_settings()
-        role = "background" if has_own_llm(settings, "background") else "text"
-        own = has_own_llm(settings, role)
+        role = task_role(settings)
         settings = llm_settings(settings, role)
         name = settings["vc_llm_provider"]
         tools = None
@@ -233,10 +233,10 @@ class ConversationTasks(QObject):
                 raise _UnavailableError("Check file tools and folders in Settings → Integrations.")
         async with app_sockets():
             try:
-                provider = create_ai_provider(name, settings, role=role if own else "conversation")
+                provider = create_ai_provider(name, settings, role=role)
             except Exception as exc:
                 raise _UnavailableError(
-                    f"Check the {name} model and account in Settings."
+                    f"Check the {name} model in Settings → Conversation → Tasks and your account."
                 ) from exc
             try:
                 run.item = replace(run.item, model=provider.model_name or name)

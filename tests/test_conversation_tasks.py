@@ -201,8 +201,58 @@ async def test_worker_does_not_wake_attached_agent_or_count_as_live_work(window,
     assert await kit.store.get_binding("work", "ai")
 
 
+@pytest.mark.parametrize("background", [False, True])
+async def test_manual_and_automated_tasks_follow_chat_independently_of_voice(
+    window, monkeypatch, background
+):
+    save_settings(
+        {
+            "vc_background": background,
+            "vc_background_model": "anthropic",
+            "vc_background_anthropic_model": "claude-sonnet-5-5",
+            "vc_llm_provider": "anthropic",
+            "vc_anthropic_model": "voice-model",
+            "text_llm_provider": "chatgpt",
+            "text_chatgpt_model": "gpt-6.2-sol",
+        }
+    )
+    requested = []
+
+    def create(name, settings, *, role):
+        requested.append((role, name, settings[f"vc_{name}_model"]))
+        return MockAIProvider(responses=["Done."])
+
+    monkeypatch.setattr(tasks, "create_ai_provider", create)
+    service = window._engine.conversation_tasks
+    form = open_form(window)
+    assert "gpt-6.2-sol" in form.hint.text()
+    form.instruction.setPlainText("Answer manually")
+    form.run.click()
+    await wait_for(lambda: not service._running)
+    event = tasks.TaskEvent("New device", "A device appeared.")
+
+    async def trigger():
+        service.start_event(window._history.store, "home", "Describe the device", event)
+        await wait_for(lambda: not service._running)
+
+    await trigger()
+    save_settings({"task_llm_provider": "openai", "task_openai_model": "written-model"})
+    await trigger()
+    save_settings({"task_llm_provider": ""})
+    await trigger()
+    save_settings({"text_llm_provider": ""})
+    await trigger()
+    assert requested == [
+        ("text", "chatgpt", "gpt-6.2-sol"),
+        ("text", "chatgpt", "gpt-6.2-sol"),
+        ("task", "openai", "written-model"),
+        ("text", "chatgpt", "gpt-6.2-sol"),
+        ("conversation", "anthropic", "voice-model"),
+    ]
+
+
 @pytest.mark.parametrize("name", ["read", "pdf_read"])
-async def test_opt_in_read_tools_only_and_selected_background_model(window, monkeypatch, name):
+async def test_opt_in_read_tools_only_and_selected_task_model(window, monkeypatch, name):
     folder = Path.home() / "Downloads"
     folder.mkdir(parents=True)
     if name == "pdf_read":
@@ -217,7 +267,7 @@ async def test_opt_in_read_tools_only_and_selected_background_model(window, monk
     else:
         note = folder / "demo.txt"
         note.write_text("Invoice4718")
-    save_settings({"vc_background_model": "openai", "disabled_tools": '["list"]'})
+    save_settings({"task_llm_provider": "openai", "disabled_tools": '["list"]'})
     provider = MockAIProvider(
         ai_responses=[
             AIResponse(
@@ -240,7 +290,7 @@ async def test_opt_in_read_tools_only_and_selected_background_model(window, monk
     form.instruction.setPlainText(f"Read {note.name}")
     form.run.click()
     await wait_for(lambda: not service._running)
-    assert requested == [("openai", "background")]
+    assert requested == [("openai", "task")]
     assert {t.name for t in provider.calls[0].tools} - {"read_stored_result"} == {
         "read",
         "pdf_read",
@@ -260,6 +310,7 @@ async def test_unavailable_model_and_private_destination(window, monkeypatch):
     service.start(store, "work", "Get ready")
     await wait_for(lambda: not service._running)
     assert board.table.currentItem().text(2) == "Failed"
+    assert "Settings → Conversation → Tasks" in board.detail.toPlainText()
     assert "secret" not in board.detail.toPlainText()
     assert len(store.get("work").entries) == 2
     with pytest.raises(ValueError):

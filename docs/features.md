@@ -178,7 +178,7 @@ and logs; the other add-ons report their absence in the chat.
   request runs as a task, in a room of its own, with the same tools, while the
   conversation goes on; the result comes back as a turn it speaks. The chat shows when a
   task starts and how it ended, and the idle hang-up waits for running tasks. Needs a model
-  given tools (not a local model set without tool use). "Tasks run on" picks the model:
+  given tools (not a local model set without tool use). "Voice tasks run on" picks the model:
   the conversation's (the default), or any LLM Think · LLM offers — Anthropic, OpenAI,
   Gemini, a local vLLM/Ollama server or llama.cpp — with its fields below it. A cloud
   model starts on Think · LLM's and uses that provider's key; a local field left empty
@@ -472,9 +472,14 @@ You can keep chatting, switch conversations or close the window to the tray.
 The task posts one written answer to the chosen conversation when it finishes.
 It never opens the microphone or starts a spoken turn.
 
-The task uses the configured background model, falling back to the text
-chat model only when no separate background model is selected. The model
-receives your instructions and, for an existing conversation, recent messages.
+**Settings → Conversation → Tasks** controls the model for **New task** and
+**Run a task** automations. The default, **Same as Text chat**, follows changes
+to your chat model. Choose a provider and model here to keep them separate.
+Both forms show which model will receive your instructions. A change applies
+to future runs, including existing automations. **Work in the background**
+under Voice setup controls delegation during voice conversations only.
+
+The model receives your instructions and, for an existing conversation, recent messages.
 Silent activity reports stay out of that context. Each task starts with
 file access off. **Read files in allowed folders for this task** lets it use
 the enabled list, text and PDF readers in the folders you allow under

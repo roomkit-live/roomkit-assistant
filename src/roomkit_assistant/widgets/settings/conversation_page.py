@@ -1,4 +1,4 @@
-"""Conversation setup (voice, text chat, images) and personality, with one
+"""Conversation setup (voice, text chat, tasks, images) and personality, with one
 owner for every setting."""
 
 from __future__ import annotations
@@ -6,6 +6,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
 
+from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.settings.attitudes_page import _AttitudesPage
 from roomkit_assistant.widgets.settings.controls import (
     SettingsSection,
@@ -15,7 +16,7 @@ from roomkit_assistant.widgets.settings.controls import (
     page_layout,
 )
 from roomkit_assistant.widgets.settings.images_setup import ImagesSetup
-from roomkit_assistant.widgets.settings.text_chat_setup import TextChatSetup
+from roomkit_assistant.widgets.settings.text_chat_setup import TaskSetup, TextChatSetup
 from roomkit_assistant.widgets.settings.voice_setup import VoiceSetup
 
 
@@ -40,6 +41,7 @@ class ConversationPage(QWidget):
             lambda: self.navigate_requested.emit("general")
         )
         self.text_chat = TextChatSetup(settings)
+        self.tasks = TaskSetup(settings)
         self.images = ImagesSetup(settings)
         personality = QWidget()
         personality_layout = QVBoxLayout(personality)
@@ -89,6 +91,7 @@ class ConversationPage(QWidget):
                 ("Text chat", self.text_chat),
                 ("Images", self.images),
                 ("Personality & instructions", personality),
+                ("Tasks", self.tasks),
             ]
         )
         self.tabs.current_changed.connect(self._on_tab_changed)
@@ -101,6 +104,10 @@ class ConversationPage(QWidget):
     def _on_tab_changed(self, index: int) -> None:
         if index == 0:
             self.voice.refresh_vc_model_combos()
+        elif index == 4:
+            # Preview pending edits even before the Settings dialog saves them.
+            chat = {**self.voice.llm.get_settings(), **self.text_chat.get_settings()}
+            self.tasks.inherited.setText(f"Current chat model · {model_label(chat)}")
 
     def _refresh_attitudes(self) -> None:
         first = not self.attitude_combo.count()
@@ -139,6 +146,7 @@ class ConversationPage(QWidget):
         return {
             **self.voice.get_settings(),
             **self.text_chat.get_settings(),
+            **self.tasks.get_settings(),
             **self.images.get_settings(),
             **self.attitudes.get_settings(),
             "system_prompt": self.prompt.toPlainText().strip(),

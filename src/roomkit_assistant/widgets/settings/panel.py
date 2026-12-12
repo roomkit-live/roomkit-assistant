@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.settings import load_settings, save_settings
+from roomkit_assistant.task_model import model_label
 from roomkit_assistant.theme_live import apply_theme, bind_theme
 from roomkit_assistant.widgets.navigation_brand import NavigationBrand
 from roomkit_assistant.widgets.settings.controls import label
@@ -238,6 +239,8 @@ class SettingsPanel(QDialog):
         spec = self._specs[key]
         page = self.page(key)
         self._stack.setCurrentWidget(self._scrolls[key])
+        if key == "integrations" and (conversation := self._page_widgets.get("conversation")):
+            page.events.set_task_model(model_label(conversation.get_settings()))
         self._breadcrumb.setText(f"Settings  /  {spec.group}  /  {spec.title}")
         if spec.refresh:
             getattr(page, spec.refresh)()

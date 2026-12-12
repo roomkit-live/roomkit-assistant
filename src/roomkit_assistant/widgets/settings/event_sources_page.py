@@ -129,6 +129,11 @@ class EventSourcesPage(QWidget):
         self.schedules.set_memory(enabled)
         self.network.set_memory(enabled)
 
+    def set_task_model(self, model: str) -> None:
+        self.schedules.task_model = model
+        for delivery in self.findChildren(Delivery):
+            delivery.set_task_model(model)
+
     def _update(self) -> None:
         enabled = self.downloads_events.isChecked()
         self.downloads.setEnabled(enabled)

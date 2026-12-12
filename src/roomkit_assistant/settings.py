@@ -333,23 +333,29 @@ _DEFAULTS = {
     "vc_background_llamacpp_model": "",
     "vc_background_llamacpp_context": "",
     "vc_background_llamacpp_thinking": True,
-    # The LLM typed messages run on: "" (Think · LLM's) or a provider, with its
-    # fields as the tasks' above; a local model's tool use and thinking its own
-    "text_llm_provider": "",
-    "text_anthropic_model": "",
-    "text_anthropic_thinking": "",  # "" = the model's default
-    "text_anthropic_effort": "",
-    "text_gemini_thinking": "",
-    "text_openai_model": "",
-    "text_chatgpt_model": "",
-    "text_gemini_model": "",
-    "text_local_base_url": "",
-    "text_local_model": "",
-    "text_local_tools": True,
-    "text_local_thinking": False,
-    "text_llamacpp_model": "",
-    "text_llamacpp_context": "",
-    "text_llamacpp_thinking": False,
+    # Written tasks follow Text chat unless configured separately. Text chat
+    # itself can follow Think · LLM. Neither uses the voice agent's worker.
+    **{
+        f"{role}_{field}": default
+        for role in ("text", "task")
+        for field, default in {
+            "llm_provider": "",
+            "anthropic_model": "",
+            "anthropic_thinking": "",  # "" = the model's default
+            "anthropic_effort": "",
+            "gemini_thinking": "",
+            "openai_model": "",
+            "chatgpt_model": "",
+            "gemini_model": "",
+            "local_base_url": "",
+            "local_model": "",
+            "local_tools": True,
+            "local_thinking": False,
+            "llamacpp_model": "",
+            "llamacpp_context": "",
+            "llamacpp_thinking": False,
+        }.items()
+    },
     "typesafe_api_key": "",  # secret — keyring, never QSettings
     # Image generation (image_generation.py): "" (off) | openai | gemini | xai | meta,
     # and each provider's model ("" = its default); the key is the provider's own
