@@ -44,6 +44,13 @@ MODES = {
 SAVE_MODES = {"save", "save_notify"}
 DESTINATION_MODES = SAVE_MODES | {"task"}
 NEW_ROOM = "@new"
+LIVE_ROOM = "@new:live"
+ANNOUNCE_ROOM = "@new:announce"
+NEW_CONVERSATIONS = {
+    NEW_ROOM: "Text",
+    LIVE_ROOM: "Audio · Start Live",
+    ANNOUNCE_ROOM: "Audio · Announce result",
+}
 PDF_SETTING = "desktop_events_downloads_pdf_only"
 
 
@@ -57,6 +64,7 @@ class Observation:
     room: str
     received: datetime = field(default_factory=datetime.now)
     device_summary: str = field(default="", repr=False)
+    note: str = ""
 
     @property
     def display_detail(self) -> str:
@@ -73,6 +81,7 @@ class SourceRule:
     notice: str = ""
     instruction: str = ""
     read_file: bool = False
+    audio: str = ""
 
 
 def configured_sources(read: Callable[[str], Any] = load_setting) -> list[SourceRule]:
@@ -97,18 +106,20 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
             return
         if mode == "task" and (not isinstance(instruction, str) or not instruction.strip()):
             return
-        if room == NEW_ROOM and mode in SAVE_MODES:
+        if room in NEW_CONVERSATIONS and mode in SAVE_MODES:
             return
+        audio = room if mode == "task" and room in (LIVE_ROOM, ANNOUNCE_ROOM) else ""
         rules.append(
             SourceRule(
                 channel,
                 factory,
                 mode,
-                room if mode in DESTINATION_MODES and room != NEW_ROOM else "",
+                room if mode in DESTINATION_MODES and room not in NEW_CONVERSATIONS else "",
                 title,
                 notice,
                 instruction.strip() if mode == "task" else "",
-                mode == "task" and read_file,
+                mode == "task" and audio != LIVE_ROOM and read_file,
+                audio,
             )
         )
 
@@ -184,7 +195,7 @@ class EventSources(QObject):
         self,
         engine: Any,
         saved_room: Callable[[str], bool],
-        run_task: Callable[[SourceRule, TaskEvent], str] | None = None,
+        run_task: Callable[[SourceRule, TaskEvent], tuple[str, str]] | None = None,
     ) -> None:
         super().__init__()
         self._engine = engine
@@ -202,6 +213,10 @@ class EventSources(QObject):
             self._running = True
             self._engine.state_changed.connect(self._on_state)
             self.apply()
+
+    def active(self, rule: SourceRule) -> bool:
+        """A delayed announcement needs the same rule to still be enabled."""
+        return self._running and rule in self._rules
 
     def apply(self) -> None:
         """Reload only after Settings closes. Reuse unchanged watchers."""
@@ -325,6 +340,7 @@ class EventSources(QObject):
             title, text = "Device returned", network.RETURN_NOTICE
         room = rule.room
         device_summary = ""
+        note = ""
         if rule.mode == "task" and self._run_task is not None:
             path = None
             labels = None
@@ -340,13 +356,13 @@ class EventSources(QObject):
                 event = TaskEvent(
                     title, text, path, device_labels=labels, device_summary=device_summary
                 )
-                room = self._run_task(rule, event)
+                room, note = self._run_task(rule, event)
             except (ValueError, sqlite3.Error, RuntimeError):
                 self.notification.emit(
                     "Event sources", "Could not start the task. Check the rule."
                 )
         self.observed.emit(
-            Observation(rule.channel, title, text, room, device_summary=device_summary)
+            Observation(rule.channel, title, text, room, device_summary=device_summary, note=note)
         )
         if rule.mode in ("notify", "save_notify"):
             self.notification.emit(title, text)

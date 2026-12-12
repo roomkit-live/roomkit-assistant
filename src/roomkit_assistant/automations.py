@@ -9,7 +9,12 @@ from pathlib import Path
 from roomkit_assistant import desktop_events as files
 from roomkit_assistant import network_events as network
 from roomkit_assistant import scheduled_events as reminders
-from roomkit_assistant.event_sources import DESTINATION_MODES, MODES, NEW_ROOM, PDF_SETTING
+from roomkit_assistant.event_sources import (
+    DESTINATION_MODES,
+    MODES,
+    NEW_CONVERSATIONS,
+    PDF_SETTING,
+)
 from roomkit_assistant.settings import load_setting, save_settings
 
 DOWNLOAD = files.DOWNLOADS_CHANNEL
@@ -72,13 +77,15 @@ class Rule:
             info = Path(self.folder).name if self.folder else "Downloads"
         action = MODES.get(self.mode, "Choose an action")
         if self.mode in DESTINATION_MODES:
-            new = self.mode == "task" and self.room == NEW_ROOM
+            new = self.mode == "task" and self.room in NEW_CONVERSATIONS
             if not load_setting("conversation_memory") or not (new or self.room in rooms):
                 info = "Paused · Choose a saved conversation"
             elif self.mode == "task" and not self.instruction.strip():
                 info = "Paused · Enter task instructions"
+            elif new:
+                action += f" · New conversation · {NEW_CONVERSATIONS[self.room]}"
             else:
-                action += " · New conversation" if new else f" · {rooms[self.room]}"
+                action += f" · {rooms[self.room]}"
         return title, action, info
 
     def save(self, *, remove: bool = False, previous: Rule | None = None) -> None:

@@ -326,10 +326,17 @@ only**, then select **Keep in Activity**. The next PDF appears under
 chat, **Edit rule** to change what happens next time, or **Dismiss**.
 The inbox keeps up to 100 events in memory until you quit.
 
-**Activity → Agent tasks → New task** and **Automations → Run a task** use
+**Activity → Agent tasks → New task** and written automations use
 the Text chat model by default. To pick a separate model for both, open
 **Settings → Conversation → Tasks**. The choice applies to future runs of
 existing rules too. The **Agent tasks** badge counts unread updates.
+
+Under **Run a task → New conversation → Format**, keep **Text** for a
+silent answer. **Audio · Start Live** opens the microphone and starts a
+conversation about the event. **Audio · Announce result** runs a written
+task first, then opens Live to summarize the result. Set quiet hours
+(22:00–08:00 local time by default) and automatic hangup in **Settings →
+Wake Word**. [How voice automations work](docs/features.md#voice-automations)
 
 **Settings → Integrations → Event sources** edits these same rules.
 In **Event sources**, choose how to handle finished downloads or files added to

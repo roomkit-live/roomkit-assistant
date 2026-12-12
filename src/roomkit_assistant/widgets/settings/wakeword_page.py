@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtWidgets import QComboBox, QLineEdit, QSpinBox, QWidget
+from PySide6.QtCore import Qt, QTime, Signal, Slot
+from PySide6.QtWidgets import QComboBox, QLineEdit, QSpinBox, QTimeEdit, QWidget
 
 from roomkit_assistant.wakeword.phrase import not_ready_reason, phrase_error, split_phrases
 from roomkit_assistant.widgets.install_offer import InstallOffer
@@ -96,16 +96,15 @@ class _WakeWordPage(QWidget):
 
         hangup = SettingsSection(
             "End quiet conversations",
-            "Only for conversations the wake phrase opens. One you start yourself stays "
-            "open until you end it.",
+            "For Live conversations started by a wake phrase or an automation. "
+            "Manual sessions stay open until you end them.",
         )
         self._hangup_enabled = SettingsToggle(
             "Automatic hangup", bool(settings.get("idle_hangup_enabled", False))
         )
         hangup.add_row(
             "Automatic hangup",
-            "End a quiet session when neither the assistant nor a tool is working, then "
-            "listen for the wake phrase again.",
+            "End a quiet session when neither the assistant nor a tool is working.",
             self._hangup_enabled,
         )
         self._hangup_seconds = QSpinBox()
@@ -118,6 +117,27 @@ class _WakeWordPage(QWidget):
             "Quiet period", "Wait this long before ending the session.", self._hangup_seconds
         )
         layout.addWidget(hangup)
+        quiet = SettingsSection(
+            "Quiet hours for automations",
+            "Use local time. During quiet hours, audio automations run in writing. "
+            "You can still start Live yourself or use the wake word.",
+        )
+        self.quiet_enabled = SettingsToggle(
+            "Quiet hours", bool(settings.get("event_quiet_enabled", True))
+        )
+        quiet.add_row("Quiet hours", "Keep event announcements silent.", self.quiet_enabled)
+        self.quiet_start = QTimeEdit()
+        self.quiet_end = QTimeEdit()
+        for widget, key, title, default in (
+            (self.quiet_start, "event_quiet_start", "From", "22:00"),
+            (self.quiet_end, "event_quiet_end", "Until", "08:00"),
+        ):
+            widget.setDisplayFormat("HH:mm")
+            widget.setTime(QTime.fromString(settings.get(key, default), "HH:mm"))
+            widget.setEnabled(self.quiet_enabled.isChecked())
+            self.quiet_enabled.toggled.connect(widget.setEnabled)
+            quiet.add_row(title, "", widget)
+        layout.addWidget(quiet)
         layout.addStretch()
         self._phrases.textChanged.connect(self.refresh)
         self._enabled.toggled.connect(self.refresh)
@@ -158,4 +178,7 @@ class _WakeWordPage(QWidget):
             "wakeword_sensitivity": self._sensitivity.currentData(),
             "idle_hangup_enabled": self._hangup_enabled.isChecked(),
             "idle_hangup_seconds": self._hangup_seconds.value(),
+            "event_quiet_enabled": self.quiet_enabled.isChecked(),
+            "event_quiet_start": self.quiet_start.time().toString("HH:mm"),
+            "event_quiet_end": self.quiet_end.time().toString("HH:mm"),
         }

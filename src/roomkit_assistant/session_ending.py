@@ -1,6 +1,6 @@
 """A voice session that ends by itself: what roomkit is told, and what follows.
 
-A session the wake phrase opened has no natural end: the user walks away, the
+A session opened by a wake phrase or an event has no natural end: the user walks away, the
 provider connection stays billed and the microphone stays live.  roomkit's voice
 channels end it after a silence, which they never count while the assistant
 speaks, nor while a tool or a background task runs.  The app then returns to idle
@@ -34,12 +34,11 @@ def quiet_seconds(settings: dict) -> float | None:
     return max(_MIN_QUIET_SECONDS, float(settings.get("idle_hangup_seconds") or 15))
 
 
-def session_ending(settings: dict, *, by_wake_word: bool) -> SessionEnding | None:
-    """What the session's voice channel is told: the wake word's quiet period
-    for a session the wake phrase opened, nothing for one the user started."""
+def session_ending(settings: dict, *, automatic: bool) -> SessionEnding | None:
+    """Wake words and event activations share one quiet period."""
     from roomkit.voice import SessionEnding
 
-    quiet = quiet_seconds(settings) if by_wake_word else None
+    quiet = quiet_seconds(settings) if automatic else None
     return None if quiet is None else SessionEnding(silence_seconds=quiet)
 
 

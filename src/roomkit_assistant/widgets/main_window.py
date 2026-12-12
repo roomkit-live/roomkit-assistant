@@ -11,15 +11,17 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import QMainWindow, QStackedWidget, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout
 
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
-from roomkit_assistant.conversation_tasks import TaskEvent
+from roomkit_assistant.conversation_tasks import ConversationTask, TaskEvent
+from roomkit_assistant.conversations import Conversation
 from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
-from roomkit_assistant.event_sources import EventSources, Observation, SourceRule
+from roomkit_assistant.event_sources import LIVE_ROOM, EventSources, Observation, SourceRule
+from roomkit_assistant.event_voice import result_opening, silent_reason
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.stt_engine import STTEngine
@@ -128,7 +130,9 @@ class MainWindow(QMainWindow):
         self.settings_saved.connect(self.event_sources.apply)
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
         tasks = self._engine.conversation_tasks
+        self._announcements: dict[str, tuple[SourceRule, int, bool]] = {}
         tasks.updated.connect(self._agent_activity.update_task)
+        tasks.updated.connect(self._announce_result)
         tasks.completed.connect(self._history.assistant_followup)
         self.settings_saved.connect(tasks.settings_changed)
         self._agent_activity.new_task.clicked.connect(self._new_task)
@@ -220,14 +224,79 @@ class MainWindow(QMainWindow):
     def _saved_rooms(self) -> dict[str, str]:
         return {c.id: c.title for c in self._history.store.list() if c.persistent}
 
-    def _event_task(self, rule: SourceRule, event: TaskEvent) -> str:
+    def _silent_event_reason(self) -> str:
+        if reason := silent_reason(self._engine):
+            return reason
+        if QApplication.activeModalWidget() or self._stt.busy or self._start_pending:
+            return "Assistant busy"
+        if self._engine.state in (EngineState.CONNECTING, EngineState.STOPPING):
+            return "Session changing"
+        if self._engine.state == EngineState.ACTIVE:
+            return "Text response in progress" if self._engine.is_text else ""
+        if self._controls.has_draft():
+            return "Draft in progress"
+        return ""
+
+    def _event_task(self, rule: SourceRule, event: TaskEvent) -> tuple[str, str]:
         if reason := busy_reason():
             raise RuntimeError(reason)
+        quiet = self._silent_event_reason() if rule.audio else ""
+        live = self._engine.state == EngineState.ACTIVE and not self._engine.is_text
+        if rule.audio == LIVE_ROOM and not quiet and not live:
+            thread = Conversation(entries=[{"kind": "report", "text": event.label}])
+            thread.rename(event.title if event.device_labels is not None else event.label)
+            self._history.store.save(thread)
+            self._history.open_for_event(thread)
+            opening = (
+                "This event opened a new voice conversation. Speak first in the user's "
+                "language, briefly address their saved request, then listen.\n"
+                + rule.instruction
+                + "\n"
+                + event.prompt()
+            )
+            self._on_start(event_opening=opening)
+            return thread.id, "Audio · Start Live"
         if self._history.current and self._history.current.id == rule.room:
             self._history.save()
-        return self._engine.conversation_tasks.start_event(
+        task = self._engine.conversation_tasks.start_event(
             self._history.store, rule.room or None, rule.instruction, event
         )
+        if rule.audio and not quiet:
+            self._announcements[task.id] = (rule, self._engine._session_generation, live)
+            return (
+                task.room,
+                "Written task · Notify in Live" if live else "Audio · Announce result",
+            )
+        return task.room, f"{quiet} · Written task" if quiet else ""
+
+    def _announce_result(self, task: ConversationTask) -> None:
+        if task.status == "running" or not task.trigger:
+            return
+        pending = self._announcements.pop(task.id, None)
+        if not pending or task.status != "completed":
+            return
+        rule, generation, was_live = pending
+        if (
+            generation != self._engine._session_generation
+            or not self.event_sources.active(rule)
+            or busy_reason()
+            or self._silent_event_reason()
+            or not load_setting("conversation_memory")
+        ):
+            return
+        if was_live:
+            if self._engine.state == EngineState.ACTIVE and not self._engine.is_text:
+                self._engine.announce_event(
+                    "Briefly let the user know an automation finished and its result is in "
+                    "Activity. Do not interrupt or change the topic."
+                )
+            return
+        if self._history.busy:
+            return
+        thread = self._history.store.get(task.room)
+        if thread is not None:
+            self._history.open_for_event(thread)
+            self._on_start(event_opening=result_opening(task.output))
 
     def _new_task(self) -> None:
         self._history.save()
@@ -322,7 +391,7 @@ class MainWindow(QMainWindow):
         task.add_done_callback(finished)
         return True
 
-    def _on_start(self, capture_since: Any = None) -> None:
+    def _on_start(self, capture_since: Any = None, *, event_opening: str = "") -> None:
         if (
             self._stt.busy
             or self._start_pending
@@ -339,6 +408,9 @@ class MainWindow(QMainWindow):
         settings = load_settings()
         self._history.save()
         conversation_id, context = self._history.prepare(settings)
+        if event_opening:
+            # The first instruction carries only this event or its completed result.
+            context = "This is a personal voice session opened by an automation."
         self._active_app_widgets.clear()
         try:
             self._start_pending = True
@@ -349,6 +421,7 @@ class MainWindow(QMainWindow):
                     capture_since,
                     conversation_id=conversation_id,
                     resume_context=context,
+                    event_opening=event_opening,
                 )
             )
             task.add_done_callback(self._start_finished)

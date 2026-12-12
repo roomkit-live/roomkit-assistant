@@ -69,7 +69,7 @@ class RuleForm(QWidget):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 6, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(8)
         layout.addWidget(_label("When", "step"))
         self.existing = existing
         rule = existing or Rule(triggers[0])
@@ -93,14 +93,11 @@ class RuleForm(QWidget):
         self.path = _label("")
         self.pdf = QCheckBox("PDFs only")
         self.pdf.setChecked(rule.pdf_only)
-        self.network = _label(
-            "Use on trusted networks only. Devices already present are skipped. "
-            "A quick restart can go unnoticed."
-        )
+        self.network = _label("Trusted networks only. Existing devices are skipped.")
         self.include_returns = QCheckBox("Include returning devices")
         self.include_returns.setChecked(rule.include_returns)
         self.include_returns.setToolTip(
-            "RoomKit must detect a departure before it can recognize a return."
+            "RoomKit must detect a departure first. A quick restart can go unnoticed."
         )
         for field in (self.folder, self.path, self.pdf, self.network, self.include_returns):
             layout.addWidget(field)
@@ -108,7 +105,7 @@ class RuleForm(QWidget):
         if TIMER in triggers:
             self.timing = ReminderTiming(rule.reminder or {"id": uuid4().hex})
             layout.addWidget(self.timing)
-        layout.addSpacing(8)
+        layout.addSpacing(4)
         layout.addWidget(_label("Then", "step"))
         self.delivery = Delivery(
             {

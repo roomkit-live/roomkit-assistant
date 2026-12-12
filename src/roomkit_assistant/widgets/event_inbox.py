@@ -144,6 +144,7 @@ class EventInbox(QWidget):
             event = item.data(Qt.UserRole)
             self.detail.setPlainText(
                 f"{event.received:%a, %b %d · %H:%M}  ·  {event.title}\n{event.display_detail}"
+                + (f"\n{event.note}" if event.note else "")
             )
             self.message.setText(_RETENTION)
 

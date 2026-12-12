@@ -158,7 +158,7 @@ class Schedules(QWidget):
         self.add.clicked.connect(self._add)
         section = SettingsSection(
             "Scheduled reminders",
-            "Reminders run while the app is open. They never start a voice conversation. "
+            "Reminders run while the app is open, including in the tray. "
             "Missed reminders are skipped when you reopen the app.",
         )
         if self._available:

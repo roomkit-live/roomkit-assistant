@@ -221,7 +221,7 @@ locally and continuously; nothing leaves the machine until the phrase is heard.
 - **Auto-hangup** — "Automatic hangup" after a set number of
   seconds (15 by default), never while a tool call is in flight or the assistant speaks;
   the wake word then listens again, and the chat says why the session closed. It applies
-  only to sessions the wake phrase opened: one started from the button or a shortcut
+  to sessions opened by the wake phrase or an automation. A session started from the button or a shortcut
   stays open until the user ends it or asks the assistant to hang up.
 - The listener stands down during a session, during dictation and while Settings is open.
   With the wake word off, the shared microphone is released.
@@ -474,7 +474,7 @@ The task posts one written answer to the chosen conversation when it finishes.
 It never opens the microphone or starts a spoken turn.
 
 **Settings → Conversation → Tasks** controls the model for **New task** and
-**Run a task** automations. The default, **Same as Text chat**, follows changes
+written automation work. The default, **Same as Text chat**, follows changes
 to your chat model. Choose a provider and model here to keep them separate.
 Both forms show which model will receive your instructions. A change applies
 to future runs, including existing automations. **Work in the background**
@@ -505,8 +505,8 @@ Choose **New conversation** for a separate thread per event, or a saved
 conversation to keep answers together and use its recent messages as context.
 The model receives a file name, a generic device arrival or return notice,
 or the reminder label. You can opt in to sharing the make and model or advertised services.
-Device names, addresses and identifiers stay out of the trigger. The answer
-is written silently. **Activity → Agent tasks** shows the triggering event,
+Device names, addresses and identifiers stay out of the trigger. By default,
+the answer is written silently. **Activity → Agent tasks** shows the triggering event,
 progress and result. **Stop task** cancels that run. Removing the rule stops
 future runs.
 
@@ -516,7 +516,38 @@ folder for it” and select **Allow reading the arriving file**. That option
 starts off. It lets the task send content from that file to the model using
 the enabled PDF or text reader in **Settings → Integrations → Tools**.
 The watched folder must be inside an allowed folder. Automated tasks cannot
-list the folder, read other files or change files.
+list the folder, read other files or change files through the written task.
+
+### Voice automations
+
+**Automations → Run a task → New conversation → Format** applies to files,
+downloads, network devices and scheduled reminders. Saved conversations
+and existing rules stay in writing unless you explicitly choose audio for
+a new conversation.
+
+| Format | What happens |
+| --- | --- |
+| Text | The task model writes the answer. The microphone stays closed. |
+| Audio · Start Live | Live uses your voice model and its usual tools. It opens the microphone, speaks first about the event and listens for your reply. |
+| Audio · Announce result | The task model writes the answer first. Live opens the microphone in that conversation and receives up to 4,000 characters of the result to summarize aloud. |
+
+Audio can start while the app is in the tray. The first turn uses the
+event summary and instructions or the result. No earlier microphone audio
+is replayed. For a PDF summary, choose **Audio · Announce result** and
+enable reading the arriving file. **Start Live** gets the file name only.
+
+During a personal Live conversation, either audio choice runs the task in
+writing. RoomKit uses `wait_for_idle` to tell you the result is ready in
+**Activity**. The notice leaves the contents in the task's own conversation.
+An ended session is never reopened to deliver a late notice.
+
+In **Settings → Wake Word**, **Quiet hours for automations** defaults to
+22:00–08:00 local time. Equal times silence the whole day. During quiet
+hours, a detected call, dictation or an unfinished draft, tasks stay in
+writing. There is no backlog of announcements when quiet hours end.
+**Automatic hangup** applies the same silence timer to event and wake-word
+sessions. When disabled, end Live manually. Event activation works with
+**Listen for the wake word** off.
 
 ### Event sources (Settings → Integrations → Event sources)
 
@@ -531,7 +562,7 @@ change them. These settings edit the same rules as **Automations** and apply whe
 | Notify me | A desktop notification shows the file name. The conversation stays unchanged. |
 | Save silently | A notice appears in the selected saved conversation. |
 | Save and notify | The app adds the notice and shows a desktop notification. |
-| Run a task | Run your instructions once per event and save the written answer. |
+| Run a task | Run your instructions once per event. Choose text or audio for a new conversation. |
 
 All options except **Live only** work while the app runs, even with its window
 closed to the tray. Of these, only **Run a task** calls a model. Background
@@ -623,7 +654,7 @@ Settings so you can change its date or remove it. Labels can appear on the
 lock screen if you choose notifications.
 
 Network arrivals and reminders offer **Keep in Activity**, **Notify me**, **Save silently**,
-**Save and notify** and **Run a task**. They never open Live. Each
+**Save and notify** and **Run a task**. Only an audio format can open Live. Each
 requires its corresponding event source in `roomkit-tools`. With version
 0.4.0 the controls stay disabled and existing rules are preserved.
 

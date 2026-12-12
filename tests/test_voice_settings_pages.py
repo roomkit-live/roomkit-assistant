@@ -109,6 +109,9 @@ def test_wakeword_refresh_preserves_intent_when_a_prerequisite_is_missing(world,
         "wakeword_sensitivity": "responsive",
         "idle_hangup_enabled": False,
         "idle_hangup_seconds": 35,
+        "event_quiet_enabled": True,
+        "event_quiet_start": "23:30",
+        "event_quiet_end": "07:15",
     }
     page = world.open(wakeword_page._WakeWordPage, settings)
     page.refresh()

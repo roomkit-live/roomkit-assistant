@@ -79,6 +79,9 @@ _DEFAULTS = {
     # close on its own unless the user asked for it.
     "idle_hangup_enabled": False,
     "idle_hangup_seconds": 15,
+    "event_quiet_enabled": True,
+    "event_quiet_start": "22:00",
+    "event_quiet_end": "08:00",
     "wakeword_enabled": False,
     "wakeword_phrases": "",  # French, as typed, separated by commas
     "wakeword_sensitivity": "balanced",  # cautious | balanced | responsive

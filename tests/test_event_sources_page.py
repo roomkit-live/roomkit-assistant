@@ -204,7 +204,7 @@ def test_scheduled_task_survives_both_editors_and_stays_tool_free(qtbot, monkeyp
 
     from roomkit_assistant import scheduled_events as scheduled
     from roomkit_assistant.automations import TIMER, rules
-    from roomkit_assistant.event_sources import NEW_ROOM, configured_sources
+    from roomkit_assistant.event_sources import ANNOUNCE_ROOM, NEW_ROOM, configured_sources
     from roomkit_assistant.widgets.automations import RuleForm
 
     monkeypatch.setattr(scheduled, "available", lambda: True)
@@ -220,12 +220,15 @@ def test_scheduled_task_survives_both_editors_and_stays_tool_free(qtbot, monkeyp
     qtbot.addWidget(page)
     reminder = page.schedules.editors[0].delivery
     assert reminder.room.currentData() == NEW_ROOM
+    assert reminder.format_choice.currentData() == NEW_ROOM
+    reminder.format_choice.setCurrentIndex(reminder.format_choice.findData(ANNOUNCE_ROOM))
     assert reminder.instruction.toPlainText() == "Prepare my agenda."
     reminder.instruction.setPlainText("Plan tomorrow.")
     save_settings(page.get_settings())
     (rule,) = rules()
     assert rule.instruction == "Plan tomorrow." and rule.mode == "task"
     (source,) = configured_sources()
+    assert source.audio == ANNOUNCE_ROOM and rule.room == ANNOUNCE_ROOM
     assert source.instruction == rule.instruction and not source.read_file
     save_settings({"conversation_memory": False})
     assert not configured_sources()

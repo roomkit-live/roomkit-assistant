@@ -244,7 +244,11 @@ class VoiceChannelMixin:
 
             # 7. VoiceChannel
             tts_filter = build_tts_filter(settings)
-            ending = session_ending(settings, by_wake_word=self._capture_since is not None)
+            ending = session_ending(
+                settings,
+                automatic=self._capture_since is not None
+                or getattr(self, "_event_started", False),
+            )
             voice = _build_voice_channel(stt, tts, backend, pipeline, tts_filter, ending)
             self._channel = voice  # type: ignore[attr-defined]
 

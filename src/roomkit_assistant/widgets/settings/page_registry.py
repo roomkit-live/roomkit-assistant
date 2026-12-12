@@ -363,6 +363,11 @@ PAGE_SPECS = (
                 "Automatic hangup", "idle session timeout raccrocher silence", "_hangup_enabled"
             ),
             SearchTarget(
+                "Quiet hours for automations",
+                "silence nuit heures silencieuses events audio automatisations",
+                "quiet_enabled",
+            ),
+            SearchTarget(
                 "Quiet period",
                 "idle timeout délai silence raccrocher",
                 "_hangup_seconds",

@@ -307,6 +307,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # session existed can be replayed into it.
         self._capture_source: Any = None
         self._capture_since: Any = None
+        self._event_started = False
 
         # Session usage/cost accounting, both modes.  _ai_pricing is the
         # active LLM's ModelPricing, or None where the offline catalog has no
@@ -626,6 +627,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         capture_since: Any = None,
         *,
         conversation_id: str | None = None,
+        event_opening: str = "",
         resume_context: str = "",
         text: str | None = None,
         images: tuple[ImageAttachment, ...] = (),
@@ -640,6 +642,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                 spoken reach the provider instead of being lost to the
                 handshake.
             conversation_id: Room for this thread; omitted for a fresh one.
+            event_opening: First spoken turn requested by an automation.
             resume_context: Fenced transcript of earlier turns in this thread.
             text: A typed message; opens an AI channel without starting audio.
             images: Attachments for the typed message; text may be empty.
@@ -661,6 +664,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             if not self._start_waiting:
                 return  # stopped again meanwhile: the window was closed
             self._start_waiting = False
+        if event_opening:
+            # An automation always opens a personal session, without microphone replay.
+            settings = {**settings, "join_call": False}
+            capture_since = None
+        self._event_started = bool(event_opening)
         self._text_request = text
         self._text_images = images
         self._session_generation += 1
@@ -706,6 +714,17 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             raise
         finally:
             self._start_task = None
+        if event_opening and self.state == EngineState.ACTIVE:
+            self.announce_event(event_opening, opening=True)
+
+    def announce_event(self, instruction: str, *, opening: bool = False) -> None:
+        """Tie a delivery to this session's lifetime, including the wait for idle."""
+        from roomkit_assistant.event_voice import deliver_voice
+
+        self._create_owned_task(
+            deliver_voice(self, self._session, instruction, opening=opening),
+            name="event_voice",
+        )
 
     async def _open_session(self, settings: dict) -> None:
         if self._text_request is not None:
@@ -1295,6 +1314,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._base_system_prompt = ""
         self._memory_recap = ""
         self._resume_context = ""
+        self._event_started = False
 
     async def _finalize_event_loop(self) -> None:
         """Let cancelled tasks finish, then clear what MCP/anyio left behind.

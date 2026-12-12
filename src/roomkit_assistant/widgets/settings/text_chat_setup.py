@@ -64,7 +64,7 @@ class TaskSetup(_WrittenModelSetup):
     same_label = "Same as Text chat"
     title = "Manual tasks and automations run on"
     description = (
-        "This applies to New task in Activity and Run a task in Automations. "
+        "This applies to New task and written automation work. Start Live uses your voice model. "
         "Changes apply the next time a task starts, including existing automations. "
         "Work in the background controls tasks delegated during a voice conversation."
     )

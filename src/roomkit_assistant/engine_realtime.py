@@ -480,7 +480,8 @@ class RealtimeMixin:
                 skills=skills,
                 session_ending=session_ending(
                     settings or {},
-                    by_wake_word=getattr(self, "_capture_since", None) is not None,
+                    automatic=getattr(self, "_capture_since", None) is not None
+                    or getattr(self, "_event_started", False),
                 ),
                 **(tool_options or {}),
             )

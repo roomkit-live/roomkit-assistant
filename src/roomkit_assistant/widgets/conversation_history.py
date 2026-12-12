@@ -405,6 +405,14 @@ class ConversationHistory(QObject):
         header = self.window._header if self.window._header.isVisible() else self.window._info_bar
         header._history.setFocus()
 
+    def open_for_event(self, thread: Conversation) -> None:
+        """Switch to an automation's own thread before opening audio there."""
+        self.save()
+        self.current = thread
+        self.window._chat.restore(thread.entries)
+        self._show_title(thread.title)
+        self.drawer.dismiss(immediate=True)
+
     def new(self) -> None:
         if self.busy:
             return
