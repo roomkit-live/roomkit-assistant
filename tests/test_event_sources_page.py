@@ -160,3 +160,69 @@ def test_new_devices_start_off_and_never_offer_voice(qtbot, monkeypatch):
     page.network.mode.setCurrentIndex(page.network.mode.findData("save"))
     page.set_memory(False)
     assert not page.network.warning.isHidden()
+
+
+def test_task_round_trip_and_switching_back_to_silent_delivery(qtbot, tmp_path):
+    from roomkit_assistant.automations import rules
+    from roomkit_assistant.event_sources import NEW_ROOM, configured_sources
+
+    save_settings(
+        {"desktop_events_downloads": True, "desktop_events_downloads_folder": str(tmp_path)}
+    )
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    action = page.downloads
+    action.mode.setCurrentIndex(action.mode.findData("task"))
+    assert action.room.currentData() == NEW_ROOM
+    assert action.warning.text()
+    save_settings(page.get_settings())
+    assert not configured_sources()
+    action.instruction.setPlainText("  Help with this download.  ")
+    action.read_file.setChecked(True)
+    assert not action.warning.text()
+    save_settings(page.get_settings())
+    (rule,) = rules()
+    assert rule.instruction == "Help with this download." and rule.room == NEW_ROOM
+    assert rule.read_file and "New conversation" in rule.summary({})[1]
+    reloaded = EventSourcesPage(load_settings())
+    qtbot.addWidget(reloaded)
+    again = reloaded.downloads
+    assert again.instruction.toPlainText() == rule.instruction and again.read_file.isChecked()
+    again.mode.setCurrentIndex(again.mode.findData("save"))
+    assert again.room.findData(NEW_ROOM) < 0
+    assert not again.room.currentData() and again.warning.text()
+    save_settings(reloaded.get_settings())
+    assert not configured_sources()
+    assert not rules()[0].instruction and not rules()[0].read_file
+
+
+def test_scheduled_task_survives_both_editors_and_stays_tool_free(qtbot, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from roomkit_assistant import scheduled_events as scheduled
+    from roomkit_assistant.automations import TIMER, rules
+    from roomkit_assistant.event_sources import NEW_ROOM, configured_sources
+    from roomkit_assistant.widgets.automations import RuleForm
+
+    monkeypatch.setattr(scheduled, "available", lambda: True)
+    monkeypatch.setattr(scheduled, "upcoming", lambda when: datetime.now(UTC) + timedelta(days=1))
+    form = RuleForm(None, [TIMER], {})
+    qtbot.addWidget(form)
+    delivery = form.delivery
+    delivery.mode.setCurrentIndex(delivery.mode.findData("task"))
+    delivery.instruction.setPlainText("Prepare my agenda.")
+    assert delivery.read_file.isHidden()
+    form.result().save()
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    reminder = page.schedules.editors[0].delivery
+    assert reminder.room.currentData() == NEW_ROOM
+    assert reminder.instruction.toPlainText() == "Prepare my agenda."
+    reminder.instruction.setPlainText("Plan tomorrow.")
+    save_settings(page.get_settings())
+    (rule,) = rules()
+    assert rule.instruction == "Plan tomorrow." and rule.mode == "task"
+    (source,) = configured_sources()
+    assert source.instruction == rule.instruction and not source.read_file
+    save_settings({"conversation_memory": False})
+    assert not configured_sources()

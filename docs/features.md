@@ -440,7 +440,8 @@ The badge counts unseen events. Activity keeps the last 100 background events
 in memory until you quit, including events that also notified you or went
 to a saved conversation. It shows file names, reminder labels and a generic
 device notice. Dismissing an event leaves saved notes and files intact.
-**Activity → Agent tasks** keeps the coding agent's task details and approvals.
+**Activity → Agent tasks** shows the tasks you started, tasks from automations
+and the coding agent's task details and approvals.
 
 ### Run a task without Live
 
@@ -470,8 +471,32 @@ It cannot change files or control your desktop.
 Check **Agent tasks** for progress, results and errors. Choose a running task
 and click **Stop task** to cancel it. Quitting the app stops outstanding
 tasks and clears this list. Answers already saved stay in the conversations.
-Deleting a conversation cancels its tasks. Automations still use their
-configured delivery options and never start one of these tasks on their own.
+Deleting a conversation cancels its tasks.
+
+### Trigger a task automatically
+
+Use **New task** for a single run. To repeat it on each matching event,
+choose **Automations → New automation** or edit the existing rule for that
+source. Select **Run a task** under **Then**, choose the destination, write
+your instructions and click **Save automation**. The next matching event
+starts work while the app is running, even in the tray. Each run can incur
+model charges. Earlier events are not replayed.
+
+Choose **New conversation** for a separate thread per event, or a saved
+conversation to keep answers together and use its recent messages as context.
+The model receives a file name, a generic notice about a new device, or the
+reminder label. Device names and addresses stay out of the trigger. The answer
+is written silently. **Activity → Agent tasks** shows the triggering event,
+progress and result. **Stop task** cancels that run. Removing the rule stops
+future runs.
+
+For example, choose **A download finishes** and **PDFs only**, then **Run a
+task** and **New conversation**. Enter “Summarize this PDF and suggest a
+folder for it” and select **Allow reading the arriving file**. That option
+starts off. It lets the task send content from that file to the model using
+the enabled PDF or text reader in **Settings → Integrations → Tools**.
+The watched folder must be inside an allowed folder. Automated tasks cannot
+list the folder, read other files or change files.
 
 ### Event sources (Settings → Integrations → Event sources)
 
@@ -486,10 +511,12 @@ change them. These settings edit the same rules as **Automations** and apply whe
 | Notify me | A desktop notification shows the file name. The conversation stays unchanged. |
 | Save silently | A notice appears in the selected saved conversation. |
 | Save and notify | The app adds the notice and shows a desktop notification. |
+| Run a task | Run your instructions once per event and save the written answer. |
 
-The last four options work while the app runs, even with its window closed
-to the tray. They never start Live or call a model. Background folder notices use
-file names only. The system may show notifications on the lock screen.
+All options except **Live only** work while the app runs, even with its window
+closed to the tray. Of these, only **Run a task** calls a model. Background
+folder notices use file names only. The system may show notifications on the
+lock screen.
 
 If desktop notifications are unavailable, as can happen when running from
 `uv` on macOS, **Notify me** and **Save and notify** show a silent RoomKit
@@ -498,8 +525,8 @@ banner to open **Activity**, or click the × to close just the banner.
 The banner is outside the system notification center and its Focus settings.
 Choose **Keep in Activity** to avoid banners.
 
-Saving needs **Remember conversations** in Privacy & memory and a saved
-conversation. If you delete that conversation, choose another one to resume.
+Saving and running tasks require **Remember conversations** in Privacy & memory.
+If you delete a rule's target conversation, choose another one to resume.
 Silent reports stay out of the assistant's context.
 
 - **Finished downloads** waits for a file to stop changing and skips browser
@@ -546,8 +573,8 @@ and past reminders when reopened. A past one-time reminder stays visible in
 Settings so you can change its date or remove it. Labels can appear on the
 lock screen if you choose notifications.
 
-Network arrivals and reminders offer **Keep in Activity**, **Notify me**, **Save silently** and
-**Save and notify**. They never wake the assistant or run a tool. Each
+Network arrivals and reminders offer **Keep in Activity**, **Notify me**, **Save silently**,
+**Save and notify** and **Run a task**. They never open Live. Each
 requires its corresponding event source in `roomkit-tools`. With version
 0.4.0 the controls stay disabled and existing rules are preserved.
 

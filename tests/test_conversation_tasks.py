@@ -395,3 +395,50 @@ async def test_new_target_checks_memory_and_instruction_before_saving(window):
     with pytest.raises(ValueError):
         service.start(store, None, "Private")
     assert {c.id for c in store.list()} == {"work", "home"}
+
+
+async def test_event_reader_cannot_be_redirected_to_another_file(window, monkeypatch):
+    folder = Path.home().resolve() / "Downloads"
+    folder.mkdir(parents=True)
+    selected = folder / "event.txt"
+    selected.write_text("Arrival4718")
+    other = folder / "different.txt"
+    other.write_text("Other4718")
+    provider = MockAIProvider(
+        ai_responses=[
+            AIResponse(
+                content="",
+                tool_calls=[AIToolCall(id="r", name="read", arguments={"path": str(other)})],
+            ),
+            AIResponse(content="", tool_calls=[AIToolCall(id="r2", name="read")]),
+            AIResponse(content="Done."),
+        ]
+    )
+    monkeypatch.setattr(tasks, "create_ai_provider", lambda *a, **kw: provider)
+    service = window._engine.conversation_tasks
+    event = tasks.TaskEvent("New file", selected.name, selected)
+    service.start_event(window._history.store, "work", "Read the incoming file.", event)
+    await wait_for(lambda: not service._running)
+    assert "Other4718" not in str(provider.calls)
+    assert "refused" in str(provider.calls[1].messages)
+    assert "Arrival4718" in str(provider.calls[2].messages)
+    assert "list" not in {t.name for t in provider.calls[0].tools}
+
+
+@pytest.mark.parametrize("outside", [True, False])
+async def test_watching_a_folder_does_not_grant_file_tool_permissions(window, worker, outside):
+    folder = Path.home().resolve() / "Downloads"
+    folder.mkdir(parents=True)
+    if outside:
+        folder = folder.parent
+    else:
+        save_settings({"disabled_tools": '["read"]'})
+    path = folder / "event.txt"
+    path.write_text("never shared")
+    service = window._engine.conversation_tasks
+    event = tasks.TaskEvent("New file", path.name, path)
+    service.start_event(window._history.store, "home", "Read the event file", event)
+    await wait_for(lambda: not service._running)
+    assert not worker.started.is_set()
+    assert window._agent_activity.table.currentItem().text(2) == "Failed"
+    assert len(window._history.store.get("home").entries) == 2

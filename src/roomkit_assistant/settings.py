@@ -119,12 +119,17 @@ _DEFAULTS = {
     "desktop_events_folder": "",
     "desktop_events_downloads_mode": "live",
     "desktop_events_downloads_room": "",
+    "desktop_events_downloads_instruction": "",
+    "desktop_events_downloads_read_file": False,
     "desktop_events_downloads_pdf_only": False,
     "desktop_events_folder_mode": "live",
     "desktop_events_folder_room": "",
+    "desktop_events_folder_instruction": "",
+    "desktop_events_folder_read_file": False,
     "network_events": False,
     "network_events_mode": "notify",
     "network_events_room": "",
+    "network_events_instruction": "",
     "event_schedules": "[]",
     # Desktop context is shared only in an open conversation, with separate
     # consent for browser sites and each kind of keyboard activity.

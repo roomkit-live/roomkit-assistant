@@ -16,9 +16,10 @@ from PySide6.QtWidgets import QMainWindow, QStackedWidget, QVBoxLayout
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
+from roomkit_assistant.conversation_tasks import TaskEvent
 from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
-from roomkit_assistant.event_sources import EventSources, Observation
+from roomkit_assistant.event_sources import EventSources, Observation, SourceRule
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.stt_engine import STTEngine
@@ -122,7 +123,7 @@ class MainWindow(QMainWindow):
         self._closed = False
         self._request_task: asyncio.Future | None = None
         self._history = ConversationHistory(self)
-        self.event_sources = EventSources(self._engine, self._history.can_record)
+        self.event_sources = EventSources(self._engine, self._history.can_record, self._event_task)
         self.event_sources.recorded.connect(self._history.record_event)
         self.settings_saved.connect(self.event_sources.apply)
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
@@ -218,6 +219,15 @@ class MainWindow(QMainWindow):
 
     def _saved_rooms(self) -> dict[str, str]:
         return {c.id: c.title for c in self._history.store.list() if c.persistent}
+
+    def _event_task(self, rule: SourceRule, event: TaskEvent) -> str:
+        if reason := busy_reason():
+            raise RuntimeError(reason)
+        if self._history.current and self._history.current.id == rule.room:
+            self._history.save()
+        return self._engine.conversation_tasks.start_event(
+            self._history.store, rule.room or None, rule.instruction, event
+        )
 
     def _new_task(self) -> None:
         self._history.save()

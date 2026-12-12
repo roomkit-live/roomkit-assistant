@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from roomkit_assistant import desktop_events, network_events, scheduled_events
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, TRIGGERS, Rule, rules
-from roomkit_assistant.event_sources import MODES, SAVE_MODES
+from roomkit_assistant.event_sources import DESTINATION_MODES, MODES
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.theme_live import bind_theme
 from roomkit_assistant.widgets.buttons import KeyboardButton
@@ -93,6 +93,8 @@ class RuleForm(QWidget):
             {
                 "rule_mode": rule.mode,
                 "rule_room": rule.room,
+                "rule_instruction": rule.instruction,
+                "rule_read_file": rule.read_file,
                 "conversation_memory": load_setting("conversation_memory"),
             },
             "rule",
@@ -116,6 +118,7 @@ class RuleForm(QWidget):
     def _trigger_changed(self) -> None:
         trigger = self.when.currentData()
         folder = trigger in (FOLDER, DOWNLOAD)
+        self.delivery.set_file_source(folder)
         self.folder.setVisible(folder)
         self.path.setVisible(folder)
         self.pdf.setVisible(trigger == DOWNLOAD)
@@ -149,7 +152,9 @@ class RuleForm(QWidget):
         mode = self.delivery.mode.currentData()
         if not mode or self.delivery.warning.text():
             raise ValueError(self.delivery.warning.text() or "Choose an action.")
-        room = self.delivery.room.currentData() if mode in SAVE_MODES else ""
+        values = self.delivery.get_settings()
+        room = values["rule_room"] if mode in DESTINATION_MODES else ""
+        instruction = values["rule_instruction"]
         if trigger == TIMER and self.timing is not None:
             when = self.timing.when()
             if not scheduled_events.upcoming(when):
@@ -164,7 +169,9 @@ class RuleForm(QWidget):
                     "label": self.timing.name.text().strip(),
                     "mode": mode,
                     "room": room,
+                    **({"instruction": instruction} if mode == "task" else {}),
                 },
+                instruction=instruction,
             )
         if trigger == FOLDER and not self.paths[FOLDER]:
             raise ValueError("Choose the folder to watch.")
@@ -178,6 +185,8 @@ class RuleForm(QWidget):
             room,
             self.paths.get(trigger, ""),
             trigger == DOWNLOAD and self.pdf.isChecked(),
+            instruction=instruction,
+            read_file=values.get("rule_read_file", False),
         )
 
 
@@ -329,6 +338,7 @@ class Automations(SlidingPanel):
     def _styles(self, c: dict[str, str]) -> str:
         return super()._styles(c) + (
             "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }"
+            "QWidget#taskOptions { background: transparent; }"
             f"QFrame#ruleCard, QFrame#settingsCard {{ background: {c['surface']};"
             f"border: 1px solid {c['border']}; border-radius: 10px; }}"
             f"QLabel#hint, QLabel#settingsHint {{ color: {c['muted']}; }}"
@@ -341,6 +351,8 @@ class Automations(SlidingPanel):
             f"border: 1px solid {c['outline']}; color: {c['text']}; border-radius: 7px;"
             "padding: 7px 10px; min-height: 20px; }"
             f"QCheckBox {{ background: transparent; color: {c['text']}; padding: 6px; }}"
+            f"QPlainTextEdit {{ background: {c['surface']}; border: 1px solid {c['outline']};"
+            f" color: {c['text']}; border-radius: 7px; padding: 6px; }}"
             f"QFrame#settingsRow {{ background: transparent; border: none; }}"
             f"QLabel#settingsFeedback[tone=neutral] {{ color: {c['muted']}; }}"
         )

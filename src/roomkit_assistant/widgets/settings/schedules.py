@@ -115,6 +115,7 @@ class ReminderEditor(ReminderTiming):
                 "conversation_memory": memory,
                 "schedule_mode": item.get("mode", "notify"),
                 "schedule_room": item.get("room", ""),
+                "schedule_instruction": item.get("instruction", ""),
             },
             "schedule",
             rooms,
@@ -125,12 +126,18 @@ class ReminderEditor(ReminderTiming):
         self.add_row("Remove reminder", "", self.remove)
 
     def definition(self) -> dict:
+        delivery = self.delivery.get_settings()
         return {
             "id": self.key,
             "label": self.name.text().strip(),
             "when": self.when(),
-            "mode": self.delivery.mode.currentData() or "",
-            "room": self.delivery.room.currentData() or "",
+            "mode": delivery["schedule_mode"],
+            "room": delivery["schedule_room"],
+            **(
+                {"instruction": delivery["schedule_instruction"]}
+                if delivery["schedule_mode"] == "task"
+                else {}
+            ),
         }
 
 

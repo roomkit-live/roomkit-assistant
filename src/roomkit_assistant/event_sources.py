@@ -2,7 +2,7 @@
 
 An attachment belongs to the app's current RoomKit. Live-only rules take a
 fresh baseline for each voice session. Other rules stay attached across turns,
-hangups and window closure. Nothing here opens a conversation with a model.
+hangups and window closure. Only an explicit task rule starts written work.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from roomkit.sources import SourceDelivery, SourceProvider
 from roomkit_assistant import desktop_events as desktop
 from roomkit_assistant import network_events as network
 from roomkit_assistant import scheduled_events as scheduled
+from roomkit_assistant.conversation_tasks import TaskEvent
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.settings import load_setting
 
@@ -38,8 +39,11 @@ MODES = {
     "notify": "Notify me",
     "save": "Save silently",
     "save_notify": "Save and notify",
+    "task": "Run a task",
 }
 SAVE_MODES = {"save", "save_notify"}
+DESTINATION_MODES = SAVE_MODES | {"task"}
+NEW_ROOM = "@new"
 PDF_SETTING = "desktop_events_downloads_pdf_only"
 
 
@@ -62,6 +66,8 @@ class SourceRule:
     room: str = ""
     title: str = ""
     notice: str = ""
+    instruction: str = ""
+    read_file: bool = False
 
 
 def configured_sources(read: Callable[[str], Any] = load_setting) -> list[SourceRule]:
@@ -76,13 +82,29 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
         room: str,
         title: str,
         notice: str = "",
+        *,
+        instruction: str = "",
+        read_file: bool = False,
     ) -> None:
         if mode not in MODES:
             return
-        if mode in SAVE_MODES and (not room or not read("conversation_memory")):
+        if mode in DESTINATION_MODES and (not room or not read("conversation_memory")):
+            return
+        if mode == "task" and (not isinstance(instruction, str) or not instruction.strip()):
+            return
+        if room == NEW_ROOM and mode in SAVE_MODES:
             return
         rules.append(
-            SourceRule(channel, factory, mode, room if mode in SAVE_MODES else "", title, notice)
+            SourceRule(
+                channel,
+                factory,
+                mode,
+                room if mode in DESTINATION_MODES and room != NEW_ROOM else "",
+                title,
+                notice,
+                instruction.strip() if mode == "task" else "",
+                mode == "task" and read_file,
+            )
         )
 
     for path, setting, channel in (
@@ -100,7 +122,15 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
             pdf_only=finished and bool(read(PDF_SETTING)),
             live_details=mode == "live",
         )
-        add(channel, factory, mode, room, "Download finished" if finished else "New file")
+        add(
+            channel,
+            factory,
+            mode,
+            room,
+            "Download finished" if finished else "New file",
+            instruction=read(f"{setting}_instruction") if mode == "task" else "",
+            read_file=mode == "task" and read(f"{setting}_read_file") is True,
+        )
     if read(network.SETTING) and network.available():
         mode = read(f"{network.SETTING}_mode")
         if mode != "live":
@@ -111,16 +141,25 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
                 read(f"{network.SETTING}_room"),
                 "New device",
                 network.NOTICE,
+                instruction=read(f"{network.SETTING}_instruction") if mode == "task" else "",
             )
     for item in scheduled.definitions(read(scheduled.SETTING)):
-        # A reminder never starts a turn, even if a stored mode was tampered with.
+        # A reminder never opens Live.
         mode = item.get("mode", "")
         if mode == "live" or scheduled.upcoming(item["when"]) is None:
             continue
         reminder = scheduled.Reminder(
             item["id"], desktop.summary(item.get("label", "")) or "Scheduled event", item["when"]
         )
-        add(reminder.channel, reminder, mode, item.get("room", ""), "Reminder", reminder.label)
+        add(
+            reminder.channel,
+            reminder,
+            mode,
+            item.get("room", ""),
+            "Reminder",
+            reminder.label,
+            instruction=item.get("instruction", ""),
+        )
     return rules
 
 
@@ -131,10 +170,16 @@ class EventSources(QObject):
     notification = Signal(str, str)
     recorded = Signal(str, str)  # destination room, display text
 
-    def __init__(self, engine: Any, saved_room: Callable[[str], bool]) -> None:
+    def __init__(
+        self,
+        engine: Any,
+        saved_room: Callable[[str], bool],
+        run_task: Callable[[SourceRule, TaskEvent], str] | None = None,
+    ) -> None:
         super().__init__()
         self._engine = engine
         self._saved_room = saved_room
+        self._run_task = run_task
         self._kit: Any = None
         self._rules: list[SourceRule] = []
         self._attached: dict[str, tuple[SourceRule, Any]] = {}
@@ -259,8 +304,23 @@ class EventSources(QObject):
         if rule.room and not self._saved_room(rule.room):
             return None
         # Keep device names, file paths and contents out of Activity and the lock screen.
-        text = desktop.summary(rule.notice or str(message.metadata.get("file", "")))
-        self.observed.emit(Observation(rule.channel, rule.title, text, rule.room))
+        filename = str(message.metadata.get("file", ""))
+        text = desktop.summary(rule.notice or filename)
+        room = rule.room
+        if rule.mode == "task" and self._run_task is not None:
+            path = None
+            if isinstance(rule.open_source, desktop.FolderWatch):
+                if not desktop.reported_name(filename):
+                    return None
+                if rule.read_file:
+                    path = rule.open_source.folder / filename
+            try:
+                room = self._run_task(rule, TaskEvent(rule.title, text, path))
+            except (ValueError, sqlite3.Error, RuntimeError):
+                self.notification.emit(
+                    "Event sources", "Could not start the task. Check the rule."
+                )
+        self.observed.emit(Observation(rule.channel, rule.title, text, room))
         if rule.mode in ("notify", "save_notify"):
             self.notification.emit(rule.title, text)
         if rule.mode not in SAVE_MODES or self._engine._kit_store is None:

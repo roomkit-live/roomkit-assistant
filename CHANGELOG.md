@@ -12,6 +12,10 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Automations → Run a task** runs written instructions when a download
+  finishes, a file arrives, a device appears or a reminder is due. Choose
+  a saved conversation or start a new one for each event. File reading
+  is optional and limited to the arriving file in an allowed folder.
 - **Activity → Agent tasks → New task** runs an instruction in a new or
   existing conversation without starting Live. Keep chatting while it works,
   stop it from Activity, or read the answer in the chosen conversation.

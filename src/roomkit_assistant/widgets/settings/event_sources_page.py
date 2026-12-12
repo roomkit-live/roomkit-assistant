@@ -29,7 +29,7 @@ class EventSourcesPage(QWidget):
         layout.setSpacing(24)
         layout.addWidget(
             label(
-                "Notifications and silent notices work while the app runs, even in the tray. "
+                "Notifications, notes and tasks work while the app runs, even in the tray. "
                 "Files already in a folder when watching starts are skipped.",
                 "settingsHint",
             )

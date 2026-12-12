@@ -9,7 +9,7 @@ from pathlib import Path
 from roomkit_assistant import desktop_events as files
 from roomkit_assistant import network_events as network
 from roomkit_assistant import scheduled_events as reminders
-from roomkit_assistant.event_sources import MODES, PDF_SETTING, SAVE_MODES
+from roomkit_assistant.event_sources import DESTINATION_MODES, MODES, NEW_ROOM, PDF_SETTING
 from roomkit_assistant.settings import load_setting, save_settings
 
 DOWNLOAD = files.DOWNLOADS_CHANNEL
@@ -33,6 +33,8 @@ class Rule:
     folder: str = ""
     pdf_only: bool = False
     reminder: dict | None = None
+    instruction: str = ""
+    read_file: bool = False
 
     @property
     def channel(self) -> str:
@@ -56,11 +58,14 @@ class Rule:
                 title = "A PDF finishes downloading"
             info = Path(self.folder).name if self.folder else "Downloads"
         action = MODES.get(self.mode, "Choose an action")
-        if self.mode in SAVE_MODES:
-            if not load_setting("conversation_memory") or self.room not in rooms:
+        if self.mode in DESTINATION_MODES:
+            new = self.mode == "task" and self.room == NEW_ROOM
+            if not load_setting("conversation_memory") or not (new or self.room in rooms):
                 info = "Paused · Choose a saved conversation"
+            elif self.mode == "task" and not self.instruction.strip():
+                info = "Paused · Enter task instructions"
             else:
-                action += f" · {rooms[self.room]}"
+                action += " · New conversation" if new else f" · {rooms[self.room]}"
         return title, action, info
 
     def save(self, *, remove: bool = False) -> None:
@@ -85,8 +90,11 @@ class Rule:
         changes: dict = {
             key: ("" if remove else self.folder) if self.trigger == FOLDER else not remove,
             f"{key}_mode": self.mode,
-            f"{key}_room": self.room if self.mode in SAVE_MODES and not remove else "",
+            f"{key}_room": self.room if self.mode in DESTINATION_MODES and not remove else "",
+            f"{key}_instruction": self.instruction if self.mode == "task" and not remove else "",
         }
+        if self.trigger in (DOWNLOAD, FOLDER):
+            changes[f"{key}_read_file"] = self.mode == "task" and not remove and self.read_file
         if self.trigger == DOWNLOAD:
             changes[files.DOWNLOADS_FOLDER_SETTING] = self.folder
             changes[PDF_SETTING] = self.pdf_only
@@ -110,8 +118,18 @@ def rules() -> list[Rule]:
                 load_setting(f"{key}_room"),
                 folder,
                 trigger == DOWNLOAD and bool(load_setting(PDF_SETTING)),
+                instruction=load_setting(f"{key}_instruction"),
+                read_file=trigger in (DOWNLOAD, FOLDER) and load_setting(f"{key}_read_file"),
             )
         )
     for item in reminders.definitions(load_setting(reminders.SETTING)):
-        result.append(Rule(TIMER, item.get("mode", ""), item.get("room", ""), reminder=item))
+        result.append(
+            Rule(
+                TIMER,
+                item.get("mode", ""),
+                item.get("room", ""),
+                reminder=item,
+                instruction=item.get("instruction", ""),
+            )
+        )
     return result

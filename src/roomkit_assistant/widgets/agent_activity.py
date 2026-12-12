@@ -321,6 +321,8 @@ class AgentActivity(SlidingPanel):
             target = task.project.label
             model = task.model.label if task.model else "Not reported"
         text = f"{target} · {status}\nModel at start · {model}\n\n{task.instruction}"
+        if isinstance(task, ConversationTask) and task.trigger:
+            text += f"\n\nTriggered by · {task.trigger}"
         if task.last_action:
             text += f"\n\nLast reported action · {task.last_action}"
         if task.output:

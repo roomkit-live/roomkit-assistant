@@ -40,7 +40,10 @@ def definitions(raw: str) -> Iterator[dict[str, Any]]:
         key = entry.get("id")
         if not isinstance(key, str) or not key.isalnum() or len(key) > 32 or key in seen:
             continue
-        if any(not isinstance(entry.get(field, ""), str) for field in ("label", "mode", "room")):
+        if any(
+            not isinstance(entry.get(field, ""), str)
+            for field in ("label", "mode", "room", "instruction")
+        ):
             continue
         # Reject malformed shapes before the editor can give them working defaults.
         when = entry["when"]

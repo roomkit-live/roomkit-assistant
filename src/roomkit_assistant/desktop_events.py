@@ -105,7 +105,7 @@ def _message(
     still being written, or one that is no longer the file observed (its next
     event will tell, once it stops changing)."""
     name, size = event.get("name"), event.get("size_bytes")
-    if not isinstance(name, str) or not isinstance(size, int) or not _reported_name(name):
+    if not isinstance(name, str) or not isinstance(size, int) or not reported_name(name):
         return None
     path = folder / name
     message: InboundMessage | None
@@ -129,7 +129,7 @@ def _message(
     return message
 
 
-def _reported_name(name: str) -> bool:
+def reported_name(name: str) -> bool:
     """A plain file name directly in the folder: no hidden file, none a
     browser or a copy is still writing."""
     separators = [sep for sep in (os.sep, os.altsep) if sep]
