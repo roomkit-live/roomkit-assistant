@@ -420,20 +420,43 @@ enrolled with this model) it answers no one, and the chat says why.
   Data fetched by the page itself is saved too, so views such as the dice tray
   can retrieve their original display data when reopened.
 
+### Activity and Automations in the conversation sidebar
+
+Open **Automations → New automation**. Choose **When** something happens and
+**Then** what the app should do. **Save automation** applies immediately.
+Edit an existing rule to change it. **Remove** asks for confirmation and
+stops future observations. You can set one rule for downloads, one for a
+second folder, one for the local network, and multiple reminders. Triggers
+already in use are available through **Edit**.
+
+For example, select **A download finishes**, choose the folder, select
+**PDFs only** and keep the default **Keep in Activity**. New PDFs appear
+in **Activity → Events** without a system notification. Choose an event to
+prepare a question, edit the rule or dismiss just that event. A draft is
+placed in the linked conversation, or your current chat for an unlinked
+event. You can change it before sending. The app preserves existing drafts.
+
+The badge counts unseen events. Activity keeps the last 100 background events
+in memory until you quit, including events that also notified you or went
+to a saved conversation. It shows file names, reminder labels and a generic
+device notice. Dismissing an event leaves saved notes and files intact.
+**Activity → Agent tasks** keeps the coding agent's task details and approvals.
+
 ### Event sources (Settings → Integrations → Event sources)
 
 Choose a delivery option independently for **Finished downloads** and **Event
 folder**. Both start off. Existing folder settings keep **Live only** until you
-change them. Settings apply when you close the dialog.
+change them. These settings edit the same rules as **Automations** and apply when you close the dialog.
 
 | Delivery | When a file arrives |
 | --- | --- |
 | Live only | During a personal Live session the assistant can respond after the current speech finishes. Joined calls and typed sessions are excluded. |
+| Keep in Activity | Review the event in the app, with no desktop notification or saved note. |
 | Notify me | A desktop notification shows the file name. The conversation stays unchanged. |
 | Save silently | A notice appears in the selected saved conversation. |
 | Save and notify | The app adds the notice and shows a desktop notification. |
 
-The last three options work while the app runs, even with its window closed
+The last four options work while the app runs, even with its window closed
 to the tray. They never start Live or call a model. Background folder notices use
 file names only. The system may show notifications on the lock screen.
 Saving needs **Remember conversations** in Privacy & memory and a saved
@@ -484,7 +507,7 @@ and past reminders when reopened. A past one-time reminder stays visible in
 Settings so you can change its date or remove it. Labels can appear on the
 lock screen if you choose notifications.
 
-Network arrivals and reminders offer **Notify me**, **Save silently** and
+Network arrivals and reminders offer **Keep in Activity**, **Notify me**, **Save silently** and
 **Save and notify**. They never wake the assistant or run a tool. Each
 requires its corresponding event source in `roomkit-tools`. With version
 0.4.0 the controls stay disabled and existing rules are preserved.

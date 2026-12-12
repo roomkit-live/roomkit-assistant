@@ -12,11 +12,12 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QMainWindow, QStackedWidget, QVBoxLayout
 
+from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
 from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
-from roomkit_assistant.event_sources import EventSources
+from roomkit_assistant.event_sources import EventSources, Observation
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.stt_engine import STTEngine
@@ -26,6 +27,7 @@ from roomkit_assistant.update_check import update_service
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
 from roomkit_assistant.widgets.agent_activity import AgentActivity, AgentActivityButton
 from roomkit_assistant.widgets.agent_result import SummaryIndicator
+from roomkit_assistant.widgets.automations import Automations
 from roomkit_assistant.widgets.chat_view import ChatView
 from roomkit_assistant.widgets.composer_dictation import ComposerDictation
 from roomkit_assistant.widgets.conversation_composer import ConversationComposer
@@ -123,7 +125,22 @@ class MainWindow(QMainWindow):
         self.event_sources.recorded.connect(self._history.record_event)
         self.settings_saved.connect(self.event_sources.apply)
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
-        self._history.drawer.activity_requested.connect(self._agent_activity.present)
+        self._automations = Automations(
+            central,
+            lambda: {c.id: c.title for c in self._history.store.list() if c.persistent},
+        )
+        self._automations.saved.connect(self.event_sources.apply)
+        drawer = self._history.drawer
+        drawer.activity_requested.connect(self._agent_activity.open_activity)
+        drawer.automations_requested.connect(self._automations.open_rules)
+        inbox = self._agent_activity.inbox
+        self.event_sources.observed.connect(inbox.receive)
+        inbox.unread_changed.connect(drawer.set_unread)
+        inbox.edit_requested.connect(self._automations.open_rules)
+        inbox.draft_requested.connect(self._draft_event)
+        self._agent_activity.new_rule.clicked.connect(
+            lambda: self._automations.open_rules(new=True)
+        )
         self._session_drawer = SessionDrawer(self._surface)
         self._header.history_requested.connect(self._history.show)
         self._info_bar.history_requested.connect(self._history.show)
@@ -193,6 +210,33 @@ class MainWindow(QMainWindow):
             self._on_stop()
         else:
             self._on_start()
+
+    def _draft_event(self, event: Observation) -> None:
+        """The user reviews and sends the draft. Never send or start Live here."""
+        hint = self._agent_activity.inbox.message
+        if self._history.busy:
+            hint.setText("Finish the current session before drafting a question.")
+            return
+        if self._controls.has_draft():
+            hint.setText("Finish your current draft first. It has been kept.")
+            return
+        history = self._history
+        if event.room and (history.current is None or history.current.id != event.room):
+            if self._finish_text_session(lambda: self._draft_event(event)):
+                return
+            history.select(event.room)
+            if history.current is None or history.current.id != event.room:
+                hint.setText("The saved conversation is unavailable.")
+                return
+        label = json.dumps(event.detail, ensure_ascii=False)
+        if event.channel == DEVICE:
+            text = "A new device appeared on my network. Can you help me set it up?"
+        elif event.channel in (DOWNLOAD, FOLDER):
+            text = f"Can you help me organize the file named {label}?"
+        else:
+            text = f"Can you help me with my reminder {label}?"
+        self._agent_activity.dismiss(immediate=True)
+        self._controls.draft_question(text)
 
     def _open_settings(self) -> None:
         if self._stt.busy:
@@ -748,5 +792,7 @@ class MainWindow(QMainWindow):
             self._history.drawer.resize_to_parent()
         if hasattr(self, "_session_drawer"):
             self._session_drawer.resize_to_parent()
+        if hasattr(self, "_automations"):
+            self._automations.resize_to_parent()
         if hasattr(self, "_agent_activity"):
             self._agent_activity.resize_to_parent()

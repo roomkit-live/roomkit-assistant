@@ -91,6 +91,7 @@ class ConversationDrawer(SlidingPanel):
     new_requested = Signal()
     settings_requested = Signal()
     activity_requested = Signal()
+    automations_requested = Signal()
     rename_requested = Signal(str)
     delete_requested = Signal(str)
 
@@ -152,9 +153,21 @@ class ConversationDrawer(SlidingPanel):
         footer.setObjectName("drawerFooter")
         footer_layout = QVBoxLayout(footer)
         footer_layout.setContentsMargins(0, 10, 0, 0)
-        self._activity, self._activity_icon = self._footer_button("Agent activity")
+        self._activity, self._activity_icon = self._footer_button("Activity")
         self._activity.clicked.connect(self.activity_requested.emit)
+        self.unread = QLabel()
+        self.unread.setObjectName("unreadEvents")
+        self.unread.setAlignment(Qt.AlignCenter)
+        self.unread.setFixedHeight(20)
+        self.unread.setMinimumWidth(21)
+        self.unread.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.unread.hide()
+        if activity_row := self._activity.layout():
+            activity_row.addWidget(self.unread)
         footer_layout.addWidget(self._activity)
+        self._automations, self._automations_icon = self._footer_button("Automations")
+        self._automations.clicked.connect(self.automations_requested.emit)
+        footer_layout.addWidget(self._automations)
         self._settings, self._settings_icon = self._footer_button("Settings")
         self._settings.clicked.connect(self.settings_requested.emit)
         footer_layout.addWidget(self._settings)
@@ -184,6 +197,11 @@ class ConversationDrawer(SlidingPanel):
             row.addWidget(child)
         row.addStretch()
         return button, icon
+
+    def set_unread(self, count: int) -> None:
+        self.unread.setText(str(count))
+        self.unread.setVisible(count > 0)
+        self._activity.setAccessibleName(f"Activity, {count} new" if count else "Activity")
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -287,6 +305,8 @@ class ConversationDrawer(SlidingPanel):
 
     def _styles(self, c: dict[str, str]) -> str:
         return super()._styles(c) + (
+            f"QLabel#unreadEvents {{ background: {c['selected']}; color: {c['accent']};"
+            " font-size: 11px; font-weight: 600; border-radius: 9px; padding: 2px 7px; }"
             f"QLabel#drawerNotice {{ color: {c['muted']}; padding: 10px; }}"
             f"QLabel#drawerFooterLabel {{ color: {c['muted']};"
             " font-size: 13px; font-weight: 500; }"
@@ -301,6 +321,7 @@ class ConversationDrawer(SlidingPanel):
         self._search_icon.setIcon(svg_icon("magnifying-glass", c["muted"], 18))
         self._new.setIcon(svg_icon("plus", c["accent"], 18))
         self._activity_icon.setPixmap(svg_icon("layers", c["muted"], 18).pixmap(18, 18))
+        self._automations_icon.setPixmap(svg_icon("bolt", c["muted"], 18).pixmap(18, 18))
         self._settings_icon.setPixmap(svg_icon("cog-6-tooth", c["muted"], 18).pixmap(18, 18))
         self._conversation_icon = svg_icon("chat-bubble", c["muted"], 18)
         self._conversation_icon.addPixmap(

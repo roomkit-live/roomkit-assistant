@@ -27,8 +27,8 @@ from roomkit_assistant.widgets.settings.controls import (
 from roomkit_assistant.widgets.settings.event_delivery import Delivery
 
 
-class ReminderEditor(SettingsSection):
-    def __init__(self, item: dict, rooms: list[tuple[str, str]], memory: bool) -> None:
+class ReminderTiming(SettingsSection):
+    def __init__(self, item: dict) -> None:
         super().__init__("Reminder")
         self.key = item["id"]
         self.name = QLineEdit(item.get("label", ""))
@@ -79,6 +79,37 @@ class ReminderEditor(SettingsSection):
         self.preview = FeedbackLabel()
         self.preview.setContentsMargins(20, 0, 20, 16)
         self.content.addWidget(self.preview)
+        self.kind.currentIndexChanged.connect(self._refresh)
+        self.once.dateTimeChanged.connect(self._refresh)
+        self.minutes.valueChanged.connect(self._refresh)
+        self.cron.textChanged.connect(self._refresh)
+        self.zone.textChanged.connect(self._refresh)
+        self._refresh()
+
+    def when(self) -> dict:
+        match self.kind.currentData():
+            case "once":
+                return {"once": self.once.dateTime().toUTC().toString(Qt.ISODate)}
+            case "interval_seconds":
+                return {"interval_seconds": self.minutes.value() * 60, "anchor": self.anchor}
+            case _:
+                return {"cron": self.cron.text().strip(), "timezone": self.zone.text().strip()}
+
+    def _refresh(self) -> None:
+        for kind, field in self.fields:
+            field.setVisible(kind == self.kind.currentData())
+        at = scheduled.upcoming(self.when())
+        if at:
+            self.preview.set_status(f"Next reminder · {at:%a, %b %d, %Y at %H:%M %Z}")
+        elif self.kind.currentData() == "once":
+            self.preview.set_status("No future reminder. Choose a later time.", "warning")
+        else:
+            self.preview.set_status("Paused. Check the expression and time zone.", "warning")
+
+
+class ReminderEditor(ReminderTiming):
+    def __init__(self, item: dict, rooms: list[tuple[str, str]], memory: bool) -> None:
+        super().__init__(item)
         self.delivery = Delivery(
             {
                 "conversation_memory": memory,
@@ -92,38 +123,12 @@ class ReminderEditor(SettingsSection):
         self.add_widget(self.delivery)
         self.remove = QPushButton("Remove")
         self.add_row("Remove reminder", "", self.remove)
-        self.kind.currentIndexChanged.connect(self._refresh)
-        self.once.dateTimeChanged.connect(self._refresh)
-        self.minutes.valueChanged.connect(self._refresh)
-        self.cron.textChanged.connect(self._refresh)
-        self.zone.textChanged.connect(self._refresh)
-        self._refresh()
-
-    def _when(self) -> dict:
-        match self.kind.currentData():
-            case "once":
-                return {"once": self.once.dateTime().toUTC().toString(Qt.ISODate)}
-            case "interval_seconds":
-                return {"interval_seconds": self.minutes.value() * 60, "anchor": self.anchor}
-            case _:
-                return {"cron": self.cron.text().strip(), "timezone": self.zone.text().strip()}
-
-    def _refresh(self) -> None:
-        for kind, field in self.fields:
-            field.setVisible(kind == self.kind.currentData())
-        at = scheduled.upcoming(self._when())
-        if at:
-            self.preview.set_status(f"Next reminder · {at:%a, %b %d, %Y at %H:%M %Z}")
-        elif self.kind.currentData() == "once":
-            self.preview.set_status("No future reminder. Choose a later time.")
-        else:
-            self.preview.set_status("Paused. Check the expression and time zone.")
 
     def definition(self) -> dict:
         return {
             "id": self.key,
             "label": self.name.text().strip(),
-            "when": self._when(),
+            "when": self.when(),
             "mode": self.delivery.mode.currentData() or "",
             "room": self.delivery.room.currentData() or "",
         }

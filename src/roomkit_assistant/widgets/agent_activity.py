@@ -1,4 +1,4 @@
-"""A live board for coding tasks from every open conversation in this app run."""
+"""Events and coding tasks from all conversations in this app run."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 from roomkit_assistant.theme_live import bind_theme, themed_style
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
 from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.event_inbox import EventInbox
 from roomkit_assistant.widgets.sliding_panel import SlidingPanel
 from roomkit_assistant.widgets.tool_activity import ActivityIcon, ElidedLabel
 
@@ -76,16 +77,41 @@ class AgentActivity(SlidingPanel):
     def __init__(
         self, parent: QWidget, approvals: ACPPermissions, link: AgentActivityButton
     ) -> None:
-        super().__init__("Agent activity", parent, from_right=True)
+        super().__init__("Activity", parent, from_right=True)
         self._approvals = approvals
         self._link = link
         self._items: dict[str, QTreeWidgetItem] = {}
         self._link.clicked.connect(self._show_active)
 
-        self.empty = QLabel("Tasks you give a coding agent will appear here.")
+        tabs = QHBoxLayout()
+        tabs.setContentsMargins(6, 0, 6, 10)
+        self.events_tab = KeyboardButton("Events")
+        self.tasks_tab = KeyboardButton("Agent tasks")
+        for button in (self.events_tab, self.tasks_tab):
+            button.setObjectName("activityTab")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            tabs.addWidget(button)
+        self.body.addLayout(tabs)
+        self.events_tab.clicked.connect(lambda: self._switch(False))
+        self.tasks_tab.clicked.connect(lambda: self._switch(True))
+        self.events_tab.setChecked(True)
+        self.inbox = EventInbox()
+        self.inbox.changed.connect(self._show_content)
+        self.body.addWidget(self.inbox, 1)
+        self.empty = QLabel()
         self.empty.setWordWrap(True)
+        self.empty.setContentsMargins(28, 0, 28, 0)
         self.empty.setAlignment(Qt.AlignCenter)
         self.body.addWidget(self.empty, 1)
+        self.new_rule = KeyboardButton("Set up an automation")
+        self.new_rule.setObjectName("primaryAction")
+        self.new_rule.setCursor(Qt.PointingHandCursor)
+        self.body.addWidget(self.new_rule, 0, Qt.AlignHCenter)
+        self.tasks = QWidget()
+        task_layout = QVBoxLayout(self.tasks)
+        task_layout.setContentsMargins(0, 0, 0, 0)
+        self.body.addWidget(self.tasks, 1)
         self.table = QTreeWidget()
         self.table.setAccessibleName("Coding tasks this app session")
         self.table.setHeaderLabels(["Task", "Project", "Status"])
@@ -98,21 +124,50 @@ class AgentActivity(SlidingPanel):
         header.setSectionResizeMode(1, QHeaderView.Fixed)
         header.resizeSection(1, 78)
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.body.addWidget(self.table, 3)
+        task_layout.addWidget(self.table, 3)
         self.detail = QPlainTextEdit()
         self.detail.setAccessibleName("Selected task and result")
         self.detail.setReadOnly(True)
-        self.body.addWidget(self.detail, 2)
+        task_layout.addWidget(self.detail, 2)
         self.review = KeyboardButton("Review request")
         self.review.setObjectName("reviewRequest")
         self.review.setCursor(Qt.PointingHandCursor)
         self.review.clicked.connect(self._review)
-        self.body.addWidget(self.review)
+        task_layout.addWidget(self.review)
         self.table.currentItemChanged.connect(self._selection)
         self._approvals.changed.connect(self._refresh)
         self._approvals.task_requested.connect(self._show_task)
         self._refresh()
         bind_theme(self, self._render_theme)
+
+    def open_activity(self) -> None:
+        self._switch(bool(self._items) and not self.inbox.items.count())
+        self.present()
+        self._show_content()
+
+    def _switch(self, tasks: bool) -> None:
+        self.tasks_tab.setChecked(tasks)
+        self.events_tab.setChecked(not tasks)
+        self._show_content()
+
+    def _show_content(self) -> None:
+        tasks = self.tasks_tab.isChecked()
+        events = self.inbox.items.count()
+        self.tasks_tab.setText(
+            f"Agent tasks  ·  {len(self._items)}" if self._items else "Agent tasks"
+        )
+        self.events_tab.setText(f"Events  ·  {events}" if events else "Events")
+        self.tasks.setVisible(tasks and bool(self._items))
+        self.inbox.setVisible(not tasks and bool(events))
+        self.empty.setVisible(not (self._items if tasks else events))
+        self.new_rule.setVisible(not tasks and not events)
+        self.empty.setText(
+            "Tasks you give a coding agent will appear here."
+            if tasks
+            else "No events yet.\nNew files, devices and reminders appear here while the app runs."
+        )
+        if not tasks and self.isVisible():
+            self.inbox.mark_read()
 
     def update_task(self, task: ACPTask) -> None:
         item = self._items.get(task.id)
@@ -130,6 +185,7 @@ class AgentActivity(SlidingPanel):
         self._refresh()
 
     def forget(self, room: str) -> None:
+        self.inbox.forget(room)
         for key, item in list(self._items.items()):
             if item.data(0, Qt.UserRole).room == room:
                 del self._items[key]
@@ -152,11 +208,13 @@ class AgentActivity(SlidingPanel):
                 active[0],
             )
             self.table.setCurrentItem(waiting)
+        self._switch(True)
         self.present(self._link)
 
     def _show_task(self, task_id: str) -> None:
         if item := self._items.get(task_id):
             self.table.setCurrentItem(item)
+            self._switch(True)
             self.present()
 
     def _refresh(self) -> None:
@@ -185,8 +243,7 @@ class AgentActivity(SlidingPanel):
             self._link.summary.setVisible(not self._approvals.count() or len(active) > 1)
             self._link.setAccessibleName(f"Agent activity. {title}. {summary}")
             self._link.setToolTip(summary)
-        self.empty.setVisible(not self._items)
-        self.table.setVisible(bool(self._items))
+        self._show_content()
         self._selection()
 
     def _selection(self) -> None:
@@ -219,6 +276,12 @@ class AgentActivity(SlidingPanel):
 
     def _styles(self, c: dict[str, str]) -> str:
         return super()._styles(c) + (
+            f"QPushButton#activityTab {{ text-align: center; background: {c['soft']}; }}"
+            f"QPushButton#activityTab:checked, QPushButton#primaryAction {{"
+            f"background: {c['selected']}; color: {c['accent']}; text-align: center; }}"
+            f"QLabel#subtle {{ color: {c['muted']}; font-size: 11px; }}"
+            f"QListWidget#eventList {{ border: none; background: transparent; color: {c['text']};"
+            "font-size: 13px; outline: none; }"
             f"QTreeWidget, QPlainTextEdit {{ background: {c['surface']}; color: {c['text']};"
             f" border: 1px solid {c['border']}; border-radius: 8px; }}"
             f"QHeaderView::section {{ background: {c['soft']}; color: {c['muted']};"
@@ -226,6 +289,8 @@ class AgentActivity(SlidingPanel):
             "QTreeWidget::item { padding: 7px 2px; }"
             f"QTreeWidget::item:selected {{ background: {c['selected']}; color: {c['text']}; }}"
             "QPlainTextEdit { padding: 8px; margin-top: 8px; }"
+            "QPlainTextEdit#eventDetail { padding: 4px; margin-top: 0; font-size: 12px;"
+            "background: transparent; border: none; }"
             f"QPushButton#reviewRequest {{ background: {c['selected']}; color: {c['accent']};"
             " margin-top: 6px; padding: 8px 12px; }"
         )

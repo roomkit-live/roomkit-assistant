@@ -1,0 +1,117 @@
+"""Edit the same event rules as Settings, without a second set of subscriptions."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from roomkit_assistant import desktop_events as files
+from roomkit_assistant import network_events as network
+from roomkit_assistant import scheduled_events as reminders
+from roomkit_assistant.event_sources import MODES, PDF_SETTING, SAVE_MODES
+from roomkit_assistant.settings import load_setting, save_settings
+
+DOWNLOAD = files.DOWNLOADS_CHANNEL
+FOLDER = files.SOURCE_ID
+DEVICE = network.SOURCE
+TIMER = reminders.SOURCE
+TRIGGERS = {
+    DOWNLOAD: "A download finishes",
+    FOLDER: "A file appears in a folder",
+    DEVICE: "A new device appears",
+    TIMER: "A reminder is due",
+}
+_KEYS = {DOWNLOAD: files.DOWNLOADS_SETTING, FOLDER: files.FOLDER_SETTING, DEVICE: network.SETTING}
+
+
+@dataclass(frozen=True)
+class Rule:
+    trigger: str
+    mode: str = "activity"
+    room: str = ""
+    folder: str = ""
+    pdf_only: bool = False
+    reminder: dict | None = None
+
+    @property
+    def channel(self) -> str:
+        return f"schedule-{self.reminder['id']}" if self.reminder else self.trigger
+
+    def summary(self, rooms: dict[str, str]) -> tuple[str, str, str]:
+        title = TRIGGERS[self.trigger]
+        info = ""
+        if self.reminder:
+            title = self.reminder.get("label") or "Scheduled reminder"
+            if not reminders.available():
+                info = "Scheduling unavailable"
+            elif at := reminders.upcoming(self.reminder["when"]):
+                info = f"Next · {at:%a, %b %d at %H:%M}"
+            else:
+                info = "No upcoming reminder"
+        elif self.trigger == DEVICE and not network.available():
+            info = "Network events unavailable"
+        elif self.trigger in (DOWNLOAD, FOLDER):
+            if self.pdf_only:
+                title = "A PDF finishes downloading"
+            info = Path(self.folder).name if self.folder else "Downloads"
+        action = MODES.get(self.mode, "Choose an action")
+        if self.mode in SAVE_MODES:
+            if not load_setting("conversation_memory") or self.room not in rooms:
+                info = "Paused · Choose a saved conversation"
+            else:
+                action += f" · {rooms[self.room]}"
+        return title, action, info
+
+    def save(self, *, remove: bool = False) -> None:
+        if self.reminder:
+            # Re-read so editing one reminder preserves all of its neighbours.
+            entries = json.loads(load_setting(reminders.SETTING))
+            key = self.reminder["id"]
+            updated = []
+            found = False
+            for item in entries:
+                if isinstance(item, dict) and item.get("id") == key:
+                    if not remove:
+                        updated.append(self.reminder)
+                    found = True
+                else:
+                    updated.append(item)
+            if not found and not remove:
+                updated.append(self.reminder)
+            save_settings({reminders.SETTING: json.dumps(updated)})
+            return
+        key = _KEYS[self.trigger]
+        changes: dict = {
+            key: ("" if remove else self.folder) if self.trigger == FOLDER else not remove,
+            f"{key}_mode": self.mode,
+            f"{key}_room": self.room if self.mode in SAVE_MODES and not remove else "",
+        }
+        if self.trigger == DOWNLOAD:
+            changes[files.DOWNLOADS_FOLDER_SETTING] = self.folder
+            changes[PDF_SETTING] = self.pdf_only
+        save_settings(changes)
+
+
+def rules() -> list[Rule]:
+    result = []
+    for trigger, key in _KEYS.items():
+        if not load_setting(key):
+            continue
+        folder = ""
+        if trigger == DOWNLOAD:
+            folder = load_setting(files.DOWNLOADS_FOLDER_SETTING)
+        elif trigger == FOLDER:
+            folder = load_setting(key)
+        result.append(
+            Rule(
+                trigger,
+                load_setting(f"{key}_mode"),
+                load_setting(f"{key}_room"),
+                folder,
+                trigger == DOWNLOAD and bool(load_setting(PDF_SETTING)),
+            )
+        )
+    for item in reminders.definitions(load_setting(reminders.SETTING)):
+        result.append(Rule(TIMER, item.get("mode", ""), item.get("room", ""), reminder=item))
+    return result

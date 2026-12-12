@@ -313,6 +313,14 @@ environment variables and other advanced options in a disclosure below the main 
 An MCP server's page also says whether its skills and the instructions it publishes on
 using its tools reach the assistant (both on by default).
 
+Open the conversation sidebar and choose **Automations → New automation**
+to make a rule. For example, choose **A download finishes**, turn on **PDFs
+only**, then select **Keep in Activity**. The next PDF appears under
+**Activity → Events**. Select **Draft question** to review a question in
+chat, **Edit rule** to change what happens next time, or **Dismiss**.
+The inbox keeps up to 100 events in memory until you quit.
+
+**Settings → Integrations → Event sources** edits these same rules.
 In **Event sources**, choose how to handle finished downloads or files added to
 a folder. For example, turn on **Watch downloads** and **PDFs only**, select
 **Save and notify**, then pick a saved conversation. With the app running in
@@ -370,12 +378,12 @@ and save its model, or use **/agents → Change model** in the terminal. In a te
 or voice conversation, ask the assistant to delegate a task for that project. Permission
 requests show the action, with the full command or details available before you choose
 **Deny** or **Allow once**.
-Click the activity strip above the message box or open **Conversations → Agent activity**
+Click the activity strip above the message box or open **Conversations → Activity → Agent tasks**
 to follow tasks across conversations during this app session. Select a task to see its
 model at startup and latest reported action, review a pending request or read its result. You can also ask
 the assistant to cancel a task.
 In an open conversation, the assistant summarizes the findings in chat or by voice.
-The full report is available in **Agent activity**. Work continues after hangup while the
+The full report is available in **Activity → Agent tasks**. Work continues after hangup while the
 app stays open. When you return to the original conversation, you can ask about the result.
 
 For an SSE or streamable HTTP server, select **Authentication** explicitly:

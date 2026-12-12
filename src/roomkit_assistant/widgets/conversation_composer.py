@@ -171,6 +171,13 @@ class ConversationComposer(QWidget):
         self._images_unavailable = reason
         self._refresh()
 
+    def has_draft(self) -> bool:
+        return bool(self._input.toPlainText() or self.images)
+
+    def draft_question(self, text: str) -> None:
+        self._input.setPlainText(text)
+        self.focus_input()
+
     def clear_draft(self) -> None:
         self.draft_cleared.emit()
         self._dictation_cursor = None

@@ -1,0 +1,346 @@
+"""Compact When / Then editor over the same source rules as Integrations."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from functools import partial
+from uuid import uuid4
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from roomkit_assistant import desktop_events, network_events, scheduled_events
+from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, TRIGGERS, Rule, rules
+from roomkit_assistant.event_sources import MODES, SAVE_MODES
+from roomkit_assistant.settings import load_setting
+from roomkit_assistant.theme_live import bind_theme
+from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.settings.controls import FeedbackLabel
+from roomkit_assistant.widgets.settings.event_delivery import Delivery
+from roomkit_assistant.widgets.settings.schedules import ReminderTiming
+from roomkit_assistant.widgets.sliding_panel import SlidingPanel
+
+
+def _label(text: str, name: str = "hint") -> QLabel:
+    label = QLabel(text)
+    label.setTextFormat(Qt.PlainText)
+    label.setObjectName(name)
+    label.setWordWrap(True)
+    return label
+
+
+def _button(text: str, name: str = "") -> KeyboardButton:
+    button = KeyboardButton(text)
+    button.setCursor(Qt.PointingHandCursor)
+    button.setObjectName(name)
+    return button
+
+
+def _available(trigger: str) -> bool:
+    if trigger == DEVICE:
+        return network_events.available()
+    if trigger == TIMER:
+        return scheduled_events.available()
+    return True
+
+
+class RuleForm(QWidget):
+    def __init__(self, existing: Rule | None, triggers: list[str], rooms: dict[str, str]) -> None:
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setSpacing(12)
+        layout.addWidget(_label("When", "step"))
+        self.when = QComboBox()
+        self.when.setAccessibleName("When")
+        for trigger in triggers:
+            self.when.addItem(TRIGGERS[trigger], trigger)
+        self.when.setEnabled(len(triggers) > 1)
+        layout.addWidget(self.when)
+
+        rule = existing or Rule(triggers[0])
+        self.paths = {FOLDER: "", DOWNLOAD: ""}
+        self.paths[rule.trigger] = rule.folder
+        self.folder = _button("Choose folder…", "secondary")
+        self.folder.clicked.connect(self._choose)
+        self.path = _label("")
+        self.pdf = QCheckBox("PDFs only")
+        self.pdf.setChecked(rule.pdf_only)
+        self.network = _label(
+            "Use on trusted networks only. This checks your local network, then listens "
+            "for new devices. Devices already present and returns are skipped."
+        )
+        for field in (self.folder, self.path, self.pdf, self.network):
+            layout.addWidget(field)
+        self.timing = None
+        if TIMER in triggers:
+            self.timing = ReminderTiming(rule.reminder or {"id": uuid4().hex})
+            layout.addWidget(self.timing)
+        layout.addSpacing(8)
+        layout.addWidget(_label("Then", "step"))
+        self.delivery = Delivery(
+            {
+                "rule_mode": rule.mode,
+                "rule_room": rule.room,
+                "conversation_memory": load_setting("conversation_memory"),
+            },
+            "rule",
+            list(rooms.items()),
+            background_only=rule.trigger in (DEVICE, TIMER),
+            compact=True,
+        )
+        layout.addWidget(self.delivery)
+        self.delivery.mode.currentIndexChanged.connect(self._live_hint)
+        self.when.currentIndexChanged.connect(self._trigger_changed)
+        self._trigger_changed()
+        layout.addStretch()
+
+    def _choose(self) -> None:
+        trigger = self.when.currentData()
+        path = QFileDialog.getExistingDirectory(self, "Choose a folder", self.paths[trigger])
+        if path:
+            self.paths[trigger] = path
+            self._trigger_changed()
+
+    def _trigger_changed(self) -> None:
+        trigger = self.when.currentData()
+        folder = trigger in (FOLDER, DOWNLOAD)
+        self.folder.setVisible(folder)
+        self.path.setVisible(folder)
+        self.pdf.setVisible(trigger == DOWNLOAD)
+        self.network.setVisible(trigger == DEVICE)
+        if self.timing is not None:
+            self.timing.setVisible(trigger == TIMER)
+        if folder:
+            default = desktop_events.default_downloads() if trigger == DOWNLOAD else None
+            self.path.setText(self.paths[trigger] or str(default or "Choose a folder to watch."))
+        mode = self.delivery.mode
+        if not folder and mode.findData("live") != -1:
+            if mode.currentData() == "live":
+                mode.setCurrentIndex(mode.findData("activity"))
+            mode.removeItem(mode.findData("live"))
+        elif folder and mode.findData("live") == -1:
+            mode.addItem(MODES["live"], "live")
+        self._live_hint()
+
+    def _live_hint(self) -> None:
+        if self.delivery.mode.currentData() == "live":
+            self.delivery.hint.setText(
+                "In a personal Live session, the assistant can receive the full download "
+                "path and speak."
+                if self.when.currentData() == DOWNLOAD
+                else "In a personal Live session, the assistant can read small text files "
+                "from this folder and speak."
+            )
+
+    def result(self) -> Rule:
+        trigger = self.when.currentData()
+        mode = self.delivery.mode.currentData()
+        if not mode or self.delivery.warning.text():
+            raise ValueError(self.delivery.warning.text() or "Choose an action.")
+        room = self.delivery.room.currentData() if mode in SAVE_MODES else ""
+        if trigger == TIMER and self.timing is not None:
+            when = self.timing.when()
+            if not scheduled_events.upcoming(when):
+                raise ValueError(self.timing.preview.text())
+            return Rule(
+                TIMER,
+                mode,
+                room,
+                reminder={
+                    "id": self.timing.key,
+                    "when": when,
+                    "label": self.timing.name.text().strip(),
+                    "mode": mode,
+                    "room": room,
+                },
+            )
+        if trigger == FOLDER and not self.paths[FOLDER]:
+            raise ValueError("Choose the folder to watch.")
+        if trigger == DOWNLOAD and not (
+            self.paths[DOWNLOAD] or desktop_events.default_downloads()
+        ):
+            raise ValueError("Choose your downloads folder.")
+        return Rule(
+            trigger,
+            mode,
+            room,
+            self.paths.get(trigger, ""),
+            trigger == DOWNLOAD and self.pdf.isChecked(),
+        )
+
+
+class Automations(SlidingPanel):
+    saved = Signal()
+
+    def __init__(self, parent: QWidget, rooms: Callable[[], dict[str, str]]) -> None:
+        super().__init__("Automations", parent, from_right=True)
+        self._rooms = rooms
+        self._destinations: dict[str, str] = {}
+        self.form: RuleForm | None = None
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self.body.addWidget(self._scroll, 1)
+        self.warning = FeedbackLabel()
+        self.warning.setContentsMargins(10, 8, 10, 8)
+        self.body.addWidget(self.warning)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(8, 12, 8, 0)
+        self.cancel = _button("Cancel")
+        self.cancel.clicked.connect(self._overview)
+        self.save = _button("Save automation", "primaryAction")
+        self.save.clicked.connect(self._save)
+        self.add_rule = _button("New automation", "primaryAction")
+        self.add_rule.clicked.connect(lambda: self._edit(None))
+        footer.addWidget(self.cancel)
+        footer.addWidget(self.save, 1)
+        footer.addWidget(self.add_rule, 1)
+        self.body.addLayout(footer)
+        self._triggers: list[str] = []
+        bind_theme(self, self._render_theme)
+
+    def open_rules(self, channel: str = "", *, new: bool = False) -> None:
+        self._overview()
+        self.present()
+        if channel:
+            rule = next((rule for rule in rules() if rule.channel == channel), None)
+            if rule and _available(rule.trigger):
+                self._edit(rule)
+            else:
+                self.warning.setText("This automation is no longer available.")
+        elif new and self._triggers:
+            self._edit(None)
+
+    def _page(self, page: QWidget, editing: bool) -> None:
+        self.warning.setText("")
+        if previous := self._scroll.takeWidget():
+            previous.hide()
+            previous.deleteLater()
+        self._scroll.setWidget(page)
+        self._scroll.verticalScrollBar().setValue(0)
+        self.cancel.setVisible(editing)
+        self.save.setVisible(editing)
+        self.add_rule.setVisible(not editing and bool(self._triggers))
+
+    def _overview(self) -> None:
+        self.form = None
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(8, 4, 8, 0)
+        layout.setSpacing(12)
+        try:
+            self._destinations = self._rooms()
+        except sqlite3.Error:
+            self._destinations = {}
+            layout.addWidget(_label("Saved conversations are unavailable."))
+        entries = rules()
+        taken = {rule.trigger for rule in entries if rule.trigger != TIMER}
+        self._triggers = [t for t in TRIGGERS if _available(t) and t not in taken]
+        layout.addWidget(
+            _label("Choose what happens when an event arrives. Rules run while the app is open.")
+        )
+        if not entries:
+            sample = QFrame()
+            sample.setObjectName("ruleCard")
+            example = QVBoxLayout(sample)
+            example.setContentsMargins(16, 16, 16, 16)
+            example.addWidget(_label("Example", "step"))
+            example.addWidget(_label("When a PDF finishes downloading", "ruleTitle"))
+            example.addWidget(_label("Then keep it in Activity for review."))
+            layout.addWidget(sample)
+        for rule in entries:
+            layout.addWidget(self._card(rule))
+        if not network_events.available() or not scheduled_events.available():
+            layout.addWidget(
+                _label(
+                    "More triggers are available with a build of roomkit-tools that supports "
+                    "network events and reminders."
+                )
+            )
+        layout.addStretch()
+        self._page(page, False)
+
+    def _card(self, rule: Rule) -> QFrame:
+        card = QFrame()
+        card.setObjectName("ruleCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(16, 14, 16, 8)
+        layout.setSpacing(5)
+        title, action, info = rule.summary(self._destinations)
+        layout.addWidget(_label(f"When  ·  {title}", "ruleTitle"))
+        layout.addWidget(_label(f"Then  ·  {action}", "ruleAction"))
+        if info:
+            layout.addWidget(_label(info))
+        actions = QHBoxLayout()
+        edit = _button("Edit", "editRule")
+        edit.setAccessibleName(f"Edit {title}")
+        edit.setEnabled(_available(rule.trigger))
+        edit.clicked.connect(partial(self._edit, rule))
+        actions.addWidget(edit)
+        actions.addStretch()
+        remove = _button("Remove", "removeRule")
+        remove.setAccessibleName(f"Remove {title}")
+        remove.clicked.connect(partial(self._remove, rule, remove))
+        actions.addWidget(remove)
+        layout.addLayout(actions)
+        return card
+
+    def _edit(self, existing: Rule | None) -> None:
+        triggers = [existing.trigger] if existing else self._triggers
+        self.form = RuleForm(existing, triggers, self._destinations)
+        self._page(self.form, True)
+        self.form.when.setFocus()
+
+    def _save(self) -> None:
+        if self.form is None:
+            return
+        try:
+            rule = self.form.result()
+            rule.save()
+        except ValueError as exc:
+            self.warning.setText(str(exc))
+            return
+        self.saved.emit()
+        self._overview()
+
+    def _remove(self, rule: Rule, button: KeyboardButton) -> None:
+        if not button.property("confirm"):
+            button.setProperty("confirm", True)
+            button.setText("Confirm removal")
+            button.setAccessibleName("Confirm removal")
+            return
+        rule.save(remove=True)
+        self.saved.emit()
+        self._overview()
+
+    def _styles(self, c: dict[str, str]) -> str:
+        return super()._styles(c) + (
+            "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }"
+            f"QFrame#ruleCard, QFrame#settingsCard {{ background: {c['surface']};"
+            f"border: 1px solid {c['border']}; border-radius: 10px; }}"
+            f"QLabel#hint, QLabel#settingsHint {{ color: {c['muted']}; }}"
+            f"QLabel#step, QLabel#ruleAction {{ color: {c['accent']}; font-weight: 600; }}"
+            f"QLabel#settingsFeedback {{ color: {c['warning']}; }}"
+            "QLabel#ruleTitle { font-size: 14px; font-weight: 600; }"
+            f"QPushButton#primaryAction, QPushButton#secondary {{ background: {c['selected']};"
+            f"color: {c['accent']}; text-align: center; min-height: 20px; }}"
+            f"QComboBox, QDateTimeEdit, QSpinBox {{ background: {c['surface']};"
+            f"border: 1px solid {c['outline']}; color: {c['text']}; border-radius: 7px;"
+            "padding: 7px 10px; min-height: 20px; }"
+            f"QCheckBox {{ background: transparent; color: {c['text']}; padding: 6px; }}"
+            f"QFrame#settingsRow {{ background: transparent; border: none; }}"
+            f"QLabel#settingsFeedback[tone=neutral] {{ color: {c['muted']}; }}"
+        )

@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- The conversation sidebar now has **Activity** and **Automations**.
+  Review recent events alongside agent tasks, prepare a question for
+  chat, or set a rule for future arrivals without opening Settings.
 - **Settings → Integrations → Event sources** can notify you of a finished
   download or a file arriving in a folder, save a silent notice in a chosen
   conversation, or do both while the app runs in the tray. Downloads can

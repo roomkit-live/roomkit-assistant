@@ -422,3 +422,105 @@ def test_devices_stay_off_when_unavailable_or_set_to_live(monkeypatch):
     monkeypatch.setattr(network, "_stream", object())
     save_settings({"network_events_mode": "live"})
     assert not configured_sources()
+
+
+async def test_activity_only_from_the_drawer_to_a_reviewable_draft(window, tmp_path, monkeypatch):
+    from roomkit_assistant.automations import DOWNLOAD, rules
+
+    monkeypatch.setattr(
+        "roomkit_assistant.widgets.automations.QFileDialog.getExistingDirectory",
+        lambda *args: str(tmp_path),
+    )
+    window.show()
+    sources = window.event_sources
+    alerts = []
+    sources.notification.connect(lambda *args: alerts.append(args))
+    sources.start()
+    drawer = window._history.drawer
+    window._header._history.click()
+    drawer._automations.click()
+    panel = window._automations
+    assert panel.isVisible() and drawer.isHidden()
+    panel.add_rule.click()
+    form = panel.form
+    assert form.when.currentData() == DOWNLOAD and form.delivery.mode.currentData() == "activity"
+    form.folder.click()
+    form.pdf.setChecked(True)
+    panel.save.click()
+    assert rules()[0].pdf_only
+    panel.dismiss(immediate=True)
+    await sources.sync()
+    kit = window._engine._kit
+    await until(lambda: kit.list_sources().get(DOWNLOAD) == SourceStatus.CONNECTED)
+    (tmp_path / "skip.txt").write_text("skip")
+    (tmp_path / "Invoice.pdf").write_text("PRIVATE CONTENT")
+    board = window._agent_activity
+    inbox = board.inbox
+    await until(lambda: inbox.items.count())
+    assert not alerts and not await kit.store.find_rooms()
+    assert not window._history.store.list()
+    window._header._history.click()
+    assert drawer.unread.text() == "1" and not drawer.unread.isHidden()
+    drawer._activity.click()
+    assert drawer.unread.isHidden() and inbox.isVisible()
+    assert "Invoice.pdf" in inbox.detail.toPlainText()
+    assert str(tmp_path) not in inbox.detail.toPlainText()
+    assert "PRIVATE" not in inbox.detail.toPlainText()
+    inbox.edit.click()
+    assert panel.form.pdf.isChecked() and panel.form.paths[DOWNLOAD] == str(tmp_path)
+    assert panel.form.delivery.mode.currentData() == "activity"
+    panel.cancel.click()
+    panel.dismiss(immediate=True)
+    board.open_activity()
+    inbox.ask.click()
+    assert "Invoice.pdf" in window._controls._input.toPlainText()
+    assert "PRIVATE" not in window._controls._input.toPlainText()
+    assert board.isHidden()
+    assert window._engine.state == EngineState.IDLE and not window._engine._session_kit
+    assert not await kit.store.find_rooms()
+
+
+async def test_activity_selection_draft_and_room_deletion(window):
+    from roomkit_assistant.event_sources import Observation
+
+    window.show()
+    history = window._history
+    for room in ("home", "work"):
+        history.store.save(saved(room))
+    history.select("work")
+    window._controls._input.setPlainText("My draft")
+    board = window._agent_activity
+    inbox = board.inbox
+    emit = window.event_sources.observed.emit
+    emit(Observation("schedule-one", "Reminder", "Review mail", "home"))
+    board.open_activity()
+    emit(Observation("desktop", "New file", "<b>Other</b>.txt", ""))
+    assert "Review mail" in inbox.detail.toPlainText()
+    assert inbox.items.currentRow() == 1
+    inbox.ask.click()
+    assert board.isVisible() and history.current.id == "work"
+    assert window._controls._input.toPlainText() == "My draft"
+    window._controls.clear_draft()
+    inbox.ask.click()
+    assert history.current.id == "home"
+    assert "Review mail" in window._controls._input.toPlainText()
+    history.new()
+    await history._delete("home")
+    board.open_activity()
+    assert inbox.items.count() == 1
+    assert "<b>Other</b>" in inbox.detail.toPlainText()
+    assert inbox.detail.isReadOnly()
+    inbox.dismiss.click()
+    assert not inbox.items.count() and board.empty.isVisible()
+
+
+async def test_activity_is_bounded_and_has_no_persistent_copy(window):
+    from roomkit_assistant.event_sources import Observation
+
+    for index in range(105):
+        window.event_sources.observed.emit(Observation("desktop", "New file", str(index), ""))
+    inbox = window._agent_activity.inbox
+    assert inbox.items.count() == 100 and window._history.drawer.unread.text() == "100"
+    assert inbox.items.item(0).data(Qt.UserRole).detail == "104"
+    assert inbox.items.item(99).data(Qt.UserRole).detail == "5"
+    assert not window._history.store.list()

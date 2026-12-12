@@ -11,7 +11,8 @@ import asyncio
 import logging
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
 from typing import Any
 
@@ -33,12 +34,24 @@ logger = logging.getLogger(__name__)
 EVENT_CHANNEL = "event-log"
 MODES = {
     "live": "Live only",
+    "activity": "Keep in Activity",
     "notify": "Notify me",
     "save": "Save silently",
     "save_notify": "Save and notify",
 }
 SAVE_MODES = {"save", "save_notify"}
 PDF_SETTING = "desktop_events_downloads_pdf_only"
+
+
+@dataclass(frozen=True)
+class Observation:
+    """The minimum needed for the Activity drawer. No raw event or file contents."""
+
+    channel: str
+    title: str
+    detail: str
+    room: str
+    received: datetime = field(default_factory=datetime.now)
 
 
 @dataclass(frozen=True)
@@ -114,6 +127,7 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
 class EventSources(QObject):
     """One subscription per source. Only committed reports enter the chat."""
 
+    observed = Signal(object)
     notification = Signal(str, str)
     recorded = Signal(str, str)  # destination room, display text
 
@@ -244,10 +258,11 @@ class EventSources(QObject):
             return desktop.decide(self._engine, message)
         if rule.room and not self._saved_room(rule.room):
             return None
+        # Keep device names, file paths and contents out of Activity and the lock screen.
+        text = desktop.summary(rule.notice or str(message.metadata.get("file", "")))
+        self.observed.emit(Observation(rule.channel, rule.title, text, rule.room))
         if rule.mode in ("notify", "save_notify"):
-            # Never use arbitrary event content on the lock screen.
-            text = rule.notice or str(message.metadata.get("file", ""))
-            self.notification.emit(rule.title, desktop.summary(text))
+            self.notification.emit(rule.title, text)
         if rule.mode not in SAVE_MODES or self._engine._kit_store is None:
             return None
         if not await kit.store.room_exists(rule.room):

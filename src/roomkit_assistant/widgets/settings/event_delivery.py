@@ -10,9 +10,10 @@ from roomkit_assistant.widgets.settings.controls import FeedbackLabel, SettingRo
 
 _HINT = {
     "live": "Share with the assistant only during a personal Live conversation.",
-    "notify": "Show a desktop notification. Nothing goes into a conversation.",
-    "save": "Add a notice to the selected conversation without calling the assistant.",
-    "save_notify": "Save a silent notice and show a desktop notification.",
+    "activity": "Review in Activity until you quit the app. No desktop notification.",
+    "notify": "Show a desktop notification and keep the event in Activity.",
+    "save": "Keep in Activity and add a note to the conversation without calling the assistant.",
+    "save_notify": "Keep in Activity, save a note and show a desktop notification.",
 }
 
 
@@ -26,6 +27,7 @@ class Delivery(QWidget):
         rooms: list[tuple[str, str]],
         *,
         background_only: bool = False,
+        compact: bool = False,
     ) -> None:
         super().__init__()
         self.key = key
@@ -58,9 +60,13 @@ class Delivery(QWidget):
         self.target = SettingRow("Conversation", "Saved on this computer", self.room)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(SettingRow("Delivery", "", self.mode))
-        self.hint.setContentsMargins(20, 0, 20, 16)
+        layout.setSpacing(10 if compact else 0)
+        if compact:
+            self.mode.setAccessibleName("Then")
+            layout.addWidget(self.mode)
+        else:
+            layout.addWidget(SettingRow("Delivery", "", self.mode))
+            self.hint.setContentsMargins(20, 0, 20, 16)
         layout.addWidget(self.hint)
         layout.addWidget(self.target)
         self.warning.setContentsMargins(20, 0, 20, 16)
