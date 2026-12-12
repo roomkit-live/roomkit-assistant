@@ -73,6 +73,31 @@ class AgentActivityButton(KeyboardButton):
         return self._layout.totalSizeHint()
 
 
+class _ActivityTab(KeyboardButton):
+    """Keep the title centered as the count changes on its right."""
+
+    def __init__(self, title: str) -> None:
+        super().__init__(title)
+        self.setObjectName("activityTab")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.badge = QLabel(self)
+        self.badge.setObjectName("activityCount")
+        self.badge.setAlignment(Qt.AlignCenter)
+        self.badge.setFixedHeight(20)
+        self.badge.setMinimumWidth(20)
+        self.badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 9, 0)
+        row.addStretch()
+        row.addWidget(self.badge)
+
+    def set_count(self, count: int) -> None:
+        self.badge.setText(str(count))
+        self.badge.setVisible(count > 0)
+        self.setAccessibleName(f"{self.text()}, {count}" if count else self.text())
+
+
 class AgentActivity(SlidingPanel):
     def __init__(
         self, parent: QWidget, approvals: ACPPermissions, link: AgentActivityButton
@@ -85,13 +110,10 @@ class AgentActivity(SlidingPanel):
 
         tabs = QHBoxLayout()
         tabs.setContentsMargins(6, 0, 6, 10)
-        self.events_tab = KeyboardButton("Events")
-        self.tasks_tab = KeyboardButton("Agent tasks")
-        for button in (self.events_tab, self.tasks_tab):
-            button.setObjectName("activityTab")
-            button.setCheckable(True)
-            button.setCursor(Qt.PointingHandCursor)
-            tabs.addWidget(button)
+        self.events_tab = _ActivityTab("Events")
+        self.tasks_tab = _ActivityTab("Agent tasks")
+        tabs.addWidget(self.events_tab, 1)
+        tabs.addWidget(self.tasks_tab, 1)
         self.body.addLayout(tabs)
         self.events_tab.clicked.connect(lambda: self._switch(False))
         self.tasks_tab.clicked.connect(lambda: self._switch(True))
@@ -153,10 +175,8 @@ class AgentActivity(SlidingPanel):
     def _show_content(self) -> None:
         tasks = self.tasks_tab.isChecked()
         events = self.inbox.items.count()
-        self.tasks_tab.setText(
-            f"Agent tasks  ·  {len(self._items)}" if self._items else "Agent tasks"
-        )
-        self.events_tab.setText(f"Events  ·  {events}" if events else "Events")
+        self.tasks_tab.set_count(len(self._items))
+        self.events_tab.set_count(events)
         self.tasks.setVisible(tasks and bool(self._items))
         self.inbox.setVisible(not tasks and bool(events))
         self.empty.setVisible(not (self._items if tasks else events))
@@ -277,6 +297,8 @@ class AgentActivity(SlidingPanel):
     def _styles(self, c: dict[str, str]) -> str:
         return super()._styles(c) + (
             f"QPushButton#activityTab {{ text-align: center; background: {c['soft']}; }}"
+            f"QLabel#activityCount {{ background: {c['accent']}; color: {c['surface']};"
+            " border-radius: 10px; padding: 0 5px; font-size: 11px; font-weight: 600; }"
             f"QPushButton#activityTab:checked, QPushButton#primaryAction {{"
             f"background: {c['selected']}; color: {c['accent']}; text-align: center; }}"
             f"QLabel#subtle {{ color: {c['muted']}; font-size: 11px; }}"

@@ -484,6 +484,10 @@ async def test_activity_only_from_the_drawer_to_a_reviewable_draft(window, tmp_p
     assert drawer.unread.text() == "1" and not drawer.unread.isHidden()
     drawer._activity.click()
     assert drawer.unread.isHidden() and inbox.isVisible()
+    assert board.events_tab.text() == "Events"
+    assert board.events_tab.badge.isVisible() and board.events_tab.badge.text() == "1"
+    assert board.events_tab.accessibleName() == "Events, 1"
+    assert board.tasks_tab.badge.isHidden()
     assert "Invoice.pdf" in inbox.detail.toPlainText()
     assert str(tmp_path) not in inbox.detail.toPlainText()
     assert "PRIVATE" not in inbox.detail.toPlainText()
@@ -533,6 +537,8 @@ async def test_activity_selection_draft_and_room_deletion(window):
     assert inbox.detail.isReadOnly()
     inbox.dismiss.click()
     assert not inbox.items.count() and board.empty.isVisible()
+    assert board.events_tab.badge.isHidden()
+    assert board.events_tab.accessibleName() == "Events"
 
 
 async def test_activity_is_bounded_and_has_no_persistent_copy(window):
@@ -542,6 +548,7 @@ async def test_activity_is_bounded_and_has_no_persistent_copy(window):
         window.event_sources.observed.emit(Observation("desktop", "New file", str(index), ""))
     inbox = window._agent_activity.inbox
     assert inbox.items.count() == 100 and window._history.drawer.unread.text() == "100"
+    assert window._agent_activity.events_tab.badge.text() == "100"
     assert inbox.items.item(0).data(Qt.UserRole).detail == "104"
     assert inbox.items.item(99).data(Qt.UserRole).detail == "5"
     assert not window._history.store.list()

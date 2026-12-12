@@ -693,6 +693,8 @@ async def test_activity_board_tracks_concurrent_tasks_and_routes_approvals(qtbot
     assert not link.indicator._timer.isActive()
     link.click()
     qtbot.waitUntil(lambda: board.isVisible())
+    assert board.tasks_tab.text() == "Agent tasks"
+    assert board.tasks_tab.badge.isVisible() and board.tasks_tab.badge.text() == "2"
     row = board.table.topLevelItem(0)
     assert [row.text(i) for i in range(3)] == ["Fix the docs", "dev", "Needs approval"]
     board.table.setCurrentItem(row)
@@ -732,8 +734,10 @@ async def test_activity_board_tracks_concurrent_tasks_and_routes_approvals(qtbot
     assert "Folder unavailable" in board.detail.toPlainText()
     board.forget(first.room)
     assert board.table.topLevelItemCount() == 1
+    assert board.tasks_tab.badge.text() == "1"
     board.forget(other.room)
     assert board.empty.isVisible()
+    assert board.tasks_tab.badge.isHidden()
 
 
 async def test_code_model_is_from_the_opened_session_and_agent(tmp_path, monkeypatch):
