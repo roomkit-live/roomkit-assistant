@@ -76,6 +76,38 @@ def open_form(window):
     return board.form
 
 
+async def test_badge_counts_only_unread_task_updates(window):
+    from dataclasses import replace
+
+    board = window._agent_activity
+    first = tasks.ConversationTask("one", "home", "Home", "First")
+    second = tasks.ConversationTask("two", "work", "Work", "Second", status="completed")
+    board.update_task(first)
+    board.update_task(second)
+    assert board.tasks_tab.badge.text() == "2"
+    board.open_activity()
+    assert board.tasks_tab.badge.isVisible() and board.tasks_tab.badge.text() == "1"
+    assert board.table.topLevelItem(0).font(0).bold()
+    board.table.setCurrentItem(board.table.topLevelItem(0))
+    assert board.tasks_tab.badge.isHidden()
+    assert board.tasks_tab.accessibleName() == "Agent tasks"
+    assert board.table.topLevelItemCount() == 2
+    board.update_task(replace(first, steps=1))
+    assert board.tasks_tab.badge.isHidden()
+    board.events_tab.click()
+    done = replace(first, status="completed", output="Result")
+    board.update_task(done)
+    board.update_task(done)
+    assert board.tasks_tab.badge.text() == "1"
+    board.tasks_tab.click()
+    assert board.tasks_tab.badge.isVisible()
+    board.table.setCurrentItem(board.table.topLevelItem(1))
+    assert board.tasks_tab.badge.isHidden() and "Result" in board.detail.toPlainText()
+    board.dismiss(immediate=True)
+    board.open_activity()
+    assert board.tasks_tab.badge.isHidden()
+
+
 async def test_task_form_has_equal_sized_actions(window, qapp):
     form = open_form(window)
     qapp.processEvents()

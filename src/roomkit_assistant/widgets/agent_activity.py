@@ -114,6 +114,7 @@ class AgentActivity(SlidingPanel):
         self._approvals = approvals
         self._link = link
         self._items: dict[str, QTreeWidgetItem] = {}
+        self._unread_tasks: set[str] = set()
         self._link.clicked.connect(self._show_active)
 
         tabs = QHBoxLayout()
@@ -201,18 +202,33 @@ class AgentActivity(SlidingPanel):
 
     def close_form(self, task_id: str = "") -> None:
         self.form.hide()
-        self._show_content()
         if task_id in self._items:
             self.table.setCurrentItem(self._items[task_id])
+        self._show_content()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._update_task_badge()
+
+    def _update_task_badge(self) -> None:
+        item = self.table.currentItem()
+        if self._opening and self.tasks.isVisible() and item is not None:
+            task = item.data(0, Qt.UserRole)
+            if task and task.id in self._unread_tasks:
+                self._unread_tasks.remove(task.id)
+                font = item.font(0)
+                font.setBold(False)
+                item.setFont(0, font)
+        self.tasks_tab.set_count(len(self._unread_tasks))
 
     def _show_content(self) -> None:
         tasks = self.tasks_tab.isChecked()
         events = self.inbox.items.count()
-        self.tasks_tab.set_count(len(self._items))
         self.events_tab.set_count(events)
         editing = not self.form.isHidden()
         self.new_task.setVisible(tasks and not editing)
         self.tasks.setVisible(tasks and bool(self._items) and not editing)
+        self._update_task_badge()
         self.inbox.setVisible(not tasks and bool(events))
         self.empty.setVisible(not editing and not (self._items if tasks else events))
         self.new_rule.setVisible(not tasks and not events)
@@ -246,6 +262,7 @@ class AgentActivity(SlidingPanel):
         for key, item in list(self._items.items()):
             if item.data(0, Qt.UserRole).room == room:
                 del self._items[key]
+                self._unread_tasks.discard(key)
                 self.table.takeTopLevelItem(self.table.indexOfTopLevelItem(item))
         self._refresh()
 
@@ -284,7 +301,13 @@ class AgentActivity(SlidingPanel):
                 active.append(task)
                 status = "Needs approval" if self._approvals.for_task(task.id) else "Working"
                 working |= status == "Working"
-            item.setText(2, status)
+            # Count a new task or status, not every progress update or repaint.
+            if item.text(2) != status:
+                self._unread_tasks.add(task.id)
+                font = item.font(0)
+                font.setBold(True)
+                item.setFont(0, font)
+                item.setText(2, status)
         self._link.setVisible(bool(active) and (working or len(active) > 1))
         if active:
             if len(active) == 1:
@@ -304,6 +327,7 @@ class AgentActivity(SlidingPanel):
         self._selection()
 
     def _selection(self) -> None:
+        self._update_task_badge()
         item = self.table.currentItem()
         self.detail.setVisible(item is not None)
         if item is None:

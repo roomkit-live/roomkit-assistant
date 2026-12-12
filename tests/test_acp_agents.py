@@ -694,7 +694,7 @@ async def test_activity_board_tracks_concurrent_tasks_and_routes_approvals(qtbot
     link.click()
     qtbot.waitUntil(lambda: board.isVisible())
     assert board.tasks_tab.text() == "Agent tasks"
-    assert board.tasks_tab.badge.isVisible() and board.tasks_tab.badge.text() == "2"
+    assert board.tasks_tab.badge.isVisible() and board.tasks_tab.badge.text() == "1"
     row = board.table.topLevelItem(0)
     assert [row.text(i) for i in range(3)] == ["Fix the docs", "dev", "Needs approval"]
     board.table.setCurrentItem(row)
@@ -734,7 +734,7 @@ async def test_activity_board_tracks_concurrent_tasks_and_routes_approvals(qtbot
     assert "Folder unavailable" in board.detail.toPlainText()
     board.forget(first.room)
     assert board.table.topLevelItemCount() == 1
-    assert board.tasks_tab.badge.text() == "1"
+    assert board.tasks_tab.badge.isHidden()
     board.forget(other.room)
     assert board.empty.isVisible()
     assert board.tasks_tab.badge.isHidden()

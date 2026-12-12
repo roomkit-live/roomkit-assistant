@@ -452,7 +452,9 @@ in memory until you quit, including events that also notified you or went
 to a saved conversation. It shows file names, reminder labels and a generic
 device notice. Dismissing an event leaves saved notes and files intact.
 **Activity → Agent tasks** shows the tasks you started, tasks from automations
-and the coding agent's task details and approvals.
+and the coding agent's task details and approvals. Its badge counts tasks with
+unread updates. Selecting a task marks it read. A new status, such as a result
+or an approval request, can mark it unread again while you are elsewhere.
 
 ### Run a task without Live
 
