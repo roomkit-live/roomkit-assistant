@@ -130,6 +130,12 @@ class SlidingPanel(QWidget):
             f" background: transparent; color: {c['muted']}; padding: 8px 10px;"
             " text-align: left; font-size: 13px; font-weight: 500; }"
             "QPushButton#drawerClose { padding: 0; }"
+            f"QPushButton#cancelAction {{ background: {c['surface']};"
+            " text-align: center; min-height: 20px;"
+            f" border-color: {c['border']}; color: {c['muted']}; }}"
+            f"QPushButton#cancelAction:hover {{ background: {c['soft']}; color: {c['text']}; }}"
+            'QPushButton#cancelAction[keyboardFocus="true"] {'
+            f" border-color: {c['accent']}; }}"
             f"QPushButton:hover:enabled {{ background: {c['soft']}; }}"
             f"QPushButton:pressed:enabled {{ background: {c['selected']}; }}"
             'QPushButton[keyboardFocus="true"] {'

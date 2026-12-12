@@ -445,6 +445,21 @@ def test_devices_stay_off_when_unavailable_or_set_to_live(monkeypatch):
     assert not configured_sources()
 
 
+async def test_automation_editor_splits_the_overview_button_space(window, qapp):
+    window.show()
+    panel = window._automations
+    panel.open_rules(new=True)
+    qapp.processEvents()
+    cancel, save = panel.cancel.geometry(), panel.save.geometry()
+    assert abs(cancel.width() - save.width()) <= 1
+    assert cancel.height() == save.height()
+    assert cancel.right() < save.left() - 1
+    panel.cancel.click()
+    qapp.processEvents()
+    assert panel.add_rule.isVisible()
+    assert panel.add_rule.geometry() == cancel.united(save)
+
+
 async def test_activity_only_from_the_drawer_to_a_reviewable_draft(window, tmp_path, monkeypatch):
     from roomkit_assistant.automations import DOWNLOAD, rules
 

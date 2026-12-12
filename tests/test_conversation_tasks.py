@@ -76,6 +76,15 @@ def open_form(window):
     return board.form
 
 
+async def test_task_form_has_equal_sized_actions(window, qapp):
+    form = open_form(window)
+    qapp.processEvents()
+    cancel, run = form.cancel.geometry(), form.run.geometry()
+    assert abs(cancel.width() - run.width()) <= 1
+    assert cancel.height() == run.height()
+    assert cancel.right() < run.left() - 1
+
+
 async def test_offline_task_from_activity_survives_window_close(window, worker):
     board = window._agent_activity
     window._controls._input.setPlainText("Draft in Work")

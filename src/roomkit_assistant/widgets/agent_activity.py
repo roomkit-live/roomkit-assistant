@@ -352,6 +352,7 @@ class AgentActivity(SlidingPanel):
             f"background: {c['selected']}; color: {c['accent']}; text-align: center; }}"
             f"QLabel#subtle {{ color: {c['muted']}; font-size: 11px; }}"
             "QWidget#taskForm { background: transparent; }"
+            "QWidget#taskForm QPushButton#primaryAction { min-height: 20px; }"
             f"QLabel#taskError {{ color: {c['error']}; }}"
             f"QLabel#taskHint {{ color: {c['muted']}; }}"
             f"QComboBox {{ background: {c['surface']}; border: 1px solid {c['outline']};"
