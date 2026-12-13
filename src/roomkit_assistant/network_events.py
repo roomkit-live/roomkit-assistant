@@ -19,8 +19,15 @@ from roomkit_tools import ToolIOError, reported_events
 
 from roomkit_assistant import macos_network
 from roomkit_assistant.desktop_events import summary
+from roomkit_assistant.settings import DEFAULT_NETWORK_GRACE_MS
 
 SETTING = "network_events"
+GRACE_SETTING = SETTING + "_grace_period_ms"
+GRACE_OPTIONS = {
+    10_000: "Fast · 10 seconds",
+    DEFAULT_NETWORK_GRACE_MS: "Balanced · 1 minute",
+    300_000: "Conservative · 5 minutes",
+}
 SOURCE = "network-arrivals"
 NOTICE = "A new device appeared on your local network."
 RETURN_NOTICE = "A device returned to your local network."
@@ -37,6 +44,14 @@ _THREAD_LABELS = {
 
 def available() -> bool:
     return _stream is not None
+
+
+def grace_period_ms(value: object) -> int:
+    """QSettings may return the stored duration as a string."""
+    for period in GRACE_OPTIONS:
+        if value == period or value == str(period):
+            return period
+    return DEFAULT_NETWORK_GRACE_MS
 
 
 _UNREACHABLE = (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EADDRNOTAVAIL)
@@ -124,12 +139,14 @@ class DeviceWatch:
     include_returns: bool = False
     share_model: bool = False
     share_services: bool = False
+    grace_period_ms: int = DEFAULT_NETWORK_GRACE_MS
 
     def __call__(self, *, notify: Callable[[str, str], None] | None = None) -> SourceProvider:
         if _stream is None:
             raise RuntimeError("Network observations are unavailable")
+        create = partial(_stream.create, grace_period_ms=self.grace_period_ms)
         return reported_events(
-            SOURCE, partial(_open_network, _stream.create, notify), to_message=self._arrival
+            SOURCE, partial(_open_network, create, notify), to_message=self._arrival
         )
 
     def task_summary(self, labels: dict[str, Any]) -> str:

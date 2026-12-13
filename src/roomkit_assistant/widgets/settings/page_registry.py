@@ -530,6 +530,14 @@ PAGE_SPECS = (
                 (("tabs", 5),),
             ),
             SearchTarget(
+                "Device departure delay",
+                "local network grace period returning devices délai absence retour réseau",
+                "events.departure_delay",
+                (("tabs", 5),),
+                fallback="events.devices",
+                unavailable="Turn on New devices to set the departure delay.",
+            ),
+            SearchTarget(
                 "Scheduled reminders",
                 "schedule cron reminder interval time rappel heure planifier horaire",
                 "events.schedules.add",

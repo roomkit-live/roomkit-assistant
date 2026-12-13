@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFileDialog, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from roomkit_assistant import desktop_events as desktop
 from roomkit_assistant import network_events as network
@@ -102,6 +102,20 @@ class EventSourcesPage(QWidget):
             "Only after a detected departure. A quick restart may go unnoticed.",
             self.include_returns,
         )
+        self.departure_delay = QComboBox()
+        self.departure_delay.setObjectName(network.GRACE_SETTING)
+        for period, title in network.GRACE_OPTIONS.items():
+            self.departure_delay.addItem(title, period)
+        period = network.grace_period_ms(settings.get(network.GRACE_SETTING))
+        self.departure_delay.setCurrentIndex(self.departure_delay.findData(period))
+        self.departure_delay.setEnabled(self.devices.isChecked() and network.available())
+        self.devices.toggled.connect(self.departure_delay.setEnabled)
+        devices.add_row(
+            "Check for departures after",
+            "After this much silence, RoomKit checks three times before marking a device "
+            "as gone. Shorter delays increase network traffic.",
+            self.departure_delay,
+        )
         self.network = Delivery(settings, network.SETTING, rooms, source="device")
         self.network.setEnabled(self.devices.isChecked())
         self.devices.toggled.connect(self.network.setEnabled)
@@ -170,6 +184,7 @@ class EventSourcesPage(QWidget):
             **self.folder.get_settings(),
             network.SETTING: self.devices.isChecked(),
             network.SETTING + "_include_returns": self.include_returns.isChecked(),
+            network.GRACE_SETTING: self.departure_delay.currentData(),
             **self.network.get_settings(),
             **self.schedules.get_settings(),
         }

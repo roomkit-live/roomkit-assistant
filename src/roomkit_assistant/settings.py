@@ -23,6 +23,7 @@ from roomkit_assistant.settings_secrets import (
 )
 
 _DEFAULT_HOTKEY = "<cmd_r>" if sys.platform == "darwin" else "<ctrl>+<shift>+h"
+DEFAULT_NETWORK_GRACE_MS = 60_000
 
 _SECRET_KEYS = frozenset(
     {
@@ -132,6 +133,7 @@ _DEFAULTS = {
     "desktop_events_folder_read_file": False,
     "network_events": False,
     "network_events_include_returns": False,
+    "network_events_grace_period_ms": DEFAULT_NETWORK_GRACE_MS,
     "network_events_share_model": False,
     "network_events_share_services": False,
     "network_events_mode": "notify",

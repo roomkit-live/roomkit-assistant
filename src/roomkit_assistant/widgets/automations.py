@@ -97,7 +97,8 @@ class RuleForm(QWidget):
         self.include_returns = QCheckBox("Include returning devices")
         self.include_returns.setChecked(rule.include_returns)
         self.include_returns.setToolTip(
-            "RoomKit must detect a departure first. A quick restart can go unnoticed."
+            "RoomKit must detect a departure first. A quick restart can go unnoticed. "
+            "Adjust the delay in Settings → Integrations → Event sources → Local network."
         )
         for field in (self.folder, self.path, self.pdf, self.network, self.include_returns):
             layout.addWidget(field)

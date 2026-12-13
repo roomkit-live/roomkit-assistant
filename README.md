@@ -353,7 +353,10 @@ conversation. The file stays where it is. [Delivery options](docs/features.md#ev
 With a build of `roomkit-tools` that includes network and schedule events,
 the same tab lets you opt in to new device notices and set reminders.
 Enable **Include returning devices** to run the same automation when a
-device comes back after a detected departure. [How to test a return](docs/features.md#new-network-devices)
+device comes back after a detected departure. Under **Local network**,
+**Check for departures after** sets how much silence starts the checks
+(10 seconds, 1 minute by default, or 5 minutes).
+[How to test a return](docs/features.md#new-network-devices)
 For help identifying a device, select **Run a task** and share its make,
 model and advertised services. **Activity** shows the available clues.
 

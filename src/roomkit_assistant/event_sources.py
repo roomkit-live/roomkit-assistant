@@ -154,6 +154,7 @@ def configured_sources(read: Callable[[str], Any] = load_setting) -> list[Source
                 network.SOURCE,
                 network.DeviceWatch(
                     include_returns=read(f"{network.SETTING}_include_returns") is True,
+                    grace_period_ms=network.grace_period_ms(read(network.GRACE_SETTING)),
                     share_model=mode == "task" and read(f"{network.SETTING}_share_model") is True,
                     share_services=mode == "task"
                     and read(f"{network.SETTING}_share_services") is True,

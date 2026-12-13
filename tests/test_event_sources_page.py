@@ -165,6 +165,52 @@ def test_new_devices_start_off_and_never_offer_voice(qtbot, monkeypatch):
     assert not page.network.warning.isHidden()
 
 
+def test_departure_delay_round_trip_is_independent_of_return_alerts(qtbot, monkeypatch):
+    from roomkit_assistant import network_events as network
+    from roomkit_assistant.event_sources import configured_sources
+
+    monkeypatch.setattr(network, "_stream", object())
+    page = EventSourcesPage(load_settings())
+    qtbot.addWidget(page)
+    delay = page.departure_delay
+    assert not delay.isEnabled()
+    assert delay.currentData() == 60_000
+    assert [delay.itemData(i) for i in range(delay.count())] == [10_000, 60_000, 300_000]
+    page.devices.click()
+    assert delay.isEnabled() and not page.include_returns.isChecked()
+    delay.setCurrentIndex(delay.findData(10_000))
+    page.devices.click()
+    assert not delay.isEnabled()
+    save_settings(page.get_settings())
+    reloaded = EventSourcesPage(load_settings())
+    qtbot.addWidget(reloaded)
+    assert reloaded.departure_delay.currentData() == 10_000
+    reloaded.devices.click()
+    reloaded.include_returns.click()
+    save_settings(reloaded.get_settings())
+    (rule,) = configured_sources()
+    assert rule.open_source == network.DeviceWatch(include_returns=True, grace_period_ms=10_000)
+
+
+@pytest.mark.parametrize(
+    ("stored", "effective"), [("300000", 300_000), ("bad", 60_000), (1, 60_000), (None, 60_000)]
+)
+def test_departure_delay_uses_same_fallback_in_ui_and_source(
+    qtbot, monkeypatch, stored, effective
+):
+    from roomkit_assistant import network_events as network
+    from roomkit_assistant.event_sources import configured_sources
+
+    monkeypatch.setattr(network, "_stream", object())
+    settings = load_settings()
+    settings.update({network.SETTING: True, network.GRACE_SETTING: stored})
+    page = EventSourcesPage(settings)
+    qtbot.addWidget(page)
+    assert page.departure_delay.currentData() == effective
+    (rule,) = configured_sources(settings.get)
+    assert rule.open_source == network.DeviceWatch(grace_period_ms=effective)
+
+
 def test_task_round_trip_and_switching_back_to_silent_delivery(qtbot, tmp_path):
     from roomkit_assistant.automations import rules
     from roomkit_assistant.event_sources import NEW_ROOM, configured_sources

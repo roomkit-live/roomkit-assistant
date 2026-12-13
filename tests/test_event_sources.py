@@ -387,7 +387,8 @@ async def test_device_discovery_waits_for_baseline_and_recovers_once(window, mon
 
     class Devices:
         @classmethod
-        async def create(cls):
+        async def create(cls, *, grace_period_ms):
+            assert grace_period_ms == 60_000
             if not resume.is_set():
                 error = network.ToolIOError("private system diagnostic")
                 error.errno = errno.EACCES
@@ -436,7 +437,7 @@ async def test_device_discovery_detach_cancels_wait_with_older_tools(window, mon
         finally:
             cancelled.set()
 
-    async def unavailable():
+    async def unavailable(*, grace_period_ms):
         raise network.ToolIOError("Unable to send a discovery query")
 
     monkeypatch.setattr(network, "_stream", SimpleNamespace(create=unavailable))
@@ -510,6 +511,45 @@ async def test_macos_discovery_diagnoses_only_persistent_outages(
         assert f"macOS path={path}" in caplog.text
 
 
+async def test_changing_departure_delay_replaces_only_the_changed_watch(window, monkeypatch):
+    from roomkit_assistant import network_events as network
+
+    opened = []
+    closed = []
+
+    class Devices:
+        @classmethod
+        async def create(cls, *, grace_period_ms):
+            opened.append(grace_period_ms)
+            stream = cls()
+            stream.delay = grace_period_ms
+            return stream
+
+        async def __aiter__(self):
+            await asyncio.Event().wait()
+            yield
+
+        def close(self):
+            closed.append(self.delay)
+
+    monkeypatch.setattr(network, "_stream", Devices)
+    save_settings({"network_events": True, "network_events_include_returns": True})
+    sources = window.event_sources
+    events = []
+    sources.observed.connect(events.append)
+    sources.start()
+    await sources.sync()
+    await until(lambda: opened == [60_000])
+    for delay in (10_000, 10_000, 300_000):
+        save_settings({network.GRACE_SETTING: delay})
+        sources.apply()
+        await sources.sync()
+        await until(lambda expected=delay: opened[-1] == expected)
+    assert opened == [60_000, 10_000, 300_000]
+    assert closed == [60_000, 10_000]
+    assert not events
+
+
 @pytest.mark.parametrize("include_returns", [False, True])
 async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch, include_returns):
     from roomkit_assistant import network_events as network
@@ -519,7 +559,7 @@ async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch, in
         closed = False
 
         @classmethod
-        async def create(cls):
+        async def create(cls, *, grace_period_ms):
             cls.opens += 1
             return cls()
 
@@ -853,7 +893,7 @@ async def test_device_task_only_gets_opted_in_labels(
 
     class Devices:
         @classmethod
-        async def create(cls):
+        async def create(cls, *, grace_period_ms):
             return cls()
 
         async def __aiter__(self):
@@ -952,7 +992,7 @@ async def test_device_task_runs_with_just_the_make_or_no_clues(window, monkeypat
 
     class Devices:
         @classmethod
-        async def create(cls):
+        async def create(cls, *, grace_period_ms):
             return cls()
 
         async def __aiter__(self):

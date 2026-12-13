@@ -150,6 +150,24 @@ def panel(qapp):
     shiboken6.delete(page)
 
 
+def test_departure_search_keeps_network_access_opt_in(panel, qapp, monkeypatch):
+    from roomkit_assistant import network_events
+
+    monkeypatch.setattr(network_events, "_stream", object())
+    panel.show()
+    panel.activateWindow()
+    group = panel.page("integrations")
+    for control in (group.events.devices, group.events.departure_delay):
+        panel._search.setText("délai absence")
+        panel._search_results.activate_current()
+        qapp.processEvents()
+        assert group.tabs.bar.currentIndex() == 5
+        assert control.hasFocus()
+        if control is group.events.devices:
+            assert not control.isChecked()
+            control.click()
+
+
 @pytest.mark.parametrize(
     ("query", "tab", "subtab", "path"),
     [

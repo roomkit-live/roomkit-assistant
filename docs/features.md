@@ -695,12 +695,22 @@ for each new arrival and each detected return on the network. Departures
 never trigger an action. **Activity** distinguishes **Device returned** from
 **New device**.
 
-RoomKit has to observe a device leave before it can recognize its return.
-A quick restart can go unnoticed. To try it, save the rule with the device
-online, wait about a minute, then leave the device off for about six minutes
-before reconnecting it. Keep the app running throughout. Without a departure
-announcement, the source normally waits five minutes and checks for the
-device several times before considering it absent.
+In **Settings → Integrations → Event sources → Local network**, use
+**Check for departures after** to choose how long a device can stay silent
+before checks start. **Fast** waits 10 seconds, **Balanced** waits 1 minute
+(the default), and **Conservative** waits 5 minutes. Shorter delays increase
+local network traffic. Saving a new delay restarts the network listener and
+establishes a fresh baseline.
+
+After the delay, RoomKit must miss the device on three consecutive checks
+before it considers the device gone. Checks are at least 10 seconds apart.
+If a device explicitly announces its departure, one missed check is enough.
+A quick restart can still go unnoticed.
+
+To test a return, select **Fast** and enable **Include returning devices**
+with the device online. Give RoomKit a minute to establish its baseline.
+Then leave the device off for about a minute before reconnecting it.
+Keep RoomKit running and leave the rule unchanged throughout the test.
 
 For **Run a task**, **Share device make and model with AI** sends the
 manufacturer and model, if advertised, to your selected model. The device
