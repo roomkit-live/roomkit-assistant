@@ -61,15 +61,16 @@ class BundleImport(QWidget):
         super().__init__()
         self._servers = servers
         self._request = 0
+        self._origin = ""
         self._preview: Preview | None = None
         self._replace = -1
         self._finished.connect(self._completed, Qt.QueuedConnection)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
-        back = navigation_link("← Back to servers")
-        back.clicked.connect(self.cancelled)
-        layout.addWidget(back, 0, Qt.AlignLeft)
+        self.back = navigation_link("← Back to servers")
+        self.back.clicked.connect(self.cancelled)
+        layout.addWidget(self.back, 0, Qt.AlignLeft)
         self.card = SettingsSection("Review bundle")
         self.card.content.setContentsMargins(18, 16, 18, 16)
         self.card.content.setSpacing(10)
@@ -106,6 +107,9 @@ class BundleImport(QWidget):
 
     def reset(self) -> None:
         self._request += 1
+        self._origin = ""
+        self.back.setText("← Back to servers")
+        self.install.setText("Install bundle")
         self._preview = None
         self._replace = -1
         self.card.hide()
@@ -115,9 +119,24 @@ class BundleImport(QWidget):
 
     def inspect(self, path: Path) -> None:
         self.reset()
-        self.install.setText("Install bundle")
         self.status.set_status("Checking bundle…")
         self._start(path)
+
+    def review_download(self, preview: Preview, source: str) -> None:
+        self.reset()
+        self._origin = source
+        self.back.setText("← Back to Discover")
+        self._show_preview(preview)
+        self.summary.setText(f"{self.summary.text()}\n{source} · SHA-256 matched")
+        # A name in an untrusted manifest is not proof of publisher identity.
+        if self._replace >= 0:
+            self._preview = None
+            self.install.setEnabled(False)
+            self.install.setText("Install bundle")
+            self.replace_notice.hide()
+            self.status.set_status(
+                "A bundle with this name is already installed. Review it in My servers.", "error"
+            )
 
     def _install(self) -> None:
         if self._preview:
@@ -157,6 +176,8 @@ class BundleImport(QWidget):
         elif isinstance(result, StagedBundle):
             try:
                 server = result.publish()
+                if self._origin:
+                    server["bundle"]["source"] = self._origin
                 if self._replace >= 0:
                     try:
                         uninstall_bundle(self._servers[self._replace])
@@ -250,7 +271,13 @@ class BundleSettings(SettingsSection):
             self.status.set_status(str(exc), "error")
             return
         self.manifest = m
-        self.summary.setText(_summary(m) + "\n" + shlex.join([m.command, *m.args]))
+        origin = server["bundle"].get("source")
+        self.summary.setText(
+            _summary(m)
+            + (f"\n{origin}" if origin else "")
+            + "\n"
+            + shlex.join([m.command, *m.args])
+        )
         self._form.setVisible(bool(m.fields))
         for field in m.fields:
             title = _plain(field.title + (" *" if field.required else ""), "settingsRowTitle")

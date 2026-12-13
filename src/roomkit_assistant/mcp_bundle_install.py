@@ -25,7 +25,7 @@ from roomkit_assistant.mcp_bundle import (
     required_files,
 )
 
-_MAX_ARCHIVE = 256 * 1024 * 1024
+MAX_ARCHIVE = 256 * 1024 * 1024
 _MAX_CONTENTS = 512 * 1024 * 1024
 _MAX_ENTRIES = 30000
 _ARCHIVE_ERRORS = (OSError, zipfile.BadZipFile, UnicodeError, EOFError, zlib.error, RuntimeError)
@@ -69,11 +69,22 @@ def inspect_bundle(path: Path) -> Preview:
         raise BundleError("Choose a local .mcpb file.")
     try:
         with path.open("rb") as source:
-            if os.fstat(source.fileno()).st_size > _MAX_ARCHIVE:
+            if os.fstat(source.fileno()).st_size > MAX_ARCHIVE:
                 raise BundleError("The bundle exceeds the 256 MB download limit.")
-            data = source.read(_MAX_ARCHIVE + 1)
-        if len(data) > _MAX_ARCHIVE:
-            raise BundleError("The bundle exceeds the 256 MB download limit.")
+            data = source.read(MAX_ARCHIVE + 1)
+    except OSError as exc:
+        raise BundleError("Cannot read this MCP bundle. Check the file and try again.") from exc
+    return inspect_bytes(data)
+
+
+def inspect_bytes(data: bytes, *, expected_digest: str | None = None) -> Preview:
+    """Verify a registry download before passing it to the same local bundle reader."""
+    if len(data) > MAX_ARCHIVE:
+        raise BundleError("The bundle exceeds the 256 MB download limit.")
+    digest = hashlib.sha256(data).hexdigest()
+    if expected_digest is not None and digest != expected_digest:
+        raise BundleError("Bundle SHA-256 mismatch. The download was discarded.")
+    try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             files = _validate(archive)
             if (
@@ -90,9 +101,7 @@ def inspect_bundle(path: Path) -> Preview:
                 for name in files
             ):
                 raise BundleError("A uv bundle must not include an existing Python environment.")
-        return Preview(
-            manifest, hashlib.sha256(data).hexdigest(), hashlib.sha256(raw).hexdigest(), data
-        )
+        return Preview(manifest, digest, hashlib.sha256(raw).hexdigest(), data)
     except _ARCHIVE_ERRORS as exc:
         raise BundleError(
             "Cannot read this MCP bundle. Check the download and try again."

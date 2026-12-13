@@ -394,6 +394,8 @@ enrolled with this model) it answers no one, and the chat says why.
   explained before connecting. An MCP tool named like a built-in or CLI tool, or with a
   name providers refuse, is left out and named in the chat. A session speaks the 2026
   protocol when the server offers it, the initialize handshake otherwise. (`mcp_manager.py`)
+- **MCP discovery** — [browse RoomKit picks and search the official registry](#discovering-mcp-servers).
+  Review the source before adding a disabled server.
 - **Local MCP bundles**: [install a .mcpb file](#installing-an-mcp-bundle) from
   the MCP servers page. Imported servers, their skills and their instructions
   start disabled.
@@ -433,9 +435,40 @@ enrolled with this model) it answers no one, and the chat says why.
   Data fetched by the page itself is saved too, so views such as the dice tray
   can retrieve their original display data when reopened.
 
+#### Discovering MCP servers
+
+Open **Settings → Integrations → MCP servers → Discover**. Typing filters
+**RoomKit picks** on your device by app or use case. Each pick has an example
+question. The Blender pick downloads a pinned release directly from
+[Blender Lab](https://www.blender.org/lab/mcp-server/). Other projects with
+similar names may appear in the registry.
+
+Choose **Search registry** or press Return to send the search text to the
+[official MCP Registry](https://modelcontextprotocol.io/registry/about).
+The search looks up server names and sends no conversation or server settings.
+**Load more** requests another page. RoomKit shows active, latest listings with
+supported connection or download options. Registry entries come from publishers.
+Check the identifier and destination before trusting a provider.
+
+- **Connect…** previews a public HTTPS endpoint using Streamable HTTP or SSE.
+  **Add server** checks the address and opens the editor. Confirm the authentication
+  method and configure access there. For example, the Notion pick suggests OAuth
+  and the GitHub pick suggests a bearer token. No sign-in starts automatically.
+- **Install…** previews a local bundle's source. **Download & review** checks the
+  file against the expected SHA-256 and opens the [bundle preview](#installing-an-mcp-bundle).
+  A matching checksum confirms the file matches the listing. Only install code
+  you trust. Registry downloads require a GitHub or GitLab release with a
+  checksum and a stdio `.mcpb`. RoomKit skips npm, PyPI and container packages.
+- **Manage** opens a matching server already in **My servers**. RoomKit matches
+  a remote by transport and URL, or a bundle by its SHA-256. Use the local file
+  installer to review replacements.
+
+Discovered servers, their skills and their instructions start off. Review the
+settings and turn on **Enable server** when ready.
+
 #### Installing an MCP bundle
 
-1. In **Settings → Integrations → MCP servers**, choose **Install bundle…**
+1. In **Settings → Integrations → MCP servers → My servers**, choose **Install bundle…**
    and select a local `.mcpb` file. Review the declared publisher, version,
    runtime requirements and launch command. Cancel to leave Settings unchanged.
 2. Click **Install bundle** to copy the files into the app's data folder.
@@ -970,6 +1003,7 @@ sequenceDiagram
 | Hugging Face API | outbound HTTPS | GGUF search, repository files and downloads (optional access token) |
 | ElevenLabs / Gradium / Deepgram / Azure MAI / Gemini | outbound | cloud TTS / STT |
 | MCP servers | bidirectional | user-configured; Bearer, raw API key, Basic or OAuth2 for HTTP |
+| MCP Registry and bundle hosts | outbound HTTPS | explicit server searches and requested bundle downloads |
 | skills.sh | outbound HTTPS / browser | skill search; GitHub sources install as Git, well-known sources as local folders |
 | edge-ai-models GitHub repo, Hugging Face | outbound | model downloads (LFS; Smart Turn pinned by SHA-256) |
 

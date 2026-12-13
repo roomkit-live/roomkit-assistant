@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from roomkit_assistant.mcp_bundle import BundleError
-from roomkit_assistant.mcp_bundle_install import uninstall_bundle
+from roomkit_assistant.mcp_bundle_install import Preview, uninstall_bundle
 from roomkit_assistant.mcp_config import (
     invalid_header_lines,
     is_blank_mcp_server,
@@ -45,6 +45,7 @@ from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsForm,
     SettingsSection,
+    SettingsTabs,
     SettingsToggle,
     label,
     navigation_link,
@@ -54,6 +55,7 @@ from roomkit_assistant.widgets.settings.integration_controls import (
     IntegrationCatalog,
 )
 from roomkit_assistant.widgets.settings.mcp_bundles import BundleImport, BundleSettings
+from roomkit_assistant.widgets.settings.mcp_discover import DiscoverServers
 
 MCP_TRANSPORTS = [
     ("Local process (stdio)", "stdio"),
@@ -89,7 +91,13 @@ class _MCPPage(QWidget):
         self.catalog.add_requested.connect(self._add_server)
         self.catalog.edit_requested.connect(self._show_edit)
         self.catalog.remove_requested.connect(self._remove_server)
-        self._stack.addWidget(self.catalog)
+        self.discover = DiscoverServers(self._servers)
+        self.discover.manage.connect(self._show_edit)
+        self.discover.remote_added.connect(lambda server: self._installed(server, -1))
+        self.discover.bundle_ready.connect(self._review_download)
+        self.views = SettingsTabs([("My servers", self.catalog), ("Discover", self.discover)])
+        self.views.current_changed.connect(self._view_changed)
+        self._stack.addWidget(self.views)
         layout.addWidget(
             CatalogNotice(
                 "Enabled servers connect at conversation start or during voice standby. "
@@ -230,7 +238,7 @@ class _MCPPage(QWidget):
         edit_layout.addWidget(self.advanced)
         self._stack.addWidget(edit_page)
         self.bundle_import = BundleImport(self._servers)
-        self.bundle_import.cancelled.connect(self._show_list)
+        self.bundle_import.cancelled.connect(self._cancel_import)
         self.bundle_import.installed.connect(self._installed)
         self._stack.addWidget(self.bundle_import)
         for server in self._servers:
@@ -284,15 +292,23 @@ class _MCPPage(QWidget):
 
     # -- navigation ----------------------------------------------------------
 
+    def _view_changed(self, index: int) -> None:
+        if index == 1:
+            self.discover.browse()
+        else:
+            self.discover.cancel()
+
     def _show_list(self) -> None:
         self._editing_row = -1
         self.bundle_import.reset()
+        self.views.bar.setCurrentIndex(0)
         self._stack.setCurrentIndex(0)
         self.catalog.refresh()
 
     def _show_edit(self, row: int) -> None:
         if row < 0 or row >= len(self._servers):
             return
+        self.views.bar.setCurrentIndex(0)
         self._editing_row = row
         srv = self._servers[row]
         if not str(srv.get("id", "") or "").strip():
@@ -372,6 +388,16 @@ class _MCPPage(QWidget):
         self._sync_to_model()
 
     # -- add / remove --------------------------------------------------------
+
+    def _review_download(self, preview: Preview, source: str) -> None:
+        self._stack.setCurrentIndex(2)
+        self.bundle_import.review_download(preview, source)
+
+    def _cancel_import(self) -> None:
+        self.bundle_import.reset()
+        self._stack.setCurrentIndex(0)
+        if self.views.bar.currentIndex() == 1:
+            self.discover.browse()
 
     def _choose_bundle(self) -> None:
         path, _ = QFileDialog.getOpenFileName(

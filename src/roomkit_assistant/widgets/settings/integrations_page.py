@@ -58,6 +58,9 @@ class IntegrationsPage(QWidget):
             page = self.mcp if current == 0 else self.cli
             page._show_list()
             page.catalog.search.clear()
+            if current == 0 and control.startswith("mcp.discover."):
+                self.mcp.views.bar.setCurrentIndex(1)
+                self.mcp.discover.search.clear()
 
     def get_settings(self) -> dict:
         return {

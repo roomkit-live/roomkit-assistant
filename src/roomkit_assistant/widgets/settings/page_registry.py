@@ -483,6 +483,12 @@ PAGE_SPECS = (
                 (("tabs", 0),),
             ),
             SearchTarget(
+                "Discover MCP servers",
+                "registry registre catalogue découvrir serveurs MCPB",
+                "mcp.discover.search",
+                (("tabs", 0),),
+            ),
+            SearchTarget(
                 "ACP agents",
                 "agents projets code roomkit-code Claude Code Codex install adapter adaptateur",
                 "acp.catalog.search",

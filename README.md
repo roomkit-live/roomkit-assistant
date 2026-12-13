@@ -310,11 +310,13 @@ Use downloaded files in Conversation, Dictation, Audio & voice or Wake Word.
 skills with a **Browse skills.sh** button at the top and a **Manage sources** link for
 folders/repositories. MCP and CLI editors keep
 environment variables and other advanced options in a disclosure below the main fields.
-Under **MCP servers**, use **Install bundle…** to review a local
-[`.mcpb` file](docs/features.md#installing-an-mcp-bundle). Complete any required
-fields and turn on **Enable server** only if you trust the publisher's code.
-The switches for skills and server instructions start off for imported bundles
-and on for manually configured servers.
+Open **MCP servers → [Discover](docs/features.md#discovering-mcp-servers)** to
+browse RoomKit picks offline. **Search registry** sends your query to the
+[official MCP Registry](https://modelcontextprotocol.io/registry/about).
+Review the provider address or bundle before adding it. New discoveries start
+disabled, with skills and server instructions off. Configure access and turn on
+**Enable server** only for providers you trust. **My servers** also lets you
+add a server manually or [install a local `.mcpb` file](docs/features.md#installing-an-mcp-bundle).
 
 To ask which devices are on your home network, turn on **Settings →
 Integrations → Tools → Local network → Allow network tools**. This lets

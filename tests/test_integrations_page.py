@@ -157,6 +157,7 @@ def panel(qapp):
         ("skills marketplace", 2, 1, "skills._marketplace_tab._search_input"),
         ("skill sources", 2, 2, "skills.sources.search"),
         ("MCP servers", 0, None, "mcp.catalog.search"),
+        ("MCP registry", 0, None, "mcp.discover.search"),
         ("CLI tools", 1, None, "cli.catalog.search"),
         ("network_devices", 3, None, "tools.network_access"),
     ],
