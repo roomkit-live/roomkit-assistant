@@ -161,7 +161,7 @@ class MainWindow(QMainWindow):
         self._header.history_requested.connect(self._history.show)
         self._info_bar.history_requested.connect(self._history.show)
         self._info_bar.stop_sharing.clicked.connect(self._engine.stop_desktop_sharing)
-        self._engine.desktop_sharing_changed.connect(self._info_bar.stop_sharing.setVisible)
+        self._engine.desktop_sharing_changed.connect(self._on_desktop_sharing)
         self._info_bar.details_requested.connect(self._show_session_details)
         self._header.details_requested.connect(self._show_session_details)
 
@@ -578,6 +578,10 @@ class MainWindow(QMainWindow):
         # down, and again once the IDLE transition has reset the chat.
         self._chat.add_info(reason)
         self._end_notice = reason
+
+    def _on_desktop_sharing(self, active: bool) -> None:
+        context = self._engine._desktop_context
+        self._info_bar.set_desktop_sharing(context.sharing if active and context else None)
 
     def _on_state_changed(self, state: str) -> None:
         self._history.drawer.set_busy(

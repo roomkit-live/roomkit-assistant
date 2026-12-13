@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant.desktop_context import BROWSERS, TERMINALS, Sharing
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme, themed_style
@@ -33,18 +34,25 @@ class SessionInfoBar(QWidget):
         header.addWidget(self._history)
 
         header.addStretch()
-        self.stop_sharing = KeyboardButton("Stop desktop sharing")
-        self.stop_sharing.setAccessibleName("Stop sharing desktop context")
-        self.stop_sharing.setToolTip("Desktop context is shared. Stop for this session.")
+        self.stop_sharing = KeyboardButton("Sharing app context  ×")
+        self.stop_sharing.setAccessibleName("Stop sharing app context for this session")
+        self.stop_sharing.setFixedHeight(28)
+        self.stop_sharing.setIconSize(QSize(14, 14))
+        self.stop_sharing.setToolTipDuration(15_000)
         self.stop_sharing.setCursor(Qt.PointingHandCursor)
         self.stop_sharing.hide()
         themed_style(
             self.stop_sharing,
             lambda c: (
-                f"QPushButton {{ background: {c['BG_SECONDARY']}; color: {c['TEXT_PRIMARY']};"
-                f"border: 1px solid {c['ACCENT_BRAND']};"
-                "border-radius: 12px; padding: 7px 12px; }"
-                f"QPushButton:hover {{ color: {c['ACCENT_BRAND']}; }}"
+                f"QPushButton {{ background: {c['BG_SECONDARY']}; color: {c['TEXT_SECONDARY']};"
+                " border: 1px solid transparent; border-radius: 14px;"
+                " padding: 0 8px; font-size: 11px; font-weight: 500; }"
+                f"QPushButton:hover {{ background: {c['BG_TERTIARY']};"
+                f" color: {c['TEXT_PRIMARY']}; }}"
+                'QPushButton[keyboardFocus="true"] {'
+                f" border-color: {c['ACCENT_BRAND']}; }}"
+                f"QToolTip {{ background: {c['BG_SECONDARY']}; color: {c['TEXT_PRIMARY']};"
+                f" border: 1px solid {c['SEPARATOR']}; padding: 4px; font-size: 12px; }}"
             ),
         )
         header.addWidget(self.stop_sharing)
@@ -69,7 +77,30 @@ class SessionInfoBar(QWidget):
         header.addWidget(self._details_button)
         self.hide()
 
+    def set_desktop_sharing(self, sharing: Sharing | None) -> None:
+        if sharing is None:
+            self.stop_sharing.hide()
+            return
+        browser = any(app in BROWSERS.values() for app in sharing.applications)
+        terminal = any(app in TERMINALS.values() for app in sharing.applications)
+        lines = ["What your model can receive", "• Which allowed app is active"]
+        if browser and sharing.domains:
+            lines.append("• The domain of an allowed website")
+        if terminal and sharing.terminal_activity:
+            lines.append("• Terminal typing activity (last 2 min)")
+        if browser and sharing.browser_activity:
+            lines.append("• Browser typing activity (last 2 min)")
+        hint = "\n".join(lines) + (
+            "\n\nThis excludes typed text and screenshots."
+            "\nScreen capture is a separate tool."
+            "\n\nClick to stop sharing for this session."
+        )
+        self.stop_sharing.setToolTip(hint)
+        self.stop_sharing.setAccessibleDescription(hint)
+        self.stop_sharing.show()
+
     def _refresh_icon(self) -> None:
+        self.stop_sharing.setIcon(svg_icon("squares-2x2", colors()["ACCENT_BRAND"], 14))
         self._details_button.setIcon(
             svg_icon("information-circle", colors()["TEXT_SECONDARY"], 20)
         )

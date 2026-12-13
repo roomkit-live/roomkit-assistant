@@ -20,7 +20,8 @@ class DesktopContextSection(SettingsSection):
             "Desktop context · macOS",
             "Share selected apps and sites with your conversation model, including cloud "
             "models. Starts with Live or the first text message and stays on between turns. "
-            "Click Stop desktop sharing to end access for this session. Off in joined calls.",
+            "Click Sharing app context in the conversation header to stop sharing for "
+            "this session. Off in joined calls.",
         )
         self.sharing = SettingsToggle(
             "Share desktop context", settings.get(desktop.ENABLED) is True

@@ -118,6 +118,10 @@ async def test_text_reads_last_shared_typing_once_per_turn_and_can_revoke_it(
     assert stop.isHidden() and not sources
     await engine.start(SHARE, text="Hello", conversation_id="chat")
     assert engine.state == EngineState.READY and not stop.isHidden()
+    assert "allowed website" in stop.toolTip()
+    assert "Browser typing activity" in stop.toolTip()
+    assert "Terminal typing activity" not in stop.toolTip()
+    assert GOOGLE not in stop.toolTip() and CHROME not in stop.toolTip()
     ((events, apps, domains, terminal, browser),) = sources
     assert apps == [ITERM, CHROME] and domains == ["google.com", GOOGLE]
     assert browser and not terminal
@@ -146,6 +150,35 @@ async def test_text_reads_last_shared_typing_once_per_turn_and_can_revoke_it(
     assert len(sources) == 2 and GOOGLE not in provider.contexts[-1].system_prompt
     await engine.stop()
     assert sources[-1][0].closed and stop.isHidden()
+
+
+def test_context_hint_tracks_permissions_and_keeps_header_compact(qtbot, qapp):
+    from roomkit_assistant.theme_live import apply_theme
+    from roomkit_assistant.widgets.session_info import SessionInfoBar
+
+    bar = SessionInfoBar()
+    qtbot.addWidget(bar)
+    bar.resize(420, 56)
+    bar.show()
+    stop = bar.stop_sharing
+    for theme in ("light", "dark"):
+        apply_theme(theme)
+        bar.set_desktop_sharing(desktop.Sharing([ITERM], [], True, False))
+        qapp.processEvents()
+        assert stop.isVisible() and stop.height() < bar._details_button.height()
+        assert bar._history.geometry().right() < stop.geometry().left()
+        assert stop.geometry().right() < bar._details_button.geometry().left()
+        assert "Terminal typing activity" in stop.toolTip()
+        assert "website" not in stop.toolTip()
+        assert "Browser typing activity" not in stop.toolTip()
+        bar.set_desktop_sharing(desktop.Sharing([CHROME], [], False, False))
+        hint = stop.toolTip()
+        assert "allowed app" in hint and "website" not in hint and "typing activity" not in hint
+        assert "typed text and screenshots" in hint and "separate tool" in hint
+        assert "stop sharing for this session" in hint
+        assert stop.accessibleDescription() == hint
+        bar.set_desktop_sharing(None)
+        assert stop.isHidden()
 
 
 async def test_clears_disallowed_and_expired_observations(sources, setup_text, monkeypatch):
