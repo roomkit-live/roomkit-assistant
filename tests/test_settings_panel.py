@@ -1160,6 +1160,36 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     assert load_settings()["phone_password"] == ""
 
 
+def test_phone_agent_can_choose_gemini_4_live_and_keep_its_voice(open_panel, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+    from roomkit.providers.gemini import GeminiLiveProvider
+
+    from roomkit_assistant.phone_profiles import selected_profile
+    from roomkit_assistant.realtime_providers import build_realtime_provider
+
+    previous = [m for m in GeminiLiveProvider.available_models() if m.id != "gemini-4-live"]
+    monkeypatch.setattr(GeminiLiveProvider, "available_models", lambda: previous)
+    save_settings({"model": "gemini-3.8-live", "voice": "Aoede"})
+    panel = open_panel()
+    profiles = panel.page("integrations").tools.phone.profiles
+    monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Test", True))
+    profiles._add()
+    profiles.provider.setCurrentIndex(profiles.provider.findData("gemini"))
+    assert profiles.model.currentText() == "gemini-3.8-live"
+    profiles.model.setCurrentText("gemini-4-live")
+    assert profiles.model.currentText() == "gemini-4-live"
+    panel.reject()
+    settings = load_settings()
+    assert settings["model"] == "gemini-3.8-live"
+    reopened = open_panel().page("integrations").tools.phone.profiles
+    assert reopened.model.currentText() == "gemini-4-live"
+    assert reopened.voice.currentData() == "Aoede"
+    chosen = selected_profile(settings).apply(settings)
+    provider, voice, model = build_realtime_provider("gemini", {**chosen, "api_key": "test"})
+    assert provider._model == model == "gemini-4-live"
+    assert voice == "Aoede"
+
+
 def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, monkeypatch):
     from PySide6.QtWidgets import QInputDialog, QMessageBox
 

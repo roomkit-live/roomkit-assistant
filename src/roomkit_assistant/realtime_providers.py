@@ -20,6 +20,7 @@ from roomkit_assistant.session_models import built_with
 logger = logging.getLogger(__name__)
 
 _GEMINI_DEFAULT_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
+GEMINI_4_LIVE = "gemini-4-live"
 
 
 def realtime_sample_rate(provider_name: str) -> int:
@@ -401,6 +402,18 @@ def _gemini_provider_config(settings: dict) -> dict[str, Any]:
     return provider_config
 
 
+def gemini_live_profile(model: str) -> Any:
+    """Use the fast-mode settings on RoomKit versions predating Gemini 4 Live."""
+    from roomkit.providers.gemini.realtime_models import PRE_38_PROFILE, live_model_profile
+
+    profile = live_model_profile(model)
+    if model == GEMINI_4_LIVE and profile is PRE_38_PROFILE:
+        # Older SDKs assign unknown ids the legacy audio controls. Only use
+        # 3.8 for the compatible settings, never for the actual model id.
+        return live_model_profile("gemini-3.8-live")
+    return profile
+
+
 def _apply_gemini_generation(provider_config: dict[str, Any], settings: dict) -> None:
     """Add what the session's Gemini Live model accepts, per roomkit's profile.
 
@@ -411,12 +424,9 @@ def _apply_gemini_generation(provider_config: dict[str, Any], settings: dict) ->
     warning in the log; filtering here keeps a setting from being a silent
     no-op on one model and sent on another.
     """
-    from roomkit.providers.gemini.realtime_models import (  # TODO(roomkit): not exported yet
-        PRE_38_PROFILE,
-        live_model_profile,
-    )
+    from roomkit.providers.gemini.realtime_models import PRE_38_PROFILE
 
-    profile = live_model_profile(settings.get("model", "") or _GEMINI_DEFAULT_MODEL)
+    profile = gemini_live_profile(settings.get("model", "") or _GEMINI_DEFAULT_MODEL)
     if settings.get("gemini_proactive_audio") and profile.proactivity:
         provider_config["proactive_audio"] = True
     level = (settings.get("gemini_thinking_level", "") or "").upper()

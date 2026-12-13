@@ -14,6 +14,8 @@ from typing import Any
 
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QLabel, QLineEdit, QWidget
 
+from roomkit_assistant.realtime_providers import GEMINI_4_LIVE, gemini_live_profile
+
 THINKING_LEVELS = [
     ("Default (low)", ""),
     ("Low", "LOW"),
@@ -21,18 +23,14 @@ THINKING_LEVELS = [
     ("High", "HIGH"),
 ]
 
-_PROACTIVE_ALWAYS_ON = "Always on with Gemini 3.8 Live — the API refuses the setting."
+_PROACTIVE_ALWAYS_ON = "Always on with Gemini 3.8 Live and Gemini 4 Live."
 _AFFECTIVE_REMOVED = "Removed from the API with Gemini 3.8 Live."
 
 
 def _live_profile(model: str) -> Any:
     """roomkit's setup profile for *model*, or None if it cannot be read."""
     try:
-        from roomkit.providers.gemini.realtime_models import (  # TODO(roomkit): not exported yet
-            live_model_profile,
-        )
-
-        return live_model_profile(model)
+        return gemini_live_profile(model)
     except Exception:
         return None
 
@@ -96,6 +94,9 @@ class GeminiGenerationFields:
         self._affective.setToolTip(self._affective_tip if pre_38 else _AFFECTIVE_REMOVED)
 
         thinking = bool(profile is not None and profile.thinking_level)
+        self.thinking_level.setItemText(
+            0, "Default (minimal)" if model == GEMINI_4_LIVE else THINKING_LEVELS[0][0]
+        )
         self._set_rows_visible(thinking, self._thinking_label, self.thinking_level)
         self._set_rows_visible(
             not pre_38,

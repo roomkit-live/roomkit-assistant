@@ -97,6 +97,30 @@ def _shown(widget) -> bool:
     return not widget.isHidden()
 
 
+def test_gemini_4_live_is_selectable_once_and_uses_fast_mode_by_default(section_on):
+    from roomkit.providers.gemini.realtime_config import build_live_config
+
+    section = section_on(LIVE_38, **EVERYTHING)
+    combo = section.gemini_model
+    assert [combo.itemText(i) for i in range(combo.count())].count("gemini-4-live") == 1
+    combo.setCurrentText("gemini-4-live")
+    assert section.get_settings()["model"] == "gemini-4-live"
+    assert not section.gemini_proactive_audio.isEnabled()
+    assert not section.gemini_affective_dialog.isEnabled()
+    fields = section._gemini_generation
+    assert _shown(fields.custom_vocabulary)
+    config = _config("gemini-4-live", gemini_thinking_level="")
+    assert "proactive_audio" not in config and "thinking_level" not in config
+    setup = build_live_config("gemini-4-live", provider_config=config)
+    assert setup.thinking_config is None and setup.proactivity is None
+    assert setup.input_audio_transcription.custom_vocabulary == ["RoomKit", "Sylvain"]
+    if _shown(fields.thinking_level):
+        assert "minimal" in fields.thinking_level.itemText(0).lower()
+        assert _config("gemini-4-live")["thinking_level"] == "HIGH"
+    combo.setCurrentText(THINKING_38)
+    assert fields.thinking_level.itemText(0) == "Default (low)"
+
+
 def test_pre_38_models_keep_their_options_and_hide_the_new_ones(section_on):
     fields = section_on(PRE_38)._gemini_generation
 

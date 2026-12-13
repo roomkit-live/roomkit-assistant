@@ -12,6 +12,8 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Gemini 4 Live** is available in Conversation and Phone agent profiles.
+  Existing profiles keep their selected model and voice.
 - Ask the assistant for a progress update on coding, background, manual
   and automated tasks in the current conversation. **Task progress** can
   report recent actions, shared plan steps and pending coding approvals

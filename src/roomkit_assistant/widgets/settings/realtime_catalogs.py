@@ -15,6 +15,8 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
+from roomkit_assistant.realtime_providers import GEMINI_4_LIVE
+
 PROVIDERS = [
     ("Google Gemini", "gemini"),
     ("OpenAI", "openai"),
@@ -30,7 +32,9 @@ PROVIDERS = [
 # silently replaced.
 GEMINI_MODELS = [
     "gemini-2.5-flash-native-audio-preview-12-2025",
-    "gemini-3.1-flash-live-preview",
+    GEMINI_4_LIVE,
+    "gemini-3.8-live",
+    "gemini-3.8-live-extended-thinking",
     "gemini-2.0-flash-live-001",
 ]
 # Fallback ids, used only when roomkit's offline voice catalog fails to import.
@@ -182,11 +186,15 @@ def sts_model_options(provider: ProviderClass, fallback: list[str]) -> list[str]
     """STS model ids from a roomkit realtime provider's catalog, or *fallback*.
 
     The hardcoded lineup answers when the catalog cannot be read or is empty.
-    Deprecated ids (the retired gpt-4o previews) are dropped — anyone still
-    pinning one can type it, the combos being editable.
+    Drop deprecated ids. A pin outside the catalog is restored separately.
     """
     try:
-        ids = [m.id for m in provider().available_models() if not m.deprecated]
+        models = provider().available_models()
+        ids = [m.id for m in models if not m.deprecated]
+        # Keep both menus working with the RoomKit release bundled in Assistant.
+        # A newer catalog may explicitly retire this id, which takes precedence.
+        if provider is gemini_live and ids and not any(m.id == GEMINI_4_LIVE for m in models):
+            ids.insert(0, GEMINI_4_LIVE)
         return ids or fallback
     except Exception:
         return fallback
