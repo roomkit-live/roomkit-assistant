@@ -171,11 +171,12 @@ class TaskProgress:
         self._recent.appendleft(item)
 
     def conversation(self, task: ConversationTask) -> None:
-        # Manual and automated tasks have their own ID and can fail before
+        # App tasks have their own ID and can fail before
         # delegation. Follow the same lifecycle that Activity displays.
         if task.id not in self._active:
-            kind = "automation" if task.trigger else "manual"
-            self._active[task.id] = _Progress(task.id, task.room, kind, _short(task.instruction))
+            self._active[task.id] = _Progress(
+                task.id, task.room, task.origin, _short(task.instruction)
+            )
         item = self._active[task.id]
         if task.steps > item.steps:
             item.step(_action(task.last_action, {}))

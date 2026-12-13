@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from roomkit_assistant.acp_agents import ACPAgents
     from roomkit_assistant.cli_tools import CliToolManager
     from roomkit_assistant.mcp_manager import MCPManager
+    from roomkit_assistant.voice_tasks import VoiceTaskTool
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ class ToolMixin:
     _kit: Any
     _acp: ACPAgents | None
     _task_progress: TaskProgress
+    voice_task_tool: VoiceTaskTool
     _ai_channel: Any
     _channel: Any
     _session: Any
@@ -144,6 +146,16 @@ class ToolMixin:
             )
         if voice_note:
             self._base_system_prompt = f"{self._base_system_prompt}\n\n{voice_note}"
+        if self.voice_task_tool.available(settings):
+            self._base_system_prompt += (
+                "\n\nFor background writing, analysis, file summaries and web research, "
+                "prefer start_conversation_task. It continues after Live ends while the "
+                "app is open. For project work use a configured coding agent. Reserve "
+                "work_in_background for a spoken result during Live or work requiring "
+                "session tools such as MCP or CLI. Explain that it stops on hang-up "
+                "before starting it. Never launch the same request twice. "
+                "Confirm only after a successful start."
+            )
         progress = self._progress_available(settings)
         off = disabled_tools(settings)
         if progress and "task_progress" not in off:
@@ -323,6 +335,8 @@ class ToolMixin:
             return await self._recall_conversations(arguments)
         if name == "steer_task":
             return await steer_task(self, arguments)
+        if name == "start_conversation_task":
+            return self.voice_task_tool.call(arguments)
         if name == "task_progress":
             from roomkit.tools.context import current_tool_room_id
 

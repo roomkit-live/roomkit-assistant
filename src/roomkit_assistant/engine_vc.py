@@ -179,16 +179,15 @@ class VoiceChannelMixin:
         from roomkit_assistant.settings import take_model_notices
 
         try:
-            voice_note = _voice_note(settings)
-            system_prompt = self._compose_session_prompt(  # type: ignore[attr-defined]
-                settings, voice_note=voice_note
-            )
             inference_device = settings.get("inference_device", "cpu")
             aec_mode = settings.get("aec_mode", "webrtc")
             if self._find_call(settings):  # type: ignore[attr-defined]
                 # Before the providers are built; the voice never reaches the
                 # speakers, so there is no echo to cancel.
                 aec_mode = "none"
+            system_prompt = self._compose_session_prompt(  # type: ignore[attr-defined]
+                settings, voice_note=_voice_note(settings)
+            )
             denoise_mode = settings.get("denoise", "none")
             # A saved choice moved on (settings._RETIRED_DEFAULTS): said before the
             # providers are built, so a TTS this install lacks does not hide why.

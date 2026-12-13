@@ -63,6 +63,7 @@ from roomkit_assistant.task_steering import STEER_TOOL
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_catalog import group_of as tool_group_of
 from roomkit_assistant.toolset import ToolSet, reachable_mcp_tools, tool_summaries
+from roomkit_assistant.voice_tasks import VOICE_TASK_TOOL, VoiceTaskTool
 from roomkit_assistant.watchdog import SessionWatchdog
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
 
@@ -207,6 +208,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._kit: Any = None
         self._kit_lock = asyncio.Lock()
         self.conversation_tasks = ConversationTasks(self)
+        self.voice_task_tool = VoiceTaskTool(self)
         self._task_progress = TaskProgress()
         self.conversation_tasks.updated.connect(self._task_progress.conversation)
         self.acp_permission.connect(self._task_progress.permission)
@@ -1011,6 +1013,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             builtin.append(MODEL_TOOL)
         if self._progress_available(settings):
             builtin.extend((PROGRESS_TOOL, STEER_TOOL))
+        if self.voice_task_tool.available(settings):
+            builtin.append(VOICE_TASK_TOOL)
         # Declared only when a persistent store will actually answer it — a
         # dead tool in the declaration teaches the model to call into a void.
         from roomkit_assistant.memory import RECALL_TOOL, memory_active

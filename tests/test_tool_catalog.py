@@ -14,6 +14,7 @@ from roomkit_assistant.phone_tools import PHONE_TOOLS
 from roomkit_assistant.speaker_naming import NAME_SPEAKER_TOOL
 from roomkit_assistant.task_progress import PROGRESS_TOOL
 from roomkit_assistant.task_steering import STEER_TOOL
+from roomkit_assistant.voice_tasks import VOICE_TASK_TOOL
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
 
@@ -25,6 +26,7 @@ def test_every_tool_the_app_serves_has_its_switch():
     served |= {NAME_SPEAKER_TOOL["name"], *DESKTOP_TOOL_NAMES, *FILE_TOOL_NAMES, *WEB_TOOL_NAMES}
     served.add(PROGRESS_TOOL["name"])
     served.add(STEER_TOOL["name"])
+    served.add(VOICE_TASK_TOOL["name"])
     served.update(NETWORK_TOOL_NAMES)
     served.update(PHONE_TOOLS)
 

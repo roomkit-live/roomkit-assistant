@@ -47,9 +47,9 @@ _THINKER_HINT = (
 )
 
 _BACKGROUND_HINT = (
-    "The assistant can hand a long request (a search, a report, several tool calls) "
-    "to a task that runs while you keep talking, then tells you the result. The task "
-    "has the same tools. The voice session stays open until the task ends. "
+    "With Remember conversations on, written tasks can continue after Live ends "
+    "while the app is open. Follow them in Activity → Agent tasks. Tasks that need "
+    "Live tools or a spoken reply end when you hang up. "
     "For manual tasks and automations, choose a model in Conversation → Tasks."
 )
 

@@ -268,6 +268,21 @@ prompt. The no-MCP realtime retry (`ToolSet.without_mcp`) sheds them with the to
 
 ### Voice Channel agent
 
+With background work and conversation memory enabled, `VoiceTaskTool` offers
+`start_conversation_task` in personal Voice Channel sessions. The handler checks
+the calling room against the active session. `ConversationHistory.voice_store`
+flushes pending transcript changes, including a first request made before autosave.
+`ConversationTasks.start_voice` captures the selected voice model settings and starts
+work in a fresh Python context. Each task owns a provider, a unique `app-task-`
+channel and, when requested, a read-only file workspace or web tools. The existing
+Activity, cancellation and progress paths use its ID. A successful task commits
+one assistant event to the originating room and updates its display snapshot.
+No channel from the voice session is needed for delivery. Deleting the conversation,
+disabling memory, replacing the kit or quitting the app cancels pending work.
+
+Voice work that requires the session's tools or a spoken hand-back follows the
+session lifetime described below.
+
 `vc_agent.build_vc_agent()` turns the Agent tab's settings into the AIChannel's
 `speak_policy` (`ClassifierSpeakPolicy` on `OpenAIClassifier`, `JevClassifier` or
 `LLMClassifier`) and `thinker` (`LLMThinker` on the conversation model), and a `background`

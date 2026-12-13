@@ -67,6 +67,13 @@ class ConversationHistory(QObject):
             return self.current.persistent
         return self.store.is_saved(room)
 
+    def voice_store(self, room: str) -> ConversationStore | None:
+        """The first spoken request may still be waiting for the autosave timer."""
+        if self.current is None or self.current.id != room or not self.current.persistent:
+            return None
+        self.save()
+        return self.store
+
     def record_event(self, room: str, text: str) -> None:
         """Mirror a silent REPORT in the right snapshot, outside the transcript."""
         if self.current is not None and self.current.id == room:

@@ -473,6 +473,14 @@ and stops the source for the rest of the session. Ending the session also clears
 Turn sharing off in Settings to disable it for future sessions. Joined calls and
 background tasks receive no desktop context.
 
+To ask for a written result by voice, turn on **Remember conversations** and
+**Work in the background** under **Conversation → Voice setup → Voice Channel → Agent**.
+Try “Summarize the decisions from this conversation and leave the result here after
+I hang up.” Once the assistant confirms the written task, you can end Live and
+switch conversations. Keep the app running. Follow or stop the task in
+**Activity → Agent tasks**. Its answer goes back to the original conversation.
+Work that needs live MCP or CLI tools or a spoken reply ends with the voice session.
+
 In **ACP agents**, add a project name, its local folder and its coding agent. Install and
 configure `roomkit-code` for the project (use `/setup` in RoomKit Code), or select **Codex** or **Claude Code** and click **Install adapter**.
 The dialog detects existing adapters. If Node.js and npm are missing, **Get Node.js…**

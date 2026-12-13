@@ -33,6 +33,12 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("get_roomkit_info", "Information", "About roomkit", "What roomkit is."),
     ToolEntry("end_conversation", "Conversation", "Hang up", "End the conversation."),
     ToolEntry(
+        "start_conversation_task",
+        "Conversation",
+        "Continue after Live",
+        "Start written tasks by voice that keep running after Live ends.",
+    ),
+    ToolEntry(
         "task_progress",
         "Conversation",
         "Task progress",

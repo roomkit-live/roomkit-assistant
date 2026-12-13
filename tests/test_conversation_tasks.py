@@ -1,6 +1,7 @@
 """App-owned tasks use real RoomKit delegation with a local model double."""
 
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -13,13 +14,13 @@ from roomkit_assistant import conversation_tasks as tasks
 from roomkit_assistant.agent_hooks import register_agent_hooks
 from roomkit_assistant.conversations import Conversation, ConversationStore
 from roomkit_assistant.engine_state import EngineState
-from roomkit_assistant.settings import save_settings
+from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.widgets.main_window import MainWindow
 
 
 class WaitingModel(MockAIProvider):
-    def __init__(self):
-        super().__init__(responses=["Three decisions."])
+    def __init__(self, *, ai_responses=None):
+        super().__init__(responses=["Three decisions."], ai_responses=ai_responses)
         self.started = asyncio.Event()
         self.release = asyncio.Event()
         self.closed = False
@@ -225,6 +226,243 @@ async def test_offline_task_from_activity_survives_window_close(window, worker):
     assert not engine._kit.get_channel(children[0].metadata["task_agent_id"])
 
 
+def mock_voice(engine, monkeypatch, model, request="Hello"):
+    from unittest.mock import AsyncMock
+
+    from roomkit.voice.backends import MockVoiceBackend
+    from roomkit.voice.pipeline import AudioPipelineConfig, MockVADProvider
+    from roomkit.voice.stt import MockSTTProvider
+    from roomkit.voice.tts import MockTTSProvider
+    from vc_harness import utterance
+
+    monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
+    monkeypatch.setattr("roomkit_assistant.engine_vc.create_ai_provider", lambda *a: model)
+    monkeypatch.setattr(
+        "roomkit_assistant.engine_vc.build_audio_processing", lambda *a: (None, None)
+    )
+    monkeypatch.setattr(engine, "_build_tts", AsyncMock(return_value=(MockTTSProvider(), 16000)))
+    monkeypatch.setattr(
+        engine,
+        "_build_stt",
+        AsyncMock(return_value=(MockSTTProvider(transcripts=[request]), "local")),
+    )
+    monkeypatch.setattr(engine, "_build_vc_backend", lambda *a: MockVoiceBackend())
+    monkeypatch.setattr(MockVoiceBackend, "start_listening", AsyncMock(), raising=False)
+    monkeypatch.setattr(MockVoiceBackend, "stop_listening", AsyncMock(), raising=False)
+    pipeline = AudioPipelineConfig(vad=MockVADProvider(events=utterance()))
+    monkeypatch.setattr(engine, "_build_vc_pipeline", AsyncMock(return_value=pipeline))
+    return {
+        **load_settings(),
+        "conversation_mode": "voice_channel",
+        "vc_llm_provider": "anthropic",
+        "vc_background": True,
+        "tool_search_mode": "on",
+    }
+
+
+async def test_first_voice_request_survives_hangup_in_the_original_room(
+    window, worker, monkeypatch
+):
+    from roomkit.voice import AudioFrame
+
+    engine = window._engine
+    history = window._history
+    history.new()
+    request = "Summarize the meeting after I hang up."
+    model = MockAIProvider(
+        streaming=True,
+        ai_responses=[
+            AIResponse(
+                content="",
+                tool_calls=[
+                    AIToolCall(
+                        id="delegate",
+                        name="start_conversation_task",
+                        arguments={"task": "Summarize the decisions."},
+                    )
+                ],
+            ),
+            AIResponse(content="On it."),
+        ],
+    )
+    settings = mock_voice(engine, monkeypatch, model, request)
+    room, _ = history.prepare(settings)
+    await engine.start(settings, conversation_id=room)
+    assert engine.state == EngineState.ACTIVE
+    assert not history.store.get(room)
+    for _ in range(3):
+        frame = AudioFrame(data=b"\x01\x00" * 160, sample_rate=16000)
+        await engine._backend.simulate_audio_received(engine._session, frame)
+    await asyncio.wait_for(worker.started.wait(), 4)
+    await wait_for(lambda: len(model.calls) == 2)
+    assert "start_conversation_task" in {tool.name for tool in model.calls[0].tools}
+    assert "start_conversation_task" in model.calls[0].system_prompt
+    (running,) = engine._task_progress.snapshot(room)["tasks"]
+    assert running["kind"] == "voice" and running["status"] == "running"
+    task_id = running["task_id"]
+    assert task_id in str(model.calls[1].messages)
+    assert not engine._background_tasks
+    assert history.store.get(room).entries[0]["text"] == request
+
+    await engine.stop()
+    assert not worker.closed and engine._kit.get_channel("ai") is None
+    history.select("home")
+    await engine.start(settings, conversation_id="home")
+    assert engine.state == EngineState.ACTIVE
+    assert engine._task_progress.snapshot("home")["tasks"] == []
+    worker.release.set()
+    await wait_for(lambda: not engine.conversation_tasks._running)
+    assert worker.closed and len(worker.calls) == 1
+    assert request in str(worker.calls[0]) and not worker.calls[0].tools
+    assert len(model.calls) == 2 and engine.state == EngineState.ACTIVE
+    assert "Three decisions." not in str(window._chat.snapshot())
+    assert window._agent_activity._items[task_id].text(2) == "Completed"
+    (finished,) = engine._task_progress.snapshot(room)["tasks"]
+    assert finished["status"] == "completed"
+    saved = history.store.get(room)
+    assert [e.get("text") for e in saved.entries].count("Three decisions.") == 1
+    events = await engine._kit.store.list_events(room)
+    assert [e.metadata.get("conversation_task") for e in events].count(task_id) == 1
+    assert engine._kit.get_channel(task_id) is None
+
+
+async def test_stop_one_of_two_voice_tasks_from_activity_after_hangup(window, monkeypatch):
+    from roomkit.tools.context import tool_turn_context
+
+    engine = window._engine
+    board = window._agent_activity
+    first, second = WaitingModel(), WaitingModel()
+    workers = iter([first, second])
+    monkeypatch.setattr(tasks, "create_ai_provider", lambda *a, **kw: next(workers))
+    await engine.start(mock_voice(engine, monkeypatch, MockAIProvider()), conversation_id="work")
+    with tool_turn_context(room_id="work"):
+        ids = []
+        for task in ("Write the report", "Summarize the decisions"):
+            result = await engine._dispatch_tool_call("start_conversation_task", {"task": task})
+            ids.append(json.loads(result)["task_id"])
+    await wait_for(lambda: first.started.is_set() and second.started.is_set())
+    await engine.stop()
+    board.open_activity()
+    board.table.setCurrentItem(board._items[ids[0]])
+    board.stop_task.click()
+    await wait_for(lambda: board._items[ids[0]].text(2) == "Cancelled")
+    assert first.closed and not second.closed
+    second.release.set()
+    await wait_for(lambda: board._items[ids[1]].text(2) == "Completed")
+    assert window._history.store.get("work").entries[-1]["text"] == "Three decisions."
+    assert not engine.conversation_tasks._running
+
+
+@pytest.mark.parametrize("source", ["files", "web"])
+async def test_voice_task_keeps_its_model_and_only_the_requested_tools(
+    window, monkeypatch, source
+):
+    from unittest.mock import AsyncMock
+
+    from roomkit.tools.context import tool_turn_context
+
+    engine = window._engine
+    folder = Path.home() / "Downloads"
+    folder.mkdir(parents=True)
+    note = folder / "minutes.txt"
+    note.write_text("MeetingDecision42")
+    web = AsyncMock(return_value="WebResult42")
+    monkeypatch.setattr(tasks.WebTools, "call", web)
+    if source == "files":
+        tool = AIToolCall(id="read", name="read", arguments={"path": str(note)})
+    else:
+        tool = AIToolCall(id="fetch", name="web_fetch", arguments={"url": "https://example.org"})
+    worker = WaitingModel(
+        ai_responses=[AIResponse(content="", tool_calls=[tool]), AIResponse(content="Finished.")]
+    )
+    requested = []
+
+    def create(name, settings, *, role):
+        requested.append((name, role, settings["vc_openai_model"]))
+        return worker
+
+    monkeypatch.setattr(tasks, "create_ai_provider", create)
+    monkeypatch.setattr(
+        "roomkit_assistant.providers.create_ai_provider", lambda *a, **kw: MockAIProvider()
+    )
+    settings = {
+        **mock_voice(engine, monkeypatch, MockAIProvider()),
+        "vc_background_model": "openai",
+        "vc_background_openai_model": "voice-worker",
+        "task_llm_provider": "anthropic",
+        "disabled_tools": '["web_search", "list", "pdf_read"]',
+    }
+    await engine.start(settings, conversation_id="work")
+    with tool_turn_context(room_id="work"):
+        answer = await engine._dispatch_tool_call(
+            "start_conversation_task", {"task": "Summarize", "source": source}
+        )
+    assert json.loads(answer)["status"] == "started"
+    await engine.stop()
+    worker.release.set()
+    await wait_for(lambda: not engine.conversation_tasks._running)
+    assert requested == [("openai", "background", "voice-worker")]
+    assert {t.name for t in worker.calls[0].tools} - {"read_stored_result"} == {tool.name}
+    expected = "MeetingDecision42" if source == "files" else "WebResult42"
+    assert expected in str(worker.calls[1].messages)
+    assert web.await_count == (source == "web")
+    (finished,) = engine._task_progress.snapshot("work")["tasks"]
+    assert finished["steps"] == 1 and finished["status"] == "completed"
+    assert window._history.store.get("work").entries[-1]["text"] == "Finished."
+
+
+async def test_voice_task_is_limited_to_the_calling_personal_session(window, monkeypatch):
+    from types import SimpleNamespace
+
+    from roomkit.tools.context import tool_turn_context
+
+    engine = window._engine
+    settings = mock_voice(engine, monkeypatch, MockAIProvider())
+    name = "start_conversation_task"
+    tools = await engine._setup_tools(settings)
+    assert name in {t["name"] for t in tools.builtin}
+    child = SimpleNamespace(room=SimpleNamespace(metadata={"task_id": "child"}))
+    assert name not in {t.name for t in (await tools.turn_config()(None, child)).tools}
+    for change in (
+        {"conversation_memory": False},
+        {"vc_background": False},
+        {"conversation_mode": "realtime"},
+        {"disabled_tools": json.dumps([name])},
+        {"vc_llm_provider": "local", "vc_local_tools": False},
+    ):
+        config = {**settings, **change}
+        assert name not in engine._compose_session_prompt(config)
+        assert name not in {t["name"] for t in (await engine._setup_tools(config)).builtin}
+
+    await engine.start(settings, conversation_id="work")
+    assert engine.state == EngineState.ACTIVE
+
+    async def refused(room="work", **args):
+        with tool_turn_context(room_id=room):
+            result = await engine._dispatch_tool_call(name, {"task": "Review", **args})
+            assert "error" in json.loads(result)
+
+    await refused("home")
+    await refused(None)
+    await refused(task=" ")
+    await refused(source="desktop")
+    await refused(source="files")  # no allowed folders exist
+    for field, value in (
+        ("_call_apps", ["call"]),
+        ("_event_started", True),
+        ("_text_request", "Hi"),
+    ):
+        with monkeypatch.context() as patch:
+            patch.setattr(engine, field, value)
+            assert not engine.voice_task_tool.available(settings)
+            await refused()
+    window._history.current.persistent = False
+    await refused()
+    await engine.stop()
+    await refused()
+    assert not engine._task_progress.has_tasks("work")
+
+
 @pytest.mark.parametrize("action", ["stop", "delete", "disable", "quit"])
 async def test_interrupt_while_working_suppresses_late_delivery(window, worker, action):
     board = window._agent_activity
@@ -399,7 +637,6 @@ async def test_unavailable_model_and_private_destination(window, monkeypatch):
 async def test_next_turn_in_open_text_session_sees_the_result_once(window, worker, monkeypatch):
     from unittest.mock import AsyncMock
 
-    from roomkit_assistant.settings import load_settings
     from roomkit_assistant.toolset import ToolSet
 
     engine = window._engine

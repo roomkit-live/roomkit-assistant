@@ -174,11 +174,24 @@ and logs; the other add-ons report their absence in the chat.
 - **Thinking while listening** — needs a speaking decision. On the turns the assistant
   stays quiet, the conversation model rewrites its thought (what is said, what it could
   add); with something worth saying it may offer it. Thoughts go to the log only.
-- **Background work** — the assistant gets roomkit's `work_in_background` tool: a long
-  request runs as a task, in a room of its own, with the same tools, while the
-  conversation goes on; the result comes back as a turn it speaks. The chat shows when a
-  task starts and how it ended, and the idle hang-up waits for running tasks. Needs a model
-  given tools (not a local model set without tool use). "Voice tasks run on" picks the model:
+- **Work in the background** requires a voice model with tool use enabled.
+  In a saved personal conversation, ask for a written result, for example
+  “Summarize this PDF and leave the answer here after I hang up.”
+  The assistant can start a `start_conversation_task` job. Follow or stop it in
+  **Activity → Agent tasks**. Live can return to standby and you can switch
+  conversations. The app writes the answer to the originating conversation, without
+  opening the microphone or speaking in another session. Keep the app running.
+  The task starts with this conversation's messages. For a file request it can also
+  read allowed folders, or for research it can use enabled web tools. It cannot
+  modify files. Turn off **Continue after Live** in **Integrations → Tools → Conversation**
+  to disable this option. It is unavailable in joined calls, private conversations
+  and sessions opened by automations.
+
+  For a spoken reply or work requiring the session's MCP or CLI tools, the assistant
+  uses roomkit's `work_in_background`. The chat shows when it starts and how it ends.
+  Idle hang-up waits for this work. Hanging up manually cancels it.
+
+  **Voice tasks run on** selects the model for both kinds of voice work,
   the conversation's (the default), or any LLM Think · LLM offers — Anthropic, OpenAI,
   Gemini, a local vLLM/Ollama server or llama.cpp — with its fields below it. A cloud
   model starts on Think · LLM's and uses that provider's key; a local field left empty
@@ -194,8 +207,8 @@ and logs; the other add-ons report their absence in the chat.
   the tools that act on the live conversation or the desktop (`toolset.SESSION_TOOLS`:
   hang up, attitudes, voices' names, the desktop tools); roomkit refuses one called anyway.
 
-The session's cost counts the background tasks' turns, priced as the model they run on,
-but never the classifier's or the thinker's.
+The session's cost counts the turns of tasks tied to Live, priced as the model they
+run on. It excludes independent written tasks, the classifier and the thinker.
 
 ### Wake word
 
@@ -533,7 +546,8 @@ unread updates, **Activity** opens directly on a task with an update. Above
   The number on the tab shows how many remain in the list. Choose **Dismiss**
   for one event or **Dismiss all events** to clear the list. Saved notes and
   files stay intact.
-- **Agent tasks** shows manual tasks, automations and coding agent work.
+- **Agent tasks** shows written tasks started by voice, manual tasks, automations
+  and coding agent work.
   Its badge counts tasks with unread updates. Selecting a task marks it read.
   A result or approval request can mark it unread again. Activity keeps the
   last 50 tasks to finish until you quit, including failed and cancelled
@@ -1068,8 +1082,8 @@ sequenceDiagram
 - Realtime sessions run without speaker diarization (primary-speaker gating drops the
   audio before the pipeline that would diarize it).
 - The Voice Channel agent's add-ons (speaking decision, thinking, background work) are
-  Voice Channel only: a realtime model takes its own turns. A session ended while a
-  background task runs cancels it.
+  Voice Channel only. A realtime model takes its own turns. Hanging up cancels tasks
+  tied to Live. Written tasks in Activity continue while the app stays open.
 - The pre-built binaries include Smart Turn and use a cloud TTS for Voice Channel.
   Pocket TTS, Vui and Qwen3-TTS are optional extras for Python installations.
   Vui needs Python 3.12 and an NVIDIA GPU and speaks English only.

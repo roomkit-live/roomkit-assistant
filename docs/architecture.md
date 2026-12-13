@@ -95,7 +95,8 @@ graph TB
 | **VC agent** | `vc_agent.py`, `agent_hooks.py`, `widgets/settings/vc_agent_fields.py` | The Voice Channel agent's speak policy, thinker and background work, built from the Agent tab; their chat lines and the running-task count |
 | **Watchdog** | `watchdog.py` | Detects unanswered speech (8 s, 90 s when tools are pending) and nudges the model |
 | **Session standby** | `session_standby.py` | While the wake word is on, connects the next session's MCP servers ahead and loads the libraries it needs |
-| **Session ending** | `session_ending.py` | Has roomkit's voice channel end a session the wake phrase opened once it has gone quiet (never mid-tool-call, while a background task runs or while the assistant speaks) or hung up by the model, then closes the engine's and says why |
+| **Session ending** | `session_ending.py` | Idle hang-up waits for speech, tool calls and work owned by the voice session. Written tasks in Activity run independently. |
+| **Written tasks** | `voice_tasks.py`, `conversation_tasks.py`, `task_progress.py` | Personal voice requests, manual tasks and automations run on the app's kit. Activity and progress updates use the same task ID across sessions. |
 | **Cleanup** | `cleanup.py` | Purge of orphaned qasync/anyio timers and of the FD notifiers a session registered (prevents 100 % CPU) |
 | **Conversations** | `conversations.py`, `memory.py`, `widgets/conversation_history.py` | One roomkit room per thread, local catalogue and transcript snapshots, selected-thread recap, recall across threads, sliding history panel |
 | **Navigation panels** | `widgets/sliding_panel.py`, `widgets/conversation_drawer.py`, `widgets/session_drawer.py`, `session_models.py` | Shared branded shell, animation and focus restoration; history or current session details over the unchanged transcript layout. Session signals carry the active models by role (resolved STT/LLM/TTS, decision, thinker, Realtime stages), tools, skills, usage and personality. Model metadata reads only named safe fields from SDK configurations; hangup clears the panel. |
@@ -193,7 +194,14 @@ packaged builds keep the dialog in process.
    provider refuses the session config, the start is retried without MCP tools, on freshly
    built media.
 5. roomkit hooks (`hooks.py`) and provider callbacks (`engine_callbacks.py`) translate framework events into Qt signals: `transcription`, `mic_audio_level`, `speaker_audio_level`, `speaker_identified`, `state_changed`, `error_occurred`, session notices and usage. Tool dispatch emits `tool_started` / `tool_finished` with an invocation ID (`tool_events.py`), so each activity row receives its own outcome.
-6. `Engine.stop()` publishes STOPPING, cancels a start still in flight, then runs the ordered teardown (`engine.py:_cleanup`): cancel owned tasks → end the voice session → close the session's own STT/TTS (cached models stay) → `kit.close()` (or close the backends directly when no kit exists yet) → close the VC agent's parts, then the LLM provider (roomkit 0.115 leaves it open) → close MCP and CLI children → forget the session → yield to the loop, then purge stale timers and the FDs the session registered. A failed start runs the same teardown before reporting ERROR.
+6. `Engine.stop()` publishes STOPPING and cancels a start still in flight.
+   `Engine._cleanup()` cancels session work, ends the voice session and closes
+   uncached STT/TTS providers. `SessionKit.detach()` removes the session's channels,
+   cancels its RoomKit background tasks and removes its hooks. Cleanup then closes the
+   VC agent, LLM provider, MCP and CLI children and releases session resources.
+   A failed start runs the same teardown before reporting ERROR.
+   The app's kit remains available for written tasks and coding agents. App shutdown
+   drains these workers before closing the kit.
 
 ### Dictation
 
