@@ -499,6 +499,12 @@ work with an open scene.
 
 ### Activity and Automations in the conversation sidebar
 
+Click **×** or press **Esc** to go back one step. For example, closing
+**Edit rule** returns you to the selected event if you opened it from
+**Activity**, or to the list if you opened it from **Automations**.
+Closing a task or automation form discards unsaved changes. Closing the
+sidebar returns you to the conversation.
+
 Open **Automations → New automation**. Choose **When** something happens and
 **Then** what the app should do. **Save automation** applies immediately.
 **Edit** lets you change **When** and **Then** together. The original rule

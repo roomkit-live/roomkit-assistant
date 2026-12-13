@@ -141,16 +141,21 @@ class MainWindow(QMainWindow):
         self._automations = Automations(central, self._saved_rooms)
         self._automations.saved.connect(self.event_sources.apply)
         drawer = self._history.drawer
-        drawer.activity_requested.connect(self._agent_activity.open_activity)
-        drawer.automations_requested.connect(self._automations.open_rules)
-        inbox = self._agent_activity.inbox
+        activity = self._agent_activity
+        drawer.activity_requested.connect(lambda: activity.open_activity(origin=drawer._activity))
+        drawer.automations_requested.connect(
+            lambda: self._automations.open_rules(origin=drawer._automations)
+        )
+        inbox = activity.inbox
         self.event_sources.observed.connect(inbox.receive)
         for target in (drawer, self._header._history, self._info_bar._history):
-            self._agent_activity.unread_changed.connect(target.set_unread)
-        inbox.edit_requested.connect(self._automations.open_rules)
+            activity.unread_changed.connect(target.set_unread)
+        inbox.edit_requested.connect(
+            lambda channel: self._automations.open_rules(channel, origin=inbox.edit)
+        )
         inbox.draft_requested.connect(self._draft_event)
-        self._agent_activity.new_rule.clicked.connect(
-            lambda: self._automations.open_rules(new=True)
+        activity.new_rule.clicked.connect(
+            lambda: self._automations.open_rules(new=True, origin=activity.new_rule)
         )
         self._session_drawer = SessionDrawer(self._surface)
         self._header.history_requested.connect(self._history.show)

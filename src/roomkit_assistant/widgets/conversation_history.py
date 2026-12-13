@@ -34,6 +34,7 @@ class ConversationHistory(QObject):
         self.drawer.rename_requested.connect(self.rename)
         self.drawer.delete_requested.connect(self.delete)
         self.drawer.closed.connect(self._closed)
+        self.drawer.resumed.connect(self._refresh)
         self._import_task: asyncio.Task | None = None
         self._delete_task: asyncio.Task | None = None
         self._save_timer = QTimer(self)

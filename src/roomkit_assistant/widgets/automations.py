@@ -218,6 +218,9 @@ class Automations(SlidingPanel):
         self._rooms = rooms
         self._destinations: dict[str, str] = {}
         self.form: RuleForm | None = None
+        self._edit_buttons: dict[str, KeyboardButton] = {}
+        self._overview_offset = 0
+        self._direct_edit = False
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -230,7 +233,7 @@ class Automations(SlidingPanel):
         footer.setContentsMargins(8, 12, 8, 0)
         footer.setSpacing(10)
         self.cancel = _button("Cancel", "cancelAction")
-        self.cancel.clicked.connect(self._overview)
+        self.cancel.clicked.connect(self.go_back)
         self.save = _button("Save automation", "primaryAction")
         self.save.clicked.connect(self._save)
         self.add_rule = _button("New automation", "primaryAction")
@@ -242,17 +245,34 @@ class Automations(SlidingPanel):
         self._triggers: list[str] = []
         bind_theme(self, self._render_theme)
 
-    def open_rules(self, channel: str = "", *, new: bool = False) -> None:
+    def open_rules(
+        self, channel: str = "", *, new: bool = False, origin: QWidget | None = None
+    ) -> None:
         self._overview()
-        self.present()
+        self.present(origin)
         if channel:
             rule = next((rule for rule in rules() if rule.channel == channel), None)
             if rule and _available(rule.trigger):
-                self._edit(rule)
+                self._edit(rule, direct=origin is not None)
             else:
                 self.warning.setText("This automation is no longer available.")
         elif new and self._triggers:
-            self._edit(None)
+            self._edit(None, direct=origin is not None)
+
+    def go_back(self) -> None:
+        if self.form is not None:
+            existing = self.form.existing
+            self._overview()
+            # An event opens its rule directly, skipping the automation list.
+            if not self._direct_edit:
+                button = self._edit_buttons.get(existing.channel) if existing else self.add_rule
+                if button is not None and button.isVisible() and button.isEnabled():
+                    button.setFocus()
+                else:
+                    self._close.setFocus()
+                self._scroll.verticalScrollBar().setValue(self._overview_offset)
+                return
+        super().go_back()
 
     def _page(self, page: QWidget, editing: bool) -> None:
         self.warning.setText("")
@@ -267,6 +287,7 @@ class Automations(SlidingPanel):
 
     def _overview(self) -> None:
         self.form = None
+        self._edit_buttons.clear()
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(8, 4, 8, 0)
@@ -316,6 +337,7 @@ class Automations(SlidingPanel):
             layout.addWidget(_label(info))
         actions = QHBoxLayout()
         edit = _button("Edit", "editRule")
+        self._edit_buttons[rule.channel] = edit
         edit.setAccessibleName(f"Edit {title}")
         edit.setEnabled(_available(rule.trigger))
         edit.clicked.connect(partial(self._edit, rule))
@@ -328,7 +350,9 @@ class Automations(SlidingPanel):
         layout.addLayout(actions)
         return card
 
-    def _edit(self, existing: Rule | None) -> None:
+    def _edit(self, existing: Rule | None, *, direct: bool = False) -> None:
+        self._direct_edit = direct
+        self._overview_offset = self._scroll.verticalScrollBar().value()
         triggers = [
             t for t in TRIGGERS if t in self._triggers or (existing and t == existing.trigger)
         ]
@@ -346,7 +370,7 @@ class Automations(SlidingPanel):
             self.warning.setText(str(exc))
             return
         self.saved.emit()
-        self._overview()
+        self.go_back()
 
     def _remove(self, rule: Rule, button: KeyboardButton) -> None:
         if not button.property("confirm"):

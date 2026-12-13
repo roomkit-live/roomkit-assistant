@@ -199,6 +199,35 @@ def test_saving_one_trigger_preserves_other_legacy_settings(panel, tmp_path):
     assert load_setting("desktop_events_downloads_folder") == str(tmp_path)
 
 
+def test_closing_an_editor_preserves_the_list_position(panel, monkeypatch, qapp):
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(scheduled_events, "available", lambda: True)
+    monkeypatch.setattr(scheduled_events, "upcoming", lambda _: datetime.now(UTC))
+    for index in range(10):
+        Rule(
+            TIMER,
+            reminder={
+                "id": str(index),
+                "label": f"Reminder {index}",
+                "mode": "activity",
+                "when": {"interval_seconds": 1800, "anchor": "2026-01-01T00:00:00Z"},
+            },
+        ).save()
+    panel.open_rules()
+    qapp.processEvents()
+    scroll = panel._scroll.verticalScrollBar()
+    scroll.setValue(scroll.maximum())
+    offset = scroll.value()
+    assert offset > 0
+    panel._edit_buttons["schedule-9"].click()
+    assert panel.form.existing.channel == "schedule-9"
+    panel._close.click()
+    qapp.processEvents()
+    assert panel.form is None and scroll.value() == offset
+    assert panel._edit_buttons["schedule-9"].hasFocus()
+
+
 def test_editing_a_reminder_preserves_id_phase_and_other_rules(panel, monkeypatch):
     from datetime import UTC, datetime
 

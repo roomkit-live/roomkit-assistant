@@ -218,11 +218,18 @@ class ConversationDrawer(SlidingPanel):
         self._notice.setVisible(bool(text))
 
     def set_conversations(self, conversations: list[Conversation], selected: str = "") -> None:
+        # A task can add a conversation while Activity covers this list.
+        keep_position = self.isVisible() and selected == self._selected
+        current = self._list.currentItem()
+        current_id = current.data(Qt.UserRole) if keep_position and current else None
+        offset = self._list.verticalScrollBar().value()
         self._conversations = conversations
         self._selected = selected
-        self._filter()
+        self._filter(restore=current_id)
+        if keep_position:
+            self._list.verticalScrollBar().setValue(offset)
 
-    def _filter(self) -> None:
+    def _filter(self, *, restore: str | None = None) -> None:
         query = self._search.text().strip().casefold()
         conversations = (
             [c for c in self._conversations if query in c.title.casefold()]
@@ -248,7 +255,7 @@ class ConversationDrawer(SlidingPanel):
                 "Press F2 to rename this conversation, Delete to delete it.",
             )
             self._list.addItem(item)
-            if conversation.id == self._selected:
+            if conversation.id == (restore or self._selected):
                 self._list.setCurrentItem(item)
         self._empty.setText(
             "No matching conversations." if query else "Your conversations will appear here."

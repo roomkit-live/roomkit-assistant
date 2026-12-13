@@ -56,11 +56,17 @@ def test_a_closed_settings_dialog_is_destroyed(window, monkeypatch):
 
     monkeypatch.setattr(main_window_mod, "SettingsPanel", _ClosesAtOnce)
 
-    window._open_settings()
+    window.show()
+    window._header._history.click()
+    drawer = window._history.drawer
+    drawer._search.setText("Montréal")
+    drawer._settings.click()
     _flush_deletes()
 
     assert len(opened) == 1
     assert not isValid(opened[0])
+    assert drawer.isVisible() and drawer._search.text() == "Montréal"
+    assert not window._controls.isEnabled()
 
 
 # -- idle hang-up notice -------------------------------------------------------

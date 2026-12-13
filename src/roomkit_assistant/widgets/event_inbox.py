@@ -118,7 +118,7 @@ class EventInbox(QWidget):
             self._unread.add(event)
         if self.items.count() > _LIMIT:
             self._take(_LIMIT)
-        if current is None or not self.isVisible() or self.items.currentRow() < 0:
+        if current is None or self.items.currentRow() < 0:
             self.items.setCurrentItem(item)
         self.changed.emit()
 

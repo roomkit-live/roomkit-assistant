@@ -173,7 +173,7 @@ class AgentActivity(SlidingPanel):
         self.form = TaskForm()
         self.body.addWidget(self.form, 1)
         self.form.hide()
-        self.form.cancel.clicked.connect(self.close_form)
+        self.form.cancel.clicked.connect(self.go_back)
         self.review = KeyboardButton("Review request")
         self.review.setObjectName("reviewRequest")
         self.review.clicked.connect(self._review)
@@ -206,7 +206,7 @@ class AgentActivity(SlidingPanel):
         self._refresh()
         bind_theme(self, self._render_theme)
 
-    def open_activity(self) -> None:
+    def open_activity(self, *, origin: QWidget | None = None) -> None:
         show_tasks = bool(self._unread_tasks) and not self.inbox.unread_count
         current = self.table.currentItem()
         if show_tasks and (
@@ -215,12 +215,23 @@ class AgentActivity(SlidingPanel):
             latest = next(key for key in reversed(self._items) if key in self._unread_tasks)
             self.table.setCurrentItem(self._items[latest])
         self._switch(show_tasks or (bool(self._items) and not self.inbox.items.count()))
-        self.present()
+        self.present(origin)
         self._show_content()
+
+    def go_back(self) -> None:
+        if not self.form.isHidden():
+            self.close_form()
+            self.new_task.setFocus()
+            return
+        super().go_back()
 
     def _switch(self, tasks: bool) -> None:
         self.tasks_tab.setChecked(tasks)
         self.events_tab.setChecked(not tasks)
+        # A deliberate visit starts at the latest arrival. Returning from an
+        # editor resumes the same row, even if new events arrived in between.
+        if not tasks and self.inbox.unread_count:
+            self.inbox.items.setCurrentRow(0)
         self.form.hide()
         self._show_content()
 

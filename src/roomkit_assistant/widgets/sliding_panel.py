@@ -15,6 +15,7 @@ from roomkit_assistant.widgets.settings.style import settings_colors
 
 class SlidingPanel(QWidget):
     closed = Signal()
+    resumed = Signal()
 
     def __init__(self, title: str, parent: QWidget, *, from_right: bool = False) -> None:
         super().__init__(parent)
@@ -23,6 +24,7 @@ class SlidingPanel(QWidget):
         self._opening = False
         self._disabled: list[QWidget] = []
         self._return_focus: QWidget | None = None
+        self._trail: list[tuple[SlidingPanel, QWidget]] = []
         self.setObjectName("slidingPanel")
         self.setAttribute(Qt.WA_StyledBackground)
         self.body = QVBoxLayout(self)
@@ -38,7 +40,7 @@ class SlidingPanel(QWidget):
         self._close.setAccessibleName(f"Close {title.lower()}")
         self._close.setToolTip(f"Close {title.lower()}")
         self._close.setCursor(Qt.PointingHandCursor)
-        self._close.clicked.connect(self.dismiss)
+        self._close.clicked.connect(self.go_back)
         header.addWidget(self._close)
         self.body.addLayout(header)
         heading = QLabel(title)
@@ -53,7 +55,7 @@ class SlidingPanel(QWidget):
         self._animation.finished.connect(self._animation_finished)
         shortcut = QShortcut(QKeySequence(Qt.Key_Escape), self)
         shortcut.setContext(Qt.WidgetWithChildrenShortcut)
-        shortcut.activated.connect(self.dismiss)
+        shortcut.activated.connect(self.go_back)
         self.hide()
 
     def present(self, return_focus: QWidget | None = None) -> None:
@@ -61,10 +63,20 @@ class SlidingPanel(QWidget):
             return
         if not self.isHidden():
             self.dismiss(immediate=True)
-        # One overlay at a time, including when a request arrives mid-animation.
+        # Only navigation from inside another panel adds a back step. A tray
+        # shortcut or a direct request from the conversation opens at the root.
         for sibling in self._surface.findChildren(SlidingPanel, options=Qt.FindDirectChildrenOnly):
-            if sibling is not self:
-                sibling.dismiss(immediate=True)
+            if sibling is self or sibling.isHidden():
+                continue
+            if (
+                sibling._opening
+                and return_focus is not None
+                and sibling.isAncestorOf(return_focus)
+            ):
+                sibling._trail.append((sibling, return_focus))
+                self._replace(sibling, self._close)
+                return
+            sibling.dismiss(immediate=True)
         self._return_focus = return_focus or QApplication.focusWidget()
         self._disabled.clear()
         layout = self._surface.layout()
@@ -86,9 +98,38 @@ class SlidingPanel(QWidget):
         self._animation.setEndValue(QPoint(0, 0))
         self._animation.start()
 
+    def _replace(self, current: SlidingPanel, focus: QWidget) -> None:
+        # Swap in place so the conversation never flashes or receives input
+        # between two levels of navigation. Keep the actual list widgets alive.
+        current._animation.stop()
+        current._opening = False
+        current.hide()
+        self._trail, current._trail = current._trail, []
+        self._disabled, current._disabled = current._disabled, []
+        self._return_focus, current._return_focus = current._return_focus, None
+        self._opening = True
+        self.setGeometry(self._surface.rect())
+        self.show()
+        self.raise_()
+        if isValid(focus) and focus.isVisibleTo(self) and focus.isEnabled():
+            focus.setFocus()
+        else:
+            self._close.setFocus()
+
+    def go_back(self) -> None:
+        if not self._trail:
+            self.dismiss()
+            return
+        previous, focus = self._trail.pop()
+        previous._replace(self, focus)
+        previous.resumed.emit()
+        self.closed.emit()
+
     def dismiss(self, *, immediate: bool = False) -> None:
+        """Exit to the conversation, including after a draft or approval action."""
         if self.isHidden():
             return
+        self._trail.clear()
         self._opening = False
         self._animation.stop()
         if immediate:
