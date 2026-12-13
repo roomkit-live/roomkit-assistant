@@ -892,9 +892,13 @@ leaves the reply whole). GPT-Live takes being talked over itself and goes on in 
 turn: the reply's entry ends where the user started speaking, marked, and the words it
 says next come after the user's. A tool called in the middle of a spoken sentence lets
 that sentence end above its row; markdown, whose web and mail addresses open in the browser on a
-click; animated VU meter; a sliding session panel with tools, skills and reported usage. Its tools
-come in sections that open on a click: the app's own by their group in Integrations → Tools, then
-the CLI tools, then each MCP server; a search opens the sections it finds something in. The panel lists the active STT, LLM, TTS, voice, speaking decision and
+click, an animated VU meter and a sliding session panel with reported usage.
+
+**Session details** shows separate totals for **Tools** and **Skills**.
+Tools are grouped by category, CLI or MCP server. Skills are grouped by
+MCP server or under **Local**. Hover over a skill to see its full identifier.
+Search by source, name, identifier or description to open matching groups.
+The panel lists the active STT, LLM, TTS, voice, speaking decision and
 thinker models. Realtime shows integrated audio, separate transcription or delegated
 reasoning when used, and Deepgram's three stages. ElevenLabs agent models managed remotely
 are identified as not reported. Model details come from the resolved backends, including

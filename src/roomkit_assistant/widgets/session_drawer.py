@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant.cli_tools_config import slugify_tool_name
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme_live import bind_theme
 from roomkit_assistant.widgets.buttons import KeyboardButton
@@ -148,10 +149,12 @@ class _Group(QWidget):
     """A section of the catalogue that opens and closes: its title and how many
     it holds, then its entries.  Closed, a search still shows its matches."""
 
-    def __init__(self, key: str, title: str, count: int) -> None:
+    def __init__(self, kind: str, title: str, count: int) -> None:
         super().__init__()
         self.setObjectName("sessionGroup")
-        self.key = key
+        self.kind = kind
+        self.key = f"{kind}:{title}"
+        self.query = title.casefold()
         self.rows: list[_Entry] = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -254,7 +257,7 @@ class SessionDrawer(SlidingPanel):
         self._catalogue.setSpacing(14)
         layout.addLayout(self._catalogue)
         self._groups: list[tuple[_Group, list[_Entry]]] = []
-        self._tools_heading: QLabel | None = None
+        self._headings: dict[str, QLabel] = {}
         self._empty = _label("No tools or skills in this session.")
         self._empty.setContentsMargins(10, 10, 10, 10)
         layout.addWidget(self._empty)
@@ -308,67 +311,73 @@ class SessionDrawer(SlidingPanel):
         failed = info.get("failed_servers", [])
         self._unavailable.setText("Unavailable integrations: " + ", ".join(failed))
         self._unavailable.setVisible(bool(failed))
+        self._set_catalogue(info)
+
+    def _set_catalogue(self, info: dict) -> None:
         expanded = {
-            row.toggle.toolTip()
-            for _, rows in self._groups
+            (group.key, row.toggle.toolTip())
+            for group, rows in self._groups
             for row in rows
             if row.toggle.isChecked()
         }
         opened = {group.key for group, _ in self._groups if group.header.isChecked()}
         self._clear_catalogue()
-        sections: list[tuple[str, str, list[dict]]] = []
-        tools = info.get("tools", [])
-        # Tools by where they come from: the app's own by their group in
-        # Integrations → Tools, then CLI tools, then each MCP server.
-        by_group: dict[str, list[dict]] = {}
-        for entry in tools:
-            by_group.setdefault(entry.get("group") or "Other tools", []).append(entry)
-        for source, entries in by_group.items():
-            sections.append((f"tools:{source}", source, entries))
-        for key, name in (("skills", "Skills"), ("agent", "Assistant behavior")):
-            if info.get(key):
-                sections.append((key, name, info[key]))
-        if tools:
-            heading = self._section(f"Tools · {len(tools)}")
+        tools: dict[str, list[dict]] = {}
+        for entry in info.get("tools", []):
+            tools.setdefault(entry.get("group") or "Other tools", []).append(entry)
+        # Older saved sessions have only the qualified skill name. Reuse the
+        # server's tool group when available, without querying a live server.
+        publishers = {slugify_tool_name(name): name for name in tools}
+        skills: dict[str, list[dict]] = {}
+        for entry in info.get("skills", []):
+            label, _, path = entry.get("name", "").partition(":")
+            source = entry.get("group") or (publishers.get(label, label) if path else "Local")
+            skills.setdefault(source, []).append(entry)
+        sections = [("tools", "Tools", tools), ("skills", "Skills", skills)]
+        if info.get("agent"):
+            sections.append(("agent", "Agent", {"Assistant behavior": info["agent"]}))
+        only_group = sum(len(groups) for _, _, groups in sections) == 1
+        for kind, title, groups in sections:
+            if not groups:
+                continue
+            heading = self._section(f"{title} · {len(info[kind])}" if kind != "agent" else title)
             heading.setProperty("sessionGroupHeading", True)
             self._catalogue.addWidget(heading)
-            self._tools_heading = heading
-        for key, name, entries in sections:
-            group = _Group(key, name, len(entries))
-            for entry in entries:
-                entry_name = entry.get("name", "")
-                row = _Entry(
-                    entry_name,
-                    entry.get("description", ""),
-                    title=tool_title(entry_name) if key.startswith("tools:") else None,
-                )
-                row.toggle.setChecked(entry_name in expanded)
-                group.add(row)
-            # A section opens by default when it is the session's only one.
-            group.header.setChecked(key in opened or len(sections) == 1)
-            group.show_body()
-            self._catalogue.addWidget(group)
-            self._groups.append((group, group.rows))
+            self._headings[kind] = heading
+            for source, entries in groups.items():
+                group = _Group(kind, source, len(entries))
+                for entry in entries:
+                    name = entry.get("name", "")
+                    display = name
+                    if kind == "tools":
+                        display = tool_title(name)
+                    elif kind == "skills":
+                        display = name.partition(":")[2] or name
+                    row = _Entry(name, entry.get("description", ""), title=display)
+                    row.toggle.setChecked((group.key, name) in expanded)
+                    group.add(row)
+                group.header.setChecked(group.key in opened or only_group)
+                group.show_body()
+                self._catalogue.addWidget(group)
+                self._groups.append((group, group.rows))
         self._filter()
 
     def _filter(self) -> None:
         query = self._search.text().strip().casefold()
         self._overview.setVisible(not query)
-        found = 0
-        tools_found = 0
+        found: set[str] = set()
         for group, rows in self._groups:
             matches = 0
             for row in rows:
-                match = not query or query in row.query
+                match = not query or query in group.query or query in row.query
                 row.setVisible(match)
                 matches += match
             group.setVisible(bool(matches))
             group.show_body(searching=bool(query) and bool(matches))
-            found += matches
-            if group.key.startswith("tools:"):
-                tools_found += matches
-        if self._tools_heading is not None:
-            self._tools_heading.setVisible(bool(tools_found))
+            if matches:
+                found.add(group.kind)
+        for kind, heading in self._headings.items():
+            heading.setVisible(kind in found)
         self._empty.setText(
             "No matching tools or skills." if query else "No tools or skills in this session."
         )
@@ -414,7 +423,7 @@ class SessionDrawer(SlidingPanel):
 
     def _clear_catalogue(self) -> None:
         self._groups.clear()
-        self._tools_heading = None
+        self._headings.clear()
         while self._catalogue.count():
             item = self._catalogue.takeAt(0)
             if item is not None and (widget := item.widget()) is not None:

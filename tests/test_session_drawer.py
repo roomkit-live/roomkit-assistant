@@ -277,7 +277,7 @@ def test_tools_open_by_section_and_a_search_opens_the_sections_it_finds(live_win
     assert groups[2].count.width() > 0
     assert title.geometry().right() < groups[2].count.geometry().left()
     assert groups[2].count.geometry().right() < groups[2].arrow.geometry().left()
-    assert drawer._tools_heading.text().endswith("50")
+    assert drawer._headings["tools"].text() == "Tools · 50"
     assert all(g.body.isHidden() for g in groups)
     QTest.keyClick(groups[0].header, Qt.Key_Space)
     assert not groups[0].body.isHidden()
@@ -301,3 +301,56 @@ def test_tools_without_a_section_open_as_the_only_one(live_window, qtbot):
     ((group, rows),) = drawer._groups
     assert group.key == "tools:Other tools"
     assert not group.body.isHidden() and len(rows) == 1
+
+
+def test_skills_have_their_own_sources_counts_and_search(live_window, qtbot):
+    drawer = _open(live_window, qtbot)
+    info = {
+        "tools": [{"name": "map", "group": "Donjon et Dragon"}],
+        "skills": [
+            {"name": "map", "description": "Read a map"},
+            {"name": "dnd:dnd-battle-map", "group": "Donjon et Dragon"},
+            {"name": "dnd:dnd-monsters", "group": "Donjon et Dragon", "description": "Bestiary"},
+        ],
+        "agent": [{"name": "Voice: turn taking"}],
+    }
+    live_window._engine.session_info.emit(info)
+    tools, skills, agent = drawer._headings.values()
+    assert tools.text() == "Tools · 1" and skills.text() == "Skills · 3"
+    (tool, _), (local, _), (server, rows), (behavior, _) = drawer._groups
+    assert local.key == "skills:Local" and local.count.text() == "1"
+    assert server.key == "skills:Donjon et Dragon" and server.count.text() == "2"
+    assert drawer._catalogue.indexOf(tool) < drawer._catalogue.indexOf(skills)
+    assert drawer._catalogue.indexOf(skills) < drawer._catalogue.indexOf(local)
+    assert rows[0].toggle.accessibleName() == "dnd-battle-map"
+    assert rows[0].toggle.toolTip() == "dnd:dnd-battle-map"
+    assert behavior.rows[0].toggle.accessibleName() == "Voice: turn taking"
+    for query in ("bestiary", "dnd:dnd-monsters"):
+        drawer._search.setText(query)
+        assert tools.isHidden() and agent.isHidden() and skills.isVisible()
+        assert server.body.isVisible() and rows[0].isHidden() and rows[1].isVisible()
+    drawer._search.setText("donjon et dragon")
+    assert tools.isVisible() and skills.isVisible() and local.isHidden()
+    drawer._search.clear()
+    local.header.click()
+    local.rows[0].toggle.click()
+    live_window._engine.session_info.emit(info)
+    (tool, _), (local, _), *_ = drawer._groups
+    assert local.body.isVisible() and local.rows[0].description.isVisible()
+    assert tool.body.isHidden() and not tool.rows[0].toggle.isChecked()
+    drawer._search.setText("missing")
+    assert all(h.isHidden() for h in drawer._headings.values()) and drawer._empty.isVisible()
+
+
+def test_saved_skills_with_only_qualified_names(live_window, qtbot):
+    drawer = live_window._session_drawer
+    skill = {"name": "donjon_et_dragon:dnd-game-master"}
+    drawer.show_saved(
+        {"info": {"tools": [{"name": "roll", "group": "Donjon et Dragon"}], "skills": [skill]}}
+    )
+    assert drawer._groups[-1][0].key == "skills:Donjon et Dragon"
+    drawer.show_saved({"info": {"skills": [skill]}})
+    assert list(drawer._headings) == ["skills"]
+    ((group, rows),) = drawer._groups
+    assert group.key == "skills:donjon_et_dragon" and not group.body.isHidden()
+    assert rows[0].toggle.accessibleName() == "dnd-game-master"

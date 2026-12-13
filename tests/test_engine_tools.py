@@ -120,11 +120,18 @@ def test_session_info_reports_tools_skills_and_failed_servers(qapp):
 
     engine = Engine()
     engine._mcp = SimpleNamespace(
-        failed_servers=["broken"], get_tool_server=lambda name: "Clock" if name == "now" else None
+        failed_servers=["broken"],
+        get_tool_server=lambda name: "Clock" if name == "now" else None,
+        skill_servers=lambda: [SimpleNamespace(label="tabletop_2", name="Tabletop!")],
     )
     engine._attitude_name = "Pirate"
     skills = SimpleNamespace(
-        skill_count=1, all_metadata=lambda: [SimpleNamespace(name="pdf", description="Read PDFs")]
+        skill_count=2,
+        has_served=True,
+        all_metadata=lambda: [
+            SimpleNamespace(name="pdf", description="Read PDFs"),
+            SimpleNamespace(name="tabletop_2:map", description="Plan a map"),
+        ],
     )
     infos, attitudes = [], []
     engine.session_info.connect(infos.append)
@@ -161,7 +168,10 @@ def test_session_info_reports_tools_skills_and_failed_servers(qapp):
                 }
             ],
             "tools": [{"name": "now", "description": "Time.", "group": "Clock"}],
-            "skills": [{"name": "pdf", "description": "Read PDFs"}],
+            "skills": [
+                {"name": "pdf", "description": "Read PDFs"},
+                {"name": "tabletop_2:map", "description": "Plan a map", "group": "Tabletop!"},
+            ],
             "failed_servers": ["broken"],
         }
     ]

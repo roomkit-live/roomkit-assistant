@@ -772,10 +772,17 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         and the attitude."""
         skill_info: list[dict] = []
         if skills_registry and skills_registry.skill_count > 0:
-            skill_info = [
-                {"name": m.name, "description": m.description}
-                for m in skills_registry.all_metadata()
-            ]
+            # Keep the publisher's display name in the saved session, including
+            # for servers that publish skills without any tools.
+            publishers = {}
+            if self._mcp and getattr(skills_registry, "has_served", False):
+                publishers = {s.label: s.name for s in self._mcp.skill_servers()}
+            for skill in skills_registry.all_metadata():
+                entry = {"name": skill.name, "description": skill.description}
+                label, _, path = skill.name.partition(":")
+                if path and label in publishers:
+                    entry["group"] = publishers[label]
+                skill_info.append(entry)
         if self._images is not None:
             models = [
                 *models,
