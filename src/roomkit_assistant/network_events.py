@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
+import errno
+import logging
 import re
+import sys
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import roomkit_tools
 from roomkit.models import EventReport, InboundMessage, TextContent
 from roomkit.sources import SourceProvider
-from roomkit_tools import reported_events
+from roomkit_tools import ToolIOError, reported_events
 
 from roomkit_assistant.desktop_events import summary
 
@@ -18,6 +24,9 @@ SOURCE = "network-arrivals"
 NOTICE = "A new device appeared on your local network."
 RETURN_NOTICE = "A device returned to your local network."
 _stream = getattr(roomkit_tools, "NetworkEventSource", None)
+logger = logging.getLogger(__name__)
+_INITIAL_RETRY = 5
+_MAX_RETRY = 60
 
 _THREAD_LABELS = {
     "_meshcop._udp": "Thread border router (smart home)",
@@ -27,6 +36,57 @@ _THREAD_LABELS = {
 
 def available() -> bool:
     return _stream is not None
+
+
+def _network_hint(code: int | None) -> str:
+    if code in (errno.EACCES, errno.EPERM):
+        problem = "Network access was denied."
+    elif code in (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EADDRNOTAVAIL):
+        problem = "Cannot reach the local network."
+    else:
+        problem = "Device discovery is unavailable."
+    if sys.platform == "darwin":
+        return (
+            f"{problem} Check Wi-Fi or Ethernet and Privacy & Security → Local Network. Retrying…"
+        )
+    return f"{problem} Check your connection and local network permissions. Retrying…"
+
+
+async def _open_network(
+    create: Callable[[], Awaitable[Any]], notify: Callable[[str, str], None] | None
+) -> Any:
+    """Stay CONNECTING until a real baseline exists. Detach cancels this wait."""
+    delay = _INITIAL_RETRY
+    warned = False
+    previous = None
+    while True:
+        try:
+            stream = await create()
+        except ToolIOError as exc:
+            # Older wheels expose only the exception type. Never log arbitrary
+            # exception contents or send diagnostics through the event channel.
+            code = getattr(exc, "errno", None)
+            if not warned or previous != code:
+                reason = (
+                    errno.errorcode.get(code, "unknown") if isinstance(code, int) else "unknown"
+                )
+                logger.warning(
+                    "Device discovery unavailable (%s, errno=%s). Retrying in %ds",
+                    reason,
+                    code,
+                    delay,
+                )
+            if not warned and notify is not None:
+                notify("Local network", _network_hint(code))
+            warned = True
+            previous = code
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, _MAX_RETRY)
+        else:
+            logger.info(
+                "Device discovery %s with a fresh baseline", "resumed" if warned else "ready"
+            )
+            return stream
 
 
 def _services(device: dict[str, Any]) -> list[str]:
@@ -53,10 +113,12 @@ class DeviceWatch:
     share_model: bool = False
     share_services: bool = False
 
-    def __call__(self) -> SourceProvider:
+    def __call__(self, *, notify: Callable[[str, str], None] | None = None) -> SourceProvider:
         if _stream is None:
             raise RuntimeError("Network observations are unavailable")
-        return reported_events(SOURCE, _stream.create, to_message=self._arrival)
+        return reported_events(
+            SOURCE, partial(_open_network, _stream.create, notify), to_message=self._arrival
+        )
 
     def task_summary(self, labels: dict[str, Any]) -> str:
         """Explain the selected clues, including why a task got only an alert."""

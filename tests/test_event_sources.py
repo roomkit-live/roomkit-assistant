@@ -1,6 +1,9 @@
 """Real local folder streams and RoomKit, with no audio devices or model requests."""
 
 import asyncio
+import errno
+import logging
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import Qt
@@ -369,6 +372,98 @@ async def test_removing_a_reminder_stops_just_that_source(window):
     assert set(kit.list_sources()) == {"schedule-two"}
     await sources.stop()
     assert not kit.list_sources()
+
+
+async def test_device_discovery_waits_for_baseline_and_recovers_once(window, monkeypatch, caplog):
+    from roomkit_assistant import network_events as network
+
+    pauses = []
+    resume = asyncio.Event()
+
+    async def pause(seconds):
+        pauses.append(seconds)
+        if len(pauses) == 6:
+            await resume.wait()
+
+    class Devices:
+        @classmethod
+        async def create(cls):
+            if not resume.is_set():
+                error = network.ToolIOError("private system diagnostic")
+                error.errno = errno.EACCES
+                raise error
+            return cls()
+
+        async def __aiter__(self):
+            yield {"kind": "device_appeared", "device": {"name": "Printer"}}
+            await asyncio.Event().wait()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(network, "_stream", Devices)
+    monkeypatch.setattr(network, "asyncio", SimpleNamespace(sleep=pause))
+    caplog.set_level(logging.INFO, logger=network.__name__)
+    alerts = []
+    sources = window.event_sources
+    sources.notification.connect(lambda *args: alerts.append(args))
+    kit = await window._engine.event_kit()
+    save_settings({"network_events": True, "network_events_mode": "notify"})
+    sources.start()
+    await sources.sync()
+    await until(lambda: len(pauses) == 6)
+    assert pauses == [5, 10, 20, 40, 60, 60]
+    assert kit.list_sources()[network.SOURCE] == SourceStatus.CONNECTING
+    assert len(alerts) == 1 and "denied" in alerts[0][1]
+    assert caplog.text.count("Device discovery unavailable") == 1
+    assert "EACCES" in caplog.text and "private system diagnostic" not in caplog.text
+    assert "Source network-arrivals failed" not in caplog.text
+    resume.set()
+    await until(lambda: len(alerts) == 2)
+    assert alerts[1] == ("New device", network.NOTICE)
+    assert kit.list_sources()[network.SOURCE] == SourceStatus.CONNECTED
+    assert "fresh baseline" in caplog.text
+
+
+async def test_device_discovery_detach_cancels_wait_with_older_tools(window, monkeypatch):
+    from roomkit_assistant import network_events as network
+
+    cancelled = asyncio.Event()
+
+    async def pause(seconds):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    async def unavailable():
+        raise network.ToolIOError("Unable to send a discovery query")
+
+    monkeypatch.setattr(network, "_stream", SimpleNamespace(create=unavailable))
+    monkeypatch.setattr(network, "asyncio", SimpleNamespace(sleep=pause))
+    sources = window.event_sources
+    alerts = []
+    sources.notification.connect(lambda *args: alerts.append(args))
+    kit = await window._engine.event_kit()
+    save_settings({"network_events": True, "network_events_mode": "notify"})
+    sources.start()
+    await sources.sync()
+    await until(lambda: len(alerts) == 1)
+    assert "unavailable" in alerts[0][1]
+    save_settings({"network_events": False})
+    sources.apply()
+    await sources.sync()
+    assert cancelled.is_set() and not kit.list_sources()
+
+
+async def test_device_discovery_only_retries_io_errors():
+    from roomkit_assistant import network_events as network
+
+    async def invalid():
+        raise ValueError("invalid limits")
+
+    with pytest.raises(ValueError, match="invalid limits"):
+        await network._open_network(invalid, None)
 
 
 @pytest.mark.parametrize("include_returns", [False, True])

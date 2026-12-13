@@ -307,9 +307,15 @@ class EventSources(QObject):
             if channel in self._attached or not self._running or rule not in self._rules:
                 continue
             try:
+                factory = rule.open_source
+                source = (
+                    factory(notify=self.notification.emit)
+                    if isinstance(factory, network.DeviceWatch)
+                    else factory()
+                )
                 await self._kit.attach_source(
                     channel,
-                    rule.open_source(),
+                    source,
                     delivery=partial(self._route, rule, session, self._kit),
                 )
                 self._attached[channel] = (rule, session)

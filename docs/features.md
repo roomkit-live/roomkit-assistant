@@ -667,6 +667,14 @@ which devices are already present. These devices do not trigger an arrival.
 It keeps no device inventory across restarts. The system may ask for local network access.
 Turn the setting off before joining a network you do not want to monitor.
 
+If the first network check cannot open or send a discovery request, RoomKit
+shows one local warning and retries after 5, 10, 20, 40 and then every 60 seconds.
+The first successful check establishes which devices are already present.
+It does not trigger tasks for devices that arrived during the outage.
+Turning off the rule cancels the wait. On macOS, check **System Settings →
+Privacy & Security → Local Network** for the app or terminal that launched it.
+The local log records the system error number when available.
+
 To include devices that come back, choose **Automations → Edit** on the
 device rule and turn on **Include returning devices**. The same action runs
 for each new arrival and each detected return on the network. Departures
