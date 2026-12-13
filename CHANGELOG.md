@@ -17,8 +17,10 @@ Each released section is the source for that version's GitHub release notes.
   report recent actions, shared plan steps and pending coding approvals
   in text or Live without interrupting the worker.
 - **Phone** lets you approve outbound SIP calls from personal conversations.
-  The agent uses your Conversation voice, follows configurable instructions
-  and returns the recipient's reply. Set a call time limit, allow DTMF or
+  Pick an agent profile at confirmation or use your Conversation voice.
+  GPT-Live can prepare the greeting while the phone rings. Call reports
+  include the recipient's reply and any verified availability or callback
+  quotes. Set a call time limit, allow DTMF or
   enable separately approved blind transfers. This preview needs the matching
   RoomKit and roomkit-tools checkouts described in the README.
 - **Automations → Run a task** runs written instructions when a download

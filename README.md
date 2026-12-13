@@ -203,28 +203,46 @@ international number starting with `+` also works. Approving a call uses the
 configured trunk. A blind transfer asks for separate approval and requires
 SIP REFER and NOTIFY. Turn off menu keys or transfers individually if unneeded.
 
-The phone agent uses the **Conversation** voice selection, including for
-requests from text chat. It gets its own Realtime or Voice Channel session
-with the mission and enabled call controls. **Phone agent instructions**
-sets the introduction and callback policy for all calls (up to 2,000 characters).
-For example, ask it to introduce itself as your AI voice assistant and offer
-to relay callback requests. Avoid putting secrets in these instructions.
+By default, **Phone agent → Conversation** follows your Realtime or Voice
+Channel settings, including for requests from text chat. The phone agent
+gets a separate session with the mission and enabled call controls.
+Use **New…** to copy the selected profile. Give it a name and edit its
+instructions (up to 2,000 characters). For example, ask it to introduce
+itself as your AI assistant and offer to relay callback requests.
+Keep credentials and private information out of the instructions.
+
+A profile can follow Conversation or select a model and voice for OpenAI
+GPT-Live, OpenAI Realtime, Gemini Live or Grok. It uses your existing provider
+credentials. The selected profile becomes the default for new conversations.
+When approving a call you can pick a different profile just for that call.
 
 With GPT-Live, approval starts the model connection alongside SIP dialing.
 The model receives the mission during ringing and the provider may charge
-for that time even on unanswered calls. The greeting instruction and
-the audio connection wait for pickup. The call uses adaptive inbound playout
+for that time even on unanswered calls. **Prepare the GPT-Live greeting
+while ringing** is on by default in **Advanced settings**. Audio stays
+local until pickup. If pickup comes first, the model gets its cue as soon
+as the voice session starts. Turning this off delays the cue until pickup
+and keeps the early connection. The call uses adaptive inbound playout
 and a local 220 ms outbound buffer to smooth irregular model delivery.
-Check the logs for `preconnected=True`, `answer_to_ready_ms` (voice channel
+Check the logs for `preconnected=True`, `greeting_buffered=True` (active
+audio ready at pickup), `answer_to_ready_ms` (voice channel
 ready) and `answer_to_audio_ms` (first active audio sent to the trunk).
 Both durations start at the SIP answer. They exclude downstream network
 and handset delays.
 
-The phone agent can return a verified quote or hang up the current line.
-If the recipient hangs up first or the deadline expires, the parent conversation
-receives any available quote or recent recipient speech (up to 16 final turns
-and 4,096 UTF-8 bytes). This excerpt may be saved in conversation history.
-The parent uses it to explain the result, including any missing details.
+The phone agent can quote the recipient's last complete turn or hang up
+the current line. If the quote is missing, partial or followed by a correction,
+the parent conversation gets recent recipient speech in order (up to 16 final
+turns and 4,096 UTF-8 bytes). This also works when the recipient hangs up
+first or the deadline expires. This excerpt may be saved in conversation
+history. The parent uses it to explain the result and any missing details.
+
+The `call_ended` report and subsequent status queries include the mission,
+agent profile, connection status, connected duration, ending reason, recipient
+turn count and reply source. The agent can also supply `availability` and
+`callback_request` as complete recipient quotes. Assistant checks the wording
+against final transcripts. Empty fields mean unconfirmed. Check the reply
+for context. A request for a callback never schedules a call on its own.
 
 One call can run at a time in that session, with 30 seconds to answer.
 **Maximum call duration** limits the connected call to 120 seconds by

@@ -1,6 +1,7 @@
 """Scripted models, real phone tools and loopback-only SIP endpoints."""
 
 import asyncio
+import json
 import secrets
 import socket
 from contextlib import ExitStack
@@ -76,6 +77,8 @@ async def wait_for(check):
 async def test_phone_call_returns_to_original_session(engine, mode, live, ending, monkeypatch):
     pytest.importorskip("aiosipua")
     pytest.importorskip("roomkit_tools.roomkit_telephony")
+    from roomkit.core.exceptions import ToolRefusedError
+    from roomkit.tools.context import ToolCallContext, tool_turn_context
     from roomkit.voice.backends import SIPVoiceBackend
 
     callee, second = ports()
@@ -127,6 +130,20 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
     )
     if not live:
         settings["phone_codec"] = codec  # Voice cases exercise the default G722.
+    use_profile = not live and mode == "realtime" and ending == "quote"
+    if use_profile:
+        settings["provider"] = "gemini"
+        settings["phone_profiles"] = json.dumps(
+            [
+                {
+                    "name": "Agenda",
+                    "provider": "openai",
+                    "model": "gpt-realtime-2.1",
+                    "voice": "echo",
+                    "instructions": "Agent de rendez-vous.",
+                }
+            ]
+        )
     save_settings(settings)
     request = AIToolCall(
         id="start",
@@ -142,6 +159,8 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
         ],
     )
     approval = AsyncMock(return_value=True)
+    if use_profile:
+        approval.side_effect = lambda action, dest, goal, profiles: profiles[1]
     monkeypatch.setattr(phone_tools, "confirm", approval)
     monkeypatch.setattr("roomkit_assistant.text_chat.is_available", lambda _: True)
     monkeypatch.setattr("roomkit_assistant.engine_text.create_ai_provider", lambda *a, **k: model)
@@ -238,7 +257,14 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
             config = next(c.args for c in provider.calls if c.method == "connect")
             assert builder.call_args.args[0] == "openai"
             assert "PRIVATE DESKTOP PROMPT" not in config["system_prompt"]
-            assert settings["phone_instructions"] in config["system_prompt"]
+            if use_profile:
+                assert "Agent de rendez-vous." in config["system_prompt"]
+                assert settings["phone_instructions"] not in config["system_prompt"]
+                assert builder.call_args.args[1]["openai_voice"] == "echo"
+                assert builder.call_args.args[1]["openai_model"] == "gpt-realtime-2.1"
+                assert settings["provider"] == "gemini"
+            else:
+                assert settings["phone_instructions"] in config["system_prompt"]
             assert "telephony_hangup" in builder.call_args.kwargs["backend_instructions"]
             assert any(
                 "telephony_hangup" in line for line in builder.call_args.kwargs["backend_tools"]
@@ -274,7 +300,10 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
             await provider.simulate_transcription(agent, REPLY, role="user")
             if ending == "quote":
                 await provider.simulate_tool_call(
-                    agent, "finish", "finish_phone_call", {"answer": REPLY}
+                    agent,
+                    "finish",
+                    "finish_phone_call",
+                    {"answer": REPLY, "availability": [REPLY]},
                 )
             elif ending == "agent":
                 await provider.simulate_tool_call(agent, "stop", "telephony_hangup", {})
@@ -328,6 +357,26 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
             assert "recipient_transcript" in report and ending in report
         assert phone.backend._active is None
         stored = next(iter(phone.backend._calls.values()))
+
+        async def get_report(actor):
+            ctx = ToolCallContext(room_id=phone.room, channel_id=actor, tool_call_id="status")
+            with tool_turn_context(room_id=phone.room, call=ctx):
+                return json.loads(
+                    await phone.call("telephony_get_call_status", {"call_id": stored.id})
+                )
+
+        with pytest.raises(ToolRefusedError, match="Unknown call"):
+            await get_report("other-agent")
+        summary = await get_report(stored.owner.caller_id)
+        assert not phone.endings
+        assert summary["connected"] is True
+        assert summary["duration_seconds"] >= 0
+        assert summary["profile"] == ("Agenda" if use_profile else "Conversation")
+        assert summary["recipient_turns"] >= 1
+        assert summary["goal"] == request.arguments["goal"]
+        if mode == "realtime" and ending == "quote":
+            assert summary["availability"] == [REPLY]
+        assert summary["callback_request"] is None
         assert stored.status == "completed" and REPLY in stored.reply
         if ending == "quote":
             assert stored.reply == REPLY
@@ -385,6 +434,43 @@ async def test_declined_or_revoked_call_never_opens_a_line(engine, monkeypatch, 
         )
     line.assert_not_called()
     assert phone.backend._active is None
+    assert not phone.endings
+
+
+async def test_line_setup_failure_reports_approved_mission(engine, monkeypatch):
+    pytest.importorskip("aiosipua")
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
+    from roomkit_tools import TelephonyScope
+
+    settings = dict(
+        phone_enabled=True,
+        phone_host=LOCAL,
+        phone_port="5060",
+        phone_codec="PCMU",
+        phone_user="home",
+        phone_contacts="Marie=101",
+        phone_profiles='[{"name":"Agenda"}]',
+        phone_profile="Agenda",
+    )
+    save_settings(settings)
+    monkeypatch.setattr(phone_tools, "confirm", AsyncMock(return_value=True))
+    engine._phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    monkeypatch.setattr(phone.backend, "_line", AsyncMock(side_effect=OSError("No route")))
+    engine._session_kit = Mock()
+    engine._session_kit.kit.deliver = AsyncMock(return_value=Mock(status="sent"))
+    scope = TelephonyScope(engine._room_id, "ai", "request")
+    try:
+        receipt = await phone.backend.dial(
+            scope, contact="Marie", phone_number=None, goal="Ask when she is free"
+        )
+        await wait_for(lambda: receipt["call_id"] in phone._results)
+        report = json.loads(phone._results[receipt["call_id"]])
+        assert report["status"] == "failed" and report["ended_by"] == "error"
+        assert report["goal"] == "Ask when she is free" and report["profile"] == "Agenda"
+        assert report["reply"] is None and not phone.endings
+    finally:
+        engine._session_kit = None
+        await phone.close()
 
 
 async def test_phone_agent_requires_recipient_words_and_cannot_use_desktop():
@@ -446,11 +532,13 @@ async def test_bad_line_settings_never_start_sip(engine, monkeypatch):
             phone_tools.PhoneTools(engine, {**settings, **invalid}, frozenset())
 
 
-@pytest.mark.parametrize("result", ["answered", "instant", "busy", "cancelled", "provider_failed"])
+@pytest.mark.parametrize(
+    "result",
+    ["answered", "instant", "late_audio", "disabled", "busy", "cancelled", "provider_failed"],
+)
 async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog, result):
     """Real GPT-Live adapter, local WebSocket and SIP peers, no model service."""
     import base64
-    import json
 
     import websockets
 
@@ -512,7 +600,7 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
     async def delay_answer(call):
         ringing.set()
         await answer.wait()
-        return None if result in ("answered", "instant") else (486, "Busy Here")
+        return (486, "Busy Here") if result == "busy" else None
 
     peer.set_invite_filter(delay_answer)
     settings = dict(
@@ -525,6 +613,7 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
         phone_user="home",
         phone_contacts="Marie=101",
         phone_instructions="Présente-toi comme l’assistant vocal de Sylvain.",
+        phone_prepare_greeting=result != "disabled",
     )
     save_settings({"phone_enabled": True})
     engine._session_settings = settings
@@ -571,7 +660,7 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
                     assert not connected.done()
                     return
                 assert not connected.done()
-                assert events == ["session.start"]
+                assert events[0] == "session.start"
                 if result == "instant":
                     answer.set()
                     remote = await connected
@@ -587,7 +676,20 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
                     await ready.wait()
                     # An always-on provider may stream silence before pickup.
                     await output(ws, bytes(4800))
+                    if result != "disabled":
+                        await wait_for(lambda: "session.instructions.append" in events)
+                        if result != "late_audio":
+                            await output(ws, b"\x00\x20" * 7200)
+                            await wait_for(lambda: "response_start" in caplog.text)
+                            if result == "answered":
+                                await wait_for(lambda: "response_end" in caplog.text)
+                                # More idle frames than the startup journal can hold.
+                                for _ in range(550):
+                                    await output(ws, bytes(960))
+                    else:
+                        assert events == ["session.start"]
                     await (await ws.ping())
+                    assert not received and "session.input_audio.append" not in events
                     if result == "cancelled":
                         await phone.backend.hangup(
                             TelephonyScope(engine._room_id, "ai", "stop"),
@@ -598,11 +700,16 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
                 if result in ("busy", "cancelled"):
                     assert (await report)["status"] == result
                     await ws.wait_closed()
-                    assert events == ["session.start", "session.close"]
+                    assert events == [
+                        "session.start",
+                        "session.instructions.append",
+                        "session.close",
+                    ]
                     assert not connected.done()
                     return
                 remote = await connected
                 await wait_for(lambda: "session.instructions.append" in events)
+                await wait_for(lambda: "Phone GPT-Live ready:" in caplog.text)
                 assert events.count("session.instructions.append") == 1
                 assert "session.commentary.append" not in events
                 assert f"preconnected={result != 'instant'}" in caplog.text
@@ -617,8 +724,11 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
                     "telephony_send_dtmf",
                     "telephony_blind_transfer",
                 }
-                await output(ws, b"\x00\x20" * 7200)
+                if result != "answered":
+                    await output(ws, b"\x00\x20" * 7200)
                 await wait_for(lambda: len(received) >= 5)
+                assert f"greeting_buffered={result == 'answered'}" in caplog.text
+                assert events.count("session.instructions.append") == 1
                 assert "answer_to_audio_ms=" in caplog.text
                 assert pcm16_has_activity(received[0])
                 if result != "instant":
@@ -645,3 +755,114 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
             ringing.set()
             await phone.close()
             await peer.close()
+
+
+async def test_owner_can_switch_profile_for_one_call(qapp):
+    from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox
+
+    from roomkit_assistant.phone_profiles import PhoneProfile
+
+    agents = (
+        PhoneProfile(),
+        PhoneProfile("Agenda", "openai_live", "gpt-live-1.1", "marin", "Ask about a meeting"),
+    )
+    decision = asyncio.create_task(phone_tools.confirm("dial", "101", "Ask Marie", agents))
+    await asyncio.sleep(0)
+    box = next(
+        w
+        for w in qapp.topLevelWidgets()
+        if isinstance(w, QDialog) and w.isVisible() and w.windowTitle() == "Make phone call"
+    )
+    chooser = box.findChild(QComboBox, "phone_call_profile")
+    assert chooser.currentIndex() == 0
+    chooser.setCurrentIndex(1)
+    actions = box.findChild(QDialogButtonBox)
+    assert actions.button(QDialogButtonBox.StandardButton.Cancel).isDefault()
+    actions.button(QDialogButtonBox.StandardButton.Ok).click()
+    assert await decision == agents[1]
+
+
+def test_profile_cannot_override_line_or_secrets_and_does_not_mutate_conversation():
+    from roomkit_assistant.phone_profiles import selected_profile
+
+    row = {"name": "Agenda", "provider": "openai_live", "model": "gpt-live-1.1", "voice": "marin"}
+    original = dict(provider="openai", conversation_mode="voice_channel", phone_host=LOCAL)
+    settings = {"phone_profile": "Agenda", "phone_profiles": json.dumps([row])}
+    applied = selected_profile(settings).apply(original)
+    assert original["provider"] == "openai" and original["conversation_mode"] == "voice_channel"
+    assert applied["provider"] == "openai_live" and applied["conversation_mode"] == "realtime"
+    assert applied["openai_live_voice"] == "marin"
+    assert applied["openai_live_model"] == "gpt-live-1.1"
+    assert selected_profile({}).apply(original) == original
+    for change in ({"phone_host": "another"}, {"openai_api_key": "x"}, {"provider": "unknown"}):
+        settings["phone_profiles"] = json.dumps([{**row, **change}])
+        with pytest.raises(ValueError):
+            selected_profile(settings)
+
+
+async def test_structured_fields_require_whole_recipient_turns():
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
+    from roomkit.core.exceptions import ToolRefusedError
+    from roomkit_tools import TelephonyScope
+
+    phone = Mock(tools={}, endings={})
+    agent = phone_voice._Mission(phone, TelephonyScope("r", "a", "q"), "call")
+    time = "Pas vendredi. Seulement samedi matin."
+    callback = "Pouvez-vous me rappeler ?"
+    agent.record(time)
+    agent.record(callback)
+    for bad in (
+        {"availability": ["vendredi."]},
+        {"availability": ["Dimanche à 14h."]},
+        {"callback_request": "Appelez le bureau"},
+        {"availability": [time], "callback_request": True},
+    ):
+        with pytest.raises(ToolRefusedError):
+            await agent.serve("finish_phone_call", bad)
+        assert not agent.done.done() and agent.availability == []
+    await agent.serve(
+        "finish_phone_call", {"availability": [time.lower(), time], "callback_request": callback}
+    )
+    reply = agent.outcome("agent")
+    result = phone_tools.call_report(
+        {"call_id": "call", "status": "completed", "reply": reply}, phone.endings[agent.scope]
+    )
+    assert result["availability"] == [time]
+    assert result["callback_request"] == callback
+    assert result["recipient_turns"] == 2
+    assert result["reply_source"] == "recipient_transcript"
+
+
+@pytest.mark.parametrize("quote", ["vendredi", "Je suis libre vendredi."])
+async def test_report_preserves_later_corrections_and_negations(quote):
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
+    from roomkit_tools import TelephonyScope
+
+    scope = TelephonyScope("r", "a", "q")
+    phone = Mock(tools={}, endings={})
+    agent = phone_voice._Mission(phone, scope, "call")
+    agent.record("Je suis libre vendredi.")
+    agent.record("Pardon, pas vendredi, samedi.")
+    await agent.serve("finish_phone_call", {"answer": quote})
+    assert agent.outcome("agent") == "Je suis libre vendredi. … Pardon, pas vendredi, samedi."
+    assert phone.endings[scope]["reply_source"] == "recipient_transcript"
+
+
+@pytest.mark.parametrize(
+    "status,connected",
+    [
+        ("busy", False),
+        ("rejected", False),
+        ("no_answer", False),
+        ("no_reply", True),
+        ("failed", None),
+        ("transferred", True),
+        ("cancelled", None),
+    ],
+)
+def test_call_report_keeps_connection_separate_from_a_reply(status, connected):
+    report = phone_tools.call_report({"call_id": "call", "status": status, "reply": None}, {})
+    assert report["status"] == status
+    assert report["connected"] is connected
+    assert report["reply_source"] == "none"
+    assert report["availability"] == [] and report["callback_request"] is None

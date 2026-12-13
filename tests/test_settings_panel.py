@@ -473,6 +473,9 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "phone_codec",
         "phone_max_duration",
         "phone_instructions",
+        "phone_profile",
+        "phone_profiles",
+        "phone_prepare_greeting",
         "phone_auto_from_uri",
         "phone_from_uri",
         "phone_password",
@@ -1155,6 +1158,47 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     phone.fields["phone_password"].clear()
     panel.reject()
     assert load_settings()["phone_password"] == ""
+
+
+def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+    from roomkit_assistant.phone_profiles import selected_profile
+
+    panel = open_panel()
+    phone = panel.page("integrations").tools.phone
+    phone.enabled.setChecked(True)
+    phone.instructions.setPlainText("Default introduction")
+    phone.prepare_greeting.setChecked(False)
+    phone.fields["phone_password"].setText("trunk-secret")
+    profiles = phone.profiles
+    monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Rendez-vous", True))
+    profiles._add()
+    profiles.provider.setCurrentIndex(profiles.provider.findData("openai_live"))
+    assert profiles.model.count() and profiles.voice.count()
+    phone.instructions.setPlainText("Présente-toi au nom de Sylvain.")
+    selected = profiles.voice.currentData()
+    profiles.choice.setCurrentIndex(0)
+    assert phone.instructions.toPlainText() == "Default introduction"
+    profiles.choice.setCurrentIndex(1)
+    panel.reject()
+    saved = load_settings()
+    assert "trunk-secret" not in saved["phone_profiles"]
+    agent = selected_profile(saved)
+    assert agent.name == "Rendez-vous"
+    assert agent.provider == "openai_live" and agent.voice == selected
+    assert agent.instructions == "Présente-toi au nom de Sylvain."
+    panel = open_panel()
+    phone = panel.page("integrations").tools.phone
+    assert not phone.prepare_greeting.isChecked()
+    assert phone.profiles.choice.currentText() == agent.name
+    assert phone.instructions.toPlainText() == agent.instructions
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    phone.profiles.remove.click()
+    assert phone.instructions.toPlainText() == "Default introduction"
+    panel.reject()
+    assert load_settings()["phone_profiles"] == "[]"
+    assert load_settings()["phone_profile"] == ""
 
 
 def test_phone_identity_and_codec_survive_reopening(open_panel):

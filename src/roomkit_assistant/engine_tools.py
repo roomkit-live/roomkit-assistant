@@ -121,7 +121,10 @@ class ToolMixin:
                 "A transcript may include greetings, corrections or voicemail. Only report "
                 "details supported by it. If unclear, explain what is missing. A connected "
                 "call without a usable reply is different from a call nobody picked up. "
-                "Pass on requests to call back without promising or placing another call."
+                "Availability and callback_request are quoted evidence. Empty fields mean "
+                "unconfirmed. Read reply for corrections and context. Keep relative dates "
+                "and conditions intact. Pass on requests to call back without promising "
+                "or placing another call."
             )
         if acp_projects(settings):
             self._base_system_prompt += (

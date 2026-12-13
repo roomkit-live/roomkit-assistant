@@ -9,6 +9,7 @@ import socket
 from typing import Any
 
 from roomkit_assistant import tool_catalog
+from roomkit_assistant.phone_profiles import PhoneProfile, load_profiles, selected_profile
 from roomkit_assistant.settings import (
     DEFAULT_PHONE_CODEC,
     DEFAULT_PHONE_DURATION,
@@ -76,34 +77,108 @@ def resolve(contacts: str, contact: str | None, number: str | None) -> str:
     return number
 
 
-async def confirm(action: str, destination: str, goal: str) -> bool:
+async def confirm(
+    action: str, destination: str, goal: str, profiles: tuple[PhoneProfile, ...] = ()
+) -> bool | PhoneProfile:
     """A real user decision, outside the model conversation. Default to cancel."""
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import (
+        QApplication,
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QLabel,
+        QMessageBox,
+        QVBoxLayout,
+    )
 
     if QApplication.instance() is None:
         return False
-    box = QMessageBox(QApplication.activeWindow())
-    box.setWindowTitle("Transfer phone call" if action == "transfer" else "Make phone call")
-    box.setTextFormat(Qt.TextFormat.PlainText)
-    box.setText(("Transfer to " if action == "transfer" else "Call ") + destination + "?")
-    box.setInformativeText(goal)
-    buttons = QMessageBox.StandardButton
-    box.setStandardButtons(buttons.Yes | buttons.Cancel)
-    box.setDefaultButton(buttons.Cancel)
+    box: QDialog
+    if profiles:
+        box = QDialog(QApplication.activeWindow())
+        box.setWindowTitle("Make phone call")
+        layout = QVBoxLayout(box)
+        for text in (f"Call {destination}?", goal, "Phone agent for this call"):
+            caption = QLabel()
+            caption.setTextFormat(Qt.TextFormat.PlainText)
+            caption.setWordWrap(True)
+            caption.setText(text)
+            layout.addWidget(caption)
+        choice = QComboBox()
+        choice.setAccessibleName("Phone agent for this call")
+        choice.setObjectName("phone_call_profile")
+        for profile in profiles:
+            title = profile.name or "Conversation"
+            if profile.provider:
+                title += f" · {profile.model} · {profile.voice}"
+            choice.addItem(title)
+        layout.addWidget(choice)
+        actions = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        call_button = actions.button(QDialogButtonBox.StandardButton.Ok)
+        call_button.setText("Call")
+        call_button.setAutoDefault(False)
+        actions.button(QDialogButtonBox.StandardButton.Cancel).setDefault(True)
+        actions.accepted.connect(box.accept)
+        actions.rejected.connect(box.reject)
+        layout.addWidget(actions)
+        yes = QDialog.DialogCode.Accepted.value
+    else:
+        box = QMessageBox(QApplication.activeWindow())
+        box.setWindowTitle("Transfer phone call" if action == "transfer" else "Make phone call")
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(("Transfer to " if action == "transfer" else "Call ") + destination + "?")
+        box.setInformativeText(goal)
+        buttons = QMessageBox.StandardButton
+        box.setStandardButtons(buttons.Yes | buttons.Cancel)
+        box.setDefaultButton(buttons.Cancel)
+        yes = buttons.Yes.value
     decision: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
     box.finished.connect(
-        lambda code: None if decision.done() else decision.set_result(code == buttons.Yes.value)
+        lambda code: None if decision.done() else decision.set_result(code == yes)
     )
     box.open()
     try:
         async with asyncio.timeout(45):
-            return await decision
+            if not await decision:
+                return False
+            return profiles[choice.currentIndex()] if profiles else True
     except TimeoutError:
         return False
     finally:
         box.close()
         box.deleteLater()
+
+
+def call_report(info: dict, details: dict) -> dict:
+    """Keep the adapter's terminal status authoritative, even during cancellation."""
+    status = info["status"]
+    connected = details.get("connected")
+    if status in {"busy", "no_answer", "rejected"}:
+        connected = False
+    elif status in {"completed", "no_reply", "transferred"}:
+        connected = True
+    ended_by = {
+        "cancelled": "owner",
+        "transferred": "transfer",
+        "failed": "error",
+        "unknown": "unknown",
+    }.get(status, details.get("ended_by"))
+    has_reply = status == "completed" and bool(info.get("reply"))
+    return {
+        **info,
+        "goal": details.get("goal"),
+        "profile": details.get("profile"),
+        "connected": connected,
+        "duration_seconds": details.get("duration_seconds") if connected else None,
+        "ended_by": ended_by,
+        "recipient_turns": details.get("recipient_turns", 0),
+        "reply_source": details.get("reply_source", "unknown") if has_reply else "none",
+        "availability": details.get("availability", []) if has_reply else [],
+        "callback_request": details.get("callback_request") if has_reply else None,
+    }
 
 
 class PhoneTools:
@@ -158,16 +233,25 @@ class PhoneTools:
         self.max_duration = int(settings.get("phone_max_duration", DEFAULT_PHONE_DURATION))
         if not MIN_PHONE_DURATION <= self.max_duration <= MAX_PHONE_DURATION:
             raise PhoneSetupError("Check the maximum call duration in Phone settings.")
-        self.instructions = settings.get("phone_instructions", "").strip()
-        if len(self.instructions) > PHONE_INSTRUCTION_LIMIT:
-            raise PhoneSetupError("Shorten the phone agent instructions in Phone settings.")
+        try:
+            self.default_profile = selected_profile(settings)
+        except ValueError as exc:
+            raise PhoneSetupError(str(exc)) from exc
+        self.profile = self.default_profile
+        self.profiles = (self.default_profile,) + tuple(
+            profile
+            for profile in load_profiles(settings).values()
+            if profile.name != self.default_profile.name
+            and len(profile.instructions.strip()) <= PHONE_INSTRUCTION_LIMIT
+        )
         self.engine = engine
         self.room = engine._room_id
         self.authority = f"{host}:{port}"
         self.contacts = settings["phone_contacts"]
-        self._active_approvals: set[asyncio.Task[bool]] = set()
+        self._active_approvals: set[asyncio.Task[bool | PhoneProfile]] = set()
         self._reports: set[str] = set()
-        self.endings: dict[str, dict[str, str]] = {}
+        self.endings: dict[Any, dict[str, Any]] = {}
+        self._results: dict[str, str] = {}
         self._hooked = False
         transfers = hasattr(SIPVoiceBackend, "blind_transfer")
 
@@ -248,13 +332,27 @@ class PhoneTools:
         destination = resolve(self.contacts, contact, phone_number)
         if not self.allowed(name) or scope.room_id != self.room:
             raise AccessRefusedError("Phone access has ended")
+        choices = self.profiles if action == "dial" and len(self.profiles) > 1 else ()
         approval = asyncio.create_task(
-            confirm(action, f"{destination} via {self.authority}", goal)
+            confirm(action, f"{destination} via {self.authority}", goal, choices)
+            if choices
+            else confirm(action, f"{destination} via {self.authority}", goal)
         )
         self._active_approvals.add(approval)
         try:
-            if not await approval or not self.allowed(name):
+            approved = await approval
+            if not approved or not self.allowed(name):
                 raise AccessRefusedError("Phone action declined")
+            if action == "dial":
+                self.profile = (
+                    approved if isinstance(approved, PhoneProfile) else self.default_profile
+                )
+                # The trusted request scope is available even when line setup
+                # fails before the voice agent receives its call ID.
+                self.endings[scope] = {
+                    "goal": goal,
+                    "profile": self.profile.name or "Conversation",
+                }
         finally:
             self._active_approvals.discard(approval)
         return f"sip:{destination}@{self.authority}"
@@ -265,7 +363,11 @@ class PhoneTools:
         settings = dict(self.engine._session_settings)
         if self.engine.is_text:
             settings["conversation_mode"] = load_setting("conversation_mode")
-        return settings
+        return self.profile.apply(settings)
+
+    @property
+    def instructions(self) -> str:
+        return self.profile.instructions.strip()
 
     def voice_agent(self, scope: Any, call_id: str, goal: str, line: Any) -> Any:
         from roomkit_assistant.phone_voice import voice_agent
@@ -278,19 +380,23 @@ class PhoneTools:
 
         if not self.allowed(name) or current_tool_room_id() != self.room:
             raise ToolRefusedError("Phone access is unavailable")
-        return str(await self.tools[name].handler(name, arguments))
+        # Always let the adapter verify the call owner and request scope first.
+        result = str(await self.tools[name].handler(name, arguments))
+        if name == "telephony_get_call_status":
+            return self._results.get(arguments["call_id"], result)
+        return result
 
     async def report(self, scope: Any, info: dict) -> None:
         from roomkit import HookExecution, HookTrigger, WaitForIdle
         from roomkit.models import EventType, TextContent
 
-        ending = self.endings.pop(info["call_id"], {})
-        if info["status"] in {"completed", "no_reply"}:
-            info = {**info, "connected": True, **ending}
+        info = call_report(info, self.endings.pop(scope, {}))
         engine = self.engine
         session = engine._session_kit
         if engine._phone is not self or not session or engine._room_id != scope.room_id:
             return
+        payload = json.dumps(info, ensure_ascii=False)
+        self._results[info["call_id"]] = payload
         if engine.is_text and not self._hooked:
 
             @session.hook(HookTrigger.AFTER_BROADCAST, HookExecution.ASYNC)
@@ -325,7 +431,7 @@ class PhoneTools:
             return
         outcome = await session.kit.deliver(
             self.room,
-            json.dumps(info, ensure_ascii=False),
+            payload,
             channel_id="voice" if not engine.is_text else None,
             session_id=voice.id if realtime else None,
             addressed_to=None if realtime else ["ai"],
@@ -343,3 +449,4 @@ class PhoneTools:
             pending.cancel()
         await self.backend.close()
         self.endings.clear()
+        self._results.clear()

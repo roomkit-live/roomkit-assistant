@@ -9,7 +9,7 @@ holds the per-provider audio wiring CLAUDE.md documents.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from roomkit_assistant.features import REALTIME_PROVIDER_FEATURES, require
@@ -37,6 +37,7 @@ def build_realtime_provider(
     *,
     backend_tools: Sequence[str] = (),
     backend_instructions: str = BACKEND_INSTRUCTIONS,
+    live_factory: Callable[..., Any] | None = None,
 ) -> tuple[Any, str, str]:
     """Instantiate the realtime provider. Returns (provider, voice, model).
 
@@ -69,7 +70,7 @@ def build_realtime_provider(
         return _build_xai_realtime(settings)
 
     if provider_name == "openai_live":
-        return _build_openai_live(settings, backend_tools, backend_instructions)
+        return _build_openai_live(settings, backend_tools, backend_instructions, live_factory)
 
     api_key = settings.get("api_key", "")
     if not api_key:
@@ -296,7 +297,10 @@ def _build_xai_realtime(settings: dict) -> tuple[Any, str, str]:
 
 
 def _build_openai_live(
-    settings: dict, backend_tools: Sequence[str], backend_instructions: str
+    settings: dict,
+    backend_tools: Sequence[str],
+    backend_instructions: str,
+    live_factory: Callable[..., Any] | None = None,
 ) -> tuple[Any, str, str]:
     """GPT-Live: a full-duplex live model, and a backend OpenAI hosts for tools.
 
@@ -318,7 +322,7 @@ def _build_openai_live(
         instructions=backend_instructions,
         reasoning_effort=settings.get("openai_live_backend_effort", "") or "low",
     )
-    provider = OpenAILiveProvider(
+    provider = (live_factory or OpenAILiveProvider)(
         api_key=api_key,
         model=model,
         delegation=backend,

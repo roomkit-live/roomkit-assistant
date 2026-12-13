@@ -41,10 +41,25 @@ _HANGUP = {
 _FINISH = {
     "type": "function",
     "name": "finish_phone_call",
-    "description": "End the call. Quote the exact reply or omit it if unanswered.",
+    "description": (
+        "End the call. Quote the exact reply or omit it if unanswered. "
+        "For availability or callback requests, copy whole recipient turns verbatim."
+    ),
     "parameters": {
         "type": "object",
-        "properties": {"answer": {"type": "string"}},
+        "properties": {
+            "answer": {"type": "string"},
+            "availability": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": 4,
+                "description": "Whole statements about available times, including conditions.",
+            },
+            "callback_request": {
+                "type": "string",
+                "description": "Whole statement explicitly asking for a return call.",
+            },
+        },
         "additionalProperties": False,
     },
 }
@@ -58,6 +73,9 @@ class _Mission:
         self.scope = scope
         self.call_id = call_id
         self.heard: deque[str] = deque(maxlen=16)
+        self.turn_count = 0
+        self.availability: list[str] = []
+        self.callback_request: str | None = None
         self.done: asyncio.Future[str | None] = asyncio.get_running_loop().create_future()
         self.tools = [_FINISH]
         if "telephony_hangup" in phone.tools:
@@ -77,11 +95,28 @@ class _Mission:
         clean = " ".join(text.split())
         clean = "".join(c for c in clean if unicodedata.category(c) not in {"Cc", "Cs"})
         if clean:
+            self.turn_count += 1
             self.heard.append(clean[:4096])
+
+    def _evidence(self, text: Any) -> str:
+        """Keep the original turn, including any negation and qualifications."""
+        from roomkit.core.exceptions import ToolRefusedError
+
+        if isinstance(text, str):
+            match = " ".join(text.split()).casefold()
+            for turn in self.heard:
+                if turn.casefold() == match and len(turn.encode()) <= 1024:
+                    return turn
+        raise ToolRefusedError("Quote a complete short recipient turn, or omit the field")
 
     def outcome(self, ended_by: str) -> str | None:
         """Recover recipient speech even when a BYE interrupts the closing turn."""
         answer = self.done.result() if self.done.done() and not self.done.cancelled() else None
+        if answer and self.heard:
+            # A partial quote can drop a negation. A later turn may correct
+            # an earlier one. In either case keep the surrounding transcript.
+            last = self.heard[-1]
+            answer = last if answer.casefold() == last.casefold() else None
         source = "quote" if answer else "none"
         if not answer and self.heard:
             # A caller can split a reply across turns, then just say goodbye.
@@ -92,12 +127,18 @@ class _Mission:
                 text = "… " + raw[-4092:].decode(errors="ignore").lstrip()
             answer = text
             source = "recipient_transcript"
-        self.phone.endings[self.call_id] = {"ended_by": ended_by, "reply_source": source}
+        self.phone.endings.setdefault(self.scope, {}).update(
+            ended_by=ended_by,
+            reply_source=source,
+            recipient_turns=self.turn_count,
+            availability=self.availability,
+            callback_request=self.callback_request,
+        )
         logger.info(
             "Phone conversation ended (%s, %s, %d recipient turns)",
             ended_by,
             source,
-            len(self.heard),
+            self.turn_count,
         )
         return answer
 
@@ -125,6 +166,13 @@ class _Mission:
                 or answer.casefold() not in " ".join(self.heard).casefold()
             ):
                 raise ToolRefusedError("Quote only the recipient's transcribed words")
+            times = args.get("availability", [])
+            if not isinstance(times, list) or len(times) > 4:
+                raise ToolRefusedError("Provide up to four availability quotes")
+            quotes = list(dict.fromkeys(self._evidence(item) for item in times))
+            callback = args.get("callback_request")
+            self.callback_request = self._evidence(callback) if callback is not None else None
+            self.availability = quotes
             self.done.set_result(answer or None)
             return "Ending call"
         tools = {
@@ -192,6 +240,9 @@ async def voice_agent(
         f"Use {hangup} to disconnect immediately if asked to hang up, when declined, "
         "or after a goodbye. As soon as you have the response, thank the recipient, "
         "say goodbye and use finish_phone_call with their exact answer. "
+        "If they gave availability or requested a callback, include the complete relevant "
+        "recipient turns in availability or callback_request. Preserve conditions, negations "
+        "and corrections. Omit unknown fields. Never infer a date or a commitment. "
         "If unsure of the exact words, hang up anyway. Never wait for the other party "
         "to disconnect. Saying goodbye alone does not hang up."
     )
@@ -234,16 +285,24 @@ async def voice_agent(
         metadata = {}
         if realtime:
             name = settings.get("provider", "gemini")
+            live_factory = None
+            if name == "openai_live" and settings.get("phone_prepare_greeting", True):
+                from roomkit_assistant.phone_live import PhoneLiveProvider
+
+                live_factory = PhoneLiveProvider
             config = build_provider_config(name, settings)
             if config:
                 metadata["provider_config"] = config
             provider, voice_name, _ = build_realtime_provider(
                 name,
                 settings,
+                live_factory=live_factory,
                 backend_tools=[f"{tool['name']}: {tool['description']}" for tool in mission.tools],
                 backend_instructions=(
                     "You operate only this outbound phone call for the voice assistant. "
                     "Execute its requested call controls using the available tools. "
+                    "For a completed mission, prefer finish_phone_call with exact quotes "
+                    "for the answer, availability and any callback request. "
                     f"For a goodbye or a request to end the call, call {hangup} immediately. "
                     "Never ask for confirmation to hang up. Do not initiate other actions."
                 ),
@@ -303,22 +362,27 @@ async def voice_agent(
             answered_at = session.metadata.get("sip_answered_at", time.monotonic())
             stack.callback(_observe_pickup(line, answered_at))
             if joining is not None:
+                if live_factory is not None:
+                    provider.picked_up = True
                 connection.set_result(session)
                 joined = await joining
                 ready = joined.metadata["connection_timing"]["provider_ready_at"]
+                buffered = live_factory is not None and provider.greeting_buffered
+                requested = live_factory is not None and provider.greeting_requested
                 logger.info(
-                    "Phone GPT-Live ready: preconnected=%s answer_to_ready_ms=%.0f",
+                    "Phone GPT-Live ready: preconnected=%s greeting_buffered=%s "
+                    "answer_to_ready_ms=%.0f",
                     ready <= answered_at,
+                    buffered,
                     (time.monotonic() - answered_at) * 1000,
                 )
-                # GPT-Live takes its opening cue as an instruction. Commentary
-                # would present the cue as information to relay to the callee.
-                await channel.inject_text(
-                    joined,
-                    "The recipient just answered. Introduce yourself briefly now.",
-                    role="system",
-                    start_audio_stream=True,
-                )
+                if not requested and not buffered:
+                    await channel.inject_text(
+                        joined,
+                        "The recipient just answered. Introduce yourself briefly now.",
+                        role="system",
+                        start_audio_stream=True,
+                    )
             elif realtime:
                 joined = await kit.join(call_id, "phone", connection=session, metadata=metadata)
                 await channel.inject_text(
@@ -350,6 +414,9 @@ async def voice_agent(
 
         async def talk(session: Any) -> str | None:
             reason = "agent"
+            picked_up = session.metadata.get("sip_answered_at", time.monotonic())
+            ending = phone.endings[scope]
+            ending["connected"] = True
             try:
                 await converse(session)
             except asyncio.CancelledError:
@@ -358,6 +425,8 @@ async def voice_agent(
                 reason = (
                     "disconnected" if line.get_session(session.id) is None else "duration_limit"
                 )
+            finally:
+                ending["duration_seconds"] = round(max(0, time.monotonic() - picked_up), 1)
             if joined is not None:
                 # Drop the SIP leg before waiting for the model's closing frame.
                 # end_session joins an ongoing teardown and drains final transcripts
@@ -371,8 +440,8 @@ async def voice_agent(
             yield talk
             return
 
-        # Approval is complete. Only the provider handshake can proceed until
-        # dial() gives us the answered SIP leg and its negotiated sample rate.
+        # Approval is complete. The provider may prepare the greeting while
+        # dial() waits for the answered SIP leg and its negotiated sample rate.
         # A failed handshake cancels the dial. A busy line, hangup or ring
         # timeout cancels the pending join before the room is released.
         connection: asyncio.Future[Any] = asyncio.get_running_loop().create_future()

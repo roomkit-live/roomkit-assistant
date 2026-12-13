@@ -29,6 +29,7 @@ from roomkit_assistant.widgets.settings.controls import (
     SettingsToggle,
     label,
 )
+from roomkit_assistant.widgets.settings.phone_profiles import PhoneProfiles
 
 
 class PhoneSettings:
@@ -37,7 +38,7 @@ class PhoneSettings:
         self.enabled.setObjectName("phone_enabled")
         section.add_row(
             "Allow phone calls",
-            "Uses the voice in Conversation. You approve every call and transfer.",
+            "You approve every call and transfer. The default voice follows Conversation.",
             self.enabled,
         )
         self.fields: dict[str, QLineEdit] = {}
@@ -75,20 +76,21 @@ class PhoneSettings:
         self.instructions.setPlaceholderText(
             "Introduce yourself as my AI voice assistant. Offer to pass on callback requests."
         )
-        self.instructions.setPlainText(settings.get("phone_instructions", ""))
         self.instruction_warning = FeedbackLabel()
         self.instructions.textChanged.connect(self._check_instructions)
         self._check_instructions()
         block = QWidget()
         form = QVBoxLayout(block)
         form.setContentsMargins(20, 16, 20, 16)
+        self.profiles = PhoneProfiles(settings, self.instructions)
+        form.addWidget(self.profiles)
         caption = label("Phone agent instructions", "settingsRowTitle")
         caption.setBuddy(self.instructions)
         self.instructions.setAccessibleName(caption.text())
         form.addWidget(caption)
         form.addWidget(
             label(
-                "Set the introduction and callback policy for all calls. Omit private details.",
+                "Set the introduction and callback policy for this agent. Omit private details.",
                 "settingsHint",
             )
         )
@@ -108,6 +110,7 @@ class PhoneSettings:
             self.contacts,
             self.advanced,
             self.duration,
+            self.profiles,
             self.instructions,
         ):
             control.setEnabled(self.enabled.isChecked())
@@ -168,6 +171,21 @@ class PhoneSettings:
         )
         self.warning = FeedbackLabel()
         layout.addWidget(self.warning, 6, 0, 1, 2)
+        self.prepare_greeting = QCheckBox("Prepare the GPT-Live greeting while ringing")
+        self.prepare_greeting.setObjectName("phone_prepare_greeting")
+        self.prepare_greeting.setChecked(settings.get("phone_prepare_greeting", True))
+        layout.addWidget(self.prepare_greeting, 7, 0, 1, 2)
+        layout.addWidget(
+            label(
+                "Audio starts at pickup. The provider may charge for the greeting even "
+                "when nobody answers.",
+                "settingsHint",
+            ),
+            8,
+            0,
+            1,
+            2,
+        )
         self.auto_from.toggled.connect(self._show_identity)
         self.fields["phone_host"].textChanged.connect(self._suggest)
         self.fields["phone_user"].textChanged.connect(self._suggest)
@@ -212,7 +230,8 @@ class PhoneSettings:
             "phone_contacts": self.contacts.toPlainText(),
             "phone_codec": self.codec.currentText(),
             "phone_max_duration": str(self.duration.value()),
-            "phone_instructions": self.instructions.toPlainText(),
+            **self.profiles.get_settings(),
+            "phone_prepare_greeting": self.prepare_greeting.isChecked(),
             "phone_auto_from_uri": automatic,
             "phone_from_uri": self._manual if automatic else self.from_uri.text(),
             **{key: field.text() for key, field in self.fields.items()},
