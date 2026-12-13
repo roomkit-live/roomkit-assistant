@@ -66,6 +66,10 @@ for line in sys.stdin:
         send({"id": msg["id"], "result": {"configOptions": options()}})
     elif method == "session/prompt":
         prompt = msg["id"]
+        send({"method": "session/update", "params": {"sessionId": "project-session",
+              "update": {"sessionUpdate": "plan", "entries": [
+                  {"content": "Read docs", "priority": "medium", "status": "completed"},
+                  {"content": "Fix headings", "priority": "high", "status": "in_progress"}]}}})
         for update in (
             {"sessionUpdate": "tool_call", "toolCallId": "read", "title": "read",
              "rawInput": {"path": "guide/README.md"}, "status": "in_progress"},
@@ -219,6 +223,7 @@ async def test_realtime_returns_to_the_requesting_session(qapp, tmp_path, monkey
     from roomkit_assistant.acp_model import MODEL_TOOL
     from roomkit_assistant.engine import Engine
     from roomkit_assistant.hooks import register_realtime_hooks
+    from roomkit_assistant.task_progress import PROGRESS_TOOL
 
     script = tmp_path / "peer.py"
     script.write_text(PEER)
@@ -248,7 +253,7 @@ async def test_realtime_returns_to_the_requesting_session(qapp, tmp_path, monkey
             "",
             "mock",
             24000,
-            [MODEL_TOOL],
+            [MODEL_TOOL, PROGRESS_TOOL],
             engine._handle_tool_call,
             settings={"conversation_memory": False, "acp_projects": json.dumps([asdict(project)])},
         )
@@ -278,12 +283,25 @@ async def test_realtime_returns_to_the_requesting_session(qapp, tmp_path, monkey
         assert models[0]["task_id"] == task_id
         status = await call("task_status", {"task_id": task_id})
         assert task_id in json.dumps(status)
+        progress = await call("task_progress", {"task_id": task_id})
+        (item,) = progress["tasks"]
+        assert item["status"] == "waiting_for_approval" and item["awaiting_approval"]
+        assert item["kind"] == "acp" and item["agent"] == project.label
+        assert item["recent_actions"] == ["read README.md"]
+        assert item["reported_plan"] == {
+            "completed": 1,
+            "total": 2,
+            "in_progress": ["Fix headings"],
+        }
+        assert "guide/" not in json.dumps(progress)
+        assert not approval.future.done()
         if cancel:
             await call("cancel_task", {"task_id": task_id})
         else:
             approval.answer(True)
         room, _, state, _ = await asyncio.wait_for(results.get(), 5)
         assert room == engine._room_id and state == ("cancelled" if cancel else "completed")
+        await until(lambda: engine._task_progress.snapshot(room)["tasks"][0]["status"] == state)
         if cancel:
             assert approval.future.cancelled()
         else:

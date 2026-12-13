@@ -18,6 +18,8 @@ from roomkit_assistant import desktop_context, network_tools, phone_tools
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cleanup import cleanup_stale_fds
+from roomkit_assistant.task_progress import TaskProgress
+from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_events import ToolCall, ToolResult
 
 if TYPE_CHECKING:
@@ -85,9 +87,18 @@ class ToolMixin:
     _desktop_context: desktop_context.DesktopContext | None
     _network: dict[str, Any]
     _phone: Any
+    _task_progress: TaskProgress
     _ai_channel: Any
     _channel: Any
     _session: Any
+
+    def _progress_available(self, settings: dict) -> bool:
+        return not self.in_call and bool(
+            settings.get("conversation_memory")
+            or settings.get("vc_background")
+            or acp_projects(settings)
+            or self._task_progress.has_tasks(self._room_id)
+        )
 
     def _compose_session_prompt(self, settings: dict, *, voice_note: str = "") -> str:
         """The session's system prompt: the user's, plus the attitude section.
@@ -126,6 +137,13 @@ class ToolMixin:
             )
         if voice_note:
             self._base_system_prompt = f"{self._base_system_prompt}\n\n{voice_note}"
+        if self._progress_available(settings) and "task_progress" not in disabled_tools(settings):
+            self._base_system_prompt += (
+                "\n\nWhen the user asks how a task is going, use task_progress for a fresh "
+                "update. Report the latest observed actions and any pending approval. "
+                "Distinguish reported plans from completed work. If no step was reported, "
+                "say so. Silence alone does not mean a task is stuck. Do not poll."
+            )
         self._memory_recap = self._resume_context
         attitude = self._attitude or resolve_attitude(settings)
         if attitude:
@@ -205,6 +223,8 @@ class ToolMixin:
                 text = '{"status": "Desktop context checked"}'
             if name in network_tools.NETWORK_TOOL_NAMES and not failed:
                 text = '{"status": "Local network checked"}'
+            if name == "task_progress" and not failed:
+                text = '{"status": "Task progress checked"}'
             self._show_tool_result(ToolResult(call.id, "failed" if failed else "completed", text))
             return output
 
@@ -285,6 +305,16 @@ class ToolMixin:
             return await self._generate_image(arguments)
         if name == "recall_conversations":
             return await self._recall_conversations(arguments)
+        if name == "task_progress":
+            from roomkit.tools.context import current_tool_room_id
+
+            room = current_tool_room_id()
+            if self.in_call or not room or room != self._room_id:
+                return '{"error": "Task progress unavailable in this conversation"}'
+            task_id = arguments.get("task_id", "")
+            if not isinstance(task_id, str):
+                return '{"error": "Expected a task ID"}'
+            return json.dumps(self._task_progress.snapshot(room, task_id), ensure_ascii=False)
         if name == "coding_task_models":
             from roomkit.tools.context import current_tool_room_id
 

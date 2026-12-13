@@ -54,6 +54,7 @@ SESSION_TOOLS = frozenset(
         "name_speaker",
         "get_desktop_context",
         "coding_task_models",
+        "task_progress",
         *DESKTOP_TOOL_NAMES,
         *FILE_CHANGE_TOOL_NAMES,
         *NETWORK_TOOL_NAMES,

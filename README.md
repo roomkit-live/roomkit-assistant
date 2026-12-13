@@ -490,6 +490,19 @@ In an open conversation, the assistant summarizes the findings in chat or by voi
 The full report is available in **Activity → Agent tasks**. Work continues after hangup while the
 app stays open. When you return to the original conversation, you can ask about the result.
 
+Ask “How far has the developer got?” or “What is waiting for my approval?” in
+the conversation that owns the task. In text or Live, **Task progress** checks
+coding projects, background work, manual tasks and automations on request.
+It can report the last five tool actions, current tools, pending coding approvals,
+the latest progress message and the current step of a shared plan. An agent
+may work silently between updates. Checking progress sends it no new request.
+
+The app keeps these summaries in memory for running tasks and up to 50 recent
+finishes across conversations. Each check returns up to 10 tasks from the
+current conversation, with active tasks first. You can turn the tool off in
+**Settings → Integrations → Tools → Conversation**. It is unavailable when
+joining a call.
+
 For an SSE or streamable HTTP server, select **Authentication** explicitly:
 
 | Method | What to enter |

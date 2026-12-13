@@ -34,6 +34,9 @@ class _FakeKit:
     def on(self, _event_type):
         return lambda handler: handler
 
+    def hook(self, trigger, execution, *, name):
+        return lambda handler: handler
+
     def register_channel(self, channel):
         pass
 

@@ -32,6 +32,12 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("get_current_time", "Information", "Time", "The time now."),
     ToolEntry("get_roomkit_info", "Information", "About roomkit", "What roomkit is."),
     ToolEntry("end_conversation", "Conversation", "Hang up", "End the conversation."),
+    ToolEntry(
+        "task_progress",
+        "Conversation",
+        "Task progress",
+        "Check recent actions, plans and pending approvals for tasks in this conversation.",
+    ),
     ToolEntry("list_attitudes", "Conversation", "List attitudes", "The attitude presets."),
     ToolEntry("set_attitude", "Conversation", "Change attitude", "Switch to another manner."),
     ToolEntry(

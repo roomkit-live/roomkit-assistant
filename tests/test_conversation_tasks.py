@@ -198,6 +198,10 @@ async def test_offline_task_from_activity_survives_window_close(window, worker):
     assert board.table.currentItem().text(1) == "Home"
     assert board.table.currentItem().text(2) == "Working"
     await asyncio.wait_for(worker.started.wait(), 4)
+    progress = window._engine._task_progress
+    (current,) = progress.snapshot("home")["tasks"]
+    assert current["kind"] == "manual" and current["status"] == "running"
+    assert progress.snapshot("work", current["task_id"])["tasks"] == []
     window.close()
     worker.release.set()
     await wait_for(lambda: board.table.currentItem().text(2) == "Completed")
@@ -212,6 +216,8 @@ async def test_offline_task_from_activity_survives_window_close(window, worker):
     assert "Three decisions." not in str(window._chat.snapshot())
     assert ConversationStore().get("home").entries[-1]["text"] == "Three decisions."
     assert "Three decisions." in board.detail.toPlainText()
+    (done,) = progress.snapshot("home")["tasks"]
+    assert done["status"] == "completed" and "Three decisions." not in str(done)
     engine = window._engine
     assert engine.state == EngineState.IDLE and engine._session_kit is None
     children = await engine._kit.store.find_rooms(metadata_filter={"parent_room_id": "home"})
@@ -582,6 +588,9 @@ async def test_event_reader_cannot_be_redirected_to_another_file(window, monkeyp
     assert "refused" in str(provider.calls[1].messages)
     assert "Arrival4718" in str(provider.calls[2].messages)
     assert "list" not in {t.name for t in provider.calls[0].tools}
+    (item,) = window._engine._task_progress.snapshot("work")["tasks"]
+    assert item["kind"] == "automation" and item["recent_actions"] == ["read a file"]
+    assert "Arrival4718" not in str(item) and selected.name not in str(item)
 
 
 @pytest.mark.parametrize("outside", [True, False])

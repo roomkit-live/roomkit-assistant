@@ -58,6 +58,7 @@ from roomkit_assistant.session_kit import SessionKit
 from roomkit_assistant.session_models import SessionModel
 from roomkit_assistant.session_standby import SessionStandby
 from roomkit_assistant.skill_approval import SkillApprovals
+from roomkit_assistant.task_progress import PROGRESS_TOOL, TaskProgress
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_catalog import group_of as tool_group_of
 from roomkit_assistant.toolset import ToolSet, reachable_mcp_tools, tool_summaries
@@ -205,6 +206,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._kit: Any = None
         self._kit_lock = asyncio.Lock()
         self.conversation_tasks = ConversationTasks(self)
+        self._task_progress = TaskProgress()
+        self.conversation_tasks.updated.connect(self._task_progress.conversation)
+        self.acp_permission.connect(self._task_progress.permission)
         self._acp: ACPAgents | None = None
         # What the kit was built from (kit_config), and the durable store it
         # runs over (None: in memory, conversation memory off).
@@ -910,6 +914,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._kit, self._kit_config, self._kit_store = kit, config, store
         register_voice_events(kit, self)
         register_session_end(kit, self)
+        self._task_progress.register(kit)
         return kit
 
     async def cancel_project_tasks(self, room: str) -> None:
@@ -917,6 +922,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             for task in self._acp.tasks_in(room):
                 await self._kit.cancel_task(task)
             self._acp.finished_models.pop(room, None)
+        self._task_progress.forget(room)
 
     async def _close_kit(self) -> None:
         """Close the app's kit: when the app quits, or before one built from
@@ -934,6 +940,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             logger.info("roomkit closed")
         except Exception:
             logger.exception("kit.close() failed")
+        finally:
+            self._task_progress.forget()
 
     def _enter_active(self) -> None:
         """Hand the session to the UI — unless stop() took the start over.
@@ -1000,6 +1008,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             builtin.append(dict(desktop_context.TOOL))
         if acp_projects(settings) or (self._acp and self._acp.models_in(self._room_id)):
             builtin.append(MODEL_TOOL)
+        if self._progress_available(settings):
+            builtin.append(PROGRESS_TOOL)
         # Declared only when a persistent store will actually answer it — a
         # dead tool in the declaration teaches the model to call into a void.
         from roomkit_assistant.memory import RECALL_TOOL, memory_active

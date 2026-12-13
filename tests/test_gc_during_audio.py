@@ -89,6 +89,9 @@ async def test_a_realtime_session_is_spared_before_its_microphone_opens(engine):
         def on(self, _event_type):
             return lambda handler: handler
 
+        def hook(self, trigger, execution, *, name):
+            return lambda handler: handler
+
         def register_channel(self, _channel):
             pass
 
