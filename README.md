@@ -459,9 +459,17 @@ In **ACP agents**, add a project name, its local folder and its coding agent. In
 configure `roomkit-code` for the project (use `/setup` in RoomKit Code), or select **Codex** or **Claude Code** and click **Install adapter**.
 The dialog detects existing adapters. If Node.js and npm are missing, **Get Node.js…**
 opens the download page. After installing Node.js, return to the project to install the
-adapter. RoomKit shares it across your projects for that agent. Model and reasoning
-effort choices load automatically when the agent is installed and the working folder
-is set. Choose a model to refresh its effort levels, then **Save**. Use
+adapter. RoomKit shares it across your projects for that agent.
+
+The Codex adapter includes its own Codex CLI. If a model works in your terminal
+but a coding task reports it as unsupported, check **ACP agents**. When a project
+shows **Update available**, open **Manage** and click **Update adapter**. RoomKit
+compares installed npm adapters with the versions tested for this release. It
+installs the update in its own folder, leaves your global installation alone and
+rechecks the connection. Start a new conversation once pending tasks finish.
+
+Model and reasoning effort choices load automatically once you install the agent
+and set the working folder. Choose a model to refresh its effort levels, then **Save**. Use
 **Test connection** to retry if the agent is unavailable. The next conversation uses these settings
 when it delegates a task. **Agent default** follows the agent’s own configuration.
 Choose **Mode** per project. RoomKit Code offers **Ask** for approval before actions,

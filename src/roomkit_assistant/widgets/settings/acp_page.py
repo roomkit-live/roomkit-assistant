@@ -28,7 +28,10 @@ from roomkit_assistant.acp_adapters import (
     ADAPTER_PACKAGES,
     AGENTS,
     adapter_install_plan,
+    adapter_update,
+    adapter_version,
     agent_command,
+    managed_adapter,
 )
 from roomkit_assistant.acp_model import CODE_MODES, SessionChoice, SessionSettings
 from roomkit_assistant.acp_projects import ACPProject, acp_projects, test_connection
@@ -64,9 +67,13 @@ class ACPPage(QWidget):
     @staticmethod
     def _entry(project: ACPProject) -> tuple[str, str, str, str]:
         try:
-            project.command()
+            command = project.command()
         except ValueError as exc:
             return project.label, str(exc), "Unavailable", "error"
+        if project.agent in ADAPTER_PACKAGES and adapter_update(
+            project.agent, adapter_version(project.agent, command[0])
+        ):
+            return project.label, project.folder, "Update available", "neutral"
         return project.label, project.folder, "Configured", "active"
 
     def _adapter_finished(self, agent: str, _ok: bool, _message: str) -> None:
@@ -161,7 +168,7 @@ class _ProjectDialog(QDialog):
         self.test = buttons.addButton("Test connection", QDialogButtonBox.ActionRole)
         self.test.clicked.connect(self._test)
         self.task: asyncio.Task[SessionSettings] | None = None
-        self._discovery_context: tuple[str, str, bool] | None = None
+        self._discovery_context: tuple[str, str, str, str] | None = None
         self._refresh_on_return = False
         self._load_timer = QTimer(self)
         self._load_timer.setSingleShot(True)
@@ -318,32 +325,49 @@ class _ProjectDialog(QDialog):
         agent = self.agent.currentData()
         runner = installer()
         installing = runner.busy and runner.current == agent
-        available = not installing and bool(agent_command(agent))
-        self._schedule_discovery(available)
+        command = None if installing else agent_command(agent)
+        binary = command[0] if command else ""
+        self._adapter_version = adapter_version(agent, binary) if binary else ""
+        self._schedule_discovery(binary)
+        self.adapter_status.setToolTip(binary)
+        self.adapter_action.hide()
         if agent not in ADAPTER_PACKAGES:
             self.adapter_status.set_status(
-                "" if available else "Install RoomKit Code to use this agent."
+                "" if command else "Install RoomKit Code to use this agent."
             )
-            self.adapter_action.hide()
             return
         title = AGENTS[agent][0]
-        self.adapter_action.setVisible(not available and not installing)
-        if available:
-            self.adapter_status.set_status(f"{title} adapter installed.", "success")
-        elif installing:
+        if installing:
             self.adapter_status.set_status(f"Installing the {title} adapter…")
+            return
+        if binary:
+            source = "RoomKit" if binary == managed_adapter(agent) else "External"
+            text = (
+                f"{title} adapter {self._adapter_version} · {source}"
+                if self._adapter_version
+                else f"{title} adapter installed."
+            )
+            update = adapter_update(agent, self._adapter_version)
+            if not update:
+                self.adapter_status.set_status(text, "success")
+                return
+            text += f"\nThis updates all {title} projects in RoomKit only."
+            action = f"Update adapter to {update}"
         else:
-            plan = adapter_install_plan(agent)
             text = f"RoomKit needs an adapter to send tasks to {title}."
-            needs_node = plan.how is Installer.NONE
-            self.adapter_status.set_status(f"{text} {plan.note}" if needs_node else text)
-            self.adapter_action.setText("Get Node.js…" if needs_node else "Install adapter")
-            self.adapter_action.setToolTip(plan.command)
-            self.adapter_action.setEnabled(needs_node or not runner.busy)
+            action = "Install adapter"
+        plan = adapter_install_plan(agent)
+        needs_node = plan.how is Installer.NONE
+        self.adapter_status.set_status(f"{text} {plan.note}" if needs_node else text)
+        self.adapter_action.setText("Get Node.js…" if needs_node else action)
+        self.adapter_action.setToolTip(plan.command)
+        self.adapter_action.setEnabled(needs_node or not runner.busy)
+        self.adapter_action.show()
 
     def _setup_adapter(self) -> None:
         agent = self.agent.currentData()
-        if agent_command(agent):
+        command = agent_command(agent)
+        if command and not adapter_update(agent, adapter_version(agent, command[0])):
             self._refresh_adapter()
         elif adapter_install_plan(agent).how is Installer.NONE:
             if not QDesktopServices.openUrl(QUrl("https://nodejs.org/en/download")):
@@ -355,6 +379,8 @@ class _ProjectDialog(QDialog):
     def _install_finished(self, agent: str, ok: bool, message: str) -> None:
         self._refresh_adapter()
         if agent == self.agent.currentData() and not ok:
+            # A probe of the still-usable older adapter would hide the failure.
+            self._load_timer.stop()
             self.feedback.set_status(message, "error")
 
     def _choose_model(self) -> None:
@@ -383,12 +409,12 @@ class _ProjectDialog(QDialog):
             self.task.cancel()
             self.task = None
 
-    def _schedule_discovery(self, available: bool) -> None:
+    def _schedule_discovery(self, binary: str) -> None:
         folder = self.folder.text().strip()
         path = Path(folder)
         valid_folder = path.is_absolute() and path.is_dir()
-        ready = available and valid_folder
-        context = (self.agent.currentData(), folder, ready)
+        ready = bool(binary) and valid_folder
+        context = (self.agent.currentData(), folder, binary, self._adapter_version)
         if self.isVisible() and context != self._discovery_context:
             self._discovery_context = context
             self._cancel_test()
@@ -434,7 +460,7 @@ class _ProjectDialog(QDialog):
             settings = task.result()
             self._show_options(settings, project, changing)
             detail = f"Model · {settings.model.label}" if settings.model else "Model not reported."
-            if settings.agent_version:
+            if settings.agent_version and settings.agent_version != self._adapter_version:
                 detail = f"{AGENTS[project.agent][0]} · {settings.agent_version}. {detail}"
             if settings.unavailable:
                 reset = [key for key in settings.unavailable if not self.preferences[key]]

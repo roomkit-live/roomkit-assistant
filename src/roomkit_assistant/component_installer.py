@@ -22,7 +22,8 @@ from roomkit_assistant.acp_adapters import (
     ADAPTER_PACKAGES,
     AGENTS,
     adapter_install_plan,
-    agent_command,
+    adapter_version,
+    managed_adapter,
 )
 from roomkit_assistant.cli_exec import child_env
 from roomkit_assistant.components import Component, Installer, InstallPlan, install_plan
@@ -169,11 +170,14 @@ class ComponentInstaller(QObject):
         process.deleteLater()
         if self._key in ADAPTER_PACKAGES:
             title = f"{AGENTS[self._key][0]} adapter"
-            installed = ok and not self._cancelled and bool(agent_command(self._key))
+            # A pre-existing PATH entry is not evidence that npm updated our copy.
+            binary = managed_adapter(self._key) if ok and not self._cancelled else None
+            expected = ADAPTER_PACKAGES[self._key].rsplit("@", 1)[1]
+            installed = binary is not None and adapter_version(self._key, binary) == expected
             if installed:
                 message = f"{title} installed."
             elif ok:
-                message = f"RoomKit could not find the {title} after installation."
+                message = f"RoomKit could not verify the installed {title}."
             else:
                 message = f"Could not install the {title}. {self._last_line()}"
             self.finished.emit(self._key, installed, message)

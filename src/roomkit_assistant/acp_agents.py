@@ -19,6 +19,7 @@ from roomkit.tasks import (
 )
 from roomkit.tools import PolicyExternalToolHandler, ToolDecision
 
+from roomkit_assistant.acp_adapters import adapter_version
 from roomkit_assistant.acp_model import AgentModel, code_state_env, configure_session
 from roomkit_assistant.acp_projects import ACPProject, accept_auth_status, action_summary
 from roomkit_assistant.cleanup import app_sockets, registered_fds
@@ -175,6 +176,7 @@ class _ProjectTransport(StdioACPTransport):
         env = code_state_env() if project.agent == "roomkit-code" else {}
         super().__init__(command, cwd=project.folder, env={"PATH": search_path(), **env})
         self.project = project
+        self.adapter = (command[0], adapter_version(project.agent, command[0]))
         self.report = report
         self.fds: frozenset[int] = frozenset()
 
@@ -297,6 +299,12 @@ class ACPAgents:
     def fds(self) -> frozenset[int]:
         return frozenset(fd for worker in self.workers.values() for fd in worker.fds)
 
+    async def _remove_worker(self, key: str) -> None:
+        channel = self.kit.get_channel(key)
+        self.kit.unregister_channel(key)
+        del self.workers[key]
+        await channel.close()
+
     async def configure(
         self, projects: list[ACPProject], notice: Callable[[str], None]
     ) -> list[tuple[str, str]]:
@@ -308,6 +316,15 @@ class ACPAgents:
                 notice(str(exc))
                 continue
             key = project.channel_id
+            # npm may update a worker in place. Reconnect on the next session
+            # boundary, leaving a project with outstanding work alone.
+            worker = self.workers.get(key)
+            if (
+                worker
+                and worker.adapter != (command[0], adapter_version(project.agent, command[0]))
+                and not any(task.project.channel_id == key for task in self.running.values())
+            ):
+                await self._remove_worker(key)
             if key not in self.workers:
                 transport = _ProjectTransport(project, command, self._model_opened)
                 channel = ACPChannel(
@@ -324,10 +341,7 @@ class ACPAgents:
             task.project.channel_id for task in self.running.values()
         }
         for key in self.workers.keys() - keep:
-            channel = self.kit.get_channel(key)
-            self.kit.unregister_channel(key)
-            del self.workers[key]
-            await channel.close()
+            await self._remove_worker(key)
         return targets
 
     def wire(

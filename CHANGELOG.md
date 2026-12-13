@@ -37,6 +37,9 @@ Each released section is the source for that version's GitHub release notes.
   individual conversations. Neither source starts a voice session.
 
 ### Fixed
+- **ACP agents** offers an update when a Codex or Claude Code npm adapter
+  is older than the version tested with RoomKit. The updated Codex adapter
+  recognizes GPT-6.3 Astra even when an older adapter is on your PATH.
 - **Notify me** and **Save and notify** now show a silent banner when the
   desktop notification service is unavailable, including on macOS when
   launched from an unbundled Python interpreter. Click it to open **Activity**.

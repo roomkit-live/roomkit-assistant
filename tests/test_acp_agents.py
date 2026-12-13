@@ -10,7 +10,7 @@ from roomkit import ChannelCategory, InboundMessage, RoomKit, TextContent, WebSo
 from roomkit.channels import AIChannel
 from roomkit.providers.ai import AIResponse, AIToolCall, MockAIProvider
 
-from roomkit_assistant.acp_agents import ACPAgents
+from roomkit_assistant.acp_agents import ACPAgents, ACPTask
 from roomkit_assistant.acp_projects import ACPProject
 from roomkit_assistant.session_kit import SessionKit
 
@@ -84,6 +84,32 @@ for line in sys.stdin:
             "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": answer}}}})
         send({"id": prompt, "result": {"stopReason": "end_turn"}})
 """
+
+
+async def test_updated_adapter_reconnects_when_project_is_idle(monkeypatch, tmp_path):
+    from unittest.mock import Mock
+
+    project = ACPProject("codex", "dev", str(tmp_path))
+    monkeypatch.setattr(ACPProject, "command", lambda self: [sys.executable])
+    version = "2.13.0"
+    monkeypatch.setattr("roomkit_assistant.acp_agents.adapter_version", lambda *_: version)
+    kit = RoomKit()
+    workers = ACPAgents(kit, Mock(), Mock(), Mock(), Mock())
+    try:
+        await workers.configure([project], pytest.fail)
+        original = kit.get_channel(project.channel_id)
+        workers.running["task"] = ACPTask("task", "parent", "child", project, "Review")
+        version = "2.14.1"
+        await workers.configure([project], pytest.fail)
+        assert kit.get_channel(project.channel_id) is original
+        workers.running.clear()
+        await workers.configure([project], pytest.fail)
+        updated = kit.get_channel(project.channel_id)
+        assert updated is not None and updated is not original
+        await workers.configure([project], pytest.fail)
+        assert kit.get_channel(project.channel_id) is updated
+    finally:
+        await kit.close()
 
 
 @pytest.mark.parametrize("allow", [True, False])
