@@ -30,6 +30,7 @@ from roomkit_assistant.tool_events import ToolCall, ToolResult
 from roomkit_assistant.widgets.agent_result import AgentResultBubble
 from roomkit_assistant.widgets.chat_bubble import ChatBubble
 from roomkit_assistant.widgets.conversation_home import ConversationWelcome, LiveWelcome
+from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 from roomkit_assistant.widgets.tool_activity import ToolActivity
 
 if TYPE_CHECKING:
@@ -113,7 +114,8 @@ class ChatView(QScrollArea):
         # reply), and each keeps its own entry.
         self._current_bubble: ChatBubble | None = None
         self._reply: ChatBubble | None = None
-        self._text_pending: QLabel | None = None
+        self._text_pending: ThinkingIndicator | None = None
+        self._text_tools: set[str] = set()
         # The session's nameable voices ("Speaker B") → what they are called.
         self._voice_names: dict[str, str] = {}
         # The last assistant entry, tracked past its final: a graceful
@@ -178,13 +180,17 @@ class ChatView(QScrollArea):
         self._scroll_to_bottom()
 
     def set_text_pending(self, pending: bool) -> None:
-        if self._text_pending is not None:
+        """Keep one trailing indicator for the turn, including pauses between tools."""
+        if pending and self._text_pending is None:
+            indicator = ThinkingIndicator()
+            self._insert_status_row(indicator)
+            self._text_pending = indicator
+        elif not pending and self._text_pending is not None:
+            self._text_tools.clear()
+            self._text_pending.hide()
             self._layout.removeWidget(self._text_pending)
             self._text_pending.deleteLater()
             self._text_pending = None
-        if pending:
-            self._text_pending = self._make_status_label("Thinking…", "TEXT_SECONDARY")
-            self._insert_status_row(self._text_pending)
 
     def add_image_message(self, text: str, images: tuple[ImageAttachment, ...]) -> None:
         self._finalize_current_bubble()
@@ -220,8 +226,12 @@ class ChatView(QScrollArea):
         """Show provider deltas immediately, without the voice playback pacing."""
         if not text:
             return
-        self.set_text_pending(False)
         if self._reply is None:
+            # A result arriving after the text has started must not bring the
+            # indicator back. A new tool call can start another wait.
+            self._text_tools.clear()
+            if self._text_pending is not None:
+                self._text_pending.hide()
             self._reply = self._last_assistant_bubble = ChatBubble("", role="assistant")
             self._insert_bubble(self._reply)
         self._reply.set_text(text)
@@ -372,8 +382,7 @@ class ChatView(QScrollArea):
 
     def _insert_bubble(self, bubble: ChatBubble) -> None:
         self._hide_live_prompt()
-        self._layout.insertWidget(max(self._layout.count() - 1, 0), bubble)
-        _fade_in(bubble)
+        self._insert_row(bubble)
 
     def name_voice(self, voice: str, name: str) -> None:
         """A voice the STT tells apart is now called *name*: its turns, past
@@ -433,10 +442,18 @@ class ChatView(QScrollArea):
         )
         return label
 
-    def _insert_status_row(self, widget: QWidget) -> None:
-        """Insert a note before the bottom stretch and scroll."""
-        self._layout.insertWidget(max(self._layout.count() - 1, 0), widget)
+    def _insert_row(self, widget: QWidget) -> None:
+        """Keep new content above the pending reply and the bottom stretch."""
+        index = (
+            self._layout.indexOf(self._text_pending)
+            if self._text_pending is not None
+            else self._layout.count() - 1
+        )
+        self._layout.insertWidget(max(index, 0), widget)
         _fade_in(widget)
+
+    def _insert_status_row(self, widget: QWidget) -> None:
+        self._insert_row(widget)
         self._scroll_to_bottom()
 
     def _finalize_current_bubble(self, *, keep_sentence: bool = False) -> None:
@@ -481,6 +498,10 @@ class ChatView(QScrollArea):
         self._hide_live_prompt()
         row = ToolActivity(call, self._container)
         self._tool_calls[call.id] = row
+        if self._text_pending is not None:
+            # Running tools already have their own spinner.
+            self._text_tools.add(call.id)
+            self._text_pending.hide()
         self._insert_status_row(row)
         return row
 
@@ -490,6 +511,11 @@ class ChatView(QScrollArea):
     def finish_tool_call(self, result: ToolResult) -> None:
         if row := self.tool_call(result.call_id):
             row.finish(result)
+            if self._text_pending is not None and result.call_id in self._text_tools:
+                self._text_tools.remove(result.call_id)
+                if not self._text_tools:
+                    self._text_pending.show()
+                    self._scroll_to_bottom()
 
     def snapshot(self) -> list[dict]:
         entries: list[dict] = []

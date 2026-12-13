@@ -9,6 +9,82 @@ from roomkit_assistant.tool_events import ToolCall, ToolResult
 from roomkit_assistant.widgets.chat_view import ChatView
 
 
+def test_thinking_follows_parallel_tool_rows_until_the_reply_starts(qtbot, qapp):
+    chat = ChatView()
+    qtbot.addWidget(chat)
+    chat.resize(420, 300)
+    chat.show()
+    chat.add_transcription("Build a scene", "user", True)
+    chat.set_text_pending(True)
+    thinking = chat._text_pending
+    chat.set_text_pending(True)  # Send and the engine's connecting signal.
+    assert chat._text_pending is thinking
+    qtbot.waitUntil(thinking._timer.isActive)
+
+    first = chat.add_tool_call(ToolCall("a", "execute_blender_code", "{}"))
+    second = chat.add_tool_call(ToolCall("b", "execute_blender_code", "{}"))
+    assert thinking.isHidden() and not thinking._timer.isActive()
+    chat.finish_tool_call(ToolResult("b", "completed", "Done"))
+    assert thinking.isHidden()
+    chat.finish_tool_call(ToolResult("a", "failed", "Unavailable"))
+    qtbot.waitUntil(thinking._timer.isActive)
+    qapp.processEvents()
+    assert first.y() < second.y() and second.geometry().bottom() < thinking.y()
+    assert [row["kind"] for row in chat.snapshot()] == ["message", "tool", "tool"]
+    phase, bounds = thinking._phase, thinking.geometry()
+    qtbot.waitUntil(lambda: thinking._phase != phase)
+    assert thinking.geometry() == bounds
+
+    chat.add_text_reply("I found", False)
+    assert thinking.isHidden() and not thinking._timer.isActive()
+    chat.finish_text_turn()
+    assert chat._text_pending is None
+
+
+def test_waiting_between_tool_rounds_ignores_late_results_and_background_messages(qtbot):
+    chat = ChatView()
+    qtbot.addWidget(chat)
+    chat.show()
+    chat.add_transcription("Search", "user", True)
+    chat.set_text_pending(True)
+    thinking = chat._text_pending
+    chat.add_text_reply("Let me check.", True)
+    chat.add_tool_call(ToolCall("first", "search", "{}"))
+    chat.finish_tool_call(ToolResult("first", "completed", "Found"))
+    assert thinking.isVisible()
+    chat.add_assistant_followup("Another task finished.")
+    chat.add_report("Unrelated event")
+    assert chat._layout.indexOf(thinking) == chat._layout.count() - 2
+    chat.add_tool_call(ToolCall("second", "read", "{}"))
+    chat.add_text_reply("Here are the results", False)
+    chat.finish_tool_call(ToolResult("second", "completed", "Late result"))
+    assert thinking.isHidden()
+    chat.stop_text_reply()
+    assert chat._text_pending is None and not thinking._timer.isActive()
+    chat.restore(chat.snapshot())
+    assert chat._text_pending is None
+
+
+def test_thinking_animation_pauses_when_the_conversation_is_covered(qtbot):
+    chat = ChatView()
+    qtbot.addWidget(chat)
+    chat.add_transcription("Question", "user", True)
+    chat.set_text_pending(True)
+    thinking = chat._text_pending
+    assert not thinking._timer.isActive()
+    chat.show()
+    qtbot.waitUntil(thinking._timer.isActive)
+    chat.setEnabled(False)
+    assert not thinking._timer.isActive()
+    chat.setEnabled(True)
+    assert thinking._timer.isActive()
+    chat.hide()
+    assert not thinking._timer.isActive()
+    chat.show()
+    chat.reset()
+    assert chat._text_pending is None and not thinking._timer.isActive()
+
+
 def test_tool_details_are_keyboard_accessible_and_keep_literal_output(qtbot):
     chat = ChatView()
     qtbot.addWidget(chat)
