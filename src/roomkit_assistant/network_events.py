@@ -17,6 +17,7 @@ from roomkit.models import EventReport, InboundMessage, TextContent
 from roomkit.sources import SourceProvider
 from roomkit_tools import ToolIOError, reported_events
 
+from roomkit_assistant import macos_network
 from roomkit_assistant.desktop_events import summary
 
 SETTING = "network_events"
@@ -38,18 +39,20 @@ def available() -> bool:
     return _stream is not None
 
 
-def _network_hint(code: int | None) -> str:
+_UNREACHABLE = (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EADDRNOTAVAIL)
+
+
+def _network_hint(code: int | None, path: str) -> tuple[str, str]:
+    # The fallback banner has one short line each for the title and detail.
+    if path == "localNetworkDenied":
+        return "macOS blocked discovery", "Check Local Network settings"
     if code in (errno.EACCES, errno.EPERM):
-        problem = "Network access was denied."
-    elif code in (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EADDRNOTAVAIL):
-        problem = "Cannot reach the local network."
-    else:
-        problem = "Device discovery is unavailable."
-    if sys.platform == "darwin":
-        return (
-            f"{problem} Check Wi-Fi or Ethernet and Privacy & Security → Local Network. Retrying…"
-        )
-    return f"{problem} Check your connection and local network permissions. Retrying…"
+        return "Device discovery paused", "Network access denied"
+    if path == "satisfied":
+        return "Device discovery paused", "Cannot send queries. Retrying…"
+    if code in _UNREACHABLE:
+        return "Local network unreachable", "Device discovery will retry"
+    return "Local network", "Discovery unavailable. Retrying…"
 
 
 async def _open_network(
@@ -57,7 +60,9 @@ async def _open_network(
 ) -> Any:
     """Stay CONNECTING until a real baseline exists. Detach cancels this wait."""
     delay = _INITIAL_RETRY
-    warned = False
+    failures = 0
+    notified = False
+    path = "unknown"
     previous = None
     while True:
         try:
@@ -66,25 +71,32 @@ async def _open_network(
             # Older wheels expose only the exception type. Never log arbitrary
             # exception contents or send diagnostics through the event channel.
             code = getattr(exc, "errno", None)
-            if not warned or previous != code:
+            if not failures or previous != code:
+                path = "unknown"
+                if sys.platform == "darwin" and code in _UNREACHABLE:
+                    path = await asyncio.to_thread(macos_network.discovery_path)
                 reason = (
                     errno.errorcode.get(code, "unknown") if isinstance(code, int) else "unknown"
                 )
                 logger.warning(
-                    "Device discovery unavailable (%s, errno=%s). Retrying in %ds",
+                    "Device discovery unavailable (%s, errno=%s%s). Retrying in %ds",
                     reason,
                     code,
+                    f", macOS path={path}" if path != "unknown" else "",
                     delay,
                 )
-            if not warned and notify is not None:
-                notify("Local network", _network_hint(code))
-            warned = True
+            failures += 1
+            # Give a changing interface or a pending permission dialog one
+            # retry before showing a banner. Log the first failure immediately.
+            if not notified and notify and (failures > 1 or code not in _UNREACHABLE):
+                notify(*_network_hint(code, path))
+                notified = True
             previous = code
             await asyncio.sleep(delay)
             delay = min(delay * 2, _MAX_RETRY)
         else:
             logger.info(
-                "Device discovery %s with a fresh baseline", "resumed" if warned else "ready"
+                "Device discovery %s with a fresh baseline", "resumed" if failures else "ready"
             )
             return stream
 

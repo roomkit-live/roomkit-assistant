@@ -466,6 +466,50 @@ async def test_device_discovery_only_retries_io_errors():
         await network._open_network(invalid, None)
 
 
+@pytest.mark.parametrize(
+    ("path", "failures", "expected"),
+    [
+        ("localNetworkDenied", 1, []),
+        ("localNetworkDenied", 2, [("macOS blocked discovery", "Check Local Network settings")]),
+        ("satisfied", 3, [("Device discovery paused", "Cannot send queries. Retrying…")]),
+        ("unknown", 2, [("Local network unreachable", "Device discovery will retry")]),
+    ],
+)
+async def test_macos_discovery_diagnoses_only_persistent_outages(
+    monkeypatch, caplog, path, failures, expected
+):
+    from roomkit_assistant import network_events as network
+
+    attempts = 0
+    checks = []
+    alerts = []
+    stream = object()
+
+    async def create():
+        nonlocal attempts
+        attempts += 1
+        if attempts <= failures:
+            error = network.ToolIOError("Unable to send a discovery query")
+            error.errno = errno.EHOSTUNREACH
+            raise error
+        return stream
+
+    def route():
+        checks.append(True)
+        return path
+
+    monkeypatch.setattr(network, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(network, "_INITIAL_RETRY", 0)
+    monkeypatch.setattr(network.macos_network, "discovery_path", route)
+    result = await network._open_network(create, lambda *args: alerts.append(args))
+    assert result is stream
+    assert checks == [True]
+    assert alerts == expected
+    assert "EHOSTUNREACH" in caplog.text
+    if path != "unknown":
+        assert f"macOS path={path}" in caplog.text
+
+
 @pytest.mark.parametrize("include_returns", [False, True])
 async def test_device_arrival_is_opt_in_local_and_silent(window, monkeypatch, include_returns):
     from roomkit_assistant import network_events as network

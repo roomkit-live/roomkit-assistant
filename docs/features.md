@@ -668,12 +668,21 @@ It keeps no device inventory across restarts. The system may ask for local netwo
 Turn the setting off before joining a network you do not want to monitor.
 
 If the first network check cannot open or send a discovery request, RoomKit
-shows one local warning and retries after 5, 10, 20, 40 and then every 60 seconds.
+retries after 5, 10, 20, 40 and then every 60 seconds. If the network is
+unreachable, RoomKit waits for the first retry before showing a single warning.
 The first successful check establishes which devices are already present.
 It does not trigger tasks for devices that arrived during the outage.
-Turning off the rule cancels the wait. On macOS, check **System Settings →
+Turning off the rule cancels the wait. The local log records the system error
+number when available. For unreachable networks on macOS, RoomKit also asks
+Apple's Network framework about the mDNS route from the running process.
+`localNetworkDenied` means macOS blocked access. Check **System Settings →
 Privacy & Security → Local Network** for the app or terminal that launched it.
-The local log records the system error number when available.
+`satisfied` means a route exists. The log confirms discovery has actually
+started with `Device discovery ready` or `Device discovery resumed`.
+
+For comparison, `python -m roomkit_assistant.macos_network` checks the route
+from a terminal without sending discovery queries. The terminal and a running
+app can have different permissions.
 
 To include devices that come back, choose **Automations → Edit** on the
 device rule and turn on **Include returning devices**. The same action runs

@@ -1,5 +1,6 @@
 """Event alerts when a tray exists but its native notification center does not."""
 
+import errno
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -34,6 +35,20 @@ def test_native_alert_only_once_when_the_center_exists(service, monkeypatch):
         "Download finished", "report.pdf", QSystemTrayIcon.MessageIcon.Information, 5000
     )
     assert service._event_banner is None
+
+
+def test_device_discovery_warning_fits_both_lines(service, monkeypatch, qtbot):
+    from roomkit_assistant.network_events import _network_hint
+
+    mac_center(monkeypatch, None)
+    for path in ("satisfied", "localNetworkDenied", "unsatisfied", "unknown"):
+        title, detail = _network_hint(errno.EHOSTUNREACH, path)
+        service.on_event(title, detail)
+        banner = service._event_banner
+        assert banner.title.text() == title
+        assert banner.detail.text() == detail
+    qtbot.addWidget(banner)
+    banner.dismiss()
 
 
 def test_missing_center_uses_one_nonactivating_banner(service, monkeypatch, qtbot):
