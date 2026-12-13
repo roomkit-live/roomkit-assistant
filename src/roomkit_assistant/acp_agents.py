@@ -21,7 +21,7 @@ from roomkit.tools import PolicyExternalToolHandler, ToolDecision
 
 from roomkit_assistant.acp_adapters import adapter_version
 from roomkit_assistant.acp_model import AgentModel, code_state_env, configure_session
-from roomkit_assistant.acp_projects import ACPProject, accept_auth_status, action_summary
+from roomkit_assistant.acp_projects import ACPProject, accept_status_notifications, action_summary
 from roomkit_assistant.cleanup import app_sockets, registered_fds
 from roomkit_assistant.cli_exec import search_path
 
@@ -184,7 +184,7 @@ class _ProjectTransport(StdioACPTransport):
         async with app_sockets():
             before = registered_fds()
             connection = await super().open(client, queue=queue)
-            accept_auth_status(connection)
+            accept_status_notifications(connection)
             self.fds = registered_fds() - before
             return _ProjectConnection(connection, self.project, self.report)
 

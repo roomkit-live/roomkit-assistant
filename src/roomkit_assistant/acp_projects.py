@@ -113,16 +113,15 @@ def acp_projects(settings: dict | None) -> list[ACPProject]:
     return list(dict.fromkeys(projects))
 
 
-def accept_auth_status(connection: Any) -> None:
-    # RoomKit currently requires the 0.12 SDK. Its router predates this optional
-    # one-way notification. Register it only on our connection, before initialize.
+def accept_status_notifications(connection: Any) -> None:
+    # The 0.12 SDK predates these optional one-way updates. Accept them on this
+    # connection only, leaving native handlers and all request routes intact.
     from acp.meta import CLIENT_METHODS
     from acp.router import Route
 
-    if "auth/status_update" not in CLIENT_METHODS.values():
-        connection._conn._handler.add_route(
-            Route("auth/status_update", None, "notification", optional=True)
-        )
+    for method in ("auth/status_update", "quota/status_update"):
+        if method not in CLIENT_METHODS.values():
+            connection._conn._handler.add_route(Route(method, None, "notification", optional=True))
 
 
 async def test_connection(project: ACPProject) -> SessionSettings:
@@ -157,7 +156,7 @@ async def test_connection(project: ACPProject) -> SessionSettings:
             },
         ) as (connection, _process),
     ):
-        accept_auth_status(connection)
+        accept_status_notifications(connection)
         hello = await connection.initialize(protocol_version=PROTOCOL_VERSION)
         if hello.protocol_version != PROTOCOL_VERSION:
             raise ValueError(f"Unsupported ACP version {hello.protocol_version}")

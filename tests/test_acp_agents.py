@@ -48,6 +48,7 @@ for line in sys.stdin:
         send({"method": "auth/status_update", "params": {"state": "authenticated"}})
         send({"id": msg["id"], "result": {"protocolVersion": 1, "agentCapabilities": {}}})
     elif method == "session/new":
+        send({"method": "quota/status_update", "params": {"pools": []}})
         send({"id": msg["id"], "result": {
             "sessionId": "project-session", "configOptions": options()}})
     elif method == "session/set_config_option":
@@ -70,6 +71,7 @@ for line in sys.stdin:
              "rawInput": {"path": "guide/README.md"}, "status": "in_progress"},
             {"sessionUpdate": "tool_call_update", "toolCallId": "read", "status": "completed"},
         ):
+            send({"method": "quota/status_update", "params": {"pools": []}})
             send({"method": "session/update", "params": {"sessionId": "project-session",
                   "update": update}})
         send({"id": "question", "method": "session/request_permission", "params": {
