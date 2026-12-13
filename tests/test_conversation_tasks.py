@@ -108,6 +108,73 @@ async def test_badge_counts_only_unread_task_updates(window):
     assert board.tasks_tab.badge.isHidden()
 
 
+async def test_task_history_keeps_last_finishes_and_protects_active_work(window, qapp):
+    from dataclasses import replace
+
+    from roomkit_assistant.acp_agents import ACPPermission, ACPTask
+    from roomkit_assistant.acp_projects import ACPProject
+
+    board = window._agent_activity
+    cancelled = []
+    board.cancel_requested.connect(cancelled.append)
+    active = tasks.ConversationTask("active", "home", "Home", "Still working")
+    slow = replace(active, id="slow", instruction="Long task")
+    project = ACPProject("roomkit-code", "dev", "/Users/test/dev")
+    waiting = ACPTask("waiting", "work", "child", project, "Review")
+    approval = ACPPermission(
+        project, "Check changes", {}, asyncio.get_running_loop().create_future(), waiting
+    )
+    for task in (active, slow, waiting):
+        board.update_task(task)
+    window._engine.acp_permission.emit(approval)
+    for index in range(84):
+        status = ("completed", "failed", "cancelled")[index % 3]
+        board.update_task(replace(active, id=str(index), status=status))
+    assert board.table.topLevelItemCount() == 53
+    assert "33" not in board._items and "34" in board._items
+    result = replace(slow, status="completed", output="A late result")
+    board.update_task(result)
+    board.update_task(result)
+    assert "34" not in board._items and "35" in board._items
+    assert window._header._history.badge.text() == "52"
+    board.open_activity()
+    board.table.setCurrentItem(board._items["slow"])
+    qapp.processEvents()
+    assert board.dismiss_task.isVisible() and board.stop_task.isHidden()
+    assert abs(board.dismiss_task.width() - board.new_task.width()) <= 1
+    assert board.dismiss_task.height() == board.new_task.height()
+    board.dismiss_task.click()
+    assert "slow" not in board._items and "A late result" not in board.detail.toPlainText()
+    board.table.setCurrentItem(board._items["waiting"])
+    assert board.review.isVisible() and board.dismiss_task.isHidden()
+    board.dismiss_all.click()
+    assert set(board._items) == {"active", "waiting"}
+    assert board.review.isVisible() and not approval.future.done()
+    assert board.dismiss_all.isHidden() and board.tasks_tab.badge.isHidden()
+    board.table.setCurrentItem(board._items["active"])
+    assert board.stop_task.isVisible() and board.dismiss_task.isHidden()
+    assert not cancelled and window._header._history.badge.isHidden()
+    approval.future.cancel()
+    await asyncio.sleep(0)
+
+
+async def test_only_unread_task_opens_even_when_read_events_remain(window):
+    from roomkit_assistant.event_sources import Observation
+
+    board = window._agent_activity
+    board.inbox.receive(Observation("desktop", "Download", "report.pdf", ""))
+    board.update_task(tasks.ConversationTask("a", "home", "Home", "Old", status="failed"))
+    board.open_activity()
+    board.tasks_tab.click()
+    board.dismiss(immediate=True)
+    board.update_task(tasks.ConversationTask("b", "work", "Work", "New", status="completed"))
+    board.open_activity()
+    assert board.tasks_tab.isChecked() and board.table.currentItem().text(0) == "New"
+    assert window._header._history.badge.isHidden()
+    board.new_task.click()
+    assert board.dismiss_all.isHidden() and board.dismiss_task.isHidden()
+
+
 async def test_task_form_has_equal_sized_actions(window, qapp):
     form = open_form(window)
     qapp.processEvents()

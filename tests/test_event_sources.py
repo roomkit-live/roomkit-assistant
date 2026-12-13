@@ -750,10 +750,47 @@ async def test_activity_is_bounded_and_has_no_persistent_copy(window):
         window.event_sources.observed.emit(Observation("desktop", "New file", str(index), ""))
     inbox = window._agent_activity.inbox
     assert inbox.items.count() == 100 and window._history.drawer.unread.text() == "100"
+    assert window._header._history.badge.text() == "99+"
+    assert "100" in window._header._history.accessibleName()
     assert window._agent_activity.events_tab.badge.text() == "100"
     assert inbox.items.item(0).data(Qt.UserRole).detail == "104"
     assert inbox.items.item(99).data(Qt.UserRole).detail == "5"
     assert not window._history.store.list()
+
+
+async def test_activity_badge_and_dismiss_all_are_scoped_to_the_open_tab(window):
+    from roomkit_assistant.conversation_tasks import ConversationTask
+    from roomkit_assistant.event_sources import Observation
+
+    window.show()
+    board = window._agent_activity
+    menu = window._header._history
+    drawer = window._history.drawer
+    window._history.store.save(saved("home"))
+    emit = window.event_sources.observed.emit
+    emit(Observation("desktop", "New file", "first.pdf", "home"))
+    emit(Observation("desktop", "New file", "second.pdf", "home"))
+    board.update_task(ConversationTask("a", "home", "Home", "Summarize", status="completed"))
+    assert menu.badge.isVisible() and menu.badge.text() == "3"
+    menu.click()
+    assert drawer.unread.text() == "3"
+    drawer._activity.click()
+    assert board.events_tab.isChecked() and board.dismiss_all.isVisible()
+    assert menu.badge.text() == drawer.unread.text() == "1"
+    board.dismiss_all.click()
+    assert not board.inbox.items.count() and not board.inbox.detail.toPlainText()
+    assert board.empty.isVisible() and board.dismiss_all.isHidden()
+    assert board.table.topLevelItemCount() == 1 and menu.badge.text() == "1"
+    board.tasks_tab.click()
+    assert menu.badge.isHidden() and drawer.unread.isHidden()
+    emit(Observation("desktop", "New file", "third.pdf", "home"))
+    board.dismiss_all.click()
+    assert board.empty.isVisible() and board.dismiss_all.isHidden()
+    assert not board.table.topLevelItemCount() and not board.detail.toPlainText()
+    assert board.inbox.items.count() == 1 and menu.badge.text() == "1"
+    board.events_tab.click()
+    assert menu.badge.isHidden() and "third.pdf" in board.inbox.detail.toPlainText()
+    assert window._history.store.get("home").entries == saved("home").entries
 
 
 async def test_pdf_automation_runs_once_per_new_pdf_in_its_own_conversation(

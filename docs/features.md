@@ -514,15 +514,25 @@ prepare a question, edit the rule or dismiss just that event. A draft is
 placed in the linked conversation, or your current chat for an unlinked
 event. You can change it before sending. The app preserves existing drafts.
 
-The badge counts unseen events. Activity keeps the last 100 background events
-in memory until you quit, including events that also notified you or went
-to a saved conversation. It shows file names, reminder labels and device
-notices. For device tasks it also shows the details selected for the model.
-Dismissing an event leaves saved notes and files intact.
-**Activity → Agent tasks** shows the tasks you started, tasks from automations
-and the coding agent's task details and approvals. Its badge counts tasks with
-unread updates. Selecting a task marks it read. A new status, such as a result
-or an approval request, can mark it unread again while you are elsewhere.
+The top-left sidebar button and **Activity** show the number of unseen events
+plus tasks with unread updates. A download and the task it starts can count
+as two new items. Opening the sidebar keeps that count. When only tasks have
+unread updates, **Activity** opens directly on a task with an update. Above
+99, the sidebar button shows **99+**. Hover for the full count.
+
+- **Events** keeps up to 100 recent events until you quit, including events
+  that also notified you or went to a saved conversation. It shows file names,
+  reminder labels and device notices. For device tasks it also shows the
+  details selected for the model. Opening this tab marks its events as seen.
+  The number on the tab shows how many remain in the list. Choose **Dismiss**
+  for one event or **Dismiss all events** to clear the list. Saved notes and
+  files stay intact.
+- **Agent tasks** shows manual tasks, automations and coding agent work.
+  Its badge counts tasks with unread updates. Selecting a task marks it read.
+  A result or approval request can mark it unread again. Activity keeps the
+  last 50 tasks to finish until you quit, including failed and cancelled
+  tasks. **Dismiss** removes one result and **Dismiss all finished** clears
+  them all. Active tasks, approval requests and saved conversations stay intact.
 
 ### Run a task without Live
 

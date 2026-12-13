@@ -60,7 +60,8 @@ def test_keyboard_panel_preserves_chat_geometry_and_live_updates(live_window, qt
     assert not hasattr(window._info_bar, "_detail_area")
     assert drawer._mode.text() == "Realtime"
     assert "Gemini · a-long-model" in drawer.findChild(QLabel, "sessionModelName").text()
-    assert window._info_bar.findChildren(QLabel) == []
+    assert window._info_bar.findChildren(QLabel) == [window._info_bar._history.badge]
+    assert window._info_bar._history.badge.isHidden()
     assert "Calendar" in drawer._unavailable.text()
     row = drawer._groups[0][1][0]
     QTest.keyClick(row.toggle, Qt.Key_Space)
@@ -82,6 +83,30 @@ def test_keyboard_panel_preserves_chat_geometry_and_live_updates(live_window, qt
     qtbot.waitUntil(drawer.isHidden)
     assert window._controls.isEnabled()
     assert window._info_bar._details_button.hasFocus()
+
+
+def test_live_sidebar_badge_preserves_geometry_and_click_target(live_window, qtbot, qapp):
+    from roomkit_assistant.event_sources import Observation
+
+    window = live_window
+    button = window._info_bar._history
+    qapp.processEvents()
+    before = button.geometry(), window._conversation_stack.geometry()
+    window.event_sources.observed.emit(Observation("desktop", "New file", "report.pdf", ""))
+    for theme in ("light", "dark"):
+        apply_theme(theme)
+        qapp.processEvents()
+        assert button.badge.isVisible() and button.badge.text() == "1"
+        assert button.rect().contains(button.badge.geometry())
+        assert button.childAt(button.badge.geometry().center()) is None
+        assert (button.geometry(), window._conversation_stack.geometry()) == before
+    qtbot.mouseClick(button, Qt.LeftButton, pos=button.badge.geometry().center())
+    drawer = window._history.drawer
+    assert drawer.isVisible() and drawer.unread.text() == "1"
+    assert not button.badge.isHidden()
+    drawer._activity.click()
+    assert button.badge.isHidden() and window._header._history.badge.isHidden()
+    assert button.accessibleName() == "Conversations"
 
 
 def test_search_descriptions_refresh_and_long_lists_remain_readable(live_window, qtbot):

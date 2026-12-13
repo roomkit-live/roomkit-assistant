@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme, themed_style
-from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.buttons import ConversationMenuButton, KeyboardButton
 
 
 class ConversationSurface(QWidget):
@@ -64,23 +64,8 @@ class ConversationHeader(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(24, 12, 16, 8)
         layout.setSpacing(4)
-        self._history = KeyboardButton()
-        self._history.setFixedSize(40, 40)
-        self._history.setIconSize(QSize(20, 20))
-        self._history.setAccessibleName("Conversations")
-        self._history.setToolTip("Conversations")
-        self._history.setCursor(Qt.PointingHandCursor)
+        self._history = ConversationMenuButton()
         self._history.clicked.connect(self.history_requested.emit)
-        themed_style(
-            self._history,
-            lambda c: (
-                "QPushButton { background: transparent; border: 1px solid transparent;"
-                " border-radius: 12px; padding: 0; }"
-                f"QPushButton:hover {{ background: {c['BG_SECONDARY']}; }}"
-                'QPushButton[keyboardFocus="true"] {'
-                f" border-color: {c['ACCENT_BRAND']}; }}"
-            ),
-        )
         layout.addWidget(self._history)
         self._title = QLabel()
         self._title.setTextFormat(Qt.PlainText)
@@ -115,7 +100,6 @@ class ConversationHeader(QWidget):
         bind_theme(self, self._refresh_icon)
 
     def _refresh_icon(self) -> None:
-        self._history.setIcon(svg_icon("sidebar", colors()["TEXT_SECONDARY"], 20))
         self._details.setIcon(svg_icon("information-circle", colors()["TEXT_SECONDARY"], 20))
 
     def set_details_available(self, available: bool) -> None:

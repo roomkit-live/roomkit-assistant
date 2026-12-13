@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme, themed_style
-from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.buttons import ConversationMenuButton, KeyboardButton
 
 
 class SessionInfoBar(QWidget):
@@ -28,23 +28,8 @@ class SessionInfoBar(QWidget):
         header = QHBoxLayout(self)
         header.setContentsMargins(20, 12, 20, 4)
         header.setSpacing(10)
-        self._history = KeyboardButton()
-        self._history.setFixedSize(40, 40)
-        self._history.setIconSize(QSize(20, 20))
-        self._history.setAccessibleName("Conversations")
-        self._history.setToolTip("Conversations")
-        self._history.setCursor(Qt.PointingHandCursor)
+        self._history = ConversationMenuButton()
         self._history.clicked.connect(self.history_requested.emit)
-        themed_style(
-            self._history,
-            lambda c: (
-                "QPushButton { background: transparent; border: 1px solid transparent;"
-                " border-radius: 12px; padding: 0; }"
-                f"QPushButton:hover {{ background: {c['BG_SECONDARY']}; }}"
-                'QPushButton[keyboardFocus="true"] {'
-                f" border-color: {c['ACCENT_BRAND']}; }}"
-            ),
-        )
         header.addWidget(self._history)
 
         header.addStretch()
@@ -85,7 +70,6 @@ class SessionInfoBar(QWidget):
         self.hide()
 
     def _refresh_icon(self) -> None:
-        self._history.setIcon(svg_icon("sidebar", colors()["TEXT_SECONDARY"], 20))
         self._details_button.setIcon(
             svg_icon("information-circle", colors()["TEXT_SECONDARY"], 20)
         )

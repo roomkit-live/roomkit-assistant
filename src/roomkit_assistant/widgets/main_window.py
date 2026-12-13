@@ -145,7 +145,8 @@ class MainWindow(QMainWindow):
         drawer.automations_requested.connect(self._automations.open_rules)
         inbox = self._agent_activity.inbox
         self.event_sources.observed.connect(inbox.receive)
-        inbox.unread_changed.connect(drawer.set_unread)
+        for target in (drawer, self._header._history, self._info_bar._history):
+            self._agent_activity.unread_changed.connect(target.set_unread)
         inbox.edit_requested.connect(self._automations.open_rules)
         inbox.draft_requested.connect(self._draft_event)
         self._agent_activity.new_rule.clicked.connect(

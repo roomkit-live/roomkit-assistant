@@ -63,7 +63,6 @@ class _EventRow(QStyledItemDelegate):
 
 class EventInbox(QWidget):
     changed = Signal()
-    unread_changed = Signal(int)
     draft_requested = Signal(object)
     edit_requested = Signal(str)
 
@@ -122,11 +121,18 @@ class EventInbox(QWidget):
         if current is None or not self.isVisible() or self.items.currentRow() < 0:
             self.items.setCurrentItem(item)
         self.changed.emit()
-        self.unread_changed.emit(len(self._unread))
+
+    @property
+    def unread_count(self) -> int:
+        return len(self._unread)
 
     def mark_read(self) -> None:
         self._unread.clear()
-        self.unread_changed.emit(0)
+
+    def dismiss_all(self) -> None:
+        self.items.clear()
+        self._unread.clear()
+        self.changed.emit()
 
     def _take(self, row: int) -> None:
         item = self.items.takeItem(row)
@@ -137,7 +143,6 @@ class EventInbox(QWidget):
             if self.items.item(i).data(Qt.UserRole).room == room:
                 self._take(i)
         self.changed.emit()
-        self.unread_changed.emit(len(self._unread))
 
     def _selection(self) -> None:
         if item := self.items.currentItem():
@@ -147,6 +152,8 @@ class EventInbox(QWidget):
                 + (f"\n{event.note}" if event.note else "")
             )
             self.message.setText(_RETENTION)
+        else:
+            self.detail.clear()
 
     def _ask(self) -> None:
         if item := self.items.currentItem():

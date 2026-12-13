@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from roomkit_assistant.acp_agents import ACPTask
 
 _STATUS = {"completed": "Completed", "failed": "Failed", "cancelled": "Cancelled"}
+_FINISHED_LIMIT = 50
 
 
 def _target(task: ACPTask | ConversationTask) -> str:
@@ -106,6 +107,7 @@ class _ActivityTab(KeyboardButton):
 
 class AgentActivity(SlidingPanel):
     cancel_requested = Signal(str)
+    unread_changed = Signal(int)
 
     def __init__(
         self, parent: QWidget, approvals: ACPPermissions, link: AgentActivityButton
@@ -114,8 +116,16 @@ class AgentActivity(SlidingPanel):
         self._approvals = approvals
         self._link = link
         self._items: dict[str, QTreeWidgetItem] = {}
+        self._finished: list[str] = []
         self._unread_tasks: set[str] = set()
+        self._unread_count = 0
         self._link.clicked.connect(self._show_active)
+
+        self.dismiss_all = KeyboardButton("Dismiss all")
+        self.dismiss_all.setObjectName("dismissAll")
+        self.dismiss_all.setCursor(Qt.PointingHandCursor)
+        self.dismiss_all.clicked.connect(self._dismiss_all)
+        self.heading_row.addWidget(self.dismiss_all)
 
         tabs = QHBoxLayout()
         tabs.setContentsMargins(6, 0, 6, 10)
@@ -141,7 +151,7 @@ class AgentActivity(SlidingPanel):
         self.body.addWidget(self.new_rule, 0, Qt.AlignHCenter)
         self.tasks = QWidget()
         task_layout = QVBoxLayout(self.tasks)
-        task_layout.setContentsMargins(0, 0, 0, 0)
+        task_layout.setContentsMargins(0, 0, 0, 10)
         self.body.addWidget(self.tasks, 1)
         self.table = QTreeWidget()
         self.table.setAccessibleName("Tasks this app session")
@@ -160,23 +170,36 @@ class AgentActivity(SlidingPanel):
         self.detail.setAccessibleName("Selected task and result")
         self.detail.setReadOnly(True)
         task_layout.addWidget(self.detail, 2)
-        self.review = KeyboardButton("Review request")
-        self.review.setObjectName("reviewRequest")
-        self.review.setCursor(Qt.PointingHandCursor)
-        self.review.clicked.connect(self._review)
-        task_layout.addWidget(self.review)
-        self.stop_task = KeyboardButton("Stop task")
-        self.stop_task.setCursor(Qt.PointingHandCursor)
-        self.stop_task.clicked.connect(self._cancel)
-        task_layout.addWidget(self.stop_task)
         self.form = TaskForm()
         self.body.addWidget(self.form, 1)
         self.form.hide()
         self.form.cancel.clicked.connect(self.close_form)
+        self.review = KeyboardButton("Review request")
+        self.review.setObjectName("reviewRequest")
+        self.review.clicked.connect(self._review)
+        self.stop_task = KeyboardButton("Stop task")
+        self.stop_task.setObjectName("cancelAction")
+        self.stop_task.clicked.connect(self._cancel)
+        self.dismiss_task = KeyboardButton("Dismiss")
+        self.dismiss_task.setObjectName("cancelAction")
+        self.dismiss_task.setToolTip("Remove this finished task from Activity.")
+        self.dismiss_task.clicked.connect(self._dismiss_task)
         self.new_task = KeyboardButton("New task")
-        self.new_task.setCursor(Qt.PointingHandCursor)
         self.new_task.setObjectName("primaryAction")
-        self.body.addWidget(self.new_task, 0, Qt.AlignHCenter)
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        for action in (self.review, self.stop_task, self.dismiss_task, self.new_task):
+            action.setCursor(Qt.PointingHandCursor)
+            action.setMinimumHeight(38)
+            actions.addWidget(action, 1)
+        self.body.addLayout(actions)
+        self.retention = QLabel(
+            f"The last {_FINISHED_LIMIT} finished tasks stay here until you quit."
+        )
+        self.retention.setObjectName("subtle")
+        self.retention.setContentsMargins(8, 10, 8, 4)
+        self.retention.setWordWrap(True)
+        self.body.addWidget(self.retention)
         self.table.currentItemChanged.connect(self._selection)
         self._approvals.changed.connect(self._refresh)
         self._approvals.task_requested.connect(self._show_task)
@@ -184,7 +207,14 @@ class AgentActivity(SlidingPanel):
         bind_theme(self, self._render_theme)
 
     def open_activity(self) -> None:
-        self._switch(bool(self._items) and not self.inbox.items.count())
+        show_tasks = bool(self._unread_tasks) and not self.inbox.unread_count
+        current = self.table.currentItem()
+        if show_tasks and (
+            current is None or current.data(0, Qt.UserRole).id not in self._unread_tasks
+        ):
+            latest = next(key for key in reversed(self._items) if key in self._unread_tasks)
+            self.table.setCurrentItem(self._items[latest])
+        self._switch(show_tasks or (bool(self._items) and not self.inbox.items.count()))
         self.present()
         self._show_content()
 
@@ -208,9 +238,9 @@ class AgentActivity(SlidingPanel):
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
-        self._update_task_badge()
+        self._show_content()
 
-    def _update_task_badge(self) -> None:
+    def _update_badges(self) -> None:
         item = self.table.currentItem()
         if self._opening and self.tasks.isVisible() and item is not None:
             task = item.data(0, Qt.UserRole)
@@ -220,15 +250,26 @@ class AgentActivity(SlidingPanel):
                 font.setBold(False)
                 item.setFont(0, font)
         self.tasks_tab.set_count(len(self._unread_tasks))
+        count = self.inbox.unread_count + len(self._unread_tasks)
+        if count != self._unread_count:
+            self._unread_count = count
+            self.unread_changed.emit(count)
 
     def _show_content(self) -> None:
         tasks = self.tasks_tab.isChecked()
         events = self.inbox.items.count()
         self.events_tab.set_count(events)
         editing = not self.form.isHidden()
+        self.dismiss_all.setVisible(not editing and bool(self._finished if tasks else events))
+        self.dismiss_all.setText("Dismiss all finished" if tasks else "Dismiss all events")
+        self.dismiss_all.setToolTip(
+            "Dismiss all finished tasks. Active tasks and approval requests stay here."
+            if tasks
+            else "Dismiss all events from Activity."
+        )
         self.new_task.setVisible(tasks and not editing)
         self.tasks.setVisible(tasks and bool(self._items) and not editing)
-        self._update_task_badge()
+        self.retention.setVisible(not self.tasks.isHidden())
         self.inbox.setVisible(not tasks and bool(events))
         self.empty.setVisible(not editing and not (self._items if tasks else events))
         self.new_rule.setVisible(not tasks and not events)
@@ -237,8 +278,9 @@ class AgentActivity(SlidingPanel):
             if tasks
             else "No events yet.\nNew files, devices and reminders appear here while the app runs."
         )
-        if not tasks and self.isVisible():
+        if self._opening and self.inbox.isVisible():
             self.inbox.mark_read()
+        self._selection()
 
     def update_task(self, task: ACPTask | ConversationTask) -> None:
         item = self._items.get(task.id)
@@ -259,12 +301,36 @@ class AgentActivity(SlidingPanel):
 
     def forget(self, room: str) -> None:
         self.inbox.forget(room)
-        for key, item in list(self._items.items()):
-            if item.data(0, Qt.UserRole).room == room:
-                del self._items[key]
-                self._unread_tasks.discard(key)
-                self.table.takeTopLevelItem(self.table.indexOfTopLevelItem(item))
+        self._remove_tasks(
+            [key for key, item in self._items.items() if item.data(0, Qt.UserRole).room == room]
+        )
         self._refresh()
+
+    def _dismiss_task(self) -> None:
+        if item := self.table.currentItem():
+            key = item.data(0, Qt.UserRole).id
+            if key in self._finished:
+                self._remove_tasks([key])
+                self._refresh()
+
+    def _dismiss_all(self) -> None:
+        if self.tasks_tab.isChecked():
+            self._remove_tasks(self._finished.copy())
+            self._refresh()
+        else:
+            self.inbox.dismiss_all()
+
+    def _remove_tasks(self, keys: list[str]) -> None:
+        # Avoid marking intermediate selections read as Qt moves between deleted rows.
+        with QSignalBlocker(self.table):
+            for key in keys:
+                item = self._items.pop(key)
+                self._unread_tasks.discard(key)
+                if key in self._finished:
+                    self._finished.remove(key)
+                self.table.takeTopLevelItem(self.table.indexOfTopLevelItem(item))
+            if self.table.currentItem() is None and (first := self.table.topLevelItem(0)):
+                self.table.setCurrentItem(first)
 
     def _show_active(self) -> None:
         active = [
@@ -297,9 +363,16 @@ class AgentActivity(SlidingPanel):
         for item in self._items.values():
             task = item.data(0, Qt.UserRole)
             status = _STATUS.get(task.status, task.status)
+            waiting = self._approvals.for_task(task.id) is not None
+            # Retain results in completion order, even for long-running tasks.
+            if task.status in _STATUS and not waiting:
+                if task.id not in self._finished:
+                    self._finished.append(task.id)
+            elif task.id in self._finished:
+                self._finished.remove(task.id)
             if task.status == "running":
                 active.append(task)
-                status = "Needs approval" if self._approvals.for_task(task.id) else "Working"
+                status = "Needs approval" if waiting else "Working"
                 working |= status == "Working"
             # Count a new task or status, not every progress update or repaint.
             if item.text(2) != status:
@@ -308,6 +381,8 @@ class AgentActivity(SlidingPanel):
                 font.setBold(True)
                 item.setFont(0, font)
                 item.setText(2, status)
+        if len(self._finished) > _FINISHED_LIMIT:
+            self._remove_tasks(self._finished[:-_FINISHED_LIMIT])
         self._link.setVisible(bool(active) and (working or len(active) > 1))
         if active:
             if len(active) == 1:
@@ -324,18 +399,24 @@ class AgentActivity(SlidingPanel):
             self._link.setAccessibleName(f"Agent activity. {title}. {summary}")
             self._link.setToolTip(summary)
         self._show_content()
-        self._selection()
 
     def _selection(self) -> None:
-        self._update_task_badge()
+        self._update_badges()
         item = self.table.currentItem()
         self.detail.setVisible(item is not None)
         if item is None:
             self.detail.clear()
             self.review.hide()
+            self.dismiss_task.hide()
             self.stop_task.hide()
             return
         task = item.data(0, Qt.UserRole)
+        showing = not self.tasks.isHidden()
+        self.review.setVisible(showing and self._approvals.for_task(task.id) is not None)
+        self.dismiss_task.setVisible(showing and task.id in self._finished)
+        self.stop_task.setVisible(
+            showing and isinstance(task, ConversationTask) and task.status == "running"
+        )
         status = item.text(2)
         if task.steps:
             status += f" · {task.steps} action{'s' if task.steps != 1 else ''} reported"
@@ -353,8 +434,6 @@ class AgentActivity(SlidingPanel):
             text += f"\n\n{task.output}"
         if self.detail.toPlainText() != text:
             self.detail.setPlainText(text)
-        self.review.setVisible(self._approvals.for_task(task.id) is not None)
-        self.stop_task.setVisible(isinstance(task, ConversationTask) and task.status == "running")
 
     def _cancel(self) -> None:
         if item := self.table.currentItem():
@@ -395,6 +474,8 @@ class AgentActivity(SlidingPanel):
             "QPlainTextEdit { padding: 8px; margin-top: 8px; }"
             "QPlainTextEdit#eventDetail { padding: 4px; margin-top: 0; font-size: 12px;"
             "background: transparent; border: none; }"
+            f"QPushButton#dismissAll {{ color: {c['accent']};"
+            " padding: 2px 6px; font-size: 12px; }"
             f"QPushButton#reviewRequest {{ background: {c['selected']}; color: {c['accent']};"
-            " margin-top: 6px; padding: 8px 12px; }"
+            " text-align: center; }"
         )
