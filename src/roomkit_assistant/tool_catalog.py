@@ -38,6 +38,12 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Task progress",
         "Check recent actions, plans and pending approvals for tasks in this conversation.",
     ),
+    ToolEntry(
+        "steer_task",
+        "Conversation",
+        "Update a running task",
+        "Send a new instruction to one active task in this conversation.",
+    ),
     ToolEntry("list_attitudes", "Conversation", "List attitudes", "The attitude presets."),
     ToolEntry("set_attitude", "Conversation", "Change attitude", "Switch to another manner."),
     ToolEntry(

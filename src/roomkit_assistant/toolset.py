@@ -55,6 +55,7 @@ SESSION_TOOLS = frozenset(
         "get_desktop_context",
         "coding_task_models",
         "task_progress",
+        "steer_task",
         *DESKTOP_TOOL_NAMES,
         *FILE_CHANGE_TOOL_NAMES,
         *NETWORK_TOOL_NAMES,
@@ -201,6 +202,7 @@ def reachable_mcp_tools(
     """
     taken = {t["name"] for t in (*builtin, *cli)}
     taken.add("get_desktop_context")  # reserved even when sharing is off
+    taken.add("steer_task")
     taken.update(NETWORK_TOOL_NAMES)
     taken.update(PHONE_TOOLS)
     kept: list[dict] = []

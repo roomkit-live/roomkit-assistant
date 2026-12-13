@@ -1,4 +1,4 @@
-"""A follow-up question observes the worker without prompting or cancelling it."""
+"""Check work on request and send instructions only to the intended running task."""
 
 import asyncio
 import json
@@ -39,12 +39,11 @@ async def test_text_turn_can_follow_background_work_without_an_acp_project(qapp)
             AIResponse(content="Done."),
         ]
     )
-    model = MockAIProvider(
-        ai_responses=[
-            AIResponse(content="", tool_calls=[AIToolCall(id="3", name="task_progress")]),
-            AIResponse(content="Checking the sources."),
-        ]
-    )
+    replies = [
+        AIResponse(content="", tool_calls=[AIToolCall(id="3", name="task_progress")]),
+        AIResponse(content="Checking the sources."),
+    ]
+    model = MockAIProvider(ai_responses=replies)
     try:
         session.register_channel(WebSocketChannel("text"))
         ai = AIChannel(
@@ -86,8 +85,33 @@ async def test_text_turn_can_follow_background_work_without_an_acp_project(qapp)
         assert "Checked two references" in report
         assert "private tool output" not in report
         assert len(worker.calls) == 2
+        assert "steer_task" in {tool.name for tool in model.calls[0].tools}
+        instruction = "Include sources in French too."
+        replies.extend(
+            [
+                AIResponse(
+                    content="",
+                    tool_calls=[
+                        AIToolCall(
+                            id="4",
+                            name="steer_task",
+                            arguments={"task_id": task.id, "message": instruction},
+                        )
+                    ],
+                ),
+                AIResponse(content="Queued."),
+            ]
+        )
+        await kit.process_inbound(
+            InboundMessage(
+                channel_id="text", sender_id="user", content=TextContent(body=instruction)
+            ),
+            room_id=room,
+        )
+        assert "queued" in str(model.calls[3].messages)
         release.set()
         await task.wait(timeout=4)
+        assert sum(m.content == instruction for m in worker.calls[-1].messages) == 1
         await until(
             lambda: engine._task_progress.snapshot(room)["tasks"][0]["status"] == "completed"
         )
@@ -108,7 +132,8 @@ async def test_tool_is_scoped_to_the_active_personal_room_and_can_be_disabled(qa
         tools = await engine._setup_tools(settings)
         context = SimpleNamespace(room=SimpleNamespace(metadata={"task_id": "child"}))
         child = await tools.turn_config()(None, context)
-        assert "task_progress" not in {tool.name for tool in child.tools}
+        controls = {"task_progress", "steer_task"}
+        assert controls.isdisjoint(tool.name for tool in child.tools)
         engine._task_progress.conversation(ConversationTask("abc", room, "Home", "Private task"))
         call = engine._dispatch_tool_call
         monkeypatch.setattr("roomkit.tools.context.current_tool_room_id", lambda: "another")
@@ -117,13 +142,16 @@ async def test_tool_is_scoped_to_the_active_personal_room_and_can_be_disabled(qa
         assert "Private task" in await call("task_progress", {})
         assert not json.loads(await call("task_progress", {"task_id": "other"}))["tasks"]
         assert "error" in json.loads(await call("task_progress", {"task_id": []}))
-        off = await engine._setup_tools({**settings, "disabled_tools": '["task_progress"]'})
-        assert "task_progress" not in {tool["name"] for tool in off.builtin}
+        args = {"task_id": "abc", "message": "Add a summary"}
+        off = await engine._setup_tools({**settings, "disabled_tools": json.dumps(list(controls))})
+        assert controls.isdisjoint(tool["name"] for tool in off.builtin)
         assert "error" in json.loads(await call("task_progress", {}))
+        assert "error" in json.loads(await call("steer_task", args))
         engine._call_apps = ["call"]
         joined = await engine._setup_tools(settings)
-        assert "task_progress" not in {tool["name"] for tool in joined.builtin}
+        assert controls.isdisjoint(tool["name"] for tool in joined.builtin)
         assert "error" in json.loads(await call("task_progress", {}))
+        assert "error" in json.loads(await call("steer_task", args))
     finally:
         await engine.shutdown()
 

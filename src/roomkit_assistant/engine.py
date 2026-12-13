@@ -59,6 +59,7 @@ from roomkit_assistant.session_models import SessionModel
 from roomkit_assistant.session_standby import SessionStandby
 from roomkit_assistant.skill_approval import SkillApprovals
 from roomkit_assistant.task_progress import PROGRESS_TOOL, TaskProgress
+from roomkit_assistant.task_steering import STEER_TOOL
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_catalog import group_of as tool_group_of
 from roomkit_assistant.toolset import ToolSet, reachable_mcp_tools, tool_summaries
@@ -1009,7 +1010,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if acp_projects(settings) or (self._acp and self._acp.models_in(self._room_id)):
             builtin.append(MODEL_TOOL)
         if self._progress_available(settings):
-            builtin.append(PROGRESS_TOOL)
+            builtin.extend((PROGRESS_TOOL, STEER_TOOL))
         # Declared only when a persistent store will actually answer it — a
         # dead tool in the declaration teaches the model to call into a void.
         from roomkit_assistant.memory import RECALL_TOOL, memory_active

@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- In text or Live, ask the assistant to send an extra instruction to a
+  running task in the same conversation. **Update a running task** works
+  with RoomKit tasks and coding agents whose ACP connector supports steering.
 - **Gemini 4 Live** is available in Conversation and Phone agent profiles.
   Existing profiles keep their selected model and voice.
 - Ask the assistant for a progress update on coding, background, manual

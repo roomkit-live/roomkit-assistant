@@ -521,6 +521,14 @@ current conversation, with active tasks first. You can turn the tool off in
 **Settings → Integrations → Tools → Conversation**. It is unavailable when
 joining a call.
 
+While a task is running, ask in the same conversation, “Tell the developer to
+add controller support too.” In text or Live, **Update a running task** sends
+one instruction to the selected task. RoomKit queues it for the next step.
+Coding agents such as Codex and Claude Code can confirm receipt when their
+connector supports steering. Receipt does not guarantee the change is complete.
+This tool never restarts a finished task or grants a pending approval. You can
+disable it separately in **Settings → Integrations → Tools → Conversation**.
+
 For an SSE or streamable HTTP server, select **Authentication** explicitly:
 
 | Method | What to enter |

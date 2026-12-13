@@ -140,6 +140,8 @@ class _ProjectConnection:
         self.project = project
         self.report = report
         self.can_close_session = False
+        self.can_steer = False
+        self.sessions: dict[str, str] = {}
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.connection, name)
@@ -148,6 +150,9 @@ class _ProjectConnection:
         response = await self.connection.initialize(protocol_version, **kwargs)
         sessions = response.agent_capabilities.session_capabilities
         self.can_close_session = getattr(sessions, "close", None) is not None
+        meta = getattr(response, "field_meta", None) or {}
+        steering = meta.get("steering")
+        self.can_steer = isinstance(steering, dict) and steering.get("supported") is True
         return response
 
     async def new_session(self, **kwargs: Any) -> Any:
@@ -162,9 +167,34 @@ class _ProjectConnection:
                     async with asyncio.timeout(2):
                         await self.connection.close_session(session_id=opened.session_id)
             raise
-        if room and settings.model:
-            self.report(room, settings.model)
+        if room:
+            if self.can_steer:
+                self.sessions[room] = opened.session_id
+            if settings.model:
+                self.report(room, settings.model)
         return opened
+
+    async def steer(self, child: str, message: str) -> str:
+        if not self.can_steer:
+            return "unsupported"
+        session = self.sessions.get(child)
+        if not session:
+            return "inactive"
+        # The SDK prefixes extension methods with "_". Without promptRequired
+        # an agent that just finished could start a new turn outside the task.
+        result = await self.connection.ext_method(
+            "session/steering",
+            {
+                "sessionId": session,
+                "prompt": [{"type": "text", "text": message}],
+                "_meta": {"steering": {"idleBehavior": "promptRequired"}},
+            },
+        )
+        if result.get("outcome") == "injected":
+            return "delivered"
+        if result.get("outcome") == "promptRequired":
+            return "inactive"
+        return "unconfirmed"
 
 
 class _ProjectTransport(StdioACPTransport):
@@ -178,6 +208,7 @@ class _ProjectTransport(StdioACPTransport):
         self.project = project
         self.adapter = (command[0], adapter_version(project.agent, command[0]))
         self.report = report
+        self.peer: _ProjectConnection | None = None
         self.fds: frozenset[int] = frozenset()
 
     async def open(self, client: Any, *, queue: Any) -> Any:
@@ -186,9 +217,11 @@ class _ProjectTransport(StdioACPTransport):
             connection = await super().open(client, queue=queue)
             accept_status_notifications(connection)
             self.fds = registered_fds() - before
-            return _ProjectConnection(connection, self.project, self.report)
+            self.peer = _ProjectConnection(connection, self.project, self.report)
+            return self.peer
 
     async def close(self) -> None:
+        self.peer = None
         try:
             await super().close()
         finally:
@@ -256,12 +289,23 @@ class ACPAgents:
                 self.idle.set()
             status = str(event.metadata["task_status"])
             if task is not None:
+                if worker.peer is not None:
+                    worker.peer.sessions.pop(task.child_room, None)
                 activity(replace(task, status=status, output=event.content.body))
                 self.finished_models.setdefault(task.room, []).append(self._model_info(task))
             completed(event.room_id, worker.project.label, status, event.content.body)
 
     def tasks_in(self, room: str) -> list[str]:
         return [task.id for task in self.running.values() if task.room == room]
+
+    async def steer(self, room: str, task_id: str, message: str) -> str:
+        task = self.running.get(task_id)
+        if task is None or task.room != room:
+            return "inactive"
+        worker = self.workers.get(task.project.channel_id)
+        if worker is None or worker.peer is None:
+            return "inactive"
+        return await worker.peer.steer(task.child_room, message)
 
     @staticmethod
     def _model_info(task: ACPTask) -> dict:

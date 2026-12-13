@@ -19,12 +19,14 @@ from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cleanup import cleanup_stale_fds
 from roomkit_assistant.task_progress import TaskProgress
+from roomkit_assistant.task_steering import steer_task
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_events import ToolCall, ToolResult
 
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from roomkit_assistant.acp_agents import ACPAgents
     from roomkit_assistant.cli_tools import CliToolManager
     from roomkit_assistant.mcp_manager import MCPManager
 
@@ -87,6 +89,8 @@ class ToolMixin:
     _desktop_context: desktop_context.DesktopContext | None
     _network: dict[str, Any]
     _phone: Any
+    _kit: Any
+    _acp: ACPAgents | None
     _task_progress: TaskProgress
     _ai_channel: Any
     _channel: Any
@@ -140,12 +144,21 @@ class ToolMixin:
             )
         if voice_note:
             self._base_system_prompt = f"{self._base_system_prompt}\n\n{voice_note}"
-        if self._progress_available(settings) and "task_progress" not in disabled_tools(settings):
+        progress = self._progress_available(settings)
+        off = disabled_tools(settings)
+        if progress and "task_progress" not in off:
             self._base_system_prompt += (
                 "\n\nWhen the user asks how a task is going, use task_progress for a fresh "
                 "update. Report the latest observed actions and any pending approval. "
                 "Distinguish reported plans from completed work. If no step was reported, "
                 "say so. Silence alone does not mean a task is stuck. Do not poll."
+            )
+        if progress and "steer_task" not in off:
+            self._base_system_prompt += (
+                "\n\nIf the user explicitly asks to add or change instructions for a running "
+                "task, use steer_task with its exact ID. Clarify ambiguous targets. "
+                "Report queued or delivered only as acknowledged, never as work completed. "
+                "On failure, explain and do not retry, cancel, or create a replacement task."
             )
         self._memory_recap = self._resume_context
         attitude = self._attitude or resolve_attitude(settings)
@@ -308,6 +321,8 @@ class ToolMixin:
             return await self._generate_image(arguments)
         if name == "recall_conversations":
             return await self._recall_conversations(arguments)
+        if name == "steer_task":
+            return await steer_task(self, arguments)
         if name == "task_progress":
             from roomkit.tools.context import current_tool_room_id
 
@@ -322,7 +337,7 @@ class ToolMixin:
             from roomkit.tools.context import current_tool_room_id
 
             room = current_tool_room_id()
-            acp = self._acp  # type: ignore[attr-defined]
+            acp = self._acp
             return json.dumps(acp.models_in(room) if acp and room == self._room_id else [])
         return None
 

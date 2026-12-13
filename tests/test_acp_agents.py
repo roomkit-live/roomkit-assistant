@@ -46,7 +46,15 @@ for line in sys.stdin:
     method = msg.get("method")
     if method == "initialize":
         send({"method": "auth/status_update", "params": {"state": "authenticated"}})
-        send({"id": msg["id"], "result": {"protocolVersion": 1, "agentCapabilities": {}}})
+        send({"id": msg["id"], "result": {"protocolVersion": 1, "agentCapabilities": {},
+              "_meta": {"steering": {"supported": True}}}})
+    elif method == "_session/steering":
+        assert msg["params"] == {
+            "sessionId": "project-session",
+            "prompt": [{"type": "text", "text": "Also check examples."}],
+            "_meta": {"steering": {"idleBehavior": "promptRequired"}},
+        }
+        send({"id": msg["id"], "result": {"outcome": "injected"}})
     elif method == "session/new":
         send({"method": "quota/status_update", "params": {"pools": []}})
         send({"id": msg["id"], "result": {
@@ -224,6 +232,7 @@ async def test_realtime_returns_to_the_requesting_session(qapp, tmp_path, monkey
     from roomkit_assistant.engine import Engine
     from roomkit_assistant.hooks import register_realtime_hooks
     from roomkit_assistant.task_progress import PROGRESS_TOOL
+    from roomkit_assistant.task_steering import STEER_TOOL
 
     script = tmp_path / "peer.py"
     script.write_text(PEER)
@@ -253,7 +262,7 @@ async def test_realtime_returns_to_the_requesting_session(qapp, tmp_path, monkey
             "",
             "mock",
             24000,
-            [MODEL_TOOL, PROGRESS_TOOL],
+            [MODEL_TOOL, PROGRESS_TOOL, STEER_TOOL],
             engine._handle_tool_call,
             settings={"conversation_memory": False, "acp_projects": json.dumps([asdict(project)])},
         )
@@ -294,6 +303,8 @@ async def test_realtime_returns_to_the_requesting_session(qapp, tmp_path, monkey
             "in_progress": ["Fix headings"],
         }
         assert "guide/" not in json.dumps(progress)
+        sent = await call("steer_task", {"task_id": task_id, "message": "Also check examples."})
+        assert sent == {"status": "delivered", "task_id": task_id}
         assert not approval.future.done()
         if cancel:
             await call("cancel_task", {"task_id": task_id})

@@ -60,6 +60,7 @@ class _Progress:
     task: str
     agent: str = ""
     child: str = ""
+    channel: str = ""
     status: str = "running"
     started: float = field(default_factory=time.monotonic)
     updated: float = field(default_factory=time.monotonic)
@@ -134,6 +135,13 @@ class TaskProgress:
     def has_tasks(self, room: str) -> bool:
         return any(item.room == room for item in (*self._active.values(), *self._recent))
 
+    def target(self, room: str, task_id: str) -> tuple[str, str] | None:
+        """Resolve a public task ID to its own child room and worker, never the parent."""
+        item = self._active.get(task_id)
+        if item and item.room == room and item.child and item.channel:
+            return item.child, item.channel
+        return None
+
     def snapshot(self, room: str, task_id: str = "") -> dict:
         matches = [
             item
@@ -197,6 +205,12 @@ class TaskProgress:
             meta = event.metadata
             agent = meta["agent_id"]
             if agent.startswith(WORKER_PREFIX):
+                # Activity names an app task by its worker ID. The actual
+                # delegation gets a different ID only once the model starts.
+                app_task = self._active.get(agent)
+                if app_task and app_task.room == event.room_id:
+                    app_task.child = meta["child_room_id"]
+                    app_task.channel = agent
                 return
             kind = "acp" if agent.startswith("acp-") else "background"
             item = _Progress(
@@ -206,6 +220,7 @@ class TaskProgress:
                 _short(meta["task_input"]),
                 getattr(kit.get_channel(agent), "name", "") or agent,
                 meta["child_room_id"],
+                agent,
             )
             self._active[item.id] = item
             item.subscription = await kit.realtime.subscribe_to_room(item.child, item.observe)
