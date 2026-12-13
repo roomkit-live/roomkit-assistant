@@ -223,6 +223,20 @@ wheels = [
 ]
 
 [[package]]
+name = "aiortp"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/5b/8a/db5a3050e41384641febd6fb40dabf7a53b98539c7cd0f6ea1698ae123a6/aiortp-0.8.0.tar.gz", hash = "sha256:7d335306710c6bdc48c3c765c0b68746a8307f09a7d5bf0d690382972ccf43f6", size = 82808, upload-time = "2026-10-18T21:51:35.795Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d7/81/73fc3ce665499a31341d43faf245893011c3822b42f982752f6eb0b82c09/aiortp-0.8.0-py3-none-any.whl", hash = "sha256:9c2840b2ddcf5de923c2fade3ad2947245e8a891dff391244331318ca6f5c859", size = 57876, upload-time = "2026-10-18T21:51:34.76Z" },
+]
+
+[package.optional-dependencies]
+g722 = [
+    { name = "g722" },
+]
+
+[[package]]
 name = "aiosignal"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -233,6 +247,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl", hash = "sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e", size = 7490, upload-time = "2025-07-03T22:54:42.156Z" },
+]
+
+[[package]]
+name = "aiosipua"
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/de/45bca15f3bf4c91b70496b91e559418eef5753e7a875cf24ef1fad39a9de/aiosipua-0.7.1.tar.gz", hash = "sha256:fe36405f901d8c3a577ef74fce363af4aaa65098d9cd0d4a20ef03feae43e946", size = 151165, upload-time = "2026-07-30T17:58:53.859Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e7/89/db65e9d976ed85fee8eed884396a819eebf7b54077db4313300b19dc95c1/aiosipua-0.7.1-py3-none-any.whl", hash = "sha256:e1790dba96991ea8101eb3d427270830523b4a888e6817a7ab319729a563c720", size = 70852, upload-time = "2026-07-30T17:58:52.401Z" },
+]
+
+[package.optional-dependencies]
+rtp = [
+    { name = "aiortp" },
 ]
 
 [[package]]
@@ -1074,6 +1102,59 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/00/78/f34251dadb8f3921264a1d9b8946f5e542014ee2614b285261b4e40e6775/fsspec-2026.7.0.tar.gz", hash = "sha256:c803c40f4cf860b49dea58ee3e1c33cb9c790520e233537e1340049f89b82a88", size = 317040, upload-time = "2026-07-28T16:34:51.052Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fd/3c/6a2bf344106328fd04963664a60b9bb6496fc25df8e962fcdc1367285fb9/fsspec-2026.7.0-py3-none-any.whl", hash = "sha256:b57ddbafedfaef7018c1ecab32aa200a9d7ca26b77965f64e48b70061249d279", size = 206583, upload-time = "2026-07-28T16:34:49.538Z" },
+]
+
+[[package]]
+name = "g722"
+version = "1.2.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e6/ae/4a8c89f4680370c873b409ca8a7acfc91894a3ea6bf5bf60f5485927c728/g722-1.2.8.tar.gz", hash = "sha256:fc185d65d18a7dab5177690e1dafc948c499b6305013f6882995ee0dd93f26a6", size = 20046, upload-time = "2026-06-29T21:54:44.827Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f6/7f/1b26f52ea22e3566c2171a3b7db68f14077d2b1581c3e8990b339346136d/g722-1.2.8-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:5d7fc7391dd177f17eacd4bab52abdb5b4975ca84797f2cac67b4733c59f9c6d", size = 22059, upload-time = "2026-06-29T21:52:33.694Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/67/0ac9ba7c82cbc91f205f4761f5c2d823a0b37c4cdca7d67326417cb785f7/g722-1.2.8-cp312-cp312-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:09973197be8d5f17558c331854e16dfe45a9d88cf495756c45b2b64ae03eb17a", size = 61654, upload-time = "2026-06-29T21:52:34.904Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/af/cebb335f5eca4e7a529c8560a0d299505aad9707fd936e7cc607dde4e470/g722-1.2.8-cp312-cp312-manylinux1_i686.manylinux_2_34_i686.manylinux_2_5_i686.whl", hash = "sha256:962d4263a3004235a9979b443ef6a0048e2383dadf9b2431e2a534aef54199af", size = 61959, upload-time = "2026-06-29T21:52:35.906Z" },
+    { url = "https://files.pythonhosted.org/packages/89/ed/b83c807b87542fb38068cfd9be2f4f32b3733ea431546b5668aea02069e9/g722-1.2.8-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:fa3629f279b6ff10606a0daa33c200df8d859946c0fcb0fdf045d295910889f6", size = 62933, upload-time = "2026-06-29T21:52:37.139Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/82/cd52d199487c0d46a392ee951e9aeddf58222e419405040987ad6d4bbbc3/g722-1.2.8-cp312-cp312-manylinux1_x86_64.manylinux_2_34_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:b45d380de7680d0d545027418a16c5240b8acb62efaa7600a9710aafc4587b90", size = 62631, upload-time = "2026-06-29T21:52:38.287Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/dd/302c66eccb92e71d7a41d2c33743b78d94907685f0375dbbb8ad0e31d575/g722-1.2.8-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bb79edc6edd59e0eb615d15c09fc437afea0a8c6b5af076e934f6f1a41530af2", size = 64050, upload-time = "2026-06-29T21:52:39.329Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/4f/da4dccafd1a26c17edc0e2d3a596b78cc281128b92d7b3e2bbf2ba3a43f6/g722-1.2.8-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_34_aarch64.whl", hash = "sha256:00f121301326cd7085540bc37f7d82b285b0a30571b0ce226276987932c6f48c", size = 63560, upload-time = "2026-06-29T21:52:40.614Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/03/395816a26f4de867d4bfc6594e308291db0c2556f40fc4555bf717a0200d/g722-1.2.8-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_39_aarch64.whl", hash = "sha256:7b6fbe00cb7be8e55fce5745a324c50ade3f40126fd2cead010459adea024a2b", size = 64163, upload-time = "2026-06-29T21:52:41.744Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/9b/e92378a93670f83544c085ffedd7d459e636ebea8d020c2ce40647804e98/g722-1.2.8-cp312-cp312-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:961a80f49bcec4bc6b5274a415bfe74622b82e459ba12aa7df5a6aa2d4ebc9ec", size = 70657, upload-time = "2026-06-29T21:52:42.798Z" },
+    { url = "https://files.pythonhosted.org/packages/26/bc/73a79b2d3aab9bff2d163e8982cb3bb18bea7e79f469c583d95948688369/g722-1.2.8-cp312-cp312-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_34_ppc64le.whl", hash = "sha256:be681a01600c48192eb7eba716c158462fff3d7b299cba979d95bda5ac85ccb9", size = 69008, upload-time = "2026-06-29T21:52:43.795Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/2b/ddc8dbcd5b509492d9774f8544f893806f0f1be136a101fdce8086b72c66/g722-1.2.8-cp312-cp312-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:ce6bc3b164c3e00766616053e2c0ed689889fe6b4911ea56190ac3eb90a90d48", size = 66557, upload-time = "2026-06-29T21:52:45.012Z" },
+    { url = "https://files.pythonhosted.org/packages/36/23/3447fee73f652bdafdfbf88e327f3ca653d57ed7c87050e0dfaae2f93908/g722-1.2.8-cp312-cp312-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_34_s390x.whl", hash = "sha256:30087a7f43e01650ab949392d26cb4fa6944224054231b9a78f6057edbc7c290", size = 65585, upload-time = "2026-06-29T21:52:45.985Z" },
+    { url = "https://files.pythonhosted.org/packages/72/43/be2ba8d40ef89376e8f2c88b57c4158ce5c96f22b5fd9df3358cb06f7738/g722-1.2.8-cp312-cp312-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:a04b83212b9a3c77c89d132cacee777855b44d179010815f3c8e4df7f336e755", size = 64027, upload-time = "2026-06-29T21:52:47.06Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/e0/9a278b97eceb62e1cdc3de476da0accd64e7ef2f9b32383f12aab7b77e77/g722-1.2.8-cp312-cp312-win32.whl", hash = "sha256:c3abf5c5084e9458a6026845332718ddcbd83f8514d0a8e5a087eb6d95c7d6c6", size = 23920, upload-time = "2026-06-29T21:52:48.169Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/8b/fd543c58c183cc9293992f0fb1ebfc16349d1a2073a22fdb191602c4ef1a/g722-1.2.8-cp312-cp312-win_amd64.whl", hash = "sha256:9f5f6739b8af609d6c9fbd89ba7e99f7bc0c36ea4d8a77814830209ea6e6c8ba", size = 26133, upload-time = "2026-06-29T21:52:49.206Z" },
+    { url = "https://files.pythonhosted.org/packages/af/5c/91d8f1cfba25fb9ce66db75570c349c8c6df0b0997ac98b21c8184b2a245/g722-1.2.8-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:c8326176046b052573b3c1bfbc8ffb98799fb16ebc9228b063a2a852207d521c", size = 22054, upload-time = "2026-06-29T21:52:50.551Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/95/1ea5f16d2f2c9664dbfc6c7e26838450181e2ba3e852f2a8cc12eb09af0b/g722-1.2.8-cp313-cp313-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:fefedef5e239ea423219db4ba73ccc62edd6e8b97f3c5d837a3476a7af9e5a06", size = 61678, upload-time = "2026-06-29T21:52:51.561Z" },
+    { url = "https://files.pythonhosted.org/packages/91/05/3337a7430decaa8abb64688aafe32da0e8bb718b04aa43e59a2cc7ac2b4b/g722-1.2.8-cp313-cp313-manylinux1_i686.manylinux_2_34_i686.manylinux_2_5_i686.whl", hash = "sha256:2bea3c68a88acd872cfbef6e49ffb1a6efb6e1c6d373fe7f6ec21d1b9e3eada3", size = 61966, upload-time = "2026-06-29T21:52:52.635Z" },
+    { url = "https://files.pythonhosted.org/packages/27/01/378b46e9eb364df0830ffece507575db4fb467de090c97f566d900e4ca07/g722-1.2.8-cp313-cp313-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:a42de22ee5aa00633bea9ad6ce54b9bfa8ee73211458d0f7fe5139fce7d5ebf8", size = 62959, upload-time = "2026-06-29T21:52:53.624Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/80/95c10ba83baccc84822f7ea79dbdbcfd3401371ee1906552188a4ed56768/g722-1.2.8-cp313-cp313-manylinux1_x86_64.manylinux_2_34_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:b40332f76e516cd2a5e6adaf3838c0068672c5cde68c3b267b5233f77535021a", size = 62643, upload-time = "2026-06-29T21:52:54.638Z" },
+    { url = "https://files.pythonhosted.org/packages/31/c6/9af80a924cf2c7ef28e375bb1de449a4419bd8bd0813b1fb22f2b00479ca/g722-1.2.8-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:93c832fddf7d3917c45d9acec2cf9920b936d685d93a0b1ad8e7298c5e163758", size = 64110, upload-time = "2026-06-29T21:52:55.657Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/b4/78d6c4249ac8d3b57bddbeab337e506c3e6247cb2674565050f45cf72990/g722-1.2.8-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_34_aarch64.whl", hash = "sha256:2ec4b85289a62e05527ecfc08be63189097675f58bde6c398f92af12849546f5", size = 63576, upload-time = "2026-06-29T21:52:56.688Z" },
+    { url = "https://files.pythonhosted.org/packages/80/6e/651f07ba4d47775a924c3b3b23752ada71381d07e768612c454a93d08515/g722-1.2.8-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_39_aarch64.whl", hash = "sha256:b4a075e1c047eaf469c01225be11e93526cd87e8854e2bc9528179c27003bfd7", size = 64181, upload-time = "2026-06-29T21:52:57.679Z" },
+    { url = "https://files.pythonhosted.org/packages/85/7c/ace29abfe6791dbf5de40018b6657b5a9645afc9b23724e84a7c36868b0a/g722-1.2.8-cp313-cp313-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:0f01c9fdc9803d5ec8dc910fe15aeb0051c368ba2259e9ffe22b064b2a609061", size = 70712, upload-time = "2026-06-29T21:52:58.916Z" },
+    { url = "https://files.pythonhosted.org/packages/78/66/92dfce98065e4bcd588c0fb24c972f79c244148e3b79773f982afa09a78e/g722-1.2.8-cp313-cp313-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_34_ppc64le.whl", hash = "sha256:f9637f0fe1ea9e77f56075992f33e55c31a94d5d63b47c8f0750d206223a90db", size = 69077, upload-time = "2026-06-29T21:53:00.131Z" },
+    { url = "https://files.pythonhosted.org/packages/17/a6/87ddc0bc2520949394c458a62baeefb969eafae235d5b7c18311bd538b7f/g722-1.2.8-cp313-cp313-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:283da07ac8d6dcd0ac905477062ec2c66cba7d9e9aa41f17583c74150cd787fa", size = 66588, upload-time = "2026-06-29T21:53:01.203Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/7a/97b8f6bae28f6fa386a1f76d5798788a58064506e97ea8cf10595e86d241/g722-1.2.8-cp313-cp313-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_34_s390x.whl", hash = "sha256:463c412a1cd1c1245f72e43bae87090b1b5c1b5d87c9f9dd2697a7ba8f7570f2", size = 65645, upload-time = "2026-06-29T21:53:02.28Z" },
+    { url = "https://files.pythonhosted.org/packages/24/6c/4df6bf8498ada329ede1aab507bda4fff8165ee07f1e2f887c87499942ff/g722-1.2.8-cp313-cp313-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:fbbe52e1ca83532686b7c09e565e48945f4c15fb3117e35b4bb723c04f1fc375", size = 64069, upload-time = "2026-06-29T21:53:03.314Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/3b/a14d7c122282a4620d0d2291bbd47d8d1bed6ae12355610465cb5e077bd2/g722-1.2.8-cp313-cp313-win32.whl", hash = "sha256:08770b9f04fe26a333caec84c822d0c4c24f762258896163103129b29cc079a4", size = 23918, upload-time = "2026-06-29T21:53:04.455Z" },
+    { url = "https://files.pythonhosted.org/packages/38/47/924330b793f1ff40af526491419c98fa5a6ca3d751a97e7a3a8d34b95d1e/g722-1.2.8-cp313-cp313-win_amd64.whl", hash = "sha256:d514ab0b286ac950567b8661def16e71ebb0924b5db64319a6d9ed96171d1ee2", size = 26137, upload-time = "2026-06-29T21:53:05.475Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/ed/3d866e874e9565a10bf9dec196d8808044b3157e3816ab31d0fb13c23e83/g722-1.2.8-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:da183d26fa50f536b8fb0253c5e8a88980929bd557f094fcec6c6b268965cedc", size = 22070, upload-time = "2026-06-29T21:53:06.423Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/d8/46ac5b2a93fb82ac0d9bf423d512aecaa347c082a5d4e0d78cbb07f227c2/g722-1.2.8-cp314-cp314-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:e8b82fa38a03a21a262f4877b4248b8144387c5e6264c231f306425ca4c9b990", size = 61753, upload-time = "2026-06-29T21:53:07.477Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/88/c7183f1b40651a6786935e16967cf738e0ce983b7cd0b3f358fa2238967a/g722-1.2.8-cp314-cp314-manylinux1_i686.manylinux_2_34_i686.manylinux_2_5_i686.whl", hash = "sha256:867f09cd0ab610a68793bab04f44d4d79919c349cc1aac66ddc5d77c8de44d34", size = 62025, upload-time = "2026-06-29T21:53:08.579Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/9a/a2ce2d438a2656dee39684c3d791f773dc377a0ef2b6ffb09deb03538f87/g722-1.2.8-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:b548a3cca3f98b4191f3d879a7128be34a08394eb23ad6b8e81bfe5b4e9bad18", size = 63085, upload-time = "2026-06-29T21:53:09.653Z" },
+    { url = "https://files.pythonhosted.org/packages/be/23/0af35fd85f641591872adecd4962a9de4f2beb7f57d146c7affd0f27015a/g722-1.2.8-cp314-cp314-manylinux1_x86_64.manylinux_2_34_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:08ddc1134421a542bbe4b1456d63594c072476cf9e0b7fe6b39df754cbfdd892", size = 62768, upload-time = "2026-06-29T21:53:10.731Z" },
+    { url = "https://files.pythonhosted.org/packages/51/d3/6703b8573679923e3351865e3278e5e52fc95d392fd4ab82ad9896b29e55/g722-1.2.8-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:927fb3524617ce63dbe2e3ded529df8c4e76e7f39eb0c1bf58f1c88e4884c6d8", size = 64217, upload-time = "2026-06-29T21:53:11.768Z" },
+    { url = "https://files.pythonhosted.org/packages/86/d0/afefe9e872c1d28396e781c71b2c84e8a0d910c2821c58210ff200695cca/g722-1.2.8-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_34_aarch64.whl", hash = "sha256:4430d52cc4d7955aaeb44169e03def34c7af36cfc63d7ca254e61f5f9c2ac43d", size = 63696, upload-time = "2026-06-29T21:53:12.834Z" },
+    { url = "https://files.pythonhosted.org/packages/50/67/c71c0ccd0914a0fc0dd046259ccc6a7e64d7a3d4755da764e00b4386f541/g722-1.2.8-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_39_aarch64.whl", hash = "sha256:256ae37fe6f9cff41f148ffb1419612bae5fea842489e599004f045101a09e95", size = 64241, upload-time = "2026-06-29T21:53:13.879Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/a0/ab539031c0601243aac09365e36be7e2d01da1d67c920dd4680917ab48db/g722-1.2.8-cp314-cp314-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:b288b93f37c6bd2b3f4592adaf1401bc955c76578b1915a0cca9a911c0b3ece9", size = 70848, upload-time = "2026-06-29T21:53:15.001Z" },
+    { url = "https://files.pythonhosted.org/packages/50/cd/3da9c318fcb143e57b2a7e3516bf1ce6b971f5d34ada4346009fafd96b9e/g722-1.2.8-cp314-cp314-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_34_ppc64le.whl", hash = "sha256:aa4111750c77a0d65c12ad1988b613f94e0e398b95115b943dbbf02d1e231c80", size = 69199, upload-time = "2026-06-29T21:53:16.184Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/d9/e5b68a5c7b9569945189b67592705d79abde8741267bf3e61da1b73ba2fb/g722-1.2.8-cp314-cp314-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:87be839a74a75892e1eee1e4a305da33697edf3b747ebbd587835c9cf25e9704", size = 66566, upload-time = "2026-06-29T21:53:17.259Z" },
+    { url = "https://files.pythonhosted.org/packages/19/70/d61c61ed7f95d144f6fffbd401aac917f9ed587b79e0dbf8b14bc59378da/g722-1.2.8-cp314-cp314-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_34_s390x.whl", hash = "sha256:24c635bf890dcf27ef74a6e2600437b02818c235d37c08292ecfd04a94acd3c6", size = 65488, upload-time = "2026-06-29T21:53:18.383Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/47/0e237cc8b5224a0089b04b79b180d2e92410343c92f53f8610cb1c30ff47/g722-1.2.8-cp314-cp314-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:feecdc9cc7ecbe63be227c87b49f22bb13d475d675a5a31ba976a84b21e5f30b", size = 64204, upload-time = "2026-06-29T21:53:19.452Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/3e/8ec77899661cfd7bf58cf1aad792d20516d36c54bd3a71b2afcf92e580db/g722-1.2.8-cp314-cp314-win32.whl", hash = "sha256:f7c0f924651da90a90549680ab3e0e4c54cc2cb4258f552b93b3f9b4d8158678", size = 24666, upload-time = "2026-06-29T21:53:20.557Z" },
+    { url = "https://files.pythonhosted.org/packages/54/fc/ef2128e8a4f7bfd62fcc8aa84c611dc10c109eb78573f086625b743f1f06/g722-1.2.8-cp314-cp314-win_amd64.whl", hash = "sha256:3710fe4aee1f7a502cc330e4f694e27133e4ac3baec1f3e304bcfb68a57f7872", size = 26986, upload-time = "2026-06-29T21:53:21.659Z" },
 ]
 
 [[package]]
@@ -4088,6 +4169,10 @@ sherpa-onnx = [
     { name = "sherpa-onnx" },
     { name = "sherpa-onnx-core", marker = "platform_machine != 'armv7l' or (extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
 ]
+sip = [
+    { name = "aiortp" },
+    { name = "aiosipua", extra = ["rtp"] },
+]
 smart-turn = [
     { name = "numpy" },
     { name = "onnxruntime" },
@@ -4122,13 +4207,15 @@ dependencies = [
 
 [package.optional-dependencies]
 all = [
+    { name = "aiortp", extra = ["g722"] },
+    { name = "aiosipua", extra = ["rtp"] },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-sdk" },
     { name = "pynput" },
     { name = "pyside6" },
     { name = "pyside6-addons" },
-    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "typesafe"] },
+    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "sip", "typesafe"] },
     { name = "roomkit-auth" },
     { name = "sherpa-onnx" },
     { name = "sherpa-onnx-core" },
@@ -4150,6 +4237,8 @@ deepgram = [
     { name = "roomkit", extra = ["deepgram", "realtime-deepgram"] },
 ]
 dev = [
+    { name = "aiortp", extra = ["g722"] },
+    { name = "aiosipua", extra = ["rtp"] },
     { name = "bandit" },
     { name = "mypy" },
     { name = "onnxruntime" },
@@ -4163,7 +4252,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-qt" },
-    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "typesafe"] },
+    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "sip", "typesafe"] },
     { name = "roomkit-auth" },
     { name = "ruff" },
     { name = "sherpa-onnx" },
@@ -4208,6 +4297,11 @@ pocket-tts = [
 qwen3-tts = [
     { name = "roomkit", extra = ["qwen-tts"], marker = "extra == 'extra-17-roomkit-assistant-qwen3-tts'" },
 ]
+sip = [
+    { name = "aiortp", extra = ["g722"] },
+    { name = "aiosipua", extra = ["rtp"] },
+    { name = "roomkit", extra = ["sip"] },
+]
 smart-turn = [
     { name = "roomkit", extra = ["smart-turn"], marker = "extra == 'extra-17-roomkit-assistant-smart-turn' or (extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
 ]
@@ -4237,6 +4331,8 @@ desktop-build = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiortp", extras = ["g722"], marker = "extra == 'sip'", specifier = ">=0.8.0" },
+    { name = "aiosipua", extras = ["rtp"], marker = "extra == 'sip'", specifier = ">=0.7.1" },
     { name = "bandit", marker = "extra == 'dev'", specifier = ">=1.7" },
     { name = "certifi", specifier = ">=2024.2.2" },
     { name = "httpx", specifier = ">=0.27" },
@@ -4270,6 +4366,7 @@ requires-dist = [
     { name = "roomkit", extras = ["pocket-tts"], marker = "extra == 'pocket-tts'", specifier = ">=0.122.0" },
     { name = "roomkit", extras = ["qwen-tts"], marker = "extra == 'qwen3-tts'", specifier = ">=0.122.0" },
     { name = "roomkit", extras = ["sherpa-onnx"], marker = "extra == 'local-voice'", specifier = ">=0.122.0" },
+    { name = "roomkit", extras = ["sip"], marker = "extra == 'sip'", specifier = ">=0.122.0" },
     { name = "roomkit", extras = ["smart-turn"], marker = "extra == 'smart-turn'", specifier = ">=0.122.0" },
     { name = "roomkit", extras = ["typesafe"], marker = "extra == 'typesafe'", specifier = ">=0.122.0" },
     { name = "roomkit", extras = ["vui"], marker = "extra == 'vui'", specifier = ">=0.122.0" },
@@ -4290,6 +4387,7 @@ requires-dist = [
     { name = "roomkit-assistant", extras = ["mcp-apps"], marker = "extra == 'all'" },
     { name = "roomkit-assistant", extras = ["meta-stt"], marker = "extra == 'cloud'" },
     { name = "roomkit-assistant", extras = ["openai"], marker = "extra == 'cloud'" },
+    { name = "roomkit-assistant", extras = ["sip"], marker = "extra == 'all'" },
     { name = "roomkit-assistant", extras = ["telemetry"], marker = "extra == 'all'" },
     { name = "roomkit-assistant", extras = ["typesafe"], marker = "extra == 'cloud'" },
     { name = "roomkit-assistant", extras = ["wakeword"], marker = "extra == 'all'" },
@@ -4300,7 +4398,7 @@ requires-dist = [
     { name = "sherpa-onnx", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
     { name = "sherpa-onnx-core", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
 ]
-provides-extras = ["anthropic", "openai", "gemini", "deepgram", "elevenlabs", "gradium", "azure-speech", "meta-stt", "typesafe", "local-voice", "qwen3-tts", "llamacpp", "pocket-tts", "vui", "smart-turn", "dictation", "mcp-apps", "camera", "wakeword", "telemetry", "cloud", "all", "dev"]
+provides-extras = ["anthropic", "openai", "gemini", "deepgram", "elevenlabs", "gradium", "azure-speech", "meta-stt", "typesafe", "local-voice", "qwen3-tts", "llamacpp", "pocket-tts", "vui", "smart-turn", "sip", "dictation", "mcp-apps", "camera", "wakeword", "telemetry", "cloud", "all", "dev"]
 
 [package.metadata.requires-dev]
 desktop-build = [

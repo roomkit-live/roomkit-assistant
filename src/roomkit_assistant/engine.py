@@ -328,6 +328,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._files: Any = None
         self._web: Any = None
         self._network: dict[str, Any] = {}
+        self._phone: Any = None
         self._disabled_tools: frozenset[str] = frozenset()
         # Why the live session cannot take an image the user shares, "" when
         # it can: its model sees (Voice Channel), its voice injects (realtime).
@@ -1017,6 +1018,20 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             except Exception:
                 logger.exception("Network tools not declared")
                 self.session_notice.emit("Local network tools are unavailable.")
+        if settings.get("phone_enabled") is True and not self.in_call and not self._event_started:
+            from roomkit_assistant.phone_tools import PhoneSetupError, PhoneTools
+
+            try:
+                self._phone = PhoneTools(self, settings, off)
+                builtin += [
+                    {"type": "function", **tool.definition} for tool in self._phone.tools.values()
+                ]
+            except PhoneSetupError as exc:
+                self.session_notice.emit(str(exc))
+            except (ImportError, KeyError, TypeError, ValueError):
+                self.session_notice.emit(
+                    "Phone unavailable. Check SIP settings and install the SIP component."
+                )
         # An MCP tool named like an app tool is dropped even when the user
         # turned that tool off: the name stays the app's.
         mcp_tools, dropped = reachable_mcp_tools(builtin, cli_tools, mcp_tools)
@@ -1236,6 +1251,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         backend (close_providers only gates STT/TTS) —, its background tasks
         and its hooks.  A stop before the session's voice channel was on the
         kit closes the audio backends directly."""
+        phone, self._phone = self._phone, None
+        if phone is not None:
+            await phone.close()
         session, self._session_kit = self._session_kit, None
         if session is None or not session.owns("voice"):
             await self._close_unowned_backends()

@@ -92,6 +92,23 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Check network settings",
         "Review what devices announce and explain settings worth checking.",
     ),
+    ToolEntry("telephony_call", "Phone", "Call", "Ask a contact a question by phone."),
+    ToolEntry(
+        "telephony_get_call_status",
+        "Phone",
+        "Call status",
+        "Read the outcome in this conversation.",
+    ),
+    ToolEntry("telephony_hangup", "Phone", "Hang up", "Stop the call or cancel dialing."),
+    ToolEntry(
+        "telephony_send_dtmf", "Phone", "Telephone menus", "Send keypad tones. Never enter a PIN."
+    ),
+    ToolEntry(
+        "telephony_blind_transfer",
+        "Phone",
+        "Blind transfer",
+        "Transfer without consultation. Requires SIP REFER.",
+    ),
     ToolEntry("web_search", "Web", "Search the web", "Look something up on the web."),
     ToolEntry("web_fetch", "Web", "Read web pages", "A page's text, from its address."),
 )

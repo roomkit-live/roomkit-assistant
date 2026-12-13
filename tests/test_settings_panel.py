@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QLabel
 
 import roomkit_assistant.widgets.settings.panel as panel_mod
 from roomkit_assistant import features
-from roomkit_assistant.settings import _SECRET_KEYS, load_settings, save_settings
+from roomkit_assistant.settings import _PROVIDER_KEYS, load_settings, save_settings
 from roomkit_assistant.widgets.settings.page_registry import PAGE_SPECS
 from roomkit_assistant.widgets.settings.panel import SettingsPanel
 from roomkit_assistant.widgets.settings.voice_setup import VC_TTS_PROVIDERS
@@ -466,6 +466,17 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "disabled_tools",
         "file_tool_folders",
         "network_tools_enabled",
+        "phone_enabled",
+        "phone_user",
+        "phone_host",
+        "phone_port",
+        "phone_codec",
+        "phone_max_duration",
+        "phone_instructions",
+        "phone_auto_from_uri",
+        "phone_from_uri",
+        "phone_password",
+        "phone_contacts",
         "desktop_context_enabled",
         "desktop_context_applications",
         "desktop_context_domains",
@@ -526,7 +537,7 @@ def test_every_way_out_saves_exactly_once(panel, monkeypatch, close):
 # -- centralized API keys ----------------------------------------------------
 
 
-@pytest.mark.parametrize("key", sorted(_SECRET_KEYS))
+@pytest.mark.parametrize("key", sorted(_PROVIDER_KEYS))
 def test_provider_keys_can_be_updated_and_removed(open_panel, key):
     save_settings({key: "old-value"})
     panel = open_panel()
@@ -550,9 +561,8 @@ def test_every_setting_has_only_one_owner(panel):
             assert setting not in owners, f"{setting}: {owners.get(setting)} and {key}"
             assert not setting.startswith(("_rt_", "_vc_", "_dict_"))
             owners[setting] = key
-    from roomkit_assistant.settings import _SECRET_KEYS
-
-    assert all(owners[key] == "providers" for key in _SECRET_KEYS)
+    assert all(owners[key] == "providers" for key in _PROVIDER_KEYS)
+    assert owners["phone_password"] == "integrations"
     assert owners["recording_enabled"] == "privacy"
     assert owners["conversation_memory"] == "privacy"
     assert owners["input_device"] == "audio"
@@ -1107,3 +1117,79 @@ def test_the_llama_cpp_provider_row_opens_the_llm_tab(panel):
     panel.page("providers").llamacpp.manage.click()
     assert panel._stack.currentWidget() is panel._scrolls["models"]
     assert panel.page("models").tabs.bar.currentIndex() == 1
+
+
+def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
+    from PySide6.QtWidgets import QLineEdit
+
+    from roomkit_assistant.settings import load_setting
+
+    panel = open_panel()
+    phone = panel.page("integrations").tools.phone
+    assert not phone.enabled.isChecked()
+    assert not phone.instructions.isEnabled()
+    assert phone.duration.value() == 120
+    password = phone.fields["phone_password"]
+    assert not password.isEnabled()
+    assert password.echoMode() == QLineEdit.EchoMode.Password
+    phone.enabled.setChecked(True)
+    assert password.isEnabled()
+    phone.duration.setValue(75)
+    phone.instructions.setPlainText("Présente-toi comme mon assistant vocal.\nPropose un rappel.")
+    password.setText("dummy")
+    phone.contacts.setPlainText("Marie = 101")
+    panel.reject()
+    assert load_settings()["phone_password"] == "dummy"
+    with pytest.raises(ValueError, match="secret"):
+        load_setting("phone_password")
+    panel = open_panel()
+    phone = panel.page("integrations").tools.phone
+    assert phone.enabled.isChecked()
+    assert phone.contacts.toPlainText() == "Marie = 101"
+    assert phone.duration.value() == 75
+    assert phone.instructions.toPlainText().endswith("Propose un rappel.")
+    phone.instructions.setPlainText("a" * 2001)
+    assert phone.instruction_warning.text()
+    phone.instructions.clear()
+    assert not phone.instruction_warning.text()
+    phone.fields["phone_password"].clear()
+    panel.reject()
+    assert load_settings()["phone_password"] == ""
+
+
+def test_phone_identity_and_codec_survive_reopening(open_panel):
+    panel = open_panel()
+    phone = panel.page("integrations").tools.phone
+    phone.enabled.setChecked(True)
+    assert not phone.advanced.button.isChecked()
+    phone.advanced.button.click()
+    assert phone.codec.currentText() == "G722"
+    assert phone.auto_from.isChecked() and phone.from_uri.isReadOnly()
+    phone.fields["phone_host"].setText("proxy.example")
+    phone.fields["phone_user"].setText("alice")
+    assert phone.from_uri.text() == "sip:alice@proxy.example"
+    phone.auto_from.setChecked(False)
+    assert not phone.from_uri.isReadOnly()
+    phone.from_uri.setText("bad")
+    assert phone.warning.text()
+    phone.from_uri.setText("sip:101@identity.example")
+    assert not phone.warning.text()
+    phone.fields["phone_user"].setText("bob")
+    phone.fields["phone_port"].setText("5070")
+    phone.codec.setCurrentText("PCMA")
+    assert phone.from_uri.text() == "sip:101@identity.example"
+    panel.reject()
+
+    panel = open_panel()
+    phone = panel.page("integrations").tools.phone
+    assert phone.codec.currentText() == "PCMA"
+    assert phone.fields["phone_port"].text() == "5070"
+    assert not phone.auto_from.isChecked()
+    assert phone.from_uri.text() == "sip:101@identity.example"
+    phone.auto_from.setChecked(True)
+    assert phone.from_uri.text() == "sip:bob@proxy.example"
+    phone.fields["phone_host"].setText("pbx.example")
+    assert phone.from_uri.text() == "sip:bob@pbx.example"
+    phone.auto_from.setChecked(False)
+    assert phone.from_uri.text() == "sip:101@identity.example"
+    panel.reject()

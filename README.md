@@ -167,11 +167,76 @@ photo returns directly to your draft, without a temporary photo file. Camera acc
 is requested on opening the camera, not at startup. If you previously refused it,
 the dialog links to **System Settings → Privacy & Security → Camera**.
 
+### Outbound calls from a personal conversation
+
+This preview needs the local changes to RoomKit and roomkit-tools. With those
+two repositories next to this checkout and your voice dependencies installed,
+run the loopback tests or launch the app from this directory.
+
+```bash
+uv run --no-sync --with-editable '../roomkit[sip]' --with ../roomkit-tools \
+  --with 'aiortp[g722]>=0.8.0' python -m pytest -q tests/test_phone_tools.py
+uv run --no-sync --with-editable '../roomkit[sip]' --with ../roomkit-tools \
+  --with 'aiortp[g722]>=0.8.0' python -m roomkit_assistant
+```
+
+The tests use scripted models and loopback SIP peers. In the app, **Settings
+→ Integrations → Tools → Phone** is off by default. For a local trial, use
+a test PBX with no external route. Enter its hostname or IPv4 address,
+username and optional password. Assistant uses the OS keyring for secrets,
+with a plaintext QSettings fallback when the keyring is unavailable.
+The trunk must accept outbound calls directly, with optional Digest
+authentication. The app uses RTP and does not register a line.
+
+**Advanced settings** lets you change the proxy port (UDP 5060 by default),
+audio codec and SIP identity. Calls offer **G722** by default for wideband
+audio. Select **PCMU** or **PCMA** for a trunk that requires G.711. Only
+one codec is offered per call. To use the From URI supplied by your operator,
+uncheck the identity suggestion and enter a bare address such as
+`sip:101@identity.example` with an optional port. This leaves the proxy and
+Digest login unchanged.
+
+Add a contact on its own line, for example `Marie = 101`. Start a new personal
+conversation and type or say “Call Marie and ask when she is free on Friday.”
+Check the number, server and goal in the confirmation dialog. An explicit
+international number starting with `+` also works. Approving a call uses the
+configured trunk. A blind transfer asks for separate approval and requires
+SIP REFER and NOTIFY. Turn off menu keys or transfers individually if unneeded.
+
+The phone agent uses the **Conversation** voice selection, including for
+requests from text chat. It gets its own Realtime or Voice Channel session
+with the mission and enabled call controls. **Phone agent instructions**
+sets the introduction and callback policy for all calls (up to 2,000 characters).
+For example, ask it to introduce itself as your AI voice assistant and offer
+to relay callback requests. Avoid putting secrets in these instructions.
+
+With GPT-Live, approval starts the model connection alongside SIP dialing.
+The model receives the mission during ringing and the provider may charge
+for that time even on unanswered calls. The greeting instruction and
+the audio connection wait for pickup. The call uses adaptive inbound playout
+and a local 220 ms outbound buffer to smooth irregular model delivery.
+Check the logs for `preconnected=True`, `answer_to_ready_ms` (voice channel
+ready) and `answer_to_audio_ms` (first active audio sent to the trunk).
+Both durations start at the SIP answer. They exclude downstream network
+and handset delays.
+
+The phone agent can return a verified quote or hang up the current line.
+If the recipient hangs up first or the deadline expires, the parent conversation
+receives any available quote or recent recipient speech (up to 16 final turns
+and 4,096 UTF-8 bytes). This excerpt may be saved in conversation history.
+The parent uses it to explain the result, including any missing details.
+
+One call can run at a time in that session, with 30 seconds to answer.
+**Maximum call duration** limits the connected call to 120 seconds by
+default, adjustable from 15 to 3,600 seconds. Ending the session stops
+the call. Joined calls and background tasks cannot initiate calls.
+
 ## Optional features
 
 | Extra | What it adds |
 | --- | --- |
 | `anthropic` | Claude, as the Voice Channel LLM |
+| `sip` | Outbound calls via SIP, with the local RoomKit and roomkit-tools changes described above |
 | `openai` | OpenAI Realtime, OpenAI GPT-Live, xAI Grok, the OpenAI LLM, and local vLLM / Ollama |
 | `gemini` | Gemini Live and the Gemini LLM |
 | `deepgram` | Deepgram Voice Agent, transcription and dictation |

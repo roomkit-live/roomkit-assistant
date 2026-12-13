@@ -24,8 +24,13 @@ from roomkit_assistant.settings_secrets import (
 
 _DEFAULT_HOTKEY = "<cmd_r>" if sys.platform == "darwin" else "<ctrl>+<shift>+h"
 DEFAULT_NETWORK_GRACE_MS = 60_000
+DEFAULT_PHONE_CODEC = "G722"
+DEFAULT_PHONE_DURATION = 120
+MIN_PHONE_DURATION = 15
+MAX_PHONE_DURATION = 3600
+PHONE_INSTRUCTION_LIMIT = 2000
 
-_SECRET_KEYS = frozenset(
+_PROVIDER_KEYS = frozenset(
     {
         "api_key",
         "openai_api_key",
@@ -42,8 +47,20 @@ _SECRET_KEYS = frozenset(
     }
 )
 
+_SECRET_KEYS = _PROVIDER_KEYS | {"phone_password"}
 
 _DEFAULTS = {
+    "phone_enabled": False,
+    "phone_host": "",
+    "phone_port": "5060",
+    "phone_codec": DEFAULT_PHONE_CODEC,
+    "phone_max_duration": str(DEFAULT_PHONE_DURATION),
+    "phone_instructions": "",
+    "phone_auto_from_uri": True,
+    "phone_from_uri": "",
+    "phone_user": "",
+    "phone_password": "",  # nosec B105 — keyring
+    "phone_contacts": "",
     "provider": "gemini",
     "api_key": "",
     "openai_api_key": "",

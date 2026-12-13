@@ -102,6 +102,8 @@ vui = ["roomkit[vui]>=0.122.0"]
 # transformers>=5.5, which qwen-tts's 4.57.3 pin refuses.
 smart-turn = ["roomkit[smart-turn]>=0.122.0"]
 
+sip = ["roomkit[sip]>=0.122.0", "aiosipua[rtp]>=0.7.1", "aiortp[g722]>=0.8.0"]
+
 # ── Desktop features ──────────────────────────────────────────────────────
 # Global hotkey + system-wide dictation. Needs a local STT model to transcribe.
 dictation = ["roomkit-assistant[local-voice]", "pynput>=1.7"]
@@ -130,6 +132,7 @@ cloud = [
     "roomkit-assistant[typesafe]",
 ]
 all = [
+    "roomkit-assistant[sip]",
     "roomkit-assistant[cloud]",
     "roomkit-assistant[local-voice]",
     "roomkit-assistant[dictation]",
@@ -240,6 +243,11 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["sherpa_onnx"]
+ignore_missing_imports = true
+
+# The SIP extra and the preview adapter are optional in desktop installs.
+[[tool.mypy.overrides]]
+module = ["aiosipua", "aiortp.codecs", "roomkit_tools.roomkit_telephony"]
 ignore_missing_imports = true
 
 # ── Pytest ────────────────────────────────────────────────────────────────

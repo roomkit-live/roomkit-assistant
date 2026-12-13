@@ -74,6 +74,9 @@ class Feature:
 
 
 FEATURES: dict[str, Feature] = {
+    "sip": Feature(
+        "sip", "SIP phone calls", ("aiosipua", "aiortp", "G722", "roomkit_tools.roomkit_telephony")
+    ),
     "anthropic": Feature("anthropic", "Anthropic (Claude)", ("anthropic",)),
     # Probe what the code path imports, not what the extra installs.  The
     # realtime providers speak the wire protocol over a raw websocket and never

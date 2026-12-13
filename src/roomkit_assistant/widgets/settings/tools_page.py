@@ -30,8 +30,10 @@ from roomkit_assistant.widgets.settings.controls import (
     label,
 )
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
+from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 
 _GROUP_HINTS = {
+    "Phone": "Requires SIP. Unavailable in joined calls and background tasks.",
     "Information": "",
     "Conversation": "Hanging up, the assistant's manner and the names of the voices it hears.",
     "Memory": "Offered while conversation memory is on (Privacy).",
@@ -66,6 +68,8 @@ class ToolsPage(QWidget):
         self.first_toggle: SettingsToggle | None = None
         for group in tool_catalog.GROUPS:
             section = SettingsSection(group, _GROUP_HINTS.get(group, ""))
+            if group == "Phone":
+                self.phone = PhoneSettings(section, settings)
             if group == "Local network":
                 self.network_access = SettingsToggle(
                     "Allow network tools", settings.get(network_tools.SETTING) is True
@@ -82,6 +86,9 @@ class ToolsPage(QWidget):
                 if group == "Local network":
                     toggle.setEnabled(self.network_access.isChecked())
                     self.network_access.toggled.connect(toggle.setEnabled)
+                if group == "Phone":
+                    toggle.setEnabled(self.phone.enabled.isChecked())
+                    self.phone.enabled.toggled.connect(toggle.setEnabled)
                 self.toggles[entry.name] = toggle
                 self.first_toggle = self.first_toggle or toggle
                 section.add_row(entry.label, f"{entry.description} · {entry.name}", toggle)
@@ -188,6 +195,7 @@ class ToolsPage(QWidget):
                 "" if self._folders_were_default else file_tools.stored(self.folders)
             ),
             **self.desktop_context.get_settings(),
+            **self.phone.get_settings(),
             network_tools.SETTING: self.network_access.isChecked(),
             web_tools.PROVIDER_SETTING: self.search_provider.currentData() or "exa",
             web_tools.MODEL_SETTING: self.search_model.text().strip(),

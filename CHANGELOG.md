@@ -12,6 +12,11 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Phone** lets you approve outbound SIP calls from personal conversations.
+  The agent uses your Conversation voice, follows configurable instructions
+  and returns the recipient's reply. Set a call time limit, allow DTMF or
+  enable separately approved blind transfers. This preview needs the matching
+  RoomKit and roomkit-tools checkouts described in the README.
 - **Automations → Run a task** runs written instructions when a download
   finishes, a file arrives, a device appears or a reminder is due. Choose
   a saved conversation or start a new one for each event. File reading

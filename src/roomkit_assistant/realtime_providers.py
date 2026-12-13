@@ -32,7 +32,11 @@ def realtime_sample_rate(provider_name: str) -> int:
 
 
 def build_realtime_provider(
-    provider_name: str, settings: dict, *, backend_tools: Sequence[str] = ()
+    provider_name: str,
+    settings: dict,
+    *,
+    backend_tools: Sequence[str] = (),
+    backend_instructions: str = BACKEND_INSTRUCTIONS,
 ) -> tuple[Any, str, str]:
     """Instantiate the realtime provider. Returns (provider, voice, model).
 
@@ -65,7 +69,7 @@ def build_realtime_provider(
         return _build_xai_realtime(settings)
 
     if provider_name == "openai_live":
-        return _build_openai_live(settings, backend_tools)
+        return _build_openai_live(settings, backend_tools, backend_instructions)
 
     api_key = settings.get("api_key", "")
     if not api_key:
@@ -291,7 +295,9 @@ def _build_xai_realtime(settings: dict) -> tuple[Any, str, str]:
     return XAIRealtimeProvider(api_key=api_key, model=model), voice, model
 
 
-def _build_openai_live(settings: dict, backend_tools: Sequence[str]) -> tuple[Any, str, str]:
+def _build_openai_live(
+    settings: dict, backend_tools: Sequence[str], backend_instructions: str
+) -> tuple[Any, str, str]:
     """GPT-Live: a full-duplex live model, and a backend OpenAI hosts for tools.
 
     The live model holds no tools: it delegates reasoning and tool use to the
@@ -309,7 +315,7 @@ def _build_openai_live(settings: dict, backend_tools: Sequence[str]) -> tuple[An
 
     backend = HostedReasoning(
         model=settings.get("openai_live_backend_model", "") or "gpt-6.1-terra",
-        instructions=BACKEND_INSTRUCTIONS,
+        instructions=backend_instructions,
         reasoning_effort=settings.get("openai_live_backend_effort", "") or "low",
     )
     provider = OpenAILiveProvider(

@@ -557,7 +557,9 @@ class VoiceChannelMixin:
 
     # -- STT ---------------------------------------------------------------
 
-    async def _build_stt(self, settings: dict, inference_device: str) -> tuple[Any, str]:
+    async def _build_stt(
+        self, settings: dict, inference_device: str, *, fresh: bool = False
+    ) -> tuple[Any, str]:
         """Build the STT provider. Returns (stt, provider_name)."""
         stt_provider_name = settings.get("vc_stt_provider", "local")
         stt_language = settings.get("stt_language", "")  # "": detected
@@ -569,7 +571,9 @@ class VoiceChannelMixin:
         if build_cloud_stt is not None:
             stt = build_cloud_stt(settings, self.loading_status.emit)  # type: ignore[attr-defined]
         else:
-            stt = await self._build_local_stt(settings, stt_language, inference_device)
+            stt = await self._build_local_stt(
+                settings, stt_language, inference_device, fresh=fresh
+            )
 
         # Remote providers (gradium, deepgram) may also have warmup
         if stt_provider_name != "local" and hasattr(stt, "warmup"):
@@ -578,7 +582,7 @@ class VoiceChannelMixin:
         return stt, stt_provider_name
 
     async def _build_local_stt(
-        self, settings: dict, stt_language: str, inference_device: str
+        self, settings: dict, stt_language: str, inference_device: str, *, fresh: bool = False
     ) -> Any:
         from roomkit.voice.stt import SherpaOnnxSTTProvider
 
@@ -592,12 +596,13 @@ class VoiceChannelMixin:
             )
         stt_translate = settings.get("stt_translate", False)
         stt_key = ("stt", stt_model_id, stt_language, stt_translate, inference_device)
-        cached_stt = self._get_cached("stt", stt_key)  # type: ignore[attr-defined]
+        cached_stt = None if fresh else self._get_cached("stt", stt_key)  # type: ignore[attr-defined]
         if cached_stt is not None:
             logger.info("STT: reusing cached %s", stt_model_id)
             return cached_stt
 
-        await self._evict_cached("stt")  # type: ignore[attr-defined]  # before the next loads
+        if not fresh:
+            await self._evict_cached("stt")  # type: ignore[attr-defined]  # before the next loads
         self.loading_status.emit("Loading STT model…")  # type: ignore[attr-defined]
         local_stt_config = build_stt_config(
             stt_model_id,
@@ -610,21 +615,24 @@ class VoiceChannelMixin:
         if hasattr(stt, "warmup"):
             self.loading_status.emit("Warming up STT model…")  # type: ignore[attr-defined]
             await warm_up(stt)
-        self._set_cached("stt", stt_key, stt)  # type: ignore[attr-defined]
+        if not fresh:
+            self._set_cached("stt", stt_key, stt)  # type: ignore[attr-defined]
         return stt
 
     # -- TTS ---------------------------------------------------------------
 
-    async def _build_tts(self, settings: dict, inference_device: str) -> tuple[Any, int]:
+    async def _build_tts(
+        self, settings: dict, inference_device: str, *, fresh: bool = False
+    ) -> tuple[Any, int]:
         """Build the TTS provider. Returns (tts, output_sample_rate)."""
         tts_provider_name = settings.get("vc_tts_provider", "pocket")
         tts_key = _tts_cache_key(settings, tts_provider_name, inference_device)
-        cached_tts = self._get_cached("tts", tts_key)  # type: ignore[attr-defined]
+        cached_tts = None if fresh else self._get_cached("tts", tts_key)  # type: ignore[attr-defined]
         if cached_tts is not None:
             tts, output_sample_rate = cached_tts
             logger.info("TTS: reusing cached %s", tts_provider_name)
         else:
-            if is_cached_tts(tts_provider_name):
+            if not fresh and is_cached_tts(tts_provider_name):
                 # The model it replaces goes first: two on one GPU may not fit.
                 await self._evict_cached("tts")  # type: ignore[attr-defined]
             self.loading_status.emit("Loading TTS model…")  # type: ignore[attr-defined]
@@ -633,7 +641,7 @@ class VoiceChannelMixin:
                 self.loading_status.emit("Warming up TTS model…")  # type: ignore[attr-defined]
                 await warm_up(tts)
             # Cache local TTS providers (their models are expensive to load)
-            if is_cached_tts(tts_provider_name):
+            if not fresh and is_cached_tts(tts_provider_name):
                 self._set_cached("tts", tts_key, (tts, output_sample_rate))  # type: ignore[attr-defined]
         logger.info("TTS: provider=%s, sample_rate=%d", tts_provider_name, output_sample_rate)
         return tts, output_sample_rate

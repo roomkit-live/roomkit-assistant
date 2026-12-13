@@ -243,6 +243,7 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
             "desktop_context",
             "network_events",
             "network_tools",
+            "phone_",
         )
         if key.startswith(not_json):
             assert str(saved[key]) == str(value)
