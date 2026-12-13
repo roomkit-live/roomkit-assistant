@@ -681,8 +681,13 @@ Privacy & Security → Local Network** for the app or terminal that launched it.
 started with `Device discovery ready` or `Device discovery resumed`.
 
 For comparison, `python -m roomkit_assistant.macos_network` checks the route
-from a terminal without sending discovery queries. The terminal and a running
-app can have different permissions.
+from a terminal without sending discovery queries. macOS can assign different
+permissions to the terminal and the app. For a source checkout, run the check
+and launch RoomKit from the **same tab**. [iTerm2 can keep old sessions running across
+updates](https://iterm2.com/documentation-restoration.html). If one tab reports
+`satisfied` while RoomKit in another reports `localNetworkDenied`, quit RoomKit
+and launch it from a fresh tab. Leave other terminal sessions running and
+check for `Device discovery ready` in the app log.
 
 To include devices that come back, choose **Automations → Edit** on the
 device rule and turn on **Include returning devices**. The same action runs
