@@ -17,6 +17,8 @@ from uuid import uuid4
 
 from roomkit_assistant import desktop_context, network_tools, phone_tools
 from roomkit_assistant.acp_projects import acp_projects
+from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
+from roomkit_assistant.agenda_tools import AgendaService, connection_hint
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.schema import Snapshot
@@ -108,6 +110,8 @@ class ToolMixin:
     timers: TimerService
     _failed_card: str | None
     card_control: Callable[[CardCommand], dict] | None = None
+    _event_started: bool
+    _agenda: dict[str, AgendaService]
     _routes: RouteTools | None
     _weather: WeatherTools | None
     _checklist: ChecklistTools | None = None
@@ -177,6 +181,13 @@ class ToolMixin:
             )
         progress = self._progress_available(settings)
         off = disabled_tools(settings)
+        if (
+            not self.in_call
+            and not self._event_started
+            and not settings.get("join_call")
+            and (hint := connection_hint(settings, off))
+        ):
+            self._base_system_prompt += f"\n\n{hint}"
         if progress and "task_progress" not in off:
             self._base_system_prompt += (
                 "\n\nWhen the user asks how a task is going, use task_progress for a fresh "
@@ -230,8 +241,8 @@ class ToolMixin:
         recorded = arguments
         if name == "telephony_send_dtmf":
             recorded = {"digits": "[redacted]"}
-        elif name == "get_route":
-            # The saved activity row must not duplicate the endpoints.
+        elif name == "get_route" or name in AGENDA_SETTINGS:
+            # Keep locations and schedules out of the saved activity row.
             recorded = {}
             intent = ""
         elif name == "manage_checklist":
@@ -300,6 +311,8 @@ class ToolMixin:
                 body.pop("items")
                 body.pop("title", None)
                 text = json.dumps(body)
+            if name in AGENDA_SETTINGS:
+                text = '{"error":"Lookup failed"}' if failed else '{"status":"Checked"}'
             if name == "get_route":
                 text = (
                     '{"error": "Route unavailable"}'
@@ -355,6 +368,15 @@ class ToolMixin:
             return '{"error": "Unknown tool"}'
 
         return await self._call_mcp_tool(self._mcp, name, arguments)
+
+    def _setup_agenda(self, settings: dict, builtin: list[dict], off: frozenset[str]) -> None:
+        self._agenda = {}
+        if self.in_call or self._event_started:
+            return
+        for name in AGENDA_SETTINGS:
+            if name not in off and (service := AgendaService.create(name, settings)):
+                self._agenda[name] = service
+                builtin.append(service.definition(cards="show_card" not in off))
 
     def _setup_checklist(self, builtin: list[dict], off: frozenset[str]) -> None:
         from roomkit_assistant.cards.tools import without_checklist
@@ -433,6 +455,21 @@ class ToolMixin:
             if self._checklist is None or not self._private_session_tool(name):
                 return '{"error":"Checklist unavailable in this conversation"}'
             return await self._call_roomkit_tool(self._checklist.call, name, arguments)
+
+        if name in AGENDA_SETTINGS:
+            service = self._agenda.get(name)
+            if service is None or not self._private_session_tool(name):
+                return '{"error":"Source unavailable in this conversation"}'
+
+            async def read(tool: str, args: dict) -> str:
+                text, card = await service.call(tool, args)
+                if self._agenda.get(tool) is not service or not self._private_session_tool(tool):
+                    return '{"error":"Calendar or reminders access ended"}'
+                if card is not None and self._cards_allowed():
+                    self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+                return text
+
+            return await self._call_roomkit_tool(read, name, arguments)
 
         if name == "get_route":
             if self._routes is None or not self._private_session_tool(name):

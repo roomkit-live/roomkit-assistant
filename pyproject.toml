@@ -251,6 +251,7 @@ ignore_missing_imports = true
 module = [
     "aiosipua",
     "aiortp.codecs",
+    "roomkit_tools.agenda",
     "roomkit_tools.maps",
     "roomkit_tools.roomkit_telephony",
     "roomkit_tools.weather",

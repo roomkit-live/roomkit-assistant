@@ -342,6 +342,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # the app tools the user turned off (tool_catalog.py), which the
         # engine refuses even when a model calls one by its name.
         self._files: Any = None
+        self._agenda = {}
         self._routes: RouteTools | None = None
         self._weather: WeatherTools | None = None
         self._web: Any = None
@@ -1047,6 +1048,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
         self._setup_checklist(builtin, off)
+        self._setup_agenda(settings, builtin, off)
         self._routes = None
         if "get_route" not in off and not self.in_call:
 
@@ -1381,6 +1383,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """
         self._channel = None
         self._files = None
+        self._agenda = {}
         self._routes = None
         self._weather = None
         self._checklist = None

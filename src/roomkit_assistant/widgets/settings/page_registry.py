@@ -551,6 +551,22 @@ PAGE_SPECS = (
                 (("tabs", 3),),
             ),
             SearchTarget(
+                "Calendar provider",
+                "get_agenda Apple calendar appointments meetings",
+                "tools.agenda.calendar",
+                (("tabs", 3),),
+                fallback="tools.toggles.get_agenda",
+                unavailable="Enable Daily agenda and install a compatible provider.",
+            ),
+            SearchTarget(
+                "Reminders provider",
+                "get_reminders Apple reminders local automations",
+                "tools.agenda.reminders",
+                (("tabs", 3),),
+                fallback="tools.toggles.get_reminders",
+                unavailable="Enable Open reminders and install a compatible provider.",
+            ),
+            SearchTarget(
                 "Route provider",
                 "get_route maps directions travel distance OSRM Photon GraphHopper",
                 "tools.maps.provider",

@@ -988,6 +988,26 @@ in Celsius and available hourly and daily forecasts appear on the card.
 The tool caches each city and language for ten minutes within a session.
 Turning off **Assistant cards** still allows a spoken or written forecast.
 
+### Calendar and reminders
+
+In **Integrations → Tools → Calendar and reminders**, choose a source for
+each tool you want to use. Both start disconnected. A build of
+`roomkit-tools` with agenda support is required.
+
+- **Apple Calendar** reads events overlapping one local day from the
+  calendar accounts configured on this Mac.
+- **Apple Reminders** reads incomplete reminders. Ask for a day to limit
+  results to items due that day. An unfiltered list includes undated items.
+- **Local automations** shows the next occurrence of each active scheduled
+  reminder in the requested range. No automation is triggered by a lookup.
+
+Apple requests access separately on first use. These tools only read.
+Results sent to the conversation model include titles, dates, times and
+event locations. The model's reply may also contain these details.
+Each card shows up to 18 items. Ask for another date to update that card.
+Turn off **Assistant cards** to receive the answer without a card.
+Disconnecting one source leaves the other unchanged.
+
 ### Travel estimates
 
 Under **Integrations → Tools → Maps**, enable **Travel estimates** and choose

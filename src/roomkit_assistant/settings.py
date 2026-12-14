@@ -167,6 +167,8 @@ _DEFAULTS = {
     "desktop_context_domains": "",
     "desktop_context_terminal_activity": False,
     "desktop_context_browser_activity": False,
+    "calendar_provider": "",
+    "reminders_provider": "",
     "route_provider": "osrm",
     "graphhopper_api_key": "",
     "weather_provider": "open-meteo",

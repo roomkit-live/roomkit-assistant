@@ -131,6 +131,16 @@ the [CardButton](../src/roomkit_assistant/cards/base.py) interface.
 | [timer](../src/roomkit_assistant/cards/timer/) | The engine's TimerService and structured results from the desktop tools | One slot per timer. Pausing replaces the native alarm with saved time. Resuming binds a new alarm to the original timer ID. |
 | [Temporary cards](../src/roomkit_assistant/cards/snapshots.py) | Validated tool arguments or a generated image result | One slot per kind with [individual deadlines](features.md#temporary-assistant-cards). Personal cards also clear at session end. |
 
+[AgendaService](../src/roomkit_assistant/agenda_tools.py) binds each of
+`get_agenda` and `get_reminders` to its own configured provider. The session
+only advertises connected sources in private, user-started conversations.
+The [agenda](../src/roomkit_assistant/cards/agenda/reading.py) and
+[reminders](../src/roomkit_assistant/cards/reminders/reading.py) projections
+consume validated results. A newer query supersedes a pending display for
+that card. A session change discards the old result. The saved tool row
+contains status only. Local automation reads reuse the active rule checks
+without opening streams or sending task instructions to the model.
+
 [RouteTools](../src/roomkit_assistant/route_tools.py) builds one `RouteTool`
 with the configured backend per private session. The tool resolves both
 places, then estimates the distance and duration. A mode-only follow-up can

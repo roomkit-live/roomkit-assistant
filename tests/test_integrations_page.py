@@ -244,6 +244,8 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
             "web_search",
             "weather_",
             "openweathermap_api_key",
+            "calendar_provider",
+            "reminders_provider",
             "route_provider",
             "graphhopper_api_key",
             "file_tool",

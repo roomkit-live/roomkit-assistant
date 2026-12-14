@@ -62,12 +62,12 @@ def definitions(raw: str) -> Iterator[dict[str, Any]]:
         yield entry
 
 
-def upcoming(when: dict[str, Any]) -> datetime | None:
+def upcoming(when: dict[str, Any], *, after: datetime | None = None) -> datetime | None:
     """Check the same options that will be used to open a stream."""
     if _schedule is None or _stream is None:
         return None
     try:
-        result = _schedule(**when).next_after(datetime.now(UTC).isoformat())
+        result = _schedule(**when).next_after((after or datetime.now(UTC)).isoformat())
         return datetime.fromisoformat(result).astimezone() if result else None
     except (InvalidInputError, TypeError, ValueError, OverflowError):
         return None

@@ -99,6 +99,14 @@ if [ -f "$APP_PLIST" ]; then
         "$APP_PLIST" 2>/dev/null || true
     /usr/bin/plutil -replace NSLocalNetworkUsageDescription -string \
         "roomkit assistant looks for devices when you enable network tools or events." "$APP_PLIST"
+    for key in NSCalendarsFullAccessUsageDescription NSCalendarsUsageDescription; do
+        /usr/bin/plutil -replace "$key" -string \
+            "roomkit assistant reads your events when you ask about your agenda." "$APP_PLIST"
+    done
+    for key in NSRemindersFullAccessUsageDescription NSRemindersUsageDescription; do
+        /usr/bin/plutil -replace "$key" -string \
+            "roomkit assistant reads open reminders when you ask about them." "$APP_PLIST"
+    done
     /usr/bin/plutil -replace NSAppleEventsUsageDescription -string \
         "roomkit assistant reads and controls music for the music card and checks the active browser tab for sites you select in Desktop context." "$APP_PLIST"
     echo "==> Patched Info.plist (bundle ID, microphone, camera and Automation permissions)"

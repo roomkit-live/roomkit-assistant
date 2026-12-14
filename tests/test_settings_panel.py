@@ -506,6 +506,8 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "network_events_room",
         "network_events_instruction",
         "event_schedules",
+        "calendar_provider",
+        "reminders_provider",
         "route_provider",
         "graphhopper_api_key",
         "weather_provider",

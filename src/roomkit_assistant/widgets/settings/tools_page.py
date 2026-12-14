@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant import file_tools, network_tools, tool_catalog, web_tools
+from roomkit_assistant.widgets.settings.agenda_section import AgendaSettings
 from roomkit_assistant.widgets.settings.controls import (
     SettingRow,
     SettingsSection,
@@ -35,6 +36,11 @@ from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 from roomkit_assistant.widgets.settings.weather_section import WeatherSettings
 
 _GROUP_HINTS = {
+    "Calendar and reminders": (
+        "Choose a provider below for each tool you turn on. A tool stays unavailable "
+        "while its provider is set to Not connected. Your conversation model receives "
+        "titles, dates, times and event locations. Apple asks for access on the first request."
+    ),
     "Maps": (
         "The selected services receive the requested places. "
         "No device location or live traffic is used."
@@ -105,6 +111,8 @@ class ToolsPage(QWidget):
                 layout.addWidget(self.desktop_context)
             elif group == "Files":
                 layout.addWidget(self._folders_section(settings))
+            elif group == "Calendar and reminders":
+                self.agenda = AgendaSettings(section, settings, self.toggles)
             elif group == "Maps":
                 self.maps = MapsSettings(section, settings, self.toggles["get_route"])
             elif group == "Weather":
@@ -207,6 +215,7 @@ class ToolsPage(QWidget):
             ),
             **self.desktop_context.get_settings(),
             **self.phone.get_settings(),
+            **self.agenda.get_settings(),
             **self.maps.get_settings(),
             **self.weather.get_settings(),
             network_tools.SETTING: self.network_access.isChecked(),
