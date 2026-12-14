@@ -14,6 +14,7 @@ from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.gallery.view import GalleryButton
 from roomkit_assistant.cards.home.view import HomeButton
 from roomkit_assistant.cards.panel import Panel
+from roomkit_assistant.cards.recipe.model import ManagedRecipe
 from roomkit_assistant.cards.recipe.view import RecipeButton
 from roomkit_assistant.cards.reminders.view import RemindersButton
 from roomkit_assistant.cards.route.view import RouteButton
@@ -86,7 +87,7 @@ class Snapshots(QObject):
             self._carousel.attach(slot, self._views[key])
 
     def control(self, command: CardCommand) -> dict:
-        """Report the actual display. Only explicit checklist status includes labels."""
+        """Report display state. Recipe data is private to the internal read command."""
         key = command.kind
         slot = f"card:{key}"
         reveal = command.action == "reopen"
@@ -118,6 +119,8 @@ class Snapshots(QObject):
             result.update(item_count=len(view.data.items), checked_count=len(view.checked))
             if command.action == "status":
                 result["items"] = view.item_status()
+        if command.action == "read" and isinstance(view.data, ManagedRecipe):
+            result["recipe"] = view.data.model_dump(exclude={"source"})
         return result
 
     def _renew(self, key: str) -> None:

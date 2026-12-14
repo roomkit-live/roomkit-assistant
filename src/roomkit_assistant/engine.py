@@ -1048,6 +1048,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
         self._setup_checklist(builtin, off)
+        self._setup_recipe(builtin, off)
         self._setup_clocks(builtin, off)
         self._setup_agenda(settings, builtin, off)
         self._routes = None
@@ -1389,6 +1390,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._routes = None
         self._weather = None
         self._checklist = None
+        self._recipe = None
         self._web = None
         self._network = {}
         self._disabled_tools = frozenset()

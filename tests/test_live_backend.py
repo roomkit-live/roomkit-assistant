@@ -37,7 +37,7 @@ def _tool(name: str, description: str = "x") -> dict:
 
 def _toolset(*mcp: str, server: str = "Tabletop Games") -> ToolSet:
     return ToolSet(
-        builtin=[*BUILTIN_TOOLS, _tool("manage_checklist")],
+        builtin=[*BUILTIN_TOOLS, _tool("manage_checklist"), _tool("manage_recipe")],
         cli=[_tool("gh", "GitHub from the command line.\nUSAGE\n  gh <command>")],
         mcp=[_tool(name) for name in mcp],
         servers=dict.fromkeys(mcp, server),
@@ -62,6 +62,7 @@ def test_every_builtin_has_its_words():
     }
     app_tools = {
         "manage_checklist",
+        "manage_recipe",
         "get_agenda",
         "get_reminders",
         "convert_time",
@@ -151,7 +152,7 @@ def engine(qapp):
         eng._cleanup_monitor_task.cancel()
 
 
-async def _open(engine, live_server, **settings):
+async def _open(engine, live_server, *, tools=None, **settings):
     """Open a session as the engine does: the provider before the tools."""
 
     def media() -> _RealtimeMedia:
@@ -167,7 +168,7 @@ async def _open(engine, live_server, **settings):
         media(),
         media,
         "Be brief.",
-        _toolset(*(f"spell_{i}" for i in range(30))),
+        tools or _toolset(*(f"spell_{i}" for i in range(30))),
         settings={"provider": "openai_live", "conversation_memory": False, **settings},
         provider_config=None,
         skills=None,
@@ -190,6 +191,10 @@ async def test_the_session_opens_with_its_tools_described(engine, live_server, t
     assert "Delegate each follow-up" in told
     assert "delegate the addition after the first result" in told
     assert "check or uncheck items by voice" in told
+    assert "change steps by touch" in told and "guide cooking" in told
+    assert "suggest a pancake recipe for four" in told
+    assert "automatically displays the card" in told
+    assert "before speaking any ingredient" in told
     assert "check off" in told and "before speaking" in told
     assert "Delegate an explicit request to try again" in told
     assert "Wait for confirmation from the backend" in told
@@ -246,3 +251,175 @@ async def test_french_check_acknowledged_without_delegation_gets_one_private_rem
     finally:
         await engine._cleanup()
         await engine._kit.close()
+
+
+def test_recipe_display_is_advertised_only_with_both_tools():
+    def lines(*names):
+        tools = ToolSet(builtin=[_tool(name) for name in names], cli=[], mcp=[], servers={})
+        return " ".join(describe_tools(tools))
+
+    assert "Recipe cards" in lines("manage_recipe", "show_card")
+    assert "Recipe cards" not in lines("manage_recipe")
+    assert "Recipe cards" not in lines("show_card")
+
+
+async def test_spoken_french_ingredients_prompt_one_review_before_interruption(
+    engine, live_server, monkeypatch
+):
+    from roomkit_assistant.cards.recipe import live
+
+    monkeypatch.setattr(live, "_GRACE_SECONDS", 0.05)
+    provider = await _open(engine, live_server)
+    engine._set_state(EngineState.ACTIVE)
+    commands = []
+
+    def control(command):
+        if command.kind == "recipe":
+            commands.append(command.action)
+        return {"display": "missing", "visible": False}
+
+    engine.card_control = control
+    replies = []
+    provider.on_response_end(lambda session: replies.append(session))
+
+    async def delta(direction, text):
+        await live_server.socket.send(
+            json.dumps({"type": f"session.{direction}_transcript.delta", "delta": text})
+        )
+
+    try:
+        await delta("input", "Tu peux me proposer une recette de crêpes pour quatre personnes ?")
+        await delta("output", "Pour quatre personnes, comptez environ 2")
+        await delta("output", "50 gram")
+        await delta("output", "mes de farine, quatre oeufs, un demi-litre de lait")
+        await until(lambda: bool(live_server.instructions))
+        assert not replies
+        (instruction,) = live_server.instructions
+        assert "delegate" in instruction and "recipe card" in instruction
+        assert "farine" not in instruction and "250" not in instruction
+        assert commands == ["status"]
+        await delta("input", "Et la carte ?")
+        await delta("output", ", une pincée de sel, deux cuillères de sucre.")
+        await until(lambda: len(replies) == 1)
+        assert live_server.instructions == [instruction]
+    finally:
+        await engine._cleanup()
+        await engine._kit.close()
+
+
+async def test_delegated_recipe_reaches_the_home_once(qtbot, live_server):
+    pytest.importorskip("roomkit_tools.recipe")
+    from roomkit_assistant.widgets.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    window._header.assistant.click()
+    engine = window._engine
+    tools = await engine._setup_tools({})
+    tools.mcp.extend(_tool(f"spell_{i}") for i in range(120))
+    await _open(engine, live_server, tools=tools, tool_search_mode="on")
+    engine._set_state(EngineState.ACTIVE)
+    try:
+        backend = live_server.opened[0]["delegation"]["responses"]
+        recipe = next(t for t in backend["tools"] if t.get("name") == "manage_recipe")
+        assert "create" in recipe["parameters"]["properties"]["action"]["enum"]
+        assert "suggest or give a recipe" in backend["instructions"]
+        send = live_server.socket.send
+        await send(
+            json.dumps(
+                {
+                    "type": "session.input_transcript.delta",
+                    "delta": "Une recette de crêpes pour quatre ?",
+                }
+            )
+        )
+        await send(
+            json.dumps(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {"id": "cook", "target": "responses"},
+                }
+            )
+        )
+        args = dict(
+            action="create",
+            title="Crêpes",
+            servings=4,
+            ingredients=["250 g de farine", "4 œufs", "500 ml de lait"],
+            steps=["Mélanger les ingrédients.", "Faire cuire les crêpes."],
+        )
+        await send(
+            json.dumps(
+                {
+                    "type": "response.event",
+                    "delegation_id": "cook",
+                    "event": {
+                        "type": "response.output_item.done",
+                        "item": {
+                            "type": "function_call",
+                            "name": "manage_recipe",
+                            "call_id": "c1",
+                            "arguments": json.dumps(args),
+                        },
+                    },
+                }
+            )
+        )
+        deck = window.assistant_mode.home.carousel
+        await until(lambda: "card:recipe" in deck.cards)
+        card = deck.cards["card:recipe"]
+        assert card.current and card.data.servings == 4 and card.data.title == args["title"]
+        assert card.data.ingredients == args["ingredients"]
+        await send(
+            json.dumps(
+                {
+                    "type": "session.output_transcript.delta",
+                    "delta": "250 g de farine, quatre œufs, du lait.",
+                }
+            )
+        )
+        await asyncio.sleep(0.8)
+        assert not live_server.instructions
+    finally:
+        await engine._cleanup()
+        await engine._kit.close()
+
+
+@pytest.mark.parametrize(
+    "case", ["interruption", "late_delegation", "dismissed", "unit_only", "off"]
+)
+async def test_recipe_review_does_not_override_speech_or_existing_work(case, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    from roomkit_assistant.cards.recipe import live
+
+    monkeypatch.setattr(live, "_GRACE_SECONDS", 0)
+    session = object()
+    inject = AsyncMock()
+    engine = SimpleNamespace(
+        _session=session,
+        _channel=SimpleNamespace(inject_text=inject),
+        _create_owned_task=asyncio.create_task,
+        _cards_allowed=lambda: True,
+        _private_session_tool=lambda _: case != "off",
+        card_control=lambda _: {"display": "dismissed" if case == "dismissed" else "missing"},
+    )
+    provider = Mock()
+    live.RecipeFollowUp(engine, provider)
+    start = provider.on_speech_start.call_args.args[0]
+    reply = provider.on_response_start.call_args.args[0]
+    transcript = provider.on_transcription.call_args.args[0]
+    delegated = provider.on_delegation.call_args.args[0]
+    start(session)
+    reply(session)
+    prefix = "250 g is 0.25 kg." if case == "unit_only" else "250 g flour, milk, eggs"
+    transcript(session, prefix, "assistant", False)
+    if case == "interruption":
+        start(session)
+    if case == "late_delegation":
+        delegated(session, "call", "hosted")
+    transcript(session, prefix, "assistant", True)
+    await asyncio.sleep(0.01)
+    inject.assert_not_awaited()

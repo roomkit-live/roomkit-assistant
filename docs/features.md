@@ -1046,6 +1046,23 @@ app does not read your device location. Turning off **Assistant cards**
 keeps the tool available for voice and Chat. Joined calls and background
 tasks have no access to the tool.
 
+### Cooking with a recipe
+
+Enable **Recipes** under **Integrations → Tools → Conversation**. Ask the
+assistant to guide you through your own recipe or suggest one for a given
+number of people. The recipe tool manages the instructions and quantities
+it receives. It does not search a catalog, scale quantities or start timers.
+
+Use the arrows or say “Next step” and “Go to step three”. Tap **Ingredients**
+or ask to see the ingredients. Tap the step number or say “Resume” to return
+to the same instruction. “Which step am I on?” checks your progress even
+after a tap. “Show my recipe again” brings back a dismissed card.
+
+The card keeps one recipe per conversation for 30 minutes after the last
+interaction, including while dismissed. Closing the app clears it. With
+**Assistant cards** off, the recipe lasts only for the current session.
+The assistant can still guide you by voice or in Chat.
+
 ### Temporary assistant cards
 
 Ask for the information you want in Live or Chat. The model decides when to
@@ -1078,7 +1095,7 @@ can only show a temporary list with local check marks.
 | Home | Check the latest reported state of devices in a room. Tap a row for details. | Up to 90 s |
 | Route | See the origin, destination and estimated travel time. | Up to 3 min |
 | Checklist | Check and uncheck items by touch or voice. A refresh of the same list preserves checks on matching items. | 30 min |
-| Recipe | Use the arrows to follow one instruction at a time. | 30 min |
+| Recipe | Follow instructions by voice or touch and check ingredients without losing your place. | 30 min |
 | Generated images | Browse the last drawing result. Tap to open the viewer and save an image. | Up to 3 min |
 
 Page changes, row taps and check marks restart the countdown. Personal cards

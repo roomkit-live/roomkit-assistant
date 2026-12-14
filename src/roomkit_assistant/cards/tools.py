@@ -113,19 +113,21 @@ SHOW_CARD_TOOL: dict[str, Any] = {
 }
 
 
-def without_checklist() -> dict:
-    """Reserve the checklist slot for the list tool, even when it is disabled."""
+def without_card(declaration: dict, kind: str) -> dict:
+    """Reserve a slot for its dedicated tool without changing the shared declaration."""
     from copy import deepcopy
 
-    tool = deepcopy(SHOW_CARD_TOOL)
+    tool = deepcopy(declaration)
     fields = tool["parameters"]["properties"]
     for key in ("type", "id"):
-        fields[key]["enum"].remove("checklist")
+        fields[key]["enum"].remove(kind)
     fields["data"]["description"] = "\n".join(
         line
         for line in fields["data"]["description"].splitlines()
-        if not line.startswith("checklist:")
+        if not line.startswith(f"{kind}:")
     )
+    if kind == "recipe":
+        fields["data"]["properties"].pop("steps", None)
     return tool
 
 

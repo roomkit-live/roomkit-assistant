@@ -174,6 +174,23 @@ The [snapshot controller](../src/roomkit_assistant/cards/snapshots.py)
 reads visibility and page information from the carousel. Dismissal detaches
 the view until its deadline. Reopening reuses its connections and local state.
 
+[RecipeTools](../src/roomkit_assistant/recipe_tools.py) reserves the recipe
+slot for `manage_recipe`. Its local backend reads the [recipe card](../src/roomkit_assistant/cards/recipe/view.py)
+on each call, including the position after a tap. Reads, validation and writes
+run in one turn of the Qt event loop. Ingredient pages have their own cursor.
+Only the internal read operation receives recipe content. Status preserves
+visibility and show recenters the same card. Expiry removes the state.
+Without a display the session uses an in-memory backend. Activity rows retain
+only the action, step counts and display state. Older packages can display static recipes.
+
+GPT-Live delegates recipe suggestions before reading ingredients aloud.
+If the voice response starts listing measured quantities without a delegation,
+the [recipe observer](../src/roomkit_assistant/cards/recipe/live.py) can ask the
+model once to check the user's intent. It watches partial replies because the
+user can interrupt before a final transcript arrives. A delegation, new speech
+or an existing card suppresses the reminder. The reminder contains no transcript
+or ingredients. Only the normal validated tool can create a recipe.
+
 With a checklist-capable version of `roomkit-tools`, the session reserves
 the checklist slot for [manage_checklist](../src/roomkit_assistant/checklist_tools.py).
 The host binds one tool to the current conversation. Voice and taps share

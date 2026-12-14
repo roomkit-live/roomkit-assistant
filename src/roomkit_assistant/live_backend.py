@@ -41,6 +41,13 @@ BACKEND_INSTRUCTIONS = (
     "Never invent traffic or locations. Do not use web search or show_card for these routes. "
     "When get_weather is available, use it directly for conditions and forecasts. "
     "Do not search the web or call show_card for those requests. "
+    "When manage_recipe is available, a request to suggest or give a recipe requires "
+    "calling it with action create before answering, even without a request for a card. "
+    "Compose the recipe in the user's language and supply title, servings, ingredients "
+    "with quantities and short steps. The tool handles display. Never use show_card for it. "
+    "For a missed recipe card, check status first. If missing, create the recipe just "
+    "discussed. Otherwise use show. For follow-ups navigate once per request, use status "
+    "after taps, ingredients for quantities and resume for the current step. "
     "When manage_checklist is available, use it for every shopping list request. "
     "Use create with title and labels for a new list. For changes use action add or remove "
     "for entries, check or uncheck for ticks, and a top-level labels array with only the "
@@ -130,9 +137,13 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "read current ticks and remaining items, inspect the display and reopen lists.",
     ),
     (
+        frozenset({"manage_recipe"}),
+        "Recipes: suggest a recipe for a serving count, guide cooking and read or change steps.",
+    ),
+    (
         frozenset({"show_card"}),
         "Assistant cards: inspect or reopen a card. Display music, weather, calendars, "
-        "reminders, smart home, recipes, routes, "
+        "reminders, smart home, routes, "
         "web results, world time and conversions.",
     ),
     (
@@ -197,9 +208,20 @@ _CARD_WHEN = (
     "Include the original action and item names."
 )
 
+_RECIPE_WHEN = (
+    "With Recipes available, ALWAYS delegate requests to suggest, give or follow a recipe. "
+    "For example, 'Can you suggest a pancake recipe for four?' requires immediate delegation "
+    "with the dish and serving count, even if the user never mentions a card. Delegate "
+    "follow-ups like 'next step', 'ingredients', 'where was I?' and 'where is the card?' "
+    "in any language. The user can change steps by touch."
+)
+
 _CARD_GUIDANCE = (
     "For checklist edits, never respond with just a promise to change the list. "
-    "Wait for confirmation from the backend before saying the list changed."
+    "Wait for confirmation from the backend before saying the list changed. "
+    "When Recipes are available, wait for the backend before speaking any ingredient or "
+    "instruction, even for a familiar dish. If a recipe card is missing, delegate the "
+    "original dish and serving count again and check the result before claiming a limitation."
 )
 
 # The names of one server's tools, in characters: enough for about a hundred,
@@ -218,7 +240,7 @@ def delegation_policy(backend_tools: Sequence[str]) -> LiveDelegationPolicy:
 
     return LiveDelegationPolicy(
         backend_tools=backend_tools,
-        delegate_when=[_HANG_UP_WHEN, _TICK_WHEN, _CARD_WHEN],
+        delegate_when=[_HANG_UP_WHEN, _TICK_WHEN, _CARD_WHEN, _RECIPE_WHEN],
         guidance=_CARD_GUIDANCE,
     )
 
@@ -228,6 +250,11 @@ def describe_tools(tools: ToolSet) -> list[str]:
     a line per CLI tool, a line per MCP server."""
     names = {t["name"] for t in tools.builtin}
     lines = [line for served, line in _BUILTIN_LINES if served & names]
+    if {"manage_recipe", "show_card"} <= names:
+        lines.append(
+            "Recipe cards: the backend can create, display and reopen a recipe on screen. "
+            "A recipe suggestion automatically displays the card."
+        )
     described = frozenset().union(*(served for served, _ in _BUILTIN_LINES))
     others = [t for t in tools.builtin if t["name"] not in described]
     lines += [_tool_line(t) for t in (*others, *tools.cli)]

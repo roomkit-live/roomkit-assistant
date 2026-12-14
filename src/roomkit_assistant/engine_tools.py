@@ -23,13 +23,21 @@ from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.cards.timer import tools as timer_tools
-from roomkit_assistant.cards.tools import CONTROL_ACTIONS, CardCommand, parse_card, skipped_card
+from roomkit_assistant.cards.tools import (
+    CONTROL_ACTIONS,
+    CardCommand,
+    parse_card,
+    skipped_card,
+    without_card,
+)
 from roomkit_assistant.checklist_tools import ACTIONS as CHECKLIST_ACTIONS
 from roomkit_assistant.checklist_tools import ChecklistTools
 from roomkit_assistant.cleanup import cleanup_stale_fds
 from roomkit_assistant.clock_tools import NAMES as CLOCK_NAMES
 from roomkit_assistant.clock_tools import ClockTools
 from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.recipe_tools import ACTIONS as RECIPE_ACTIONS
+from roomkit_assistant.recipe_tools import CardRecipeBackend, RecipeTools
 from roomkit_assistant.task_progress import TaskProgress
 from roomkit_assistant.task_steering import steer_task
 from roomkit_assistant.tool_catalog import disabled_tools
@@ -117,6 +125,7 @@ class ToolMixin:
     _agenda: dict[str, AgendaService]
     _routes: RouteTools | None
     _weather: WeatherTools | None
+    _recipe: RecipeTools | None = None
     _checklist: ChecklistTools | None = None
     load_checklist: Callable[[str], dict | None] | None = None
     save_checklist: Callable[[str, dict], None] | None = None
@@ -248,9 +257,10 @@ class ToolMixin:
             # Keep locations and schedules out of the saved activity row.
             recorded = {}
             intent = ""
-        elif name == "manage_checklist":
+        elif name in ("manage_checklist", "manage_recipe"):
+            allowed = RECIPE_ACTIONS if name == "manage_recipe" else CHECKLIST_ACTIONS
             action = arguments.get("action")
-            recorded = {"action": action} if action in CHECKLIST_ACTIONS else {}
+            recorded = {"action": action} if action in allowed else {}
             intent = ""
         elif name == "show_card":
             kind = arguments.get("type")
@@ -314,6 +324,18 @@ class ToolMixin:
                 body.pop("items")
                 body.pop("title", None)
                 text = json.dumps(body)
+            if name == "manage_recipe":
+                text = (
+                    '{"error":"Recipe unavailable"}'
+                    if failed
+                    else json.dumps(
+                        {
+                            key: body[key]
+                            for key in ("step", "step_count", "display")
+                            if key in body
+                        }
+                    )
+                )
             if name in AGENDA_SETTINGS:
                 text = '{"error":"Lookup failed"}' if failed else '{"status":"Checked"}'
             if name == "get_route":
@@ -387,8 +409,6 @@ class ToolMixin:
                 builtin.append(service.definition(cards="show_card" not in off))
 
     def _setup_checklist(self, builtin: list[dict], off: frozenset[str]) -> None:
-        from roomkit_assistant.cards.tools import without_checklist
-
         self._checklist = None
         if self.in_call:
             return
@@ -431,9 +451,43 @@ class ToolMixin:
                 return
             self._checklist = service
             builtin.append(service.definition(cards="show_card" not in off))
+        self._reserve_card(builtin, "checklist")
+
+    @staticmethod
+    def _reserve_card(builtin: list[dict], kind: str) -> None:
         for i, tool in enumerate(builtin):
             if tool["name"] == "show_card":
-                builtin[i] = without_checklist()
+                builtin[i] = without_card(tool, kind)
+
+    def _setup_recipe(self, builtin: list[dict], off: frozenset[str]) -> None:
+        self._recipe = None
+        if self.in_call:
+            return
+        if "manage_recipe" not in off and not self._event_started:
+            room = self._room_id
+            control = self.card_control
+            cards = "show_card" not in off and control is not None
+
+            def active() -> bool:
+                return (
+                    self._recipe is service
+                    and self._room_id == room
+                    and self._private_session_tool("manage_recipe")
+                    and (not cards or (self.card_control is control and self._cards_allowed()))
+                )
+
+            def display(card: Snapshot) -> None:
+                self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+
+            backend = (
+                CardRecipeBackend(control, display) if cards and control is not None else None
+            )
+            service = RecipeTools.create(active, backend)
+            if service is None:
+                return
+            self._recipe = service
+            builtin.append(service.definition())
+        self._reserve_card(builtin, "recipe")
 
     def toggle_checklist(self, label: str) -> None:
         if self._checklist is not None and self._cards_allowed():
@@ -458,6 +512,11 @@ class ToolMixin:
     async def _handle_engine_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutput | None:
         """The built-ins that need the engine's state; None for any other tool."""
         from roomkit_assistant.desktop_tools import serves
+
+        if name == "manage_recipe":
+            if self._recipe is None or not self._private_session_tool(name):
+                return '{"error":"Recipe unavailable in this conversation"}'
+            return await self._call_roomkit_tool(self._recipe.call, name, arguments)
 
         if name == "manage_checklist":
             if self._checklist is None or not self._private_session_tool(name):
@@ -503,6 +562,12 @@ class ToolMixin:
         if name == "show_card":
             if not self._cards_allowed():
                 return skipped_card("Assistant cards unavailable in this conversation")
+            if arguments.get("type") == "recipe" and (
+                self._recipe is not None
+                or self._event_started
+                or "manage_recipe" in self._disabled_tools
+            ):
+                return skipped_card("Recipes require the manage_recipe tool when enabled")
             if arguments.get("type") == "checklist" and (
                 self._checklist is not None or "manage_checklist" in self._disabled_tools
             ):

@@ -51,6 +51,7 @@ SESSION_TOOLS = frozenset(
     {
         "end_conversation",
         "manage_checklist",
+        "manage_recipe",
         "show_card",
         "get_agenda",
         "get_reminders",
@@ -213,6 +214,7 @@ def reachable_mcp_tools(
     taken.add("get_desktop_context")  # reserved even when sharing is off
     taken.add("steer_task")
     taken.add("manage_checklist")
+    taken.add("manage_recipe")
     taken.add("show_card")
     taken.update({"get_agenda", "get_reminders"})
     taken.update({"get_current_date", "get_date_info", "convert_time"})
