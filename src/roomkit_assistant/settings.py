@@ -47,7 +47,7 @@ _PROVIDER_KEYS = frozenset(
     }
 )
 
-_SECRET_KEYS = _PROVIDER_KEYS | {"phone_password", "openweathermap_api_key"}
+_SECRET_KEYS = _PROVIDER_KEYS | {"phone_password", "openweathermap_api_key", "graphhopper_api_key"}
 
 _DEFAULTS = {
     "phone_enabled": False,
@@ -167,6 +167,8 @@ _DEFAULTS = {
     "desktop_context_domains": "",
     "desktop_context_terminal_activity": False,
     "desktop_context_browser_activity": False,
+    "route_provider": "osrm",
+    "graphhopper_api_key": "",
     "weather_provider": "open-meteo",
     "weather_location": "",
     "openweathermap_api_key": "",

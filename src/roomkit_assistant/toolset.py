@@ -52,6 +52,7 @@ SESSION_TOOLS = frozenset(
         "end_conversation",
         "manage_checklist",
         "show_card",
+        "get_route",
         "get_weather",
         "set_attitude",
         "list_attitudes",
@@ -211,6 +212,7 @@ def reachable_mcp_tools(
     taken.add("steer_task")
     taken.add("manage_checklist")
     taken.add("show_card")
+    taken.add("get_route")
     taken.add("get_weather")
     taken.update(TIMER_ACTIONS)
     taken.add("start_conversation_task")

@@ -30,10 +30,15 @@ from roomkit_assistant.widgets.settings.controls import (
     label,
 )
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
+from roomkit_assistant.widgets.settings.maps_section import MapsSettings
 from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 from roomkit_assistant.widgets.settings.weather_section import WeatherSettings
 
 _GROUP_HINTS = {
+    "Maps": (
+        "The selected services receive the requested places. "
+        "No device location or live traffic is used."
+    ),
     "Weather": "The selected service receives the requested city. No device location is read.",
     "Phone": "Requires SIP. Unavailable in joined calls and background tasks.",
     "Information": "",
@@ -100,6 +105,8 @@ class ToolsPage(QWidget):
                 layout.addWidget(self.desktop_context)
             elif group == "Files":
                 layout.addWidget(self._folders_section(settings))
+            elif group == "Maps":
+                self.maps = MapsSettings(section, settings, self.toggles["get_route"])
             elif group == "Weather":
                 self.weather = WeatherSettings(section, settings, self.toggles["get_weather"])
             elif group == "Web":
@@ -200,6 +207,7 @@ class ToolsPage(QWidget):
             ),
             **self.desktop_context.get_settings(),
             **self.phone.get_settings(),
+            **self.maps.get_settings(),
             **self.weather.get_settings(),
             network_tools.SETTING: self.network_access.isChecked(),
             web_tools.PROVIDER_SETTING: self.search_provider.currentData() or "exa",

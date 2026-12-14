@@ -142,6 +142,9 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Transfer without consultation. Requires SIP REFER.",
     ),
     ToolEntry(
+        "get_route", "Maps", "Travel estimates", "Driving, walking and cycling time and distance"
+    ),
+    ToolEntry(
         "get_weather", "Weather", "Weather and forecasts", "Current conditions and local forecasts"
     ),
     ToolEntry("web_search", "Web", "Search the web", "Look something up on the web."),

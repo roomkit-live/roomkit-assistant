@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from roomkit_assistant.cards.timer.service import TimerService
     from roomkit_assistant.cli_tools import CliToolManager
     from roomkit_assistant.mcp_manager import MCPManager
+    from roomkit_assistant.route_tools import RouteTools
     from roomkit_assistant.voice_tasks import VoiceTaskTool
     from roomkit_assistant.weather_tools import WeatherTools
 
@@ -107,6 +108,7 @@ class ToolMixin:
     timers: TimerService
     _failed_card: str | None
     card_control: Callable[[CardCommand], dict] | None = None
+    _routes: RouteTools | None
     _weather: WeatherTools | None
     _checklist: ChecklistTools | None = None
     load_checklist: Callable[[str], dict | None] | None = None
@@ -228,6 +230,10 @@ class ToolMixin:
         recorded = arguments
         if name == "telephony_send_dtmf":
             recorded = {"digits": "[redacted]"}
+        elif name == "get_route":
+            # The saved activity row must not duplicate the endpoints.
+            recorded = {}
+            intent = ""
         elif name == "manage_checklist":
             action = arguments.get("action")
             recorded = {"action": action} if action in CHECKLIST_ACTIONS else {}
@@ -294,6 +300,12 @@ class ToolMixin:
                 body.pop("items")
                 body.pop("title", None)
                 text = json.dumps(body)
+            if name == "get_route":
+                text = (
+                    '{"error": "Route unavailable"}'
+                    if failed
+                    else '{"status": "Route calculated"}'
+                )
             if name == desktop_context.TOOL_NAME and not failed:
                 # The tool row is saved with the transcript. Keep the snapshot out of it.
                 text = '{"status": "Desktop context checked"}'
@@ -421,6 +433,11 @@ class ToolMixin:
             if self._checklist is None or not self._private_session_tool(name):
                 return '{"error":"Checklist unavailable in this conversation"}'
             return await self._call_roomkit_tool(self._checklist.call, name, arguments)
+
+        if name == "get_route":
+            if self._routes is None or not self._private_session_tool(name):
+                return '{"error":"Routes unavailable in this conversation"}'
+            return await self._call_roomkit_tool(self._routes.call, name, arguments)
 
         if name == "get_weather":
             if self._weather is None or not self._private_session_tool(name):

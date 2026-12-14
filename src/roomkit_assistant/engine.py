@@ -56,6 +56,7 @@ from roomkit_assistant.image_generation import (
 from roomkit_assistant.images import ImageAttachment
 from roomkit_assistant.mcp_config import enabled_mcp_servers
 from roomkit_assistant.mcp_manager import MCPManager
+from roomkit_assistant.route_tools import RouteTools
 from roomkit_assistant.session_kit import SessionKit
 from roomkit_assistant.session_models import SessionModel
 from roomkit_assistant.session_standby import SessionStandby
@@ -341,6 +342,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # the app tools the user turned off (tool_catalog.py), which the
         # engine refuses even when a model calls one by its name.
         self._files: Any = None
+        self._routes: RouteTools | None = None
         self._weather: WeatherTools | None = None
         self._web: Any = None
         self._network: dict[str, Any] = {}
@@ -1045,6 +1047,21 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
         self._setup_checklist(builtin, off)
+        self._routes = None
+        if "get_route" not in off and not self.in_call:
+
+            def display_route(card: Any) -> None:
+                if self._routes is routes and self._cards_allowed():
+                    self._safe_emit(self.card_requested, card)
+
+            try:
+                routes = RouteTools.create(settings, display_route)
+            except ValueError as exc:
+                self.session_notice.emit(str(exc))
+            else:
+                self._routes = routes
+                if routes is not None:
+                    builtin.append(routes.definition(cards="show_card" not in off))
         self._weather = None
         if "get_weather" not in off and not self.in_call:
 
@@ -1364,6 +1381,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """
         self._channel = None
         self._files = None
+        self._routes = None
         self._weather = None
         self._checklist = None
         self._web = None

@@ -131,6 +131,15 @@ the [CardButton](../src/roomkit_assistant/cards/base.py) interface.
 | [timer](../src/roomkit_assistant/cards/timer/) | The engine's TimerService and structured results from the desktop tools | One slot per timer. Pausing replaces the native alarm with saved time. Resuming binds a new alarm to the original timer ID. |
 | [Temporary cards](../src/roomkit_assistant/cards/snapshots.py) | Validated tool arguments or a generated image result | One slot per kind with [individual deadlines](features.md#temporary-assistant-cards). Personal cards also clear at session end. |
 
+[RouteTools](../src/roomkit_assistant/route_tools.py) builds one `RouteTool`
+with the configured backend per private session. The tool resolves both
+places, then estimates the distance and duration. A mode-only follow-up can
+reuse the last successful pair in that session. Only the latest request can
+update the [route card](../src/roomkit_assistant/cards/route/estimate.py).
+The saved tool row omits the endpoints, which can still appear in the
+conversation transcript. Only direct results enable the fixed attribution
+and map feedback links.
+
 [WeatherTools](../src/roomkit_assistant/weather_tools.py) builds a
 `WeatherTool(backend=...)` for each private session. The model supplies
 location, language and day offset. The RoomKit adapter returns text to

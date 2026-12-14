@@ -62,6 +62,7 @@ def test_every_builtin_has_its_words():
     }
     app_tools = {
         "manage_checklist",
+        "get_route",
         "get_weather",
         *DESKTOP_TOOL_NAMES,
         *FILE_TOOL_NAMES,

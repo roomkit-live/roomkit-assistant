@@ -30,6 +30,9 @@ BACKEND_INSTRUCTIONS = (
     'assistant says goodbye itself. Thanks, "ok" or "that\'s good" followed by another '
     "request is that request: do it, and keep the call open. Never call end_conversation for "
     "any other reason. Answer in the language the user speaks. "
+    "When get_route is available, use it for driving, walking or cycling estimates. "
+    "Ask for missing places. Reuse the same endpoints for mode changes. "
+    "Never invent traffic or locations. Do not use web search or show_card for these routes. "
     "When get_weather is available, use it directly for conditions and forecasts. "
     "Do not search the web or call show_card for those requests. "
     "When manage_checklist is available, use it for every shopping list request. "
@@ -85,6 +88,11 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
     (
         frozenset({"audio_volume", "media_control"}),
         "Sound: the volume and mute, play or pause, next, previous.",
+    ),
+    (
+        frozenset({"get_route"}),
+        "Maps: estimate driving, walking or cycling duration and distance between two places. "
+        "Delegate follow-up requests for another mode with both endpoints.",
     ),
     (
         frozenset({"get_weather"}),

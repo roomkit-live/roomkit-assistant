@@ -248,7 +248,13 @@ ignore_missing_imports = true
 
 # SIP and the newer roomkit-tools adapters are optional in desktop installs.
 [[tool.mypy.overrides]]
-module = ["aiosipua", "aiortp.codecs", "roomkit_tools.roomkit_telephony", "roomkit_tools.weather"]
+module = [
+    "aiosipua",
+    "aiortp.codecs",
+    "roomkit_tools.maps",
+    "roomkit_tools.roomkit_telephony",
+    "roomkit_tools.weather",
+]
 ignore_missing_imports = true
 
 # ── Pytest ────────────────────────────────────────────────────────────────

@@ -988,6 +988,24 @@ in Celsius and available hourly and daily forecasts appear on the card.
 The tool caches each city and language for ten minutes within a session.
 Turning off **Assistant cards** still allows a spoken or written forecast.
 
+### Travel estimates
+
+Under **Integrations → Tools → Maps**, enable **Travel estimates** and choose
+a route provider. This requires a build of `roomkit-tools` with `get_route`.
+
+- **OSRM (Photon)** works without a key for occasional queries. Photon
+  receives the place names and the OSRM service receives their coordinates.
+- **GraphHopper** handles both steps when you select it and supply its API
+  key. The key is saved with your other integration secrets.
+
+Try “How long is the walk from Central Station to the Old Port in Montreal?”
+and then “What about cycling?” Check the resolved places on the card.
+Use a city and country to disambiguate. Travel times are estimates for
+driving, walking or cycling, without live traffic or public transit. The
+app does not read your device location. Turning off **Assistant cards**
+keeps the tool available for voice and Chat. Joined calls and background
+tasks have no access to the tool.
+
 ### Temporary assistant cards
 
 Ask for the information you want in Live or Chat. The model decides when to
@@ -1031,8 +1049,8 @@ before they expire, except for dismissed image previews. Starting a session
 in a different conversation clears the temporary cards.
 Photos from the camera stay in Chat.
 
-Routes and web results depend on the available search tools or
-connected services. For personal schedules, reminders and smart devices,
+Web results depend on the available search tools or connected services.
+For personal schedules, reminders and smart devices,
 connect the relevant integration or provide the details yourself. The cards
 display the returned information. Refresh by asking again. Creating a reminder
 or operating a device requires a separate, enabled tool. Recipe progress

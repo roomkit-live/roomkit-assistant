@@ -172,3 +172,25 @@ def test_weather_provider_key_and_city_round_trip(page, qtbot):
     assert reloaded.weather.key.isEnabled()
     reloaded.weather.provider.setCurrentIndex(0)
     assert not reloaded.weather.key.isEnabled()
+
+
+def test_route_provider_and_key_round_trip(page, qtbot):
+    controls = page.maps
+    assert controls.provider.currentData() == "osrm"
+    assert not controls.key.isEnabled()
+    controls.provider.setCurrentIndex(controls.provider.findData("graphhopper"))
+    assert controls.key.isEnabled()
+    assert controls.key.echoMode() == QLineEdit.EchoMode.Password
+    controls.key.setText(" route-secret ")
+    page.toggles["get_route"].click()
+    assert not controls.provider.isEnabled() and not controls.key.isEnabled()
+    page.toggles["get_route"].click()
+    save_settings(page.get_settings())
+
+    assert not QSettings().contains("room/graphhopper_api_key")
+    reloaded = ToolsPage(load_settings())
+    qtbot.addWidget(reloaded)
+    assert reloaded.maps.provider.currentData() == "graphhopper"
+    assert reloaded.maps.key.text() == "route-secret"
+    reloaded.maps.provider.setCurrentIndex(0)
+    assert not reloaded.maps.key.isEnabled()

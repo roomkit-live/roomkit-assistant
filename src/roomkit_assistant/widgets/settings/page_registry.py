@@ -551,6 +551,14 @@ PAGE_SPECS = (
                 (("tabs", 3),),
             ),
             SearchTarget(
+                "Route provider",
+                "get_route maps directions travel distance OSRM Photon GraphHopper",
+                "tools.maps.provider",
+                (("tabs", 3),),
+                fallback="tools.toggles.get_route",
+                unavailable="Turn on Travel estimates to select a provider.",
+            ),
+            SearchTarget(
                 "Weather provider",
                 "get_weather météo prévisions ville city forecast Open-Meteo OpenWeatherMap",
                 "tools.weather.provider",
