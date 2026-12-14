@@ -34,11 +34,16 @@ class IntegrationsPage(QWidget):
                 ("Event sources", self.events),
             ]
         )
+        self.tabs.current_changed.connect(self._sync_home_sources)
         layout.addWidget(self.tabs)
         # Every tool counts, whatever its source: one setting below the tabs.
         self.tool_search = ToolSearchSection(settings)
         layout.addWidget(self.tool_search)
         layout.addStretch()
+
+    def _sync_home_sources(self) -> None:
+        if not self.tools.isHidden():
+            self.tools.home.refresh(self.mcp.get_settings())
 
     def refresh(self) -> None:
         self.skills._refresh_skills()

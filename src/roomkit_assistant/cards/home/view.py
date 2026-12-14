@@ -10,6 +10,7 @@ class HomeButton(RowPanel):
     tint = "#285e68"
     color = "#9aefdc"
     private = True
+    empty = "No matching devices"
     lifetime = 90
 
     def draw_row(self, c: Canvas, item: Row, y: float, index: int) -> None:

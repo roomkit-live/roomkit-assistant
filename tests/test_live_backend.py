@@ -63,6 +63,7 @@ def test_every_builtin_has_its_words():
     app_tools = {
         "manage_checklist",
         "manage_recipe",
+        "get_home_status",
         "get_agenda",
         "get_reminders",
         "convert_time",
@@ -423,3 +424,35 @@ async def test_recipe_review_does_not_override_speech_or_existing_work(case, mon
     transcript(session, prefix, "assistant", True)
     await asyncio.sleep(0.01)
     inject.assert_not_awaited()
+
+
+@pytest.mark.parametrize("selected", [True, False])
+async def test_live_home_status_needs_the_read_only_server(engine, live_server, selected):
+    pytest.importorskip("roomkit_tools.home")
+    from roomkit_assistant.home_sources import LIVE_CONTEXT, PROVIDER, SERVER
+
+    server = dict(
+        name="Hubitat",
+        enabled=False,
+        id="saved",
+        transport="streamable_http",
+        url="https://hub.invalid/mcp",
+    )
+    settings = {
+        PROVIDER: "hubitat",
+        SERVER: "saved" if selected else "",
+        "mcp_servers": json.dumps([server]),
+    }
+    tools = await engine._setup_tools(settings)
+    tools.mcp.extend(_tool(f"other_{i}") for i in range(120))
+    try:
+        await _open(engine, live_server, tools=tools, tool_search_mode="auto")
+        session = live_server.opened[0]
+        names = {t.get("name") for t in session["delegation"]["responses"]["tools"]}
+        assert ("get_home_status" in names) == selected
+        assert ("Smart home readings" in session["instructions"]) == selected
+        assert LIVE_CONTEXT not in names
+        assert "hub.invalid" not in str(session)
+    finally:
+        await engine._cleanup()
+        await engine._kit.close()

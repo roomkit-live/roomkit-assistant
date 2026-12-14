@@ -244,6 +244,7 @@ class AssistantMode(QWidget):
             self.snapshots.discard("checklist")
         if "manage_recipe" in off:
             self.snapshots.discard("recipe")
+        self.snapshots.discard("home")
         if "show_card" in off or "media_control" in off:
             self.music.hide()
 

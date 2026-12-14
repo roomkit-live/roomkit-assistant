@@ -31,6 +31,7 @@ from roomkit_assistant.widgets.settings.controls import (
     label,
 )
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
+from roomkit_assistant.widgets.settings.home_section import HomeSettings
 from roomkit_assistant.widgets.settings.maps_section import MapsSettings
 from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 from roomkit_assistant.widgets.settings.weather_section import WeatherSettings
@@ -113,6 +114,8 @@ class ToolsPage(QWidget):
                 layout.addWidget(self._folders_section(settings))
             elif group == "Calendar and reminders":
                 self.agenda = AgendaSettings(section, settings, self.toggles)
+            elif group == "Smart home":
+                self.home = HomeSettings(section, settings, self.toggles["get_home_status"])
             elif group == "Maps":
                 self.maps = MapsSettings(section, settings, self.toggles["get_route"])
             elif group == "Weather":
@@ -216,6 +219,7 @@ class ToolsPage(QWidget):
             **self.desktop_context.get_settings(),
             **self.phone.get_settings(),
             **self.agenda.get_settings(),
+            **self.home.get_settings(),
             **self.maps.get_settings(),
             **self.weather.get_settings(),
             network_tools.SETTING: self.network_access.isChecked(),

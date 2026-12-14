@@ -168,6 +168,8 @@ _DEFAULTS = {
     "desktop_context_terminal_activity": False,
     "desktop_context_browser_activity": False,
     "calendar_provider": "",
+    "home_provider": "",
+    "home_mcp_server_id": "",
     "reminders_provider": "",
     "route_provider": "osrm",
     "graphhopper_api_key": "",

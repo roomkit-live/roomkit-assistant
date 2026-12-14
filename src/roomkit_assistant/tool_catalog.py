@@ -152,6 +152,7 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Blind transfer",
         "Transfer without consultation. Requires SIP REFER.",
     ),
+    ToolEntry("get_home_status", "Smart home", "Device status", "Read reported device states"),
     ToolEntry("get_agenda", "Calendar and reminders", "Daily agenda", "Read events for a day"),
     ToolEntry(
         "get_reminders", "Calendar and reminders", "Open reminders", "Read incomplete reminders"

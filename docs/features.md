@@ -1046,6 +1046,27 @@ app does not read your device location. Turning off **Assistant cards**
 keeps the tool available for voice and Chat. Joined calls and background
 tasks have no access to the tool.
 
+### Smart home status
+
+In **Integrations → Tools → Smart home**, select your saved Hubitat server
+under **Read-only connection**. This single choice grants permission to
+read status when asked. The menu lists saved HTTP servers with the word
+**Hubitat** in their name. It does not contact servers during setup.
+
+Leave the server off in the main MCP list for read-only access. Enabling general
+MCP access also offers the server's own tools, including controls and
+alternate reads which may answer without updating this card.
+
+Ask which lights are on, or check a particular device by name. A room
+filter uses room assignments in the hub. For devices without an assigned
+room, try part of the device name. A stale value is the last reading from
+an inactive device. It cannot confirm the current state. A partial result
+contains up to 18 matches. Ask for a narrower selection to see more.
+
+The model receives matching names, rooms and readings. The private card
+clears after 90 seconds of inactivity or when the session ends. The tool
+cannot change devices. To disconnect this read, choose **Not connected**.
+
 ### Cooking with a recipe
 
 Enable **Recipes** under **Integrations → Tools → Conversation**. Ask the
@@ -1092,7 +1113,7 @@ can only show a temporary list with local check marks.
 | Answer | Keep a conversion, calculation or short translation in view. | 2 min |
 | Search | Tap a headline for the summary and again to return. | 3 min |
 | Agenda and reminders | Tap an event or reminder for details. | Up to 3 min |
-| Home | Check the latest reported state of devices in a room. Tap a row for details. | Up to 90 s |
+| Home | Read device states by room, name or category. Tap a row for details. | Up to 90 s |
 | Route | See the origin, destination and estimated travel time. | Up to 3 min |
 | Checklist | Check and uncheck items by touch or voice. A refresh of the same list preserves checks on matching items. | 30 min |
 | Recipe | Follow instructions by voice or touch and check ingredients without losing your place. | 30 min |

@@ -209,7 +209,7 @@ def test_global_search_opens_each_integration_destination(panel, qapp, query, ta
 def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
     group = panel.page("integrations")
     group.mcp._add_server()
-    group.mcp._name_edit.setText("Knowledge")
+    group.mcp._name_edit.setText("Hubitat")
     group.mcp._transport_combo.setCurrentIndex(2)
     group.mcp._url_edit.setText("https://example.com/mcp")
     group.mcp._auth_combo.setCurrentIndex(1)
@@ -226,6 +226,10 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
     group.tools.toggles["web_fetch"].setChecked(False)
     group.tools.search_model.setText("gpt-web")
     group.tools.weather.provider.setCurrentIndex(1)
+    group.tabs.bar.setCurrentIndex(3)
+    group.tools.home.server.setCurrentIndex(1)
+    assert group.tools.home.server.currentText() == "Hubitat"
+    assert group.tools.home.server.currentData() == group.mcp._servers[0]["id"]
     group.tools.weather.city.setText("Montréal")
     group.tools.weather.key.setText("test-weather-key")
     expected = group.get_settings()
@@ -244,6 +248,8 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
             "web_search",
             "weather_",
             "openweathermap_api_key",
+            "home_provider",
+            "home_mcp_server_id",
             "calendar_provider",
             "reminders_provider",
             "route_provider",

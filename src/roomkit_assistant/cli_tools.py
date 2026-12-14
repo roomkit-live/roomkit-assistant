@@ -43,7 +43,14 @@ HELP_BYTE_CAP = 64_000
 OUTPUT_CAP = 8_000
 
 _BUILTIN_NAMES = frozenset(t["name"] for t in BUILTIN_TOOLS) | frozenset(
-    (*DESKTOP_TOOL_NAMES, *NETWORK_TOOL_NAMES, "get_date_info", "convert_time", "manage_recipe")
+    (
+        *DESKTOP_TOOL_NAMES,
+        *NETWORK_TOOL_NAMES,
+        "get_date_info",
+        "convert_time",
+        "manage_recipe",
+        "get_home_status",
+    )
 )
 
 # Deliberately names no real command: this text goes into EVERY declared

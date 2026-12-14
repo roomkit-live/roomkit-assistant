@@ -253,6 +253,7 @@ module = [
     "aiortp.codecs",
     "roomkit_tools.agenda",
     "roomkit_tools.clock",
+    "roomkit_tools.home",
     "roomkit_tools.maps",
     "roomkit_tools.recipe",
     "roomkit_tools.roomkit_telephony",

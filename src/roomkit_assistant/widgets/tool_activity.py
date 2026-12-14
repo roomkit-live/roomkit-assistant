@@ -50,6 +50,7 @@ _TITLES = {
     "manage_checklist": "List",
     "manage_recipe": "Recipe",
     "get_agenda": "Agenda",
+    "get_home_status": "Smart home",
     "get_reminders": "Reminders",
     "get_route": "Route",
     "get_weather": "Weather",

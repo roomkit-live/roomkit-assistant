@@ -174,6 +174,19 @@ The [snapshot controller](../src/roomkit_assistant/cards/snapshots.py)
 reads visibility and page information from the carousel. Dismissal detaches
 the view until its deadline. Reopening reuses its connections and local state.
 
+[HomeService](../src/roomkit_assistant/home_tools.py) binds `get_home_status`
+to a host-selected backend. [HubitatReader](../src/roomkit_assistant/home_sources.py)
+accepts only a saved HTTP server chosen explicitly in Smart home settings.
+A single selection sets the provider and server ID. The menu uses the
+saved name for local discovery. On each read, the adapter verifies that
+the server offers `hubitat_get_live_context` before sending filters.
+It closes the temporary MCP connection even on errors. It never publishes
+the server's tools, skills or instructions to the model. General MCP access
+remains independent.
+The Rust projection in `roomkit-tools` selects display fields, flags stale
+readings and caps the response. The [home card](../src/roomkit_assistant/cards/home/reading.py)
+uses that result directly. Activity rows omit filters and device details.
+
 [RecipeTools](../src/roomkit_assistant/recipe_tools.py) reserves the recipe
 slot for `manage_recipe`. Its local backend reads the [recipe card](../src/roomkit_assistant/cards/recipe/view.py)
 on each call, including the position after a tap. Reads, validation and writes

@@ -1051,6 +1051,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._setup_recipe(builtin, off)
         self._setup_clocks(builtin, off)
         self._setup_agenda(settings, builtin, off)
+        self._setup_home(settings, builtin, off)
         self._routes = None
         if "get_route" not in off and not self.in_call:
 
@@ -1385,6 +1386,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """
         self._channel = None
         self._clocks = None
+        self._home = None
         self._files = None
         self._agenda = {}
         self._routes = None
