@@ -14,7 +14,21 @@ from roomkit_assistant.cards.schema import Row
 logger = logging.getLogger(__name__)
 
 NAME = "manage_checklist"
-ACTIONS = ("create", "status", "show", "add", "remove", "check", "uncheck")
+READ_ACTIONS = ("status", "show")
+EDIT_ACTIONS = ("add", "remove", "check", "uncheck")
+ACTIONS = ("create", *READ_ACTIONS, *EDIT_ACTIONS)
+
+
+def _tool_arguments(arguments: dict) -> dict:
+    """Voice providers may fill every declared field, even on a read."""
+    args = arguments.copy()
+    action = args.get("action")
+    if action in READ_ACTIONS or action in EDIT_ACTIONS:
+        args.pop("title", None)
+    if action in READ_ACTIONS:
+        args.pop("labels", None)
+    # Leave unknown fields and required values for the native validator.
+    return args
 
 
 class ChecklistTools:
@@ -60,7 +74,16 @@ class ChecklistTools:
         for field in schema["properties"].values():
             if isinstance(field["type"], list):
                 field["type"] = next(t for t in field["type"] if t != "null")
-        schema["properties"]["action"]["enum"] = list(ACTIONS)
+        fields = schema["properties"]
+        fields["action"]["enum"] = list(ACTIONS)
+        # A provider requiring every field can use empty placeholders. The
+        # native tool still enforces the bounds for the selected action.
+        fields["title"].pop("minLength", None)
+        fields["labels"].pop("minItems", None)
+        fields["title"]["description"] = "Required for create only. Otherwise omit or use ''."
+        fields["labels"]["description"] = (
+            "All labels for create, affected labels for edits. Omit or use [] for status or show."
+        )
         hint = (
             " Changes and show display the card automatically. Never call show_card for lists."
             if cards
@@ -87,23 +110,36 @@ class ChecklistTools:
 
     async def call(self, name: str, arguments: dict) -> str:
         async with self._lock:
-            return await self._apply(arguments)
+            return await self._apply(_tool_arguments(arguments))
 
     async def _apply(self, arguments: dict) -> str:
         from roomkit.core.exceptions import ToolRefusedError
 
         if not self._active():
             return '{"error":"Checklist unavailable in this conversation"}'
+        action = arguments.get("action")
         try:
             text = await self._adapter.handler(NAME, arguments)
         except ToolRefusedError as exc:
-            return json.dumps({"error": str(exc), "instruction": "Check status before retrying."})
+            if action in READ_ACTIONS:
+                return json.dumps(
+                    {
+                        "error": str(exc),
+                        "retryable": False,
+                        "instruction": "Stop for this turn. Explain why the list is unavailable.",
+                    }
+                )
+            return json.dumps(
+                {
+                    "error": str(exc),
+                    "instruction": "List unchanged. Correct the request once or ask the user.",
+                }
+            )
         if not self._active():
             return '{"error":"Conversation changed"}'
         result = json.loads(text)
-        action = arguments["action"]
         items = result["items"]
-        if action not in ("status", "show") and result["changed"]:
+        if action not in READ_ACTIONS and result["changed"]:
             self._save({"title": result["title"], "items": items})
         card = None
         if action != "status":

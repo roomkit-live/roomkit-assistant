@@ -73,13 +73,13 @@ async def test_live_add_cookies_and_reopen_the_same_page(window):
         view = deck.cards["card:checklist"]
         view.rows[1].click()
         await until(lambda: view.checked == {1})
-        added = await live(action="add", labels=["Cookies"])
+        added = await live(action="add", title=GROCERIES["title"], labels=["Cookies"])
         assert added["changed"] == 1 and added["item_count"] == 5
         assert added["checked_count"] == 1 and added["page"] == added["pages"] == 2
         assert "Cookies" in view.rows[1].accessibleName()
         assert (await live(action="add", labels=["Cookies"]))["changed"] == 0
         view.dismiss.click()
-        status = await live(action="status")
+        status = await live(action="status", title=GROCERIES["title"], labels=["Cookies"])
         assert status["display"] == "dismissed" and not status["visible"]
         assert status["items"] == [
             {"label": label, "checked": label == "Coffee"}
@@ -88,7 +88,7 @@ async def test_live_add_cookies_and_reopen_the_same_page(window):
         assert "items" not in json.loads(logged[-1])
         assert json.loads(logged[-1])["checked_count"] == 1
         assert not deck.cards
-        result = await live(action="show")
+        result = await live(action="show", title="", labels=[])
         assert result["display"] == "center" and result["page"] == 2
         assert result["item_count"] == 5 and result["items"] == status["items"]
         assert list(deck.cards) == ["card:checklist"]
@@ -156,6 +156,40 @@ async def test_reopen_selects_a_side_card_but_respects_the_clock_and_compact_mod
     window.showNormal()
     result = await command(window, "status")
     assert not result["visible"] and "F11" in result["hint"]
+
+
+async def test_french_grocery_follow_up_preserves_the_list_and_ticks(window):
+    labels = ["Café", "Chocolat", "Yaourt", "Bière"]
+    title = "Liste de courses"
+    await command(window, "create", title=title, labels=labels)
+    await command(window, "check", title="", labels=["Café"])
+    added = await command(window, "add", title=title, labels=["Jus d’orange"])
+    assert added["changed"] == 1 and added["page"] == 2
+    assert added["title"] == title and added["checked_count"] == 1
+    assert [item["label"] for item in added["items"]] == [*labels, "Jus d’orange"]
+    assert window._history.current.checklist["items"] == added["items"]
+    status = await command(window, "status", title="", labels=labels)
+    assert status["items"] == added["items"] and status["changed"] == 0
+    assert (await command(window, "uncheck", title=title, labels=["Café"]))["changed"] == 1
+    assert (await command(window, "remove", title=title, labels=["Bière"]))["changed"] == 1
+
+
+@pytest.mark.parametrize("action", ["status", "show"])
+async def test_missing_list_does_not_prompt_a_status_loop(window, action):
+    result = await command(window, action, title="", labels=[])
+    assert "No checklist" in result["error"]
+    assert result["retryable"] is False
+    assert "check status" not in result["instruction"].lower()
+
+
+async def test_unused_arguments_cannot_replace_or_redirect_the_list(window):
+    before = await command(window, "create", **GROCERIES)
+    for args in ({"labels": []}, {"labels": ["Tea"], "room_id": "another"}):
+        assert "error" in await command(window, "add", title="Other", **args)
+    assert "error" in await command(window, "create", title="", labels=["Tea"])
+    assert "error" in await command(window, "status", room_id="another")
+    after = await command(window, "show", title="Other", labels=["Tea"])
+    assert after["title"] == before["title"] and after["items"] == before["items"]
 
 
 async def test_edits_are_atomic_and_taps_are_serialized(window):
@@ -240,7 +274,10 @@ async def test_setup_advertises_one_list_tool_and_never_offers_it_to_calls(windo
             assert ("manage_checklist" in declared) is not disabled
             assert "checklist" not in declared["show_card"]["type"]["enum"]
             if not disabled:
-                assert declared["manage_checklist"]["labels"]["type"] == "array"
+                fields = declared["manage_checklist"]
+                assert fields["labels"]["type"] == "array"
+                assert fields["labels"].get("minItems", 0) == 0
+                assert fields["title"].get("minLength", 0) == 0
         engine._call_apps = [("app", "call")]
         assert all(
             t["name"] != "manage_checklist" for t in (await engine._setup_tools({})).builtin
