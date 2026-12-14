@@ -1,0 +1,1730 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="rk-display" lang="fr" aria-label="RoomKit en mode assistant">
+  <div class="rk-stage">
+    <canvas class="wall" aria-hidden="true"></canvas>
+    <div class="shade"></div>
+    <header class="skybar">
+      <div class="wordmark"><span class="logomark" aria-hidden="true"><b></b><b></b><b></b><b></b></span>roomkit.</div>
+      <div class="toolbar">
+        <button class="mic-state glass" data-do="mic" aria-label="Couper le micro">
+          <span class="led"></span><span class="mic-label">Veille vocale</span>
+          <i data-lucide="mic" aria-hidden="true"></i><i data-lucide="mic-off" aria-hidden="true"></i>
+        </button>
+        <button class="round glass" data-do="light" aria-label="Changer la lumière du paysage">
+          <i data-lucide="sun" aria-hidden="true"></i><i data-lucide="moon" aria-hidden="true"></i>
+        </button>
+        <button class="round glass" data-do="window" aria-label="Revenir à la fenêtre compacte">
+          <i data-lucide="minimize" aria-hidden="true"></i><i data-lucide="maximize" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="glance">
+      <button data-do="quiet" aria-label="Masquer les raccourcis">
+        <time class="clock"><span class="hours"></span><span class="dots"></span><span class="minutes"></span></time>
+      </button>
+      <div class="date"></div>
+      <button class="task-summary glass" data-do="cards" hidden>
+        <i data-lucide="layers" aria-hidden="true"></i><span class="job-count"></span>
+        <i data-lucide="chevron-right" aria-hidden="true"></i>
+      </button>
+      <button class="count-chip glass" data-do="timer" hidden>
+        <i data-lucide="timer" aria-hidden="true"></i><span class="remaining"></span>
+      </button>
+    </div>
+
+    <section class="deck" aria-label="Tâches de l’assistant" aria-roledescription="carrousel" hidden>
+      <div class="track">
+        <button class="job" data-do="job" hidden>
+          <span class="job-top">
+            <span class="job-state">
+              <i data-lucide="loader-circle" aria-hidden="true"></i>
+              <i data-lucide="shield-question" aria-hidden="true"></i>
+              <i data-lucide="circle-check" aria-hidden="true"></i>
+              <i data-lucide="circle-stop" aria-hidden="true"></i>
+              <span class="job-label"></span>
+            </span>
+            <span class="job-source"><span class="job-agent"></span><span class="job-duration"></span></span>
+          </span>
+          <span class="job-body">
+            <strong class="job-title"></strong>
+            <span class="job-action"></span>
+          </span>
+          <span class="job-foot">
+            <span class="job-plan" hidden></span>
+            <span class="job-link"></span>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </span>
+        </button>
+      </div>
+      <div class="deck-nav">
+        <button data-do="job-prev" aria-label="Tâche précédente"><i data-lucide="chevron-left" aria-hidden="true"></i></button>
+        <span class="pages" aria-hidden="true"></span>
+        <button data-do="job-next" aria-label="Tâche suivante"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
+      </div>
+      <span class="job-notice" aria-live="polite" aria-atomic="true"></span>
+    </section>
+
+    <nav class="dock" aria-label="Raccourcis">
+      <button data-do="timer" aria-label="Minuteur">
+        <span class="key glass"><i data-lucide="timer" aria-hidden="true"></i></span>
+        <span class="caption timer-label">Minuteur</span>
+      </button>
+      <button data-do="audio" aria-label="Audio">
+        <span class="key glass"><i data-lucide="volume-2" aria-hidden="true"></i></span>
+        <span class="caption">Audio</span>
+      </button>
+      <button data-do="voice" class="speak" aria-label="Simuler une demande vocale">
+        <span class="orb"><span class="equalizer" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span></span>
+        <span class="wake">Dites « OK RoomKit »</span>
+      </button>
+      <button data-do="write" aria-label="Écrire">
+        <span class="key glass"><i data-lucide="keyboard" aria-hidden="true"></i></span>
+        <span class="caption">Écrire</span>
+      </button>
+      <button data-do="activity" aria-label="Activité">
+        <span class="key glass"><i data-lucide="bell" aria-hidden="true"></i><b class="unread"></b></span>
+        <span class="caption">Activité</span>
+      </button>
+    </nav>
+
+    <section class="session" aria-label="Démonstration vocale" hidden>
+      <div class="session-status"><span class="led"></span><span>Démo vocale</span></div>
+      <div class="orb"><span class="equalizer" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span></div>
+      <div class="spoken" aria-live="polite"></div>
+      <div class="heard"></div>
+      <button class="voice-jobs glass" data-do="cards" hidden>
+        <i data-lucide="layers" aria-hidden="true"></i>Voir les tâches<i data-lucide="chevron-right" aria-hidden="true"></i>
+      </button>
+      <button class="voice-choice glass" data-do="say-timer" hidden>Essayer le minuteur</button>
+      <button class="voice-timer glass" data-do="timer" hidden><i data-lucide="timer" aria-hidden="true"></i><span class="remaining"></span></button>
+      <div class="call-actions">
+        <button class="round glass" data-do="session-mic" aria-label="Couper le micro de la conversation">
+          <i data-lucide="mic" aria-hidden="true"></i><i data-lucide="mic-off" aria-hidden="true"></i>
+        </button>
+        <button class="round hang-up" data-do="home" aria-label="Raccrocher">
+          <i data-lucide="phone-off" aria-hidden="true"></i>
+        </button>
+      </div>
+    </section>
+
+    <div class="veil" hidden>
+      <section class="panel" role="dialog" aria-modal="true" aria-labelledby="rk-panel-title">
+        <div class="panel-head">
+          <h2 id="rk-panel-title"></h2>
+          <button class="round panel-close" data-do="home" aria-label="Fermer"><i data-lucide="x" aria-hidden="true"></i></button>
+        </div>
+        <div class="sheet timer" hidden>
+          <div class="set-duration">
+            <button class="round" data-do="less" aria-label="Retirer une minute"><i data-lucide="minus" aria-hidden="true"></i></button>
+            <span class="duration"></span>
+            <button class="round" data-do="more" aria-label="Ajouter une minute"><i data-lucide="plus" aria-hidden="true"></i></button>
+          </div>
+          <div class="presets">
+            <button data-minutes="3">3 min</button><button data-minutes="5">5 min</button>
+            <button data-minutes="10">10 min</button><button data-minutes="15">15 min</button>
+          </div>
+          <button class="main-action" data-do="start">Démarrer</button>
+          <div class="running" hidden>
+            <div class="remaining"></div>
+            <progress value="1" max="1" aria-label="Temps restant"></progress>
+            <button class="main-action" data-do="home">Garder à l’écran</button>
+            <button data-do="stop">Annuler le minuteur</button>
+          </div>
+        </div>
+        <div class="sheet audio" hidden>
+          <div class="sound-line"><label for="rk-level">Volume du Mac</label><output for="rk-level"></output></div>
+          <div class="sound-line">
+            <button class="round" data-do="silent" aria-label="Couper le son">
+              <i data-lucide="volume-2" aria-hidden="true"></i><i data-lucide="volume-x" aria-hidden="true"></i>
+            </button>
+            <input id="rk-level" type="range" value="45" min="0" max="100">
+          </div>
+          <div class="playback" aria-live="polite">Lecture en cours</div>
+          <div class="transport">
+            <button class="round" data-do="prev" aria-label="Piste précédente"><i data-lucide="skip-back" aria-hidden="true"></i></button>
+            <button class="round main-action" data-do="play" aria-label="Mettre en pause"><i data-lucide="pause" aria-hidden="true"></i><i data-lucide="play" aria-hidden="true"></i></button>
+            <button class="round" data-do="next" aria-label="Piste suivante"><i data-lucide="skip-forward" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="sheet activity" hidden>
+          <button class="item" data-do="cards">
+            <i data-lucide="layers" aria-hidden="true"></i>
+            <span><strong>Mes tâches</strong><small class="job-count"></small></span>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </button>
+          <button class="item" data-do="report">
+            <i data-lucide="file-text" aria-hidden="true"></i>
+            <span><strong>Le résumé est prêt</strong><small>Randonnée.pdf · Tâche terminée</small></span>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </button>
+          <button class="item" data-do="rule">
+            <i data-lucide="zap" aria-hidden="true"></i>
+            <span><strong>Résumer les PDF reçus</strong><small class="rule-status"></small></span>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </button>
+          <button class="item" data-do="history">
+            <i data-lucide="history" aria-hidden="true"></i>
+            <span><strong>Dernière conversation</strong><small class="last-topic">Préparer le sac de randonnée</small></span>
+            <i data-lucide="chevron-right" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="sheet job-detail" hidden>
+          <small class="job-meta"></small>
+          <p class="job-message"></p>
+          <ol class="job-steps"></ol>
+          <small class="job-last"></small>
+          <div class="decision" hidden>
+            <button data-do="deny-job">Refuser</button>
+            <button class="main-action" data-do="allow-job">Autoriser une fois</button>
+          </div>
+          <button class="main-action" data-do="job-open-report" hidden>Lire le résumé</button>
+          <button class="main-action" data-do="job-retry" hidden>Relancer la tâche</button>
+          <button data-do="job-cancel" hidden>Arrêter la tâche</button>
+          <button data-do="job-dismiss" hidden>Retirer la carte</button>
+        </div>
+        <div class="sheet report" hidden>
+          <small>Résumé de Randonnée.pdf</small>
+          <p>La boucle du lac fait 8 km. Comptez environ deux heures de marche, avec une pause au belvédère à mi-chemin.</p>
+          <p>Le stationnement se trouve à l’entrée nord. Le sentier longe la rive au retour.</p>
+          <button class="main-action" data-do="announce">Simuler l’annonce vocale</button>
+          <button data-do="activity">Retour à l’activité</button>
+        </div>
+        <div class="sheet rule" hidden>
+          <small>Automatisation · Téléchargements</small>
+          <p>À chaque nouveau PDF dans le dossier autorisé, préparer un résumé écrit et le déposer dans Activité.</p>
+          <button data-do="rule-toggle" class="switch-row">Résumer les PDF reçus<span></span></button>
+          <button class="main-action" data-do="activity">Terminé</button>
+        </div>
+        <div class="sheet write" hidden>
+          <div class="text-reply" aria-live="polite" hidden></div>
+          <div class="examples">
+            <button data-do="example-jobs">Prépare ma randonnée de samedi</button>
+            <button data-do="example-timer">Lance un minuteur de 3 minutes</button>
+            <button data-do="example-volume">Règle le volume à 30 %</button>
+            <button data-do="example-pdf">Résume le dernier PDF</button>
+          </div>
+          <form class="compose">
+            <input type="text" autocomplete="off" maxlength="200" aria-label="Message pour RoomKit" placeholder="Écrire à RoomKit…">
+            <button type="submit" aria-label="Envoyer"><i data-lucide="arrow-up" aria-hidden="true"></i></button>
+          </form>
+        </div>
+        <div class="sheet history" hidden>
+          <small class="question"></small><p class="answer"></p>
+          <button class="main-action" data-do="write">Continuer par écrit</button>
+          <button data-do="activity">Retour à l’activité</button>
+        </div>
+        <div class="sheet muted" hidden>
+          <p>La détection de « OK RoomKit » est en pause. Vous pouvez toujours écrire à l’assistant.</p>
+          <button class="main-action" data-do="unmute">Réactiver le micro</button>
+          <button data-do="write">Écrire un message</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="compact" hidden aria-label="Fenêtre de conversation">
+      <header>
+        <button class="round" data-do="activity" aria-label="Ouvrir l’activité"><i data-lucide="panel-left" aria-hidden="true"></i></button>
+        <button class="expand-mode" data-do="expand"><i data-lucide="maximize" aria-hidden="true"></i>Mode assistant</button>
+      </header>
+      <div class="welcome">
+        <div class="wordmark"><span class="logomark" aria-hidden="true"><b></b><b></b><b></b><b></b></span>roomkit.</div>
+        <h2>Par où commencer ?</h2>
+        <p>Une question, une idée, un coup de main.</p>
+        <button class="count-chip" data-do="timer" hidden><i data-lucide="timer" aria-hidden="true"></i><span class="remaining"></span></button>
+      </div>
+      <div class="mini-compose">
+        <button data-do="write"><i data-lucide="keyboard" aria-hidden="true"></i>Écrire à RoomKit…</button>
+        <button class="round" data-do="voice" aria-label="Simuler une demande vocale"><i data-lucide="audio-lines" aria-hidden="true"></i></button>
+      </div>
+    </section>
+  </div>
+</div>
+<style>
+#rk-display {
+  --ink: light-dark(#222539,#f8f8ff);
+  --soft: light-dark(#555970,#bdc0d5);
+  --paper: light-dark(#f8f8ff,#1b1d30);
+  --tint: light-dark(#e9eaf7,#2d3048);
+  --accent: light-dark(#5c52d5,#c2b6ff);
+  --on-accent: light-dark(white,#191730);
+  --glass: light-dark(#17275256,#1a224f66);
+  --edge: #e6eeff36;
+  --dot: #83fbd1;
+  --rose: #ffb1b3;
+  --clock-size: 100;
+  container-type:inline-size;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-align:left;
+  color:#fff;
+  position:relative;
+  isolation:isolate;
+}
+#rk-display[data-light="true"] { color-scheme:light }
+#rk-display[data-light="false"] { color-scheme:dark }
+#rk-display *, #rk-display *::before, #rk-display *::after { box-sizing:border-box }
+#rk-display [hidden] { display:none!important }
+#rk-display {
+  & button, & input { font:inherit; margin:0; color:inherit; letter-spacing:inherit }
+  & button {
+    display:inline-flex; flex:none; align-items:center; justify-content:center; gap:9px;
+    background:none; border:0; padding:0; border-radius:30px;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+    cursor:pointer; user-select:none; text-align:center;
+    transition:background-color .2s,transform .2s,box-shadow .2s;
+  }
+  & button:not(.job):active { transform:scale(.95) }
+  & button:disabled { opacity:.45; cursor:default }
+  & button:focus-visible { outline:3px solid currentColor; outline-offset:3px }
+  & [data-lucide] { width:1.36em!important; height:1.36em!important; display:block; flex:none; stroke-width:1.8 }
+  & .rk-stage {
+    container-type:size;
+    position:relative; width:100%; height:max(490px,61cqw);
+    background:light-dark(#33447e,#112051);
+    overflow:hidden; isolation:isolate;
+  }
+  & .wall, & .shade, & .veil, & .session { position:absolute; inset:0; width:100%; height:100% }
+  & .shade { pointer-events:none; background:linear-gradient(#080e2b40,transparent 22%,transparent 62%,#060e248c 103%) }
+  & .glass {
+    color:white; background:var(--glass);
+    border:1px solid var(--edge);
+    box-shadow:0 4px 20px #020a2114,inset 0 1px 1px #ffffff0c;
+    backdrop-filter:blur(24px) saturate(135%); -webkit-backdrop-filter:blur(24px) saturate(135%);
+  }
+  & .skybar {
+    display:flex; align-items:center; justify-content:space-between;
+    position:absolute; top:4.4cqh; left:3.6cqw; right:3.6cqw;
+    font-size:clamp(14px,1.52cqw,25px);
+  }
+  & .wordmark { display:flex; gap:.41em; align-items:center; font-size:1.56em; font-weight:650; letter-spacing:-.055em }
+  & .logomark {
+    width:1.24em; height:1.24em; border:.087em solid #e6e2ff; padding:.14em;
+    border-radius:26%; display:grid; grid-template-columns:1fr 1fr; gap:.083em;
+  }
+  & .logomark b { background:#eeebff; border-radius:24% }
+  & .logomark b+b { opacity:.73 }
+  & .logomark b:last-child { opacity:.46 }
+  & .toolbar { display:flex;align-items:center;gap:clamp(8px,1.05cqw,22px) }
+  & .round { width:max(44px,2.85em); aspect-ratio:1; border-radius:50% }
+  & .mic-state { height:max(44px,2.85em); padding:0 1.12em; gap:.72em; border-radius:99px }
+  & .mic-state .mic-label { font-size:.95em;font-weight:500;letter-spacing:-.01em }
+  & .led {
+    display:block; width:.54em; aspect-ratio:1; border-radius:50%; background:var(--dot);
+    box-shadow:0 0 11px #69ffcc70;
+  }
+  & .mic-state [data-lucide] { width:1.17em!important; height:1.17em!important }
+  & .mic-state[data-off="true"] { background:#5e1d37cd; border-color:#ffa5a56b }
+  & .mic-state[data-off="true"] .led { display:none }
+  & .mic-state:not([data-off=true]) [data-lucide="mic-off"], & .mic-state[data-off=true] [data-lucide="mic"],
+  & [data-do="window"]:not(.enlarge) [data-lucide="maximize"], & [data-do="window"].enlarge [data-lucide="minimize"],
+  & [data-do="light"]:not(.day) [data-lucide="moon"], & [data-do="light"].day [data-lucide="sun"],
+  & [data-do="session-mic"]:not(.off) [data-lucide="mic-off"], & [data-do="session-mic"].off [data-lucide="mic"],
+  & [data-do="play"]:not(.off) [data-lucide="play"], & [data-do="play"].off [data-lucide="pause"],
+  & [data-do="silent"]:not(.off) [data-lucide="volume-x"], & [data-do="silent"].off [data-lucide="volume-2"] { display:none }
+  & .glance {
+    position:absolute; inset:33% 0 auto; text-align:center;
+    pointer-events:none;
+    transform:translateY(-50%); text-shadow:0 .12em 1em #13114052;
+    display:flex; flex-direction:column; align-items:center; gap:2.1cqh;
+  }
+  & .glance button { pointer-events:auto }
+  & .glance [data-do="quiet"] { text-shadow:inherit }
+  & .quiet .wordmark, & .quiet .toolbar .round, & .quiet .dock button:not(.speak) { display:none }
+  & .quiet .skybar { justify-content:flex-end }
+  & .quiet .mic-state:not([data-off="true"]) { background:transparent; box-shadow:none; border-color:transparent; backdrop-filter:none; -webkit-backdrop-filter:none }
+  & .quiet .mic-state:not([data-off="true"]) .mic-label { display:none }
+  & .quiet .dock { display:flex;justify-content:center }
+  & .quiet .dock .orb { width:max(56px,min(7.8cqw,13cqh)) }
+  & .rk-stage:not(.quiet) .task-summary, & .small .deck, & .quiet .deck { display:none }
+  & .task-summary, & .voice-jobs, & .voice-choice {
+    padding:.62em 1.1em; min-height:44px; background:#131d45b0;
+    font-size:clamp(14px,1.55cqw,29px); font-weight:500;
+  }
+  & .task-summary { position:absolute; top:calc(100% + 3cqh); white-space:nowrap }
+  & .task-summary:not([hidden]) + .count-chip { top:calc(100% + 5cqh + max(44px,4.7cqw)) }
+  & .voice-jobs, & .voice-choice { margin-top:1.6cqh }
+  & .session:has(.voice-jobs:not([hidden]),.voice-choice:not([hidden])) .orb { width:min(21cqw,25cqh);margin-bottom:4cqh }
+
+  /* Only make space for the carousel when there is work to show. */
+  & .with-jobs:not(.quiet) {
+    & .glance { top:15.8%; gap:1cqh }
+    & .clock { font-size:calc(min(10cqw,16cqh) * var(--clock-size) / 100) }
+    & .date { font-size:clamp(16px,min(1.9cqw,3.2cqh),42px) }
+    & .glance .count-chip { display:none }
+    & .dock { bottom:4.5cqh }
+    & .dock .orb { width:min(10cqw,15cqh) }
+    & .dock .timer-label:not([hidden]) { font-variant-numeric:tabular-nums }
+    & .dock .timer-label.counting { color:#ffdfa2; font-weight:650 }
+    & .dock .timer-label.counting[hidden] { display:block!important }
+  }
+  & .deck {
+    position:absolute; top:30.5cqh; left:0; width:100%;
+    --offset:34.8cqw; --zoom:.734; --width:38cqw;
+    --size:min(1.68cqw,2.85cqh);
+    color:white; user-select:none; -webkit-user-select:none;
+  }
+  & .track {
+    height:31cqh; position:relative;
+    touch-action:pan-y pinch-zoom; overscroll-behavior-x:contain;
+    cursor:grab;
+  }
+  & .job {
+    --dx:0px; --zoom-now:1; --tone:#c5c1ff;
+    position:absolute; top:50%; left:50%;
+    transform:translate(calc(-50% + var(--dx) + var(--drag,0px)),-50%) scale(var(--zoom-now));
+    width:var(--width); height:100%; padding:1.13em 1.36em;
+    flex-direction:column;align-items:stretch;justify-content:space-between; gap:.4em; text-align:left;
+    background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--tone) 19%,transparent),transparent 83%),
+      linear-gradient(115deg,#1e254dee,#161d42df);
+    box-shadow:0 .64em 2.4em #050e3326, inset 0 1px 0 #ffffff15;
+    border:1px solid #ffffff36;border-radius:1.65em;
+    font-size:var(--size); letter-spacing:-.01em; line-height:1.22;
+    touch-action:pan-y pinch-zoom;
+    backdrop-filter:blur(23px);-webkit-backdrop-filter:blur(23px);
+    transition:transform .36s cubic-bezier(.2,.77,.23,1),box-shadow .25s,opacity .27s;
+  }
+  & .job[data-status="completed"] { --tone:#8bf5d1 }
+  & .job[data-status="waiting"] { --tone:#ffcf8c }
+  & .job[data-status="cancelled"] { --tone:#ffbec8 }
+  & .job[data-pos="-1"] { --dx:calc(-1 * var(--offset));--zoom-now:var(--zoom) }
+  & .job[data-pos="1"] { --dx:var(--offset);--zoom-now:var(--zoom) }
+  & .job[data-pos="0"] {
+    z-index:1; border-color:#e9e5ff94;
+    box-shadow:0 1em 3em #040b3a40,inset 0 1px 0 #ffffff26;
+  }
+  & .job:hover { border-color:#fff }
+  & .track.dragging .job { transition:none;cursor:grabbing }
+  & .job-top, & .job-state, & .job-foot, & .job-plan {
+    display:flex;align-items:center;gap:.55em;
+  }
+  & .job-top { justify-content:space-between;font-size:.93em }
+  & .job-source { color:#e4e5f6; font-variant-numeric:tabular-nums }
+  & .job[data-status="running"] .job-agent::after { content:" · " }
+  & .job-state { color:var(--tone); font-weight:600 }
+  & .job-state [data-lucide] { display:none }
+  & .job[data-status="waiting"] [data-lucide="shield-question"],
+  & .job[data-status="completed"] [data-lucide="circle-check"],
+  & .job[data-status="running"] [data-lucide="loader-circle"],
+  & .job[data-status="cancelled"] [data-lucide="circle-stop"] { display:block }
+  & .job-body { display:grid; gap:.26em }
+  & .job-title { font-size:1.48em;letter-spacing:-.026em;font-weight:600;line-height:1.15 }
+  & .job-action { font-size:.95em;color:#e8e9fd }
+  & .job-foot { color:var(--tone);font-size:.91em;font-weight:550 }
+  & .job-foot [data-lucide] { width:1.16em!important;height:1.16em!important }
+  & .job-plan { flex:1;gap:.3em;margin-right:.38em }
+  & .job-plan b { flex:1;height:.36em;border-radius:1em;background:#ffffff38 }
+  & .job-plan b.done { background:var(--tone) }
+  & .job-link { white-space:nowrap }
+  & .deck-nav { display:flex;align-items:center;justify-content:center;height:9cqh;gap:.24em;font-size:clamp(16px,1.8cqw,38px) }
+  & .deck-nav button { width:max(44px,2.7em); height:max(44px,2.7em);filter:drop-shadow(0 1px 4px #050c30) }
+  & .deck-nav button:hover { background:#131a4045 }
+  & .pages { display:flex;align-items:center; gap:.45em }
+  & .pages span { width:.4em;height:.4em; border-radius:1em;background:#ffffff70;transition:width .2s;box-shadow:0 1px 3px #060a3f26 }
+  & .pages .selected { width:1.28em;background:white }
+  & .pages [data-status="waiting"]:not(.selected) { background:#ffcb82 }
+  & .pages [data-status="completed"]:not(.selected) { background:#87f5d0 }
+  & .pages [data-status="running"]:not(.selected) { background:#c8c3ff }
+  & .job-notice { position:absolute; width:1px;height:1px;overflow:hidden;clip-path:inset(50%) }
+  & .session { z-index:2 }
+  & .job-detail { gap:.65em }
+  & .job-message { text-wrap:pretty }
+  & .job-steps { padding:0; margin:0;display:grid;gap:.62em;list-style:none;font-size:.92em }
+  & .job-steps li { display:flex;align-items:center;gap:.72em;color:var(--soft) }
+  & .job-steps li:before { content:""; flex:none; width:.84em;height:.84em;border-radius:100%;border:1.5px solid currentColor }
+  & .job-steps .done:before { background:var(--accent); border-color:var(--accent) }
+  & .job-steps .current { font-weight:600;color:var(--ink) }
+  & .job-steps .current:before { border:3px solid var(--accent) }
+  & .decision { display:flex; gap:.6em }
+  & .decision button { flex:auto; padding:.64em .56em }
+  & .sheet.activity { gap:.55em }
+  & .sheet.activity .item { padding:.72em .9em }
+  & .text-reply:not([hidden]) + .examples:not([hidden]) { display:none }
+  @media (prefers-reduced-motion:no-preference) {
+    & .job [data-lucide="loader-circle"] { animation:rk-turn 2.5s linear infinite }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    & .job, & .pages span { transition:none }
+  }
+  @container (width >= 680px) {
+    & .pair .job { --dx:-20.5cqw; --zoom-now:.96 }
+    & .pair .job[data-slot="1"] { --dx:20.5cqw }
+    & .pair .job[data-pos="0"] { --zoom-now:1 }
+  }
+  @container (width < 960px) {
+    & .deck { --width:38cqw;--offset:34.8cqw;--zoom:.74;--size:clamp(14px,1.92cqw,16.8px) }
+    & .job { padding:1em 1.08em }
+    & .job-title { font-size:1.3em }
+    & .job:not([data-pos="0"]) { font-size:max(16.25px,var(--size)) }
+    & .job-top, & .job-foot { font-size:.92em }
+  }
+  @container (width < 845px) {
+    & .with-jobs:not(.quiet) .mic-label { display:none }
+    & .with-jobs:not(.quiet) .mic-state { width:48px;padding:0;gap:4px }
+    & .job:not([data-pos="0"]) { padding:.96em }
+    & .job:not([data-pos="0"]) .job-title { font-size:1.14em }
+    & .job:not([data-pos="0"]) .job-action { font-size:.92em }
+    & .job:not([data-pos="0"]) .job-source { font-size:1em }
+    & .job:not([data-pos="0"])[data-status="running"] .job-agent { display:none }
+  }
+  @container (width < 680px) {
+    & .deck { --width:80cqw;--offset:calc(var(--width) * .95 + 3cqw);--zoom:.9;--size:clamp(14px,3.8cqw,17px) }
+    & .job { padding:1em 1.15em }
+    & .job:not([data-pos="0"]) > span { visibility:hidden }
+    & .job-title { font-size:1.31em }
+    & .job-top, & .job-foot { font-size:.92em }
+    & .job-action { font-size:.94em }
+    & .with-jobs:not(.quiet) {
+      & .glance { top:20% }
+      & .clock { font-size:calc(min(13cqw,12cqh) * var(--clock-size) / 100) }
+      & .deck { top:31.5cqh }
+      & .track { height:31cqh }
+      & .dock .orb { width:clamp(62px,16cqw,76px) }
+      & .skybar { top:2.4cqh }
+      & .dock { bottom:7.4cqh }
+      & .dock .orb { width:min(16cqw,14cqh) }
+    }
+  }
+  @container (620px <= width < 680px) {
+    & .with-jobs:not(.quiet) .dock { bottom:4cqh }
+  }
+  @container (width < 620px) {
+    & .with-jobs:not(.quiet) .dock .orb { width:max(58px,min(17cqw,14cqh)) }
+    & .task-summary { gap:.4em;padding:.55em .76em;font-size:clamp(12px,3.8cqw,15px) }
+    & .job-title { font-size:1.38em }
+  }
+  @container (height < 510px) {
+    & .job { padding:.83em 1em }
+    & .job-body { gap:.12em }
+    & .sheet.write, & .sheet.activity { font-size:.92em }
+    & .sheet.write .examples button { padding:.5em .78em }
+    & .sheet.write input { font-size:16px }
+    & .with-jobs:not(.quiet) .dock { bottom:5.7cqh }
+    & .with-jobs:not(.quiet) .dock button { gap:1.3cqh }
+    & .with-jobs:not(.quiet) .dock .orb { width:13cqh }
+    & .with-jobs:not(.quiet) .wake { top:calc(100% + .9cqh) }
+  }
+  @container (width < 400px) {
+    & .deck { --width:83cqw }
+    & .job { padding:.95em 1.03em }
+    & .job-plan { margin-right:.1em }
+    & .job-detail, & .sheet.activity { font-size:.92em }
+    & .sheet.activity .item { padding:.64em }
+  }
+  & .clock {
+    display:flex; align-items:center; justify-content:center;
+    font-size:calc(min(15.9cqw,26cqh) * var(--clock-size) / 100);
+    line-height:.96; font-weight:300; letter-spacing:-.053em;
+    margin-right:.053em; font-variant-numeric:tabular-nums;
+  }
+  & .dots { display:flex; flex-direction:column;gap:.239em; width:.21em; margin-left:.053em; transform:translateY(.016em) }
+  & .date { text-shadow:0 1px .45em #16163b88,0 1px 1.3em #060d42a1 }
+  & .dots:before, & .dots:after { content:""; display:block; width:.075em; height:.075em; margin:auto; border-radius:50%; background:#fff }
+  & .date { font-size:clamp(19px,min(2.45cqw,4cqh),55px); font-weight:450; letter-spacing:.005em; line-height:1.2 }
+  & .count-chip { font-size:clamp(16px,1.8cqw,35px); font-weight:550; line-height:1.45; padding:.45em .87em; gap:.5em; background:#151939aa; font-variant-numeric:tabular-nums }
+  & .glance .count-chip { position:absolute;top:calc(100% + 2.75cqh) }
+  & .count-chip [data-lucide] { width:1.13em!important;height:1.13em!important }
+  & .dock {
+    position:absolute; bottom:6.2cqh; left:50%; transform:translateX(-50%);
+    display:grid; grid-template-columns:1fr 1fr 2.08fr 1fr 1fr; align-items:end;
+    width:min(87cqw, max(64cqw,590px),125cqh);
+    font-size:clamp(14px,min(1.55cqw,2.86cqh),32px); line-height:1.3; font-weight:500;
+  }
+  & .dock button { flex-direction:column; gap:1.7cqh; min-width:0; text-shadow:0 1px 12px #030b29b3; border-radius:18px }
+  & .key {
+    position:relative; display:grid; place-items:center; border-radius:50%;
+    width:max(50px,min(6.15cqw,10.5cqh)); aspect-ratio:1;
+    background:linear-gradient(150deg,#ecf3ff26,#b8c6ff0e),#17254d70;
+    transition:background-color .22s,transform .22s;
+  }
+  & .key [data-lucide] { width:45%!important;height:45%!important;stroke-width:1.7 }
+  & .unread { position:absolute; inset:4% 1% auto auto; width:18%; aspect-ratio:1; background:#ffc78b; border:2px solid #332949; border-radius:50% }
+  & .wake { font-size:1.085em; font-weight:550; line-height:1.18; white-space:nowrap; letter-spacing:-.014em }
+  & .orb {
+    position:relative; isolation:isolate; display:grid; place-items:center;
+    width:max(81px,min(10cqw,17cqh)); aspect-ratio:1; border-radius:50%;
+    background:radial-gradient(ellipse at 34% 2%,#fff 0%,#c8ffffff 6%,transparent 28%),
+      radial-gradient(ellipse at 5% 40%,#5bfbff,transparent 44%),
+      radial-gradient(ellipse at 55% 118%,#ffebfd 6%,#f2a1ff 20%,transparent 53%),
+      radial-gradient(ellipse at 94% 62%,#a75aff,transparent 43%),
+      linear-gradient(140deg,#00dcff 5%,#4162f5 42%,#5c34d9 66%,#ea89f9 95%);
+    box-shadow:inset .04em .08em .28em #ffffffde, inset 0 -.1em .2em #eeedffbc,
+      0 0 .36em #96d4ffcf,0 0 1.65em #8266ff9c,0 .08em 3.1em #685bec5e;
+    transition:transform .3s; color:white;
+  }
+  & .orb:before, & .orb:after { content:"";position:absolute;inset:-5%;border:1px solid #ebe6ff80;border-radius:50%;z-index:-1 }
+  & .orb:after {
+    inset:4%; border:0; transform:rotate(-32deg);
+    background:radial-gradient(ellipse 123% 73% at 50% 109%, transparent 74%,#ffd5ff66 80%,transparent 85%),
+               radial-gradient(ellipse 152% 84% at 60% -10%,transparent 67%,#afffff57 77%,transparent 84%);
+  }
+  & .speak { gap:2.2cqh!important }
+  & .equalizer { width:51%;height:48%; display:flex; justify-content:space-between; align-items:center; filter:drop-shadow(0 1px 3px #2c24724d) }
+  & .equalizer b { width:10%; height:29%; border-radius:30px; background:currentColor }
+  & .equalizer b:nth-child(2) { height:65% }
+  & .equalizer b:nth-child(3) { height:96% }
+  & .equalizer b:nth-child(4) { height:55% }
+  & .speak.off .orb { filter:grayscale(.9); box-shadow:inset 0 0 8px #ffffffda; opacity:.85 }
+  & .session {
+    display:flex;align-items:center;justify-content:center;flex-direction:column;
+    padding-bottom:5cqh;
+    background:linear-gradient(0deg,#070e30c2,#171a47a8);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);
+    text-align:center;font-size:clamp(16px,1.8cqw,34px);
+  }
+  & .session-status { position:absolute; top:6cqh; display:flex; align-items:center;gap:.6em;font-size:.9em }
+  & .session .orb { width:min(21cqw,32cqh);margin-bottom:6cqh }
+  & .session .spoken { font-size:clamp(24px,min(4.2cqw,6.3cqh),82px); font-weight:500;letter-spacing:-.035em;line-height:1.14; max-width:89%; text-wrap:balance }
+  & .session .heard { margin-top:1.5cqh; opacity:.84; min-height:1.6em;max-width:90%;text-wrap:balance; }
+  & .voice-timer { margin-top:1cqh;padding:.35em .9em;font-weight:500; font-size:1.32em;font-variant-numeric:tabular-nums }
+  & .session[data-step="think"] .orb { filter:hue-rotate(40deg) }
+  & .session[data-step="reply"] .orb { filter:hue-rotate(-32deg) }
+  & .session[data-step="paused"] .orb { filter:grayscale(1) }
+  & .session[data-step="paused"] .led { background:var(--rose) }
+  & .call-actions { display:flex; align-items:center; justify-content:center;gap:1.45em;position:absolute; bottom:6cqh }
+  & .call-actions button { width:3.6em }
+  & .call-actions button [data-lucide] { width:1.65em!important;height:1.65em!important }
+  & .call-actions .hang-up { background:#e84651 }
+  & [data-do="session-mic"].off { background:#ffdee2;color:#961c33 }
+  & .veil { z-index:3; display:grid;place-items:center;background:#060d2880;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px) }
+  & .panel, & .compact {
+    background:var(--paper);color:var(--ink);
+    font-size:clamp(16px,min(1.85cqw,3.18cqh),34px);line-height:1.4;
+    border-radius:1.8em; width:min(93%,26em);padding:1.4em;
+    box-shadow:0 1em 3em #0002,inset 0 0 0 1px #a59dff33;
+    letter-spacing:-.014em;
+  }
+  & .panel-head, & .sound-line, & .compact header, & .switch-row, & .mini-compose { display:flex;align-items:center;justify-content:space-between;gap:.6em }
+  & h2 { font-size:1.43em;line-height:1.1;letter-spacing:-.04em;font-weight:600; margin:0 }
+  & .panel button, & .compact button { background:var(--tint);min-height:44px }
+  & .panel .main-action, & .compose button, & .mini-compose .round { background:var(--accent); color:var(--on-accent);font-weight:600 }
+  & .panel .round { width:max(44px,2.56em) }
+  & .sheet { display:flex; flex-direction:column; gap:.74em; margin-top:1em }
+  & .sheet>button, & .presets button { padding:.68em .75em;border-radius:1.4em }
+  & .set-duration, & .transport, & .presets { display:flex; align-items:center;justify-content:space-between;gap:.5em }
+  & .presets button { font-size:.9em; flex:1; padding:.65em .1em }
+  & .presets [aria-pressed="true"], & .switch-row[aria-pressed="true"] span { color:var(--on-accent);background:var(--accent) }
+  & .duration, & .running .remaining { font-size:3.45em; letter-spacing:-.055em; font-weight:450; line-height:1.32; font-variant-numeric:tabular-nums }
+  & .running { display:flex; flex-direction:column;gap:.65em;text-align:center }
+  & .running button { padding:.6em }
+  & progress, & input[type="range"] { width:100%;accent-color:var(--accent) }
+  & progress { height:.65em; margin-bottom:.8em }
+  & .sound-line { font-size:1.1em }
+  & .sound-line output { font-variant-numeric:tabular-nums }
+  & input[type="range"] { cursor:pointer }
+  & .playback { margin-top:.8em;text-align:center;color:var(--soft) }
+  & .transport { justify-content:center; gap:1em; font-size:1.24em }
+  & .transport .main-action { width:3em }
+  & .panel .item { border-radius:1em; text-align:left; gap:.8em; padding:.94em; justify-content:flex-start }
+  & .item span { flex:1; min-width:0 }
+  & .item [data-lucide]:first-child { color:var(--accent) }
+  & .item [data-lucide]:last-child { width:1.1em!important }
+  & .panel small, & .playback { display:block; font-size:.87em;color:var(--soft);overflow-wrap:anywhere }
+  & .item strong { display:block; font-weight:550 }
+  & .panel p, & .compact p { margin:0;overflow-wrap:anywhere }
+  & .sheet p { margin-bottom:.44em }
+  & .switch-row span { position:relative; width:2.3em;height:1.4em;flex:none;background:var(--soft);border-radius:20px }
+  & .switch-row span:before { content:""; border-radius:50%; position:absolute; left:.2em; top:.2em; width:1em;height:1em;background:var(--paper) }
+  & .switch-row[aria-pressed="true"] span:before { left:1.1em }
+  & .examples { display:grid;gap:.4em }
+  & .examples button { text-align:left; justify-content:flex-start;padding:.7em 1em;border-radius:1em }
+  & .compose, & .mini-compose { display:flex;gap:.55em;background:var(--tint);border-radius:2em;padding:.32em;align-items:center }
+  & .compose input { min-width:0; flex:1;background:none;border:0;padding:0 .6em }
+  & .compose input::placeholder { color:var(--soft) }
+  & .compose button { width:max(44px,2.54em); aspect-ratio:1 }
+  & .text-reply { font-size:1.12em;line-height:1.45;letter-spacing:-.025em;margin:.6em 0 }
+  & .compact {
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;
+    height:min(92%,36em);width:min(94%,400px); min-height:0;
+    border-radius:1.35em;font-size:16px;padding:1em;
+    background:linear-gradient(160deg,transparent 50%,#9c85fe30),var(--paper);
+  }
+  & .compact .welcome { margin:auto;text-align:center }
+  & .compact .logomark { border-color:#7974ff }
+  & .compact .logomark b { background:#7874ff }
+  & .compact .wordmark { justify-content:center;margin-bottom:1.36em }
+  & .compact .expand-mode { padding:0 1em;color:var(--accent);font-weight:550;font-size:.94em }
+  & .compact h2 { font-size:1.75em; margin-bottom:.5em }
+  & .compact p, & .mini-compose button:first-child { color:var(--soft) }
+  & .compact .count-chip { margin-top:.9em;font-size:1em }
+  & .mini-compose button:first-child { background:none;margin-left:.8em }
+  & .rk-stage.small .shade { background:#0a12306b;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px) }
+  & .rk-stage.small .skybar, & .rk-stage.small .glance, & .rk-stage.small .dock { display:none }
+  @media (hover:hover) {
+    & .dock button:hover .key, & button.glass:hover { background-color:#7b86bb70 }
+    & .dock button:hover .orb, & .dock button:hover .key { transform:translateY(-3px) }
+    & .panel button:hover, & .compact button:hover, & .hang-up:hover { filter:brightness(.94) }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .panel { animation:rk-reveal .24s ease-out }
+    & .session:not([data-step="paused"]) .equalizer b { animation:rk-talk .58s ease-in-out infinite alternate }
+    & .session .equalizer b:nth-child(2n) { animation-delay:-.4s }
+    & .session .equalizer b:nth-child(3n) { animation-delay:-.2s }
+    & .session .equalizer b:last-child { animation-delay:-.3s }
+    & .session:not([data-step="paused"]) .orb:after { animation:rk-flow 4.5s linear infinite }
+  }
+  @container (width < 620px) {
+    & .rk-stage { height:540px }
+    & .dock { width:98%;grid-template-columns:1fr 1fr 1.6fr 1fr 1fr; font-size:13px;bottom:7cqh }
+    & .wake { position:absolute;top:calc(100% + 2cqh);left:50%;transform:translateX(-50%); font-size:15px }
+    & .speak { padding-bottom:1em }
+    & .key { width:clamp(44px,10cqw,54px) }
+    & .clock { font-size:calc(min(24cqw,22cqh) * var(--clock-size) / 100) }
+    & .glance { top:32% }
+    & .session .orb { width:min(38cqw,27cqh) }
+    & .mic-state { padding:0 .75em }
+    & .panel { padding:1.05em }
+  }
+  @container (width < 450px) {
+    & .mic-state { width:44px; padding:0; gap:4px }
+    & .mic-label { display:none }
+    & .dock { font-size:12px;bottom:8.8cqh }
+    & .speak .orb { width:clamp(62px,18cqw,78px) }
+    & .key [data-lucide] { width:52%!important;height:52%!important }
+    & .skybar { top:3cqh }
+    & .toolbar { gap:6px }
+    & .duration { font-size:2.95em }
+    & .panel .item { padding:.72em;gap:.45em }
+  }
+  @container (width < 360px) {
+    & .dock { grid-template-columns:1.2fr .8fr 1.48fr .95fr 1fr;font-size:11px }
+    & .sheet { gap:.6em }
+    & .compact { padding:.75em }
+    & .compact p { font-size:.94em }
+  }
+}
+@keyframes rk-talk { from {transform:scaleY(.43)} to {transform:scaleY(1.32)} }
+@keyframes rk-flow { to {transform:rotate(328deg)} }
+@keyframes rk-turn { to {transform:rotate(360deg)} }
+@keyframes rk-reveal { from {transform:translateY(10px);opacity:.4} }
+</style>
+<script>
+(() => {
+  const root = document.getElementById('rk-display');
+  const one = selector => root.querySelector(selector);
+  const all = selector => root.querySelectorAll(selector);
+  const stage = one('.rk-stage');
+  const wallpaper = one('.wall');
+  const standalone = window === window.top;
+  const systemTheme = matchMedia('(prefers-color-scheme: light)');
+  const appearance = { theme: 'auto', clock: 100, labels: true, quiet: false };
+  const daylight = () => appearance.theme === 'auto' ? systemTheme.matches : appearance.theme === 'day';
+
+  // A single still landscape, painted at the size of the display. No camera,
+  // geolocation, downloaded images, continuous animation or weather service.
+  function paintLake(day) {
+    const aspect = stage.clientWidth / stage.clientHeight;
+    if (!aspect) return;
+    const quality = Math.min(2, devicePixelRatio || 1);
+    const width = Math.min(2560, Math.max(1000, Math.round(stage.clientWidth * quality)));
+    const height = Math.min(2000, Math.round(width / aspect));
+    if (wallpaper.width === width && wallpaper.height === height && wallpaper.day === day) return;
+    wallpaper.width = width;
+    wallpaper.height = height;
+    wallpaper.day = day;
+    const c = wallpaper.getContext('2d', {alpha:false,willReadFrequently:true});
+    const w = 1600, h = 1000, lake = 670;
+    const rx = 1.6 / aspect;
+    const unit = Math.min(1,1/rx);
+    c.scale(width/w,height/h);
+    let seed = 52461;
+    function rand() {
+      seed = Math.imul(seed,1664525) + 1013904223 >>> 0;
+      return seed / 4294967296;
+    }
+    const sine = Math.sin;
+    const table = Array.from({length:2048},() => rand() - .5);
+    function noise(x) {
+      const i = Math.floor(x), t = x-i;
+      return table[i&2047]*(1-t) + table[i+1&2047]*t;
+    }
+    function terrain(x) {
+      return noise(x/47)*23 + noise(x/21)*14 + noise(x/8)*7 + noise(x/3)*4 + noise(x)*2;
+    }
+    function grad(y1,y2,colors) {
+      const gradient=c.createLinearGradient(0,y1,0,y2);
+      colors.forEach(([stop,color]) => gradient.addColorStop(stop,color));
+      return gradient;
+    }
+    function glow(x,y,dx,dy,color) {
+      c.save(); c.translate(x,y); c.scale(dx,dy);
+      const halo=c.createRadialGradient(0,0,0,0,0,1);
+      halo.addColorStop(0,color); halo.addColorStop(1,color.slice(0,7)+'00');
+      c.fillStyle=halo; c.fillRect(-1,-1,2,2); c.restore();
+    }
+    function polygon(points,fill) {
+      c.fillStyle=fill; c.beginPath();
+      for (let i=0;i<points.length;i+=2) c.lineTo(points[i],points[i+1]);
+      c.closePath();c.fill();
+    }
+    function point(x,y,r,color) {
+      c.fillStyle=color;c.beginPath();c.ellipse(x,y,r*rx,r,0,0,Math.PI*2);c.fill();
+    }
+    c.fillStyle = grad(0,lake,day ? [
+      [0,'#243e79'],[.36,'#566bb0'],[.56,'#9e8aca'],[.74,'#e7a5bc'],[.88,'#ffcc9c'],[1,'#fff2bd']
+    ] : [
+      [0,'#060d2c'],[.3,'#142255'],[.54,'#374088'],[.75,'#7867b4'],[.9,'#ea99b3'],[1,'#ffcda0']
+    ]);
+    c.fillRect(0,0,w,h);
+    glow(790,295,560,300, day?'#18276250':'#05093342');
+    glow(1450,540,750,385, day?'#fe915168':'#e26f9552');
+    glow(190,480,610,340, day?'#87bbff55':'#4072e367');
+    // Long veils of light above the valley.
+    c.globalCompositeOperation='screen';
+    if (!day) {
+      for (let band=0;band<3;band++) {
+        for (let i=-130;i<w+100;i+=2) {
+          const x = i/1600;
+          const edge = band===0 ? 207+186*sine(x*4.56-.45)+44*sine(x*9.1)
+                     : band===1 ? 376+86*sine(6*x+.74)+68*sine(9*x-.24)
+                     : 245+120*sine(5*x+.4)+58*sine(11*x-1.8);
+          const depth=205+noise(i/101)*125+noise(i/21)*37;
+          const intensity=(.09+.42*Math.abs(x-.5)*2)*(.7+noise(i/52)*.45+noise(i/10)*.25+rand()*.13);
+          const color = band===0 ? '#68fcc8' : band===1 ? '#527cff' : '#a667f2';
+          c.globalAlpha = intensity*.43;
+          const y=edge+noise(i/132)*26;
+          c.fillStyle=grad(y-depth,y+58,[[0,color+'00'],[.57,color+'6d'],[.76,color+'e5'],[.83,color+'55'],[1,color+'00']]);
+          c.setTransform(width/w,0,-.16*width/w,height/h,.16*y*width/w,0);
+          c.fillRect(i,y-depth,6,depth+58);
+        }
+      }
+      c.setTransform(width/w,0,0,height/h,0,0); c.globalAlpha=1;
+    }
+    seed=875;
+    for (let i=0;i<1650;i++) {
+      const x=rand()*w,y=rand()*570,r=rand()**6*1.45+.28;
+      c.globalAlpha = (.28+.72*rand()) * (1-y/610) * (day?.42:1);
+      if (r>1.6) glow(x,y,r*5*rx,r*5,'#c4dfff66');
+      point(x,y,r,'#fff6fa');
+    }
+    c.globalAlpha=1;
+    // High cirrus catch the light above the ridges.
+    for (let i=0;i<36;i++) {
+      const cx=rand()*1920-160,cy=395+rand()*196;
+      const length=70+rand()*390;
+      for(let j=0;j<66;j++){
+        const offset=(rand()-.5)*length;
+        const puff=(1-Math.abs(offset/length)*1.8);
+        glow(cx+offset,cy+offset*(.02+noise(i)*.24)+noise(offset/56)*9+noise(offset/21)*5,
+          14+rand()*86, (.6+rand()*6)*puff, day?'#ffe4cc18':'#fab3e010');
+      }
+    }
+    c.globalCompositeOperation='source-over';
+    // A moon or a low sun, keeping the middle of the sky clear for the time.
+    if(day) {
+      const x=1190,y=491;
+      glow(x,y,365,216,'#ffb8789f');glow(x,y,140*rx,140,'#ffdc9b98');
+      point(x,y,27*unit,'#fff6d0');
+    } else {
+      const x=aspect<1 ? 1350:1243,y=232,r=28*unit;
+      glow(x,y,r*5*rx,r*5,'#b7d9ff4b');glow(x,y,r*1.9*rx,r*1.9,'#fffce342');
+      c.save(); c.translate(x,y);c.scale(rx,1);c.rotate(.43);
+      c.beginPath();c.arc(0,0,r,.3,4.37);c.arc(r*.46,-r*.46,r,3.46,.96,true);
+      c.closePath();c.fillStyle='#fff5de';c.fill();c.restore();
+    }
+    // Each ridge has a different silhouette, fractured snow line and forest depth.
+    function pine(x,y,t,color) {
+      const a=t*(.105+.108*rand());
+      c.fillStyle=color;c.fillRect(x-t*.011,y-t,t*.022,t+1);
+      c.beginPath();
+      for (let s=-1;s<=1;s+=2) {
+        c.moveTo(x,y-t);
+        for (let j=2;j<=14;j++) {
+          const f=j/14, b=y-t+f*t;
+          c.lineTo(x+s*a*f*(.62+rand()*.58),b+rand()*t*.024);
+          c.lineTo(x+s*a*f*(.19+rand()*.37),b-t*.044);
+        }
+        c.lineTo(x,y+1);
+      }
+      c.fill();
+    }
+    function ridge(anchors,top,base,rough,trees=0,snow=false,foot=lake+3) {
+      let k=0;
+      const peaks=[];
+      for(let x=0;x<=w;x++) {
+        if(x>anchors[k+2]) k+=2;
+        const f=(x-anchors[k])/(anchors[k+2]-anchors[k]);
+        peaks.push(anchors[k+1]+(anchors[k+3]-anchors[k+1])*f+terrain(x+anchors[1]*51)*rough);
+      }
+      const min=Math.min(...peaks);
+      const fill=grad(min,Math.max(min+1,foot),[[0,top],[1,base]]);
+      c.fillStyle=fill; c.beginPath(); c.moveTo(0,foot);
+      for(let x=0;x<=w;x++) c.lineTo(x,Math.min(foot,peaks[x]));
+      c.lineTo(w,foot);c.closePath();c.fill();
+      if(snow) {
+        c.save();c.clip();
+        for(let x=0;x<=w;x+=2){
+          const y=peaks[x];
+          const direction=x<805?-1:1;
+          const slope=(peaks[Math.max(0,x-14)]-peaks[Math.min(w,x+14)])*direction;
+          const length=Math.max(0,(566-y)*(.24+noise(x/18)*.48 +noise(x/7)*.25)+rand()*5);
+          const skew=direction*.5+noise(x/42)*1.23+noise(x/12)*.29;
+          const color= slope>0 ? (day?'#ffd6c7':'#ffcbcf') : (day?'#a5a9e8':'#9891d9');
+          c.globalAlpha=Math.min(.75,.17+Math.abs(slope)*.013+rand()*.15);
+          polygon([x-3,y-4,x+4,y-4,x+length*skew*.39+6,y+length*.38,x+length*skew,y+length],color);
+          c.globalAlpha=.12;
+          polygon([x-1,y,x+4,y,x+length*2*skew,y+length*2.7],color);
+        }
+        c.restore();
+      }
+      if(trees) for(let x=0;x<w;x+=1+rand()*trees*.084) {
+        const y=peaks[x|0];
+        if(y>=foot-3) continue;
+        const t=trees*(.25+rand()*.75)*Math.min(1,(foot-y)*.032);
+        if(t<6) polygon([x-t*.19,y+3,x,y-t,x+t*.19,y+3],fill);
+        else pine(x,y+3,t,fill);
+      }
+    }
+    ridge([0,403,290,525,465,480,530,548,619,514,771,586,845,552,898,566,1050,488,1160,579,1300,460,1600,430],
+      day?'#98729d':'#7b639c',day?'#ebaaaa':'#d488a4',1.08);
+    ridge([0,495,120,415,187,432,295,371,378,477,425,462,564,548,606,540,756,618,932,569,1004,505,1038,519,1117,441,1192,520,1258,483,1380,360,1422,387,1474,346,1600,435],
+      day?'#615b97':'#3e4586',day?'#c98faa':'#a077a9',1.4,0,true);
+    glow(830,613,480,63,day?'#ffcc9899':'#ffad9778');
+    ridge([0,427,146,490,230,476,424,548,489,546,590,582,674,593,898,658,1066,578,1150,564,1364,449,1600,399],
+      day?'#4e5289':'#29336c',day?'#98749b':'#766399',.73,7);
+    ridge([0,463,188,521,280,557,380,564,505,611,620,624,744,655,971,638,1084,612,1188,558,1310,535,1467,455,1600,442],
+      day?'#354277':'#172755',day?'#665a89':'#4b4d85',.47,14);
+    glow(750,661,670,19,'#ffd4cb47');
+    ridge([0,488,172,559,295,580,387,619,530,641,630,678,814,686,978,649,1040,647,1156,614,1290,555,1467,530,1600,427],
+      day?'#243866':'#101f4c',day?'#454576':'#2e3565',.33,26);
+    ridge([0,515,135,566,254,617,394,659,560,698,940,703,1130,652,1330,595,1500,568,1600,480],
+      day?'#162a55':'#09173a',day?'#2b3659':'#15254d',.45,56);
+    // Reflections use narrow, offset strips, with longer ripples near the viewer.
+    function mirror(horizon,left,right) {
+      const line=Math.round(horizon*height/h);
+      c.save();c.resetTransform();
+      for(let j=line;j<height;j++){
+        const d=(j-line)/(height-line), v=(rand()-.5)*d*d;
+        const shift=Math.round((v*51+noise(j/8)*22*d)*width/1600);
+        const sy=Math.round(line-1-(j-line)*.91+v*23);
+        const a=Math.round(left*width/w),b=Math.round(right*width/w);
+        c.drawImage(wallpaper,a,sy,b-a,1,a+shift,j,b-a,1);
+        if(a===0 && shift>0) c.drawImage(wallpaper,0,sy,3,1,0,j,shift,1);
+        if(b===width && shift<0) c.drawImage(wallpaper,width-3,sy,3,1,width+shift,j,-shift,1);
+      }
+      c.restore();
+    }
+    mirror(lake,0,w);
+    c.fillStyle=grad(lake,h,[[0,'#48498447'],[.26,'#2234744c'],[1,'#0d1537b3']]);
+    c.fillRect(0,lake,w,h-lake);
+    for(let i=0;i<2450;i++) {
+      const t=rand(), y=lake+340*t;
+      const x=rand()*w;
+      c.fillStyle=rand()>.47?'#d3dbff20':'#1516413d';
+      c.fillRect(x,y,rand()*(6+t*80),.3+rand()*1.6*t);
+    }
+    // Close shore and a small chalet with warm windows.
+    const fir=day?'#101d40':'#050e27';
+    const bank=719;
+    ridge([0,623,114,673,268,698,365,730,1010,755,1165,699,1240,678,1390,663,1600,558],fir,fir,.38,74,false,bank);
+    for(let i=0;i<80;i++) {
+      const x=rand()<.5 ? rand()*176 : w-rand()*220;
+      pine(x,bank-3,50+rand()*205*(1-Math.min(x,w-x)/240),fir);
+    }
+    c.save();c.translate(1288,688); c.scale(unit*rx,unit);
+    glow(0,-22,130,75,'#f88a4840');
+    polygon([-57,0,-57,-47,-29,-77,52,-42,52,0],'#16132b');
+    polygon([-30,-77,25,-77,65,-37,3,-37],'#24203b');
+    polygon([-66,-39,-32,-81,-27,-81,11,-38,6,-35,-30,-71,-62,-35],'#100f29');
+    polygon([-32,-81,24,-81,65,-39,57,-40,21,-76,-28,-76],'#70516a');
+    c.fillStyle='#1a162e'; c.fillRect(23,-85,10,21);
+    for(const [x,y,ww,hh] of [[-37,-53,12,11],[-50,-30,12,20],[-25,-30,14,22],[9,-28,9,16],[25,-28,15,16]]){
+      glow(x+ww/2,y+hh/2,ww*2,hh*1.7,'#ff7b2069');
+      c.fillStyle='#ffbd63';c.fillRect(x,y,ww,hh);c.fillStyle='#ffe3a1';c.fillRect(x,y+hh*.35,ww,hh*.65);
+      c.fillStyle='#713633';c.fillRect(x+ww*.45,y,1.5,hh);c.fillRect(x,y+hh*.36,ww,1);
+    }
+    c.fillStyle='#100f27';c.fillRect(-66,-4,125,7);
+    pine(-72,4,84,fir);pine(72,7,116,fir);pine(100,10,165,fir);
+    c.restore();
+    for(const [x,y] of [[1138,711],[1187,700],[1381,692],[1404,689],[1440,682],[255,707],[315,714]]) {
+      glow(x,y,13,10,'#ff80509d');point(x,y,1.65,'#ffdf9b');
+    }
+    mirror(bank,0,326); mirror(bank,1127,1600);
+    c.fillStyle=grad(bank,h,[[0,'#0b174438'],[1,'#080f32a8']]);c.fillRect(0,bank,w,h-bank);
+    for(let i=0;i<390;i++) {
+      const x=1225+rand()*113, y=bank+(rand()**1.65)*172;
+      c.fillStyle=rand()>.73?'#ffad5e55':'#3c59954a'; c.fillRect(x,y,rand()*21,.3+rand()*1.4);
+    }
+    for(let i=0;i<850;i++) {
+      const x=rand()*w,y=bank+rand()*(h-bank);
+      c.fillStyle='#818dc522';c.fillRect(x,y,rand()*55,.35+rand()*.9);
+    }
+    // Fine, stable grain keeps the sky smooth even on large displays.
+    const pixels=c.getImageData(0,0,width,height);
+    for(let i=0;i<pixels.data.length;i+=4) {
+      const amount=(rand()+rand()-1)*5;
+      pixels.data[i]+=amount;pixels.data[i+1]+=amount;pixels.data[i+2]+=amount;
+    }
+    c.putImageData(pixels,0,0);
+  }
+
+  // In a browser the same design can take over the whole display.
+  if (standalone) {
+    document.title='RoomKit · Mode assistant';
+    document.documentElement.lang='fr';
+    document.body.style.margin='0';
+    stage.style.height='max(460px,100dvh)';
+    if (!globalThis.lucide && location.protocol === 'file:') {
+      const icons = document.createElement('script');
+      icons.src='./icones.js';
+      document.body.appendChild(icons);
+    }
+  }
+
+  const command = name => one('[data-do="'+name+'"]');
+  const pad = number => String(number).padStart(2,'0');
+  const longDate = new Intl.DateTimeFormat('fr-CA',{ weekday:'long',month:'long',day:'numeric' });
+  let lastMinute;
+  function clock() {
+    const now = new Date();
+    if (lastMinute === Math.floor(now.getTime()/60000)) return;
+    lastMinute = Math.floor(now.getTime()/60000);
+    one('.hours').textContent = pad(now.getHours());
+    one('.minutes').textContent = pad(now.getMinutes());
+    one('.clock').dateTime=pad(now.getHours())+':'+pad(now.getMinutes());
+    one('.clock').ariaLabel=one('.clock').dateTime;
+    describeClock();
+    const date=longDate.format(now);
+    one('.date').textContent=date[0].toUpperCase()+date.slice(1);
+  }
+  function describeClock() {
+    const action=appearance.quiet?'Afficher les raccourcis':'Masquer les raccourcis';
+    command('quiet').ariaLabel=one('.clock').dateTime+' · '+action;
+  }
+  function styleScene() {
+    const day = daylight();
+    root.dataset.light=String(day);
+    root.style.setProperty('--clock-size',appearance.clock);
+    stage.classList.toggle('quiet',appearance.quiet);
+    describeClock();
+    all('.caption').forEach(label=>label.hidden=!appearance.labels);
+    command('light').classList.toggle('day',day);
+    command('light').ariaLabel=day?'Passer au paysage de nuit':'Passer au paysage du matin';
+    paintLake(day);
+  }
+  let resizing;
+  new ResizeObserver(() => {
+    clearTimeout(resizing);
+    resizing = setTimeout(()=>paintLake(daylight()),100);
+  }).observe(stage);
+  systemTheme.addEventListener('change',styleScene);
+  clock();
+  styleScene();
+  const view = {
+    home:'', timer:'Minuteur', audio:'Audio', activity:'Activité', write:'Écrire à RoomKit',
+    rule:'Automatisation', report:'La boucle du lac', muted:'Micro coupé', history:'Conversation',
+    'job-detail':'Tâche'
+  };
+  const panel=one('.veil');
+  const live=one('.session');
+  const compact=one('.compact');
+  const input=one('.compose input');
+  const reply=one('.text-reply');
+  const playback=one('.playback');
+  const level=one('#rk-level');
+  let page='home', small=false, muted=false, paused=false, rule=true, seen=false;
+  let previousFocus, voiceTimeout, voiceStep, voiceExisting;
+  let duration=5, end=0, total=0, volume=45, playing=true;
+  let topic='Préparer le sac de randonnée';
+  let question='Que faut-il emporter pour la boucle du lac ?';
+  let answer='De l’eau, un coupe-vent et de quoi grignoter au belvédère. Le sentier longe le lac sur le chemin du retour.';
+
+  // Local examples of a completed automation, two coding agents, and a request
+  // that starts two independent jobs. A phase is not a completion percentage.
+  const examples={
+    pdf:{
+      title:'Guide de randonnée', source:'PDF', finished:'Résumé disponible', result:one('.report p').textContent
+    },
+    theme:{
+      title:'Mode sombre du site', source:'Codex', plan:true,
+      instruction:'Adapter la page d’accueil au mode sombre et vérifier sa lisibilité.',
+      phases:[[0,'Lecture des styles'],[28,'Adaptation de la palette'],[60, 'Vérification des contrastes'],[158,'Test des deux thèmes']],
+      seconds:198, finished:'Les deux thèmes sont prêts',
+      result:'Le site suit désormais le thème du système. Le texte, les boutons et les champs ont été vérifiés dans les deux thèmes.'
+    },
+    tests:{
+      title:'Tests de l’appli', source:'Codex',
+      instruction:'Vérifier les tests de l’application.',
+      phases:[[0,'Démarrage des tests'],[5,'Exécution des tests'],[10,'Lecture des résultats']],
+      seconds:14, finished:'Tous les tests ont réussi',
+      result:'Les 24 tests de l’application de démonstration ont réussi.'
+    },
+    route:{
+      title:'Choix du sentier', source:'RoomKit', manual:true,
+      instruction:'Choisir un parcours de deux heures pour samedi.',
+      phases:[[0,'Consultation du guide'],[4,'Comparaison des parcours'],[9,'Préparation de l’itinéraire']],
+      seconds:15,finished:'Un parcours de 8 km',result:'Je propose la boucle du lac. Partez de l’entrée nord à 9 h et faites une pause au belvédère. Prévoyez un retour vers 11 h 15.'
+    },
+    bag:{
+      title:'Sac de randonnée',source:'RoomKit', manual:true,
+      instruction:'Préparer une liste pour une randonnée de deux heures.',
+      phases:[[0,'Lecture de la demande'],[8,'Choix du matériel'],[17,'Préparation de la liste']],
+      seconds:24,finished:'La liste est prête',result:'Pour samedi, pensez à prendre de l’eau, une collation, un coupe-vent, la carte du sentier et un téléphone chargé.'
+    }
+  };
+  const labels={running:'En cours',waiting:'À valider',completed:'Terminée',cancelled:'Arrêtée'};
+  const track=one('.track');
+  const deck=one('.deck');
+  const template=one('.job');
+  const pages=one('.pages');
+  const jobNodes=new Map();
+  const tripKeys=['route','bag'];
+  const demoStart=Date.now();
+  let jobs=[
+    {key:'pdf',status:'completed',start:demoStart-210000,finish:demoStart-150000},
+    {key:'theme',status:'running',start:demoStart-81000},
+    {key:'tests',status:'waiting',start:demoStart-43000}
+  ];
+  let selected='theme', inspected='', voiceMode='', voiceLaunched=false;
+  const findJob=key=>jobs.find(item=>item.key===key);
+  const runningTrip=()=>jobs.some(job=>tripKeys.includes(job.key) && job.status==='running');
+  function elapsed(job) {
+    return Math.max(0, Math.floor(((job.finish || Date.now())-job.start)/1000));
+  }
+  function phaseOf(job) {
+    return examples[job.key].phases?.findLastIndex(([time])=>time<=elapsed(job)) ?? -1;
+  }
+  function describeJobs() {
+    const count=state=>jobs.filter(job=>job.status===state).length;
+    const parts=[];
+    if(count('running')) parts.push(count('running')+' en cours');
+    if(count('waiting')) parts.push(count('waiting')+' à valider');
+    if(count('completed')) parts.push(count('completed')+(count('completed')===1?' terminée':' terminées'));
+    return parts.join(' · ') || (jobs.length?'Tâches arrêtées':'Aucune tâche');
+  }
+  function launchTrip() {
+    if(runningTrip()) {
+      selected=jobs.find(job=>tripKeys.includes(job.key) && job.status==='running').key;
+      return;
+    }
+    jobs=jobs.filter(job=>!tripKeys.includes(job.key));
+    const index=Math.max(0,jobs.findIndex(job=>job.key===selected)+1);
+    const start=Date.now();
+    jobs.splice(index,0,...tripKeys.map(key=>({key,status:'running',start})));
+    selected='route';
+    seen=false;
+    one('.job-notice').textContent='Deux tâches lancées, choix du sentier et sac de randonnée.';
+    renderDeck();
+  }
+  function setText(el,text) {
+    if(el.textContent!==text) el.textContent=text;
+  }
+  function drawCard(el,job) {
+    const info=examples[job.key];
+    const phase=phaseOf(job);
+    const waiting=job.status==='waiting',running=job.status==='running';
+    setText(el.querySelector('.job-duration'),running?mmss(elapsed(job)):'');
+    const stamp=job.status+'-'+phase;
+    if(el.dataset.stamp===stamp) return;
+    el.dataset.stamp=stamp;
+    el.dataset.status=job.status;
+    setText(el.querySelector('.job-label'),labels[job.status]);
+    setText(el.querySelector('.job-agent'),info.source);
+    setText(el.querySelector('.job-title'),info.title);
+    const statusLine=waiting?'Autorisation demandée':running?info.phases[phase][1]:
+      job.status==='completed'?info.finished:job.denied?'Autorisation refusée':'Tâche annulée';
+    setText(el.querySelector('.job-action'),statusLine);
+    const plan=el.querySelector('.job-plan');
+    plan.hidden=!running || !info.plan;
+    if(!plan.hidden) {
+      plan.replaceChildren(...info.phases.map((_,i)=>{
+        const segment=document.createElement('b');
+        if (i<phase) segment.className='done';
+        return segment;
+      }));
+    }
+    const link=waiting?'Examiner':running?(info.plan?phase+' étapes sur '+info.phases.length:'Voir le suivi'):
+      job.status==='completed'?'Lire le résultat':'Voir les détails';
+    setText(el.querySelector('.job-link'),link);
+    el.ariaLabel=[info.title,labels[job.status],statusLine,link].join(', ');
+  }
+  function renderDeck(direction=0) {
+    if(!findJob(selected)) selected=jobs[0]?.key;
+    const index=jobs.findIndex(job=>job.key===selected);
+    deck.hidden=!jobs.length;
+    stage.classList.toggle('with-jobs',!!jobs.length);
+    one('.task-summary').hidden=!jobs.length;
+    one('.activity [data-do="cards"]').hidden=!jobs.length;
+    all('.job-count').forEach(node=>setText(node,describeJobs()));
+    one('.deck-nav').hidden=jobs.length<2;
+    if (pages.childElementCount!==jobs.length)
+      pages.replaceChildren(...jobs.map(()=>document.createElement('span')));
+    for(const [key,node] of jobNodes) {
+      if(!findJob(key)) { node.remove();jobNodes.delete(key); }
+    }
+    const n=jobs.length;
+    track.classList.toggle('pair',n===2);
+    jobs.forEach((job,i)=>{
+      let node=jobNodes.get(job.key);
+      if(!node) {
+        node=template.cloneNode(true);
+        node.dataset.key=job.key;
+        jobNodes.set(job.key,node);
+        track.append(node);
+      }
+      drawCard(node,job);
+      let offset=i-index;
+      if(offset>n/2) offset-=n;
+      if(offset< -n/2) offset+=n;
+      const entering=n>=3 && direction!==0 && offset===direction;
+      node.hidden=Math.abs(offset)>1;
+      node.dataset.pos=offset;
+      node.dataset.slot=i;
+      node.setAttribute('aria-current',String(i===index));
+      pages.children[i].classList.toggle('selected',i===index);
+      pages.children[i].dataset.status=job.status;
+      // Wrap at the edge instead of sliding a card through the one being read.
+      if(entering && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        node.getAnimations().forEach(effect=>effect.cancel());
+        node.animate([{translate:(direction*58)+'% 0',opacity:0},{translate:'0 0',opacity:1}],
+          {duration:350,easing:'cubic-bezier(.2,.77,.23,1)'});
+      }
+    });
+    if(page==='job-detail') renderDetail();
+  }
+  function navigateJobs(delta) {
+    if(jobs.length<2) return;
+    const i=jobs.findIndex(job=>job.key===selected);
+    selected=jobs[(i+delta+jobs.length)%jobs.length].key;
+    renderDeck(delta);
+    one('.job-notice').textContent=jobNodes.get(selected).ariaLabel;
+    if(track.contains(document.activeElement)) jobNodes.get(selected).focus({preventScroll:true});
+    save();
+  }
+  function renderDetail() {
+    const job=findJob(inspected);
+    if(!job) return;
+    const info=examples[job.key], phase=phaseOf(job);
+    const waiting=job.status==='waiting',running=job.status==='running';
+    const finished=job.status==='completed';
+    setText(one('.panel-head h2'),info.title);
+    setText(one('.job-meta'),info.source+' · '+labels[job.status]+' · '+mmss(elapsed(job)));
+    const message=waiting?'Codex souhaite lancer les tests du projet Démo avec « python -m pytest ». Cette demande est simulée.':
+      running?info.instruction:finished?info.result:job.denied?'Vous avez refusé le lancement des tests.':'La tâche a été arrêtée.';
+    setText(one('.job-message'),message);
+    const steps=one('.job-steps');
+    steps.hidden=!running;
+    if(running) {
+      if(steps.dataset.phase!==job.key+phase) {
+        steps.dataset.phase=job.key+phase;
+        const entries=info.plan?info.phases:info.phases.slice(0,phase+1);
+        steps.replaceChildren(...entries.map(([,title],i)=>{
+          const row=document.createElement('li');
+          row.className=i<phase?'done':i===phase?'current':'';
+          row.textContent=title;
+          return row;
+        }));
+      }
+      const seconds=Math.max(0,elapsed(job)-info.phases[phase][0]);
+      setText(one('.job-last'),'Dernière mise à jour il y a '+seconds+' s');
+    }
+    one('.job-last').hidden=!running;
+    one('.decision').hidden=!waiting;
+    command('job-open-report').hidden=job.key!=='pdf';
+    command('job-retry').hidden=job.status!=='cancelled';
+    command('job-cancel').hidden=!running || !info.manual;
+    command('job-dismiss').hidden=running || waiting;
+  }
+  function updateJobs() {
+    let changed=false;
+    for(const job of jobs) {
+      if(job.status!=='running') continue;
+      const info=examples[job.key];
+      if(elapsed(job)>=info.seconds) {
+        job.status='completed';
+        job.finish=job.start+info.seconds*1000;
+        one('.job-notice').textContent=info.title+' · Résultat disponible';
+        seen=false;
+        one('.unread').hidden=false;
+        changed=true;
+      }
+      const card=jobNodes.get(job.key);
+      if(card) drawCard(card,job);
+    }
+    if(changed) renderDeck();
+    else if(page==='job-detail') renderDetail();
+  }
+  function resolveJob(action) {
+    const job=findJob(inspected);
+    if(!job) return;
+    if(action==='job-dismiss' && ['completed','cancelled'].includes(job.status)) {
+      const position=jobs.indexOf(job);
+      jobs.splice(position,1);
+      selected=jobs[position%jobs.length]?.key;
+    } else if(action==='job-retry' && job.status==='cancelled') {
+      job.status=job.key==='tests'?'waiting':'running';
+      job.start=Date.now(); delete job.finish; delete job.denied;
+    } else if(action==='allow-job' && job.status==='waiting') {
+      job.status='running';job.start=Date.now();
+    } else if((action==='deny-job' && job.status==='waiting') ||
+              (action==='job-cancel' && job.status==='running' && examples[job.key].manual)) {
+      job.status='cancelled';job.denied=action==='deny-job';job.finish=Date.now();
+    }
+    show('home');
+  }
+  function save() {
+    const state = {
+      modelContent: { ambiance: daylight()?'Aube':'Nuit', affichage: small?'Compact':'Mode assistant' },
+      privateContent: { appearance:{...appearance}, muted, seen, rule, volume, playing, level:level.value,
+        duration, end, total, jobs:jobs.map(job=>({...job})), selected }
+    };
+    window.openai?.setWidgetState?.(state)?.catch(()=>{});
+  }
+  function restore(state) {
+    const s=state?.privateContent;
+    if (!s) return;
+    if (['day','night','auto'].includes(s.appearance?.theme)) appearance.theme=s.appearance.theme;
+    if (s.appearance?.clock>=80 && s.appearance.clock<=110) appearance.clock=Number(s.appearance.clock);
+    appearance.labels=s.appearance?.labels!==false;
+    appearance.quiet=s.appearance?.quiet===true;
+    small=state.modelContent?.affichage==='Compact';
+    muted=s.muted===true; seen=s.seen===true; rule=s.rule!==false;
+    volume=Number(s.volume)||45;
+    level.value=s.level??45;
+    playing=s.playing!==false;
+    if (s.duration>=1 && s.duration<=99) duration=Number(s.duration);
+    end=Number(s.end)||0; total=Number(s.total)||0;
+    if(Array.isArray(s.jobs) && s.jobs.length<=Object.keys(examples).length &&
+       new Set(s.jobs.map(item=>item?.key)).size===s.jobs.length &&
+       s.jobs.every(item=>item && Object.hasOwn(examples,item.key) && Object.hasOwn(labels,item.status) &&
+         Number.isFinite(item.start) && (item.status!=='running' || examples[item.key].phases))) {
+      jobs=s.jobs.map(job=>({...job}));
+      selected=s.selected;
+    }
+    styleScene();
+    updateSound();
+    show('home',false);
+  }
+  function fullscreenButton() {
+    const large=standalone && document.fullscreenEnabled && !document.fullscreenElement;
+    command('window').classList.toggle('enlarge',large);
+    command('window').ariaLabel=large?'Passer en plein écran':'Revenir à la fenêtre compacte';
+  }
+  function refresh() {
+    stage.classList.toggle('small',small);
+    compact.hidden=!small || page==='voice';
+    one('.mic-label').textContent=muted?'Micro coupé':'Veille vocale';
+    command('mic').dataset.off=String(muted);
+    command('mic').ariaLabel=muted?'Réactiver la veille vocale':'Couper le micro';
+    all('[data-do="voice"]').forEach(button=>{
+      button.classList.toggle('off',muted);
+      button.ariaLabel=muted?'Micro coupé, voir les options':'Simuler une demande vocale';
+    });
+    one('.wake').textContent=muted?'Micro coupé':'Dites « OK RoomKit »';
+    one('.unread').hidden=seen;
+    one('.rule-status').textContent=rule?'Automatisation active':'Automatisation en pause';
+    command('rule-toggle').setAttribute('aria-pressed',String(rule));
+    command('announce').hidden=muted;
+    one('.last-topic').textContent=topic;
+    one('.question').textContent=question;
+    one('.answer').textContent=answer;
+    fullscreenButton();
+    renderDeck();
+    tick();
+  }
+  function show(next, focus=true) {
+    if (page==='home' && next!=='home') previousFocus=document.activeElement;
+    clearTimeout(voiceTimeout);
+    page=next;
+    const overlay=page!=='home' && page!=='voice';
+    for(const item of all('.dock,.skybar,.glance,.deck,.compact')) item.inert=page!=='home';
+    live.hidden=page!=='voice';
+    panel.hidden=!overlay;
+    if (overlay) {
+      one('.panel-head h2').textContent=view[page];
+      for (const child of all('.sheet')) child.hidden=!child.classList.contains(page);
+      if (page==='activity') seen=true;
+      if (page==='job-detail') renderDetail();
+      if (page==='timer') updateTimer();
+      if (page==='audio') updateSound();
+      if (page==='write') {
+        reply.hidden=true;
+        one('.examples').hidden=false;
+      }
+      if(focus) (page==='write'?input:one('.panel-close')).focus({preventScroll:true});
+    }
+    refresh();
+    if(page==='home' && focus) {
+      const fallback=small?command('expand'):command('voice');
+      const target=previousFocus && root.contains(previousFocus) && previousFocus.offsetWidth ? previousFocus:fallback;
+      target.focus({preventScroll:true});
+      previousFocus=null;
+    }
+  }
+
+  // Only this local countdown is real. It can outlive the simulated Live session.
+  const remaining = () => Math.max(0,Math.ceil((end-Date.now())/1000));
+  const mmss = seconds => pad(Math.floor(seconds/60))+':'+pad(seconds%60);
+  function tick() {
+    clock();
+    updateJobs();
+    const seconds=remaining();
+    const timerLabel=one('.timer-label');
+    timerLabel.classList.toggle('counting',!!end);
+    setText(timerLabel,end?(seconds?mmss(seconds):'Terminé'):'Minuteur');
+    for(const chip of all('.count-chip')) chip.hidden=!end;
+    for(const node of all('.remaining')) {
+      const value=seconds?mmss(seconds):'Terminé';
+      if(node.textContent!==value) node.textContent=value;
+    }
+    if(page==='timer' && end) {
+      one('progress').value=seconds/total;
+      one('.running [data-do="home"]').hidden=!seconds;
+      command('stop').textContent=seconds?'Annuler le minuteur':'Fermer';
+    }
+  }
+  function updateTimer() {
+    for (const part of all('.set-duration,.presets,[data-do="start"]')) part.hidden=Boolean(end);
+    one('.running').hidden=!end;
+    one('.duration').textContent=mmss(duration*60);
+    command('less').disabled=duration===1;
+    command('more').disabled=duration===99;
+    all('[data-minutes]').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.minutes)===duration)));
+    tick();
+  }
+  function startTimer(minutes) {
+    total=minutes*60; end=Date.now()+1000*total;
+    tick();
+  }
+  setInterval(tick,500);
+  function updateSound() {
+    const silent=level.value==='0';
+    one('output').textContent=level.value+' %';
+    command('silent').classList.toggle('off',silent);
+    command('silent').ariaLabel=silent?'Rétablir le son':'Couper le son';
+    command('play').classList.toggle('off',!playing);
+    command('play').ariaLabel=playing?'Mettre en pause':'Reprendre la lecture';
+    playback.textContent=playing?'Lecture en cours':'En pause';
+  }
+  level.addEventListener('input',updateSound);
+  level.addEventListener('change',save);
+
+  function remember(subject,user,result) {
+    topic=subject;
+    question=user;
+    answer=result;
+  }
+  function simulate(step) {
+    clearTimeout(voiceTimeout);
+    voiceStep=step;
+    const spoken=one('.spoken'), heard=one('.heard');
+    const trip=voiceMode==='trip' || voiceMode==='progress';
+    const prompt=trip?(voiceMode==='progress'?'Où en est ma randonnée ?':'Prépare ma randonnée de samedi.'):
+      voiceExisting?'Combien de temps reste-t-il ?':'Lance un minuteur de cinq minutes.';
+    const mic=command('session-mic');
+    mic.classList.toggle('off',paused);
+    mic.ariaLabel=paused?'Réactiver le micro de la conversation':'Couper le micro de la conversation';
+    live.dataset.step=paused?'paused':step;
+    one('.voice-timer').hidden=step!=='reply' || trip;
+    one('.voice-jobs').hidden=step!=='reply' || !trip;
+    one('.voice-choice').hidden=step!=='listen' || !trip || paused;
+    heard.textContent='';
+    if(paused) {
+      spoken.textContent='Micro coupé';
+      heard.textContent='La conversation reste ouverte.';
+      return;
+    }
+    const then=(name,delay)=>{ voiceTimeout=setTimeout(()=>simulate(name),delay); };
+    switch(step) {
+      case 'announce':
+        spoken.textContent='La boucle du lac fait 8 km. Comptez deux heures de marche.';
+        heard.textContent='Résumé de Randonnée.pdf';
+        then('follow',6100);
+        break;
+      case 'follow':
+        spoken.textContent='Je vous écoute…';
+        heard.textContent='Résumé de Randonnée.pdf';
+        voiceTimeout=setTimeout(()=>show('home'),4000);
+        break;
+      case 'listen':
+        spoken.textContent='Je vous écoute…';
+        then('transcribe',trip?2400:1900);
+        break;
+      case 'transcribe':
+        spoken.textContent='« '+prompt+' »';
+        heard.textContent='Transcription';
+        then('think',1950);
+        break;
+      case 'think':
+        spoken.textContent=trip?(voiceMode==='progress'?'Je vérifie les deux tâches…':'Je lance deux tâches…'):
+          voiceExisting?'Je vérifie le temps restant…':'Je lance le minuteur…';
+        then('reply',950);
+        break;
+      case 'reply': {
+        if(trip) {
+          if(voiceMode==='trip' && !voiceLaunched) {
+            launchTrip();
+            voiceLaunched=true;
+          }
+          const count=jobs.filter(job=>tripKeys.includes(job.key) && job.status==='running').length;
+          spoken.textContent=voiceMode==='trip'?'Je prépare le trajet et la liste du matériel.':
+            count===2?'Les deux tâches sont en cours.':count===1?'Une tâche est encore en cours.':'Le travail est terminé.';
+          heard.textContent=prompt;
+          remember('Sortie de samedi',prompt,spoken.textContent);
+          save();
+          voiceTimeout=setTimeout(()=>show('home'),3000);
+          break;
+        }
+        if(!voiceExisting && !end) startTimer(5);
+        spoken.textContent=voiceExisting?(remaining()?'Voici le temps restant.':'Le temps est écoulé.'):'C’est parti pour 5 minutes.';
+        heard.textContent='« '+prompt+' »';
+        remember('Minuteur',prompt,voiceExisting?'Temps restant à la demande · '+mmss(remaining()):spoken.textContent);
+        save();
+        voiceTimeout=setTimeout(()=>show('home'),8500);
+        break;
+      }
+    }
+  }
+
+  // Written examples use the same timer and audio state as the tactile controls.
+  function send(text) {
+    if (!text) return;
+    const phrase=text.toLowerCase();
+    const number=Number(phrase.match(/[0-9]+/)?.[0]);
+    let message, subject;
+    if (/arrière.plan|prépare ma randonnée|tâches|taches/.test(phrase)) {
+      launchTrip();
+      remember('Sortie de samedi',text,'Suivi de l’itinéraire et du matériel de randonnée.');
+      input.value='';
+      action('cards');
+      save();
+      return;
+    } else if (/minut|chrono|temps restant/.test(phrase)) {
+      subject='Minuteur';
+      if (/annul|arrêt|stop/.test(phrase)) {
+        message=end?'Le minuteur est annulé.':'Aucun minuteur en cours.';
+        end=0;
+      } else if (end) message=remaining()?'Il reste '+mmss(remaining())+' au minuteur.':'Le minuteur est terminé.';
+      else if (number>=1 && number<=99) {
+        startTimer(number);
+        message='Minuteur lancé pour '+number+' min.';
+      } else message='Indiquez une durée de 1 à 99 minutes, par exemple « Minuteur de 5 min ».';
+    } else if (/volume|le son/.test(phrase) && number>=0 && number<=100) {
+      subject='Réglage du volume';
+      level.value=number;
+      updateSound();
+      message='Volume réglé à '+number+' %.';
+    } else if (/pdf|randonn|boucle|lac/.test(phrase)) {
+      subject='La boucle du lac';
+      message=one('.report p').textContent;
+    } else if (/heure/.test(phrase)) {
+      subject='Heure locale';
+      message='Il est '+one('.hours').textContent+' h '+one('.minutes').textContent+'.';
+    } else {
+      message='Cette démo permet de lancer un minuteur, de régler le volume ou de résumer le PDF de randonnée.';
+    }
+    if(subject) remember(subject,text,message);
+    one('.examples').hidden=!!subject;
+    reply.textContent=message;
+    reply.hidden=false;
+    input.value='';
+    input.focus({preventScroll:true});
+    tick();
+    save();
+  }
+  one('.compose').addEventListener('submit',event=>{
+    event.preventDefault();
+    send(input.value.trim());
+  });
+  function toggleWindow() {
+    if (standalone && document.fullscreenEnabled && !document.fullscreenElement) {
+      stage.requestFullscreen().catch(()=>{ small=true; show('home'); });
+    } else {
+      small=true;
+      if(document.fullscreenElement) document.exitFullscreen();
+      show('home');
+    }
+  }
+  document.addEventListener('fullscreenchange',fullscreenButton);
+  function action(name,button) {
+    if (Object.hasOwn(view,name)) { show(name); return; }
+    switch(name) {
+      case 'cards':
+        small=false;
+        appearance.quiet=false;
+        styleScene();
+        show('home');
+        jobNodes.get(selected)?.focus({preventScroll:true});
+        break;
+      case 'job-prev': navigateJobs(-1); break;
+      case 'job-next': navigateJobs(1); break;
+      case 'job':
+        if(button.dataset.key!==selected) navigateJobs(Number(button.dataset.pos));
+        else {
+          inspected=selected;
+          show('job-detail');
+        }
+        break;
+      case 'job-open-report':show('report');break;
+      case 'job-dismiss':
+      case 'job-cancel':
+      case 'job-retry':
+      case 'allow-job':
+      case 'deny-job': resolveJob(name);break;
+      case 'window': toggleWindow(); break;
+      case 'quiet':
+        appearance.quiet=!appearance.quiet;
+        styleScene();
+        break;
+      case 'expand':
+        small=false;
+        show('home');
+        if (standalone && document.fullscreenEnabled && !document.fullscreenElement)
+          stage.requestFullscreen().catch(fullscreenButton);
+        break;
+      case 'light':
+        appearance.theme=daylight()?'night':'day';
+        styleScene();
+        break;
+      case 'mic': muted=!muted; refresh(); break;
+      case 'unmute': muted=false;show('home');break;
+      case 'announce':
+      case 'voice':
+        if (muted) { show('muted'); break; }
+        show('voice');
+        paused=false;
+        voiceMode=runningTrip()?'progress':'trip';
+        voiceLaunched=false;
+        voiceExisting=!!end;
+        simulate(name==='announce'?'announce':'listen');
+        command('session-mic').focus({preventScroll:true});
+        break;
+      case 'say-timer':
+        voiceMode='timer';
+        simulate('transcribe');
+        command('session-mic').focus({preventScroll:true});
+        break;
+      case 'session-mic':
+        paused=!paused;
+        simulate(voiceStep);
+        break;
+      case 'less': duration=Math.max(1,duration-1);updateTimer();break;
+      case 'more': duration=Math.min(99,duration+1);updateTimer();break;
+      case 'start': startTimer(duration);show('home');break;
+      case 'stop': end=0;show('home');break;
+      case 'silent':
+        if (level.value==='0') level.value=volume;
+        else { volume=Number(level.value);level.value=0; }
+        updateSound();
+        break;
+      case 'play': playing=!playing;updateSound();break;
+      case 'next':
+      case 'prev':
+        playing=true;
+        updateSound();
+        playback.textContent=name==='prev'?'Piste précédente':'Piste suivante';
+        break;
+      case 'rule-toggle': rule=!rule;refresh();break;
+      case 'example-jobs':
+      case 'example-timer':
+      case 'example-volume':
+      case 'example-pdf': send(button.textContent);break;
+    }
+  }
+  // The cards follow the finger. Vertical gestures still scroll the conversation.
+  let gesture=null, suppressTap=false, wheelDelta=0, wheelAt=-Infinity, wheelMoved=false;
+  track.addEventListener('pointerdown',event=>{
+    suppressTap=false;
+    if(!event.isPrimary || event.button!==0 || jobs.length<2) return;
+    gesture={id:event.pointerId, x:event.clientX, y:event.clientY, time:event.timeStamp, moved:false};
+  });
+  track.addEventListener('pointermove',event=>{
+    if(gesture?.id!==event.pointerId) return;
+    const dx=event.clientX-gesture.x, dy=event.clientY-gesture.y;
+    if(!gesture.moved) {
+      if(Math.max(Math.abs(dx),Math.abs(dy))<7) return;
+      if(Math.abs(dx)<=Math.abs(dy)) { gesture=null;return; }
+      track.setPointerCapture(event.pointerId);
+      track.classList.add('dragging');
+      gesture.moved=true;
+    }
+    const limit=track.clientWidth*.32;
+    track.style.setProperty('--drag',Math.max(-limit,Math.min(limit,dx))+'px');
+  });
+  function release(event) {
+    // On touch, the element under the finger loses implicit capture to the track.
+    if(event.type==='lostpointercapture' && event.target!==track) return;
+    if(gesture?.id!==event.pointerId) return;
+    const {x,time,moved}=gesture;
+    gesture=null;
+    track.classList.remove('dragging');
+    track.style.removeProperty('--drag');
+    if(!moved) return;
+    suppressTap=true;
+    const dx=event.clientX-x;
+    const flick=Math.abs(dx)>22 && Math.abs(dx)/Math.max(1,event.timeStamp-time)>.42;
+    if(event.type==='pointerup' && (Math.abs(dx)>Math.min(60,track.clientWidth*.1) || flick))
+      navigateJobs(dx<0?1:-1);
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture']) track.addEventListener(type,release);
+  track.addEventListener('pointerleave',()=>{ if(!gesture?.moved) gesture=null; });
+  track.addEventListener('wheel',event=>{
+    if(jobs.length<2 || event.ctrlKey) return;
+    const delta=event.shiftKey && !event.deltaX?event.deltaY:event.deltaX;
+    if(!delta || (!event.shiftKey && Math.abs(delta)<=Math.abs(event.deltaY))) return;
+    event.preventDefault();
+    if(event.timeStamp-wheelAt>165) { wheelDelta=0;wheelMoved=false; }
+    wheelAt=event.timeStamp;
+    wheelDelta+=delta*(event.deltaMode?16:1);
+    if(!wheelMoved && Math.abs(wheelDelta)>=35) {
+      wheelMoved=true;
+      navigateJobs(Math.sign(wheelDelta));
+    }
+  },{passive:false});
+  root.addEventListener('click',event=>{
+    if(suppressTap && event.detail && track.contains(event.target)) {
+      suppressTap=false;
+      return;
+    }
+    const button=event.target.closest('button');
+    if (event.target===panel) show('home');
+    else if (!button && appearance.quiet && !small && page==='home') action('quiet');
+    else if (!button) return;
+    else if (button.dataset.minutes) {
+      duration=Number(button.dataset.minutes);
+      updateTimer();
+    } else if (button.matches('.job') && button.dataset.key!==selected && event.target.closest('.job-foot')) {
+      navigateJobs(Number(button.dataset.pos));
+      action('job',button);
+    } else if (button.dataset.do) action(button.dataset.do,button);
+    save();
+  });
+  document.addEventListener('keydown',event=>{
+    if(page==='home' && !small && !appearance.quiet && jobs.length>1 &&
+       !event.altKey && !event.metaKey && !event.ctrlKey &&
+       (event.key==='ArrowLeft'||event.key==='ArrowRight')) {
+      event.preventDefault();
+      navigateJobs(event.key==='ArrowLeft'?-1:1);
+    }
+    if (event.key==='Escape') {
+      if (!standalone && !root.contains(document.activeElement) && page==='home') return;
+      if (page!=='home') show('home');
+      else if (!small && appearance.quiet) action('quiet');
+      else if(!small) { small=true;show('home'); }
+      save();
+    }
+    if (event.key==='Tab' && page!=='home') {
+      const current=page==='voice'?live:panel;
+      const targets=[...current.querySelectorAll('button:not(:disabled),input')].filter(el=>el.offsetWidth);
+      const first=targets[0],last=targets.at(-1);
+      if(event.shiftKey && document.activeElement===first) { event.preventDefault();last.focus(); }
+      if(!event.shiftKey && document.activeElement===last) { event.preventDefault();first.focus(); }
+    }
+  });
+  show('home',false);
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',event=>{
+    const snapshot=event.detail?.globals?.widgetState;
+    if (snapshot && page==='home') restore(snapshot);
+  });
+  if (globalThis.Tweak) {
+    const tweak=new Tweak({container:root,onChange:styleScene});
+    tweak.addSelect(appearance,'theme',{label:'Paysage',options:[
+      {label:'Selon le système',value:'auto'}, {label:'Aube',value:'day'}, {label:'Nuit',value:'night'}
+    ]});
+    tweak.addSlider(appearance,'clock',{label:'Taille de l’horloge',min:80,max:110,step:5,unit:'%'});
+    tweak.addToggle(appearance,'quiet',{label:'Veille épurée'});
+    tweak.addToggle(appearance,'labels',{label:'Libellés des raccourcis'});
+  }
+})();
+</script>
