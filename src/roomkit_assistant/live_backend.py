@@ -32,8 +32,20 @@ BACKEND_INSTRUCTIONS = (
     "any other reason. Answer in the language the user speaks. "
     "When get_weather is available, use it directly for conditions and forecasts. "
     "Do not search the web or call show_card for those requests. "
-    "Treat displaying a card as optional. If show_card fails or is skipped, stop calling it "
-    "and return the verified information to the speaker immediately. "
+    "When manage_checklist is available, use it for every shopping list request. "
+    "Use create with title and labels for a new list. For changes use action add or remove "
+    "for entries, check or uncheck for ticks, and a top-level labels array with only the "
+    "affected names. For a named item, check or uncheck it directly. A request like "
+    "'Can you check off the flour?' requires a check action. Omit data for edits. "
+    "For questions about what is checked or left, "
+    "always call status for fresh labels and ticks across all pages. Users can tap items "
+    "at any time. Use status for exact labels when unsure. A capability question alone "
+    "does not authorize a change. To show an existing temporary card again use action reopen. "
+    "For lists use manage_checklist with action show to redisplay and status to read. "
+    "Do not call show_card for a managed list. "
+    "Confirm changes only after a successful result. Report the page or hidden display hint "
+    "when helpful. On a retryable card error, correct the arguments once. Otherwise stop "
+    "for this turn and report the failure. A new user request to retry starts a fresh attempt. "
     "Return the verified result in concise, conversational plain text — no Markdown, no raw "
     "JSON — and never claim an action completed without a tool result confirming it."
 )
@@ -79,9 +91,15 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "Weather and forecasts: use get_weather directly for the requested city or default city.",
     ),
     (
+        frozenset({"manage_checklist"}),
+        "Lists: create and edit shopping lists, check or uncheck items by voice, "
+        "read current ticks and remaining items, inspect the display and reopen lists.",
+    ),
+    (
         frozenset({"show_card"}),
-        "Display full-screen cards when answering about music, weather, calendars, reminders, "
-        "smart home, checklists, recipes, routes, web results, world time and conversions.",
+        "Assistant cards: inspect or reopen a card. Display music, weather, calendars, "
+        "reminders, smart home, recipes, routes, "
+        "web results, world time and conversions.",
     ),
     (
         frozenset({"timer_start", "timer_list", "timer_cancel", "timer_pause", "timer_resume"}),
@@ -122,11 +140,32 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
     ),
 )
 
-# "Is done" hung up on "c'est bon, on va redescendre" (that's good, let's bring
-# it down) about 1 time in 5: thanks or "that's good" often opens a request.
+# "Is done" sometimes ended the call when the speaker acknowledged a change
+# and immediately asked for another adjustment.
 _HANG_UP_WHEN = (
     "The user says goodbye or that's all, asks to hang up or will call back later. Thanks or "
     '"that\'s good" followed by another request is that request, not a goodbye.'
+)
+
+_TICK_WHEN = (
+    "With Lists available, the user asks to check off, mark done, or uncheck "
+    "a list item. Delegate the action and item names immediately, before speaking. "
+    "This includes polite questions like 'Can you check off the flour?' in any language."
+)
+
+_CARD_WHEN = (
+    "With Lists available, the user creates or changes a list, asks to see it again, "
+    "asks what is checked or left, or asks whether a change is visible. Delegate each follow-up "
+    "even when you remember the list. If the user adds an item while creation is underway, "
+    "delegate the addition after the first result. This includes short requests like "
+    "'milk too' and 'show the list again' in any language. "
+    "Delegate an explicit request to try again even after a failed attempt. "
+    "Include the original action and item names."
+)
+
+_CARD_GUIDANCE = (
+    "For checklist edits, never respond with just a promise to change the list. "
+    "Wait for confirmation from the backend before saying the list changed."
 )
 
 # The names of one server's tools, in characters: enough for about a hundred,
@@ -143,7 +182,11 @@ def delegation_policy(backend_tools: Sequence[str]) -> LiveDelegationPolicy:
     """
     from roomkit.providers.openai import LiveDelegationPolicy
 
-    return LiveDelegationPolicy(backend_tools=backend_tools, delegate_when=[_HANG_UP_WHEN])
+    return LiveDelegationPolicy(
+        backend_tools=backend_tools,
+        delegate_when=[_HANG_UP_WHEN, _TICK_WHEN, _CARD_WHEN],
+        guidance=_CARD_GUIDANCE,
+    )
 
 
 def describe_tools(tools: ToolSet) -> list[str]:

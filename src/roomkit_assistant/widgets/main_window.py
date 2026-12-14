@@ -131,6 +131,8 @@ class MainWindow(QMainWindow):
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
         tasks = self._engine.conversation_tasks
         self._engine.voice_task_tool.store_for_room = self._history.voice_store
+        self._engine.load_checklist = self._history.load_checklist
+        self._engine.save_checklist = self._history.save_checklist
         self._announcements: dict[str, tuple[SourceRule, int, bool]] = {}
         tasks.updated.connect(self._agent_activity.update_task)
         tasks.updated.connect(self._announce_result)

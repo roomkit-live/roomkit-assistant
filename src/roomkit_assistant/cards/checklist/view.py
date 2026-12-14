@@ -1,14 +1,16 @@
-"""Temporary check marks belong to the local display, never to an external list."""
+"""Project the local list and send touch gestures back to its owner."""
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPen
 
+from roomkit_assistant.cards.checklist.model import ManagedChecklist
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.rows import RowPanel
 from roomkit_assistant.cards.schema import Row, Rows
 
 
 class ChecklistButton(RowPanel):
+    toggled = Signal(str)
     header_icon = "checklist"
     color = "#9cf1d9"
     tint = "#2c616c"
@@ -16,19 +18,39 @@ class ChecklistButton(RowPanel):
     checked: set[int]
 
     def display(self, data: Rows) -> None:
-        # Identical items can occur twice. Preserve the checked count on reordering.
-        previous = []
-        if self.data is not None and self.data.title == data.title:
-            previous = [self.data.items[i] for i in self.checked]
-        self.checked = set()
-        for index, item in enumerate(data.items):
-            if item in previous:
-                self.checked.add(index)
-                previous.remove(item)
+        same_list = self.data is not None and self.data.title == data.title
+        page = self.page if same_list else 0
+        self.private = isinstance(data, ManagedChecklist)
+        if isinstance(data, ManagedChecklist):
+            self.checked = set(data.checked)
+            if data.focus is not None:
+                page = data.focus // len(self.rows)
+        else:
+            # Display-only lists from older tool packages can include duplicate rows.
+            previous = [self.data.items[i] for i in self.checked] if same_list else []
+            self.checked = set()
+            for index, item in enumerate(data.items):
+                if same_list and item not in self.data.items:
+                    page = index // len(self.rows)
+                if item in previous:
+                    self.checked.add(index)
+                    previous.remove(item)
         super().display(data)
+        self.page = min(page, self.pages() - 1)
+        self.present(self.current)
+
+    def item_status(self) -> list[dict]:
+        """Read every page from the same state as the touch controls."""
+        return [
+            {"label": row.label, "checked": i in self.checked}
+            for i, row in enumerate(self.data.items)
+        ]
 
     def select_row(self, index: int) -> None:
-        self.checked.symmetric_difference_update({index})
+        if isinstance(self.data, ManagedChecklist):
+            self.toggled.emit(self.data.items[index].label)
+        else:
+            self.checked.symmetric_difference_update({index})
 
     def row_name(self, index: int) -> str:
         return ("Checked. " if index in self.checked else "Unchecked. ") + super().row_name(index)

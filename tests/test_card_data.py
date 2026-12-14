@@ -37,8 +37,15 @@ def test_one_portable_declaration_covers_only_model_driven_cards():
         {"type": "recipe", "data": {"title": "A", "steps": ["a" * 241]}},
         {"type": "search", "data": {"title": "A", "items": [{"label": "A", "url": "file:///a"}]}},
         {"type": "home", "data": {"title": "A", "items": [{"label": "Lamp"}]}},
+        {"type": "home", "data": {"title": "A", "items": [{"label": "Lamp", "value": " "}]}},
         {"type": "home", "data": {"title": "A", "items": []}},
+        {"type": "checklist", "data": {"title": " ", "items": [{"label": "Milk"}]}},
+        {"type": "checklist", "data": {"title": "A", "items": [{"label": " "}]}},
+        {"type": "checklist", "data": {"title": "A", "items": [{"label": "Milk", "value": 0}]}},
         {"type": "checklist", "data": {"title": "A", "items": [{"label": "A"}] * 19}},
+        {"type": "answer", "data": {"title": "A", "value": "B", "source": "x" * 97}},
+        {"type": "answer", "data": {"title": "A", "value": "B", "detail": "x" * 241}},
+        {"type": "answer", "data": {"title": "A", "value": ""}},
         {"type": "world_clock", "data": {"location": "A", "timezone": "../secret"}},
         {"type": "world_clock", "data": {"location": "A", "timezone": "Invalid/Zone"}},
         {"type": "agenda", "data": {"title": "A", "items": [{"label": 7}]}},
@@ -49,6 +56,25 @@ def test_one_portable_declaration_covers_only_model_driven_cards():
 def test_invalid_card_data_is_rejected(arguments):
     with pytest.raises(ValueError):
         parse_card(arguments)
+
+
+@pytest.mark.parametrize("empty", ["", " \n ", None])
+@pytest.mark.parametrize(
+    ("kind", "data"),
+    [
+        ("checklist", {"title": "Shopping", "items": [{"label": "Milk"}]}),
+        ("answer", {"title": "Conversion", "value": "180 °C"}),
+        ("route", {"origin": "A", "destination": "B", "value": "10 min"}),
+    ],
+)
+def test_empty_optional_text_matches_an_omitted_field(kind, data, empty):
+    expected = parse_card({"type": kind, "data": data})
+    filled = {**data, "source": empty}
+    if kind == "checklist":
+        filled["items"] = [{"label": "Milk", "value": empty, "detail": empty}]
+    else:
+        filled["detail"] = empty
+    assert parse_card({"type": kind, "data": filled}) == expected
 
 
 @pytest.mark.parametrize(

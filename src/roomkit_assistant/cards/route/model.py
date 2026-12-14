@@ -1,6 +1,6 @@
 """A route summary, independent of the directions provider."""
 
-from roomkit_assistant.cards.schema import Detail, Label, Snapshot
+from roomkit_assistant.cards.schema import Label, OptionalDetail, Snapshot
 
 
 class Route(Snapshot):
@@ -9,4 +9,4 @@ class Route(Snapshot):
     origin: Label
     destination: Label
     value: Label
-    detail: Detail = ""
+    detail: OptionalDetail = ""

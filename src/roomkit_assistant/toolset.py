@@ -50,6 +50,7 @@ DEFAULT_TOOL_SEARCH_WINDOW_PCT = 10
 SESSION_TOOLS = frozenset(
     {
         "end_conversation",
+        "manage_checklist",
         "show_card",
         "get_weather",
         "set_attitude",
@@ -208,6 +209,7 @@ def reachable_mcp_tools(
     taken = {t["name"] for t in (*builtin, *cli)}
     taken.add("get_desktop_context")  # reserved even when sharing is off
     taken.add("steer_task")
+    taken.add("manage_checklist")
     taken.add("show_card")
     taken.add("get_weather")
     taken.update(TIMER_ACTIONS)

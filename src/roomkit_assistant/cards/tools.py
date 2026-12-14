@@ -7,6 +7,8 @@ member. Advertise the combined vocabulary and validate the selected type locally
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
@@ -19,7 +21,7 @@ from roomkit_assistant.cards.music import model as music
 from roomkit_assistant.cards.recipe.model import Recipe
 from roomkit_assistant.cards.reminders.model import Reminders
 from roomkit_assistant.cards.route.model import Route
-from roomkit_assistant.cards.schema import Snapshot
+from roomkit_assistant.cards.schema import CorrectableCardError, Snapshot
 from roomkit_assistant.cards.search.model import Search
 from roomkit_assistant.cards.weather.model import Weather
 from roomkit_assistant.cards.world_clock.model import WorldClock
@@ -68,18 +70,20 @@ def _data_fields() -> dict:
 
 
 _FIELDS = _data_fields()
+CONTROL_ACTIONS = ("status", "reopen")
 
 
-SHOW_CARD_TOOL = {
+SHOW_CARD_TOOL: dict[str, Any] = {
     "type": "function",
     "name": "show_card",
     "description": (
-        "Show a full-screen Assistant card automatically for these requests. Refresh follow-ups "
-        "by sending the complete updated data for the same type. Use the user's language. "
+        "Show and manage Assistant cards. Call again for EVERY change or request to show "
+        "a card again. Use show with complete data to create or replace. Use reopen to bring "
+        "back a card. Use status for visibility and page. Use the user's language. "
         "Display only: first use the appropriate tool for actions or live facts. Use confirmed "
         "results or user-provided details only. Send only fields for the selected type. "
-        "Omit unknown fields. Include source if known. If display fails, do not retry "
-        "show_card. Answer directly using the confirmed information. "
+        "Omit unknown fields. Include source if known. On failure follow the tool's retry "
+        "instructions for this turn. Always act on a new explicit retry request. "
         "Never show private excerpts, photos or credentials. For music controls, now playing "
         "or after starting music with any service, use music with title, artist and any "
         "confirmed player metadata, or empty data to request the local player. Timers, tasks "
@@ -89,6 +93,14 @@ SHOW_CARD_TOOL = {
         "type": "object",
         "properties": {
             "type": {"type": "string", "enum": ["music", *MODELS]},
+            "action": {
+                "type": "string",
+                "enum": ["show", *CONTROL_ACTIONS],
+                "description": (
+                    "Defaults to show. Temporary cards support status and reopen without data. "
+                    "Music uses show."
+                ),
+            },
             "id": {"type": "string", "enum": [music.MusicCard.id, *MODELS]},
             "data": {
                 "type": "object",
@@ -101,42 +113,97 @@ SHOW_CARD_TOOL = {
 }
 
 
-def parse_card(arguments: dict[str, Any]) -> Snapshot | music.MusicCard:
-    if not isinstance(arguments, dict) or arguments.keys() - {"type", "id", "data"}:
+def without_checklist() -> dict:
+    """Reserve the checklist slot for the list tool, even when it is disabled."""
+    from copy import deepcopy
+
+    tool = deepcopy(SHOW_CARD_TOOL)
+    fields = tool["parameters"]["properties"]
+    for key in ("type", "id"):
+        fields[key]["enum"].remove("checklist")
+    fields["data"]["description"] = "\n".join(
+        line
+        for line in fields["data"]["description"].splitlines()
+        if not line.startswith("checklist:")
+    )
+    return tool
+
+
+@dataclass(frozen=True)
+class CardCommand:
+    """An operation on a temporary card in the current conversation."""
+
+    kind: str
+    action: str
+
+
+def _selected_fields(data: Any, fields: Collection[str]) -> Any:
+    # A voice provider can include fields from other cards in the shared schema.
+    # Keep unknown fields so each validator still rejects unadvertised input.
+    if not isinstance(data, dict):
+        return data
+    return {k: v for k, v in data.items() if k in fields or k not in _FIELDS}
+
+
+def parse_card(arguments: dict[str, Any]) -> Snapshot | music.MusicCard | CardCommand:
+    if (
+        not isinstance(arguments, dict)
+        or arguments.keys()
+        - {
+            "type",
+            "id",
+            "data",
+            "action",
+            "labels",
+        }
+        or arguments.get("labels") not in (None, [])
+    ):
         raise ValueError("Expected type and data")
     kind = arguments.get("type")
+    action = arguments.get("action", "show")
+    data = arguments.get("data")
     if kind == "music":
-        return music.parse_card(arguments)
+        if action != "show":
+            raise ValueError("Music uses show")
+        return music.parse_card(
+            {
+                "type": kind,
+                "id": arguments.get("id", music.MusicCard.id),
+                "data": _selected_fields(arguments.get("data", {}), music.FIELDS),
+            }
+        )
     if not isinstance(kind, str) or kind not in MODELS:
         raise ValueError("Unknown card type")
     if arguments.get("id", kind) != kind:
         raise ValueError("Omit id or match the card type")
+    if action in ("status", "reopen"):
+        # Providers can repeat stale display fields. Only the existing local
+        # view is authoritative for these commands, even when it is missing.
+        return CardCommand(kind, action)
+    if action != "show":
+        raise ValueError("Invalid action for this card type")
     model = MODELS[kind]
-    data = arguments.get("data")
-    if isinstance(data, dict):
-        # GPT-Live sometimes fills fields from sibling cards (e.g. title on
-        # weather). Drop only those advertised siblings. Keep unknown keys so
-        # the selected model still rejects unrecognised input, including actions.
-        data = {
-            key: value
-            for key, value in data.items()
-            if key in model.model_fields or key not in _FIELDS
-        }
     try:
-        return model.model_validate(data)
+        return model.model_validate(_selected_fields(data, model.model_fields))
     except ValidationError as exc:
         issue = exc.errors(include_input=False, include_context=False)[0]
         field = ".".join(str(part) for part in issue["loc"])
         raise ValueError(f"Invalid {kind} data {field[:80]}: {issue['msg']}") from None
 
 
-def skipped_card(error: str = "") -> str:
+def skipped_card(error: str | ValueError = "") -> str:
     """A failed preview must not make the model restart a successful lookup."""
+    instruction = (
+        error.instruction
+        if isinstance(error, CorrectableCardError)
+        else "Do not retry show_card during this turn. Report the failure. "
+        "A new explicit user request allows another attempt."
+    )
     return json.dumps(
         {
             "display": "skipped",
-            "retryable": False,
-            "instruction": "Do not retry show_card. Answer directly with the verified facts.",
-            **({"error": error} if error else {}),
+            "retryable": isinstance(error, CorrectableCardError),
+            "instruction": instruction,
+            **({"error": str(error)} if error else {}),
         }
     )

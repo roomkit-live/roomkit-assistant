@@ -52,7 +52,7 @@ class ConversationHistory(QObject):
         # What the running session runs, kept with its conversation once its
         # info arrives (usage and personality may come before it).
         self._session: dict = {}
-        self._details_changed = False
+        self._metadata_changed = False
 
     def agent_result(self, room: str, project: str, status: str, output: str) -> None:
         result = AgentResult(project, status, output)
@@ -66,6 +66,17 @@ class ConversationHistory(QObject):
         if self.current is not None and self.current.id == room:
             return self.current.persistent
         return self.store.is_saved(room)
+
+    def load_checklist(self, room: str) -> dict | None:
+        if self.current is not None and self.current.id == room:
+            return self.current.checklist
+        return None
+
+    def save_checklist(self, room: str, snapshot: dict) -> None:
+        if self.current is not None and self.current.id == room:
+            self.current.checklist = snapshot
+            self._metadata_changed = True
+            self.save()
 
     def voice_store(self, room: str) -> ConversationStore | None:
         """The first spoken request may still be waiting for the autosave timer."""
@@ -113,7 +124,7 @@ class ConversationHistory(QObject):
         self._session.update(parts)
         if self.current is not None and "info" in self._session:
             self.current.details = dict(self._session)
-            self._details_changed = True
+            self._metadata_changed = True
 
     def saved_details(self) -> dict:
         """The open conversation's last session, while none runs: {} otherwise."""
@@ -348,11 +359,11 @@ class ConversationHistory(QObject):
         if self.current is None:
             return
         entries = self.window._chat.snapshot()
-        if entries == self.current.entries and not self._details_changed:
+        if entries == self.current.entries and not self._metadata_changed:
             self.store.retry_unsaved()
             return
         self.current.update(entries)
-        self._details_changed = False
+        self._metadata_changed = False
         try:
             self.store.save(self.current)
         except Exception:

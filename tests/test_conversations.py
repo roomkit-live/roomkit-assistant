@@ -1,6 +1,7 @@
 """Persistence, legacy import and context isolation across actual SQLite lifetimes."""
 
 import json
+import sqlite3
 import stat
 from datetime import UTC, datetime
 
@@ -27,6 +28,24 @@ def test_two_conversations_survive_restart_without_mixing():
     assert restarted.get(second.id).title == "Prepare the presentation"
     assert "presentation" not in conversation_context(restarted.get(first.id).entries)
     assert "canal" not in conversation_context(restarted.get(second.id).entries)
+
+
+def test_upgrade_and_recover_a_list_without_changing_the_transcript():
+    store = ConversationStore()
+    original = Conversation()
+    original.update([message("Make a list")])
+    store.save(original)
+    with sqlite3.connect(store.path) as db:
+        db.execute("ALTER TABLE ui_conversations DROP COLUMN checklist")
+    reopened = store.get(original.id)
+    assert reopened.checklist is None
+    reopened.checklist = {"title": "Shopping", "items": [{"label": "Tea", "checked": True}]}
+    store.save(reopened)
+    assert ConversationStore().get(original.id).checklist == reopened.checklist
+    with sqlite3.connect(store.path) as db:
+        db.execute("UPDATE ui_conversations SET checklist='damaged'")
+    recovered = store.get(original.id)
+    assert recovered.checklist is None and recovered.entries == original.entries
 
 
 def test_private_conversations_and_empty_drafts_do_not_create_a_database():

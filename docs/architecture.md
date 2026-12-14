@@ -139,6 +139,35 @@ turns the latest result into a validated card through the same display
 signal as `show_card`. A newer request or a session change prevents an
 older result from replacing the current card.
 
+For temporary cards, `show_card` accepts `status` and `reopen` actions.
+The [snapshot controller](../src/roomkit_assistant/cards/snapshots.py)
+reads visibility and page information from the carousel. Dismissal detaches
+the view until its deadline. Reopening reuses its connections and local state.
+
+With a checklist-capable version of `roomkit-tools`, the session reserves
+the checklist slot for [manage_checklist](../src/roomkit_assistant/checklist_tools.py).
+The host binds one tool to the current conversation. Voice and taps share
+the same serialized edits. A check such as
+`{"action":"check","labels":["Orange juice"]}` changes only the named item.
+The tool returns the ordered items and check marks. The host reports the
+actual display state, including when the carousel is hidden. `status` leaves
+the display alone and `show` can rebuild the view after expiry.
+
+The application restores and saves the snapshot with the conversation.
+A private conversation keeps it in memory. The tool never receives a
+database path or a room identifier from the model. The saved activity row
+contains counts and display information without item names or the title.
+Older installations can still display a temporary checklist via `show_card`.
+Disabling Lists blocks both paths.
+
+The [checklist observer](../src/roomkit_assistant/cards/checklist/live.py)
+handles a missed handoff in GPT-Live. When a short reply repeats a checklist
+item the user named while the card is visible, the observer waits briefly for
+a delegation. If none arrives, it asks the model once to review whether it
+promised to check or uncheck the item. The reminder contains no transcript
+or item names. New speech, a delegation, a changed tick or a hidden card
+suppresses it. Only a validated tool call can change a check mark by voice.
+
 **Adding a temporary card**
 
 1. Create a package in [cards/](../src/roomkit_assistant/cards/). Put the data

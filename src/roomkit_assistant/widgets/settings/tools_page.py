@@ -37,7 +37,7 @@ _GROUP_HINTS = {
     "Weather": "The selected service receives the requested city. No device location is read.",
     "Phone": "Requires SIP. Unavailable in joined calls and background tasks.",
     "Information": "",
-    "Conversation": "Hanging up, the assistant's manner and the names of the voices it hears.",
+    "Conversation": "Lists, assistant cards, hanging up, attitudes and voice names.",
     "Memory": "Offered while conversation memory is on (Privacy).",
     "Images": "Offered once the Images tab names a provider that can run.",
     "Desktop": "What the assistant does beside you on this computer.",

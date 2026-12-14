@@ -992,9 +992,23 @@ Turning off **Assistant cards** still allows a spoken or written forecast.
 
 Ask for the information you want in Live or Chat. The model decides when to
 use `show_card`. You can also ask explicitly to see the card. A follow-up
-refreshes the same slot and restarts its lifetime. Tap **×** to remove it.
+refreshes the same slot and restarts its lifetime. Tap **×** to dismiss it.
 A swipe changes cards even when it starts on a button. The small arrows
 inside a card change pages. A tap on a side card brings it to the centre.
+
+With **Lists** enabled under **Integrations → Tools → Conversation**, try
+“Make a shopping list with milk, coffee, eggs and chocolate”, then “Add
+biscuits”. Tap an item or say “Check off milk and eggs” or “Uncheck milk”.
+Ask “What’s left?” to read all pages, including changes you made by hand.
+“Show my list again” brings back the list even after its card expires.
+If the clock hid the cards, tap it again to reveal them.
+
+Each conversation has one list of up to 18 items. A saved conversation
+keeps its list locally with its history. A private one keeps it in memory.
+Deleting the conversation removes the saved list. With **Assistant cards**
+off, Lists still works by voice and in Chat. These operations require a
+version of `roomkit-tools` that includes `manage_checklist`. Older versions
+can only show a temporary list with local check marks.
 
 | Card | How to use it | Lifetime |
 | --- | --- | --- |
@@ -1005,22 +1019,25 @@ inside a card change pages. A tap on a side card brings it to the centre.
 | Agenda and reminders | Tap an event or reminder for details. | Up to 3 min |
 | Home | Check the latest reported state of devices in a room. Tap a row for details. | Up to 90 s |
 | Route | See the origin, destination and estimated travel time. | Up to 3 min |
-| Checklist | Check and uncheck items locally. A refresh of the same list preserves checks on matching items. | 30 min |
+| Checklist | Check and uncheck items by touch or voice. A refresh of the same list preserves checks on matching items. | 30 min |
 | Recipe | Use the arrows to follow one instruction at a time. | 30 min |
 | Generated images | Browse the last drawing result. Tap to open the viewer and save an image. | Up to 3 min |
 
 Page changes, row taps and check marks restart the countdown. Personal cards
 for schedules, reminders, devices, routes and generated images also clear when
 the session ends. The clock hides the whole carousel. Expiration continues in
-compact mode. Dismissing a preview leaves its original conversation intact.
+compact mode. You can reopen temporary cards in the same conversation
+before they expire, except for dismissed image previews. Starting a session
+in a different conversation clears the temporary cards.
 Photos from the camera stay in Chat.
 
 Routes and web results depend on the available search tools or
 connected services. For personal schedules, reminders and smart devices,
 connect the relevant integration or provide the details yourself. The cards
 display the returned information. Refresh by asking again. Creating a reminder
-or operating a device requires a separate, enabled tool. Checklist ticks and
-recipe progress are local and disappear when their card closes.
+or operating a device requires a separate, enabled tool. Recipe progress
+disappears when its card expires. When the assistant checks
+the list, the model receives the item names and their current check marks.
 
 ### Compact chat
 

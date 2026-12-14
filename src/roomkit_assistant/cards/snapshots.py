@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from time import monotonic
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 
 from roomkit_assistant.cards.agenda.view import AgendaButton
 from roomkit_assistant.cards.answer.view import AnswerButton
@@ -19,6 +19,7 @@ from roomkit_assistant.cards.reminders.view import RemindersButton
 from roomkit_assistant.cards.route.view import RouteButton
 from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.cards.search.view import SearchButton
+from roomkit_assistant.cards.tools import CardCommand
 from roomkit_assistant.cards.weather.view import WeatherButton
 from roomkit_assistant.cards.world_clock.view import ClockButton
 
@@ -38,6 +39,8 @@ VIEWS: dict[str, type[Panel]] = {
 
 
 class Snapshots(QObject):
+    checklist_toggled = Signal(str)
+
     def __init__(self, carousel: CardCarousel) -> None:
         super().__init__(carousel)
         self._carousel = carousel
@@ -53,25 +56,84 @@ class Snapshots(QObject):
         view = self._views.get(key)
         if view is None:
             view = VIEWS[key](self._carousel)
-            view.dismissed.connect(lambda: self.remove(key))
+            if isinstance(view, ChecklistButton):
+                view.toggled.connect(self.checklist_toggled)
+            view.dismissed.connect(lambda: self._dismiss(key))
             view.interacted.connect(lambda: self._renew(key))
             self._views[key] = view
             view.display(data)
             self._carousel.add(f"card:{key}", view, select=True)
         else:
             view.display(data)
-            self._carousel.reveal(f"card:{key}")
+            self._reveal(key, center=False)
         self._renew(key)
         if not self._timer.isActive():
             self._timer.start()
 
+    def _dismiss(self, key: str) -> None:
+        # Keep one temporary view per kind until its original deadline. The
+        # gallery is never accessible to the model and can be released at once.
+        if key == Gallery.id:
+            self.remove(key)
+        else:
+            self._carousel.remove(f"card:{key}", keep=True)
+
+    def _reveal(self, key: str, *, center: bool) -> None:
+        slot = f"card:{key}"
+        if slot in self._carousel.cards:
+            self._carousel.reveal(slot, center=center)
+        else:
+            self._carousel.attach(slot, self._views[key])
+
+    def control(self, command: CardCommand) -> dict:
+        """Report the actual display. Only explicit checklist status includes labels."""
+        key = command.kind
+        slot = f"card:{key}"
+        reveal = command.action == "reopen"
+        if key in self._deadlines and monotonic() >= self._deadlines[key]:
+            self.remove(key)
+        view = self._views.get(key)
+        if view is None:
+            if reveal:
+                raise ValueError("No saved card in this conversation. Ask for the missing data.")
+            return {"id": key, "display": "missing", "visible": False}
+
+        result: dict = {"id": key}
+        if reveal:
+            self._reveal(key, center=True)
+            self._renew(key)
+
+        if slot not in self._carousel.cards:
+            display = "dismissed"
+        elif not self._carousel.isVisible():
+            display = "hidden"
+        elif not view.isVisible():
+            display = "offscreen"
+        else:
+            display = "center" if view.current else "side"
+        result.update(
+            display=display, visible=view.isVisible(), page=view.page + 1, pages=view.pages()
+        )
+        if isinstance(view, ChecklistButton):
+            result.update(item_count=len(view.data.items), checked_count=len(view.checked))
+            if command.action == "status":
+                result["items"] = view.item_status()
+        return result
+
     def _renew(self, key: str) -> None:
         self._deadlines[key] = monotonic() + self._views[key].lifetime
 
+    def discard(self, key: str) -> None:
+        if key in self._views:
+            self.remove(key)
+
     def remove(self, key: str) -> None:
-        del self._views[key]
+        view = self._views.pop(key)
         del self._deadlines[key]
-        self._carousel.remove(f"card:{key}")
+        if f"card:{key}" in self._carousel.cards:
+            self._carousel.remove(f"card:{key}")
+        else:
+            view.deleteLater()
         if not self._views:
             self._timer.stop()
 

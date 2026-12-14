@@ -13,8 +13,27 @@ def _line(value: object) -> object:
     return value
 
 
-type Label = Annotated[str, Field(min_length=1, max_length=96), BeforeValidator(_line)]
-type Detail = Annotated[str, Field(min_length=1, max_length=240), BeforeValidator(_line)]
+def _optional_line(value: object) -> object:
+    # A model may send blank text or null for a field it could have omitted.
+    return "" if value is None else _line(value)
+
+
+_LABEL_LIMIT = 96
+_DETAIL_LIMIT = 240
+type Label = Annotated[str, Field(min_length=1, max_length=_LABEL_LIMIT), BeforeValidator(_line)]
+type Detail = Annotated[str, Field(min_length=1, max_length=_DETAIL_LIMIT), BeforeValidator(_line)]
+type OptionalLabel = Annotated[
+    str, Field(max_length=_LABEL_LIMIT), BeforeValidator(_optional_line)
+]
+type OptionalDetail = Annotated[
+    str, Field(max_length=_DETAIL_LIMIT), BeforeValidator(_optional_line)
+]
+
+
+class CorrectableCardError(ValueError):
+    """A rejected payload that can be repaired without repeating the underlying action."""
+
+    instruction: ClassVar[str]
 
 
 class Data(BaseModel):
@@ -26,7 +45,7 @@ class Snapshot(Data):
 
     kind: ClassVar[str]
     usage: ClassVar[str]
-    source: Label = ""
+    source: OptionalLabel = ""
 
     @property
     def id(self) -> str:
@@ -38,8 +57,8 @@ class Snapshot(Data):
 
 class Row(Data):
     label: Label
-    value: Label = ""
-    detail: Detail = ""
+    value: OptionalLabel = ""
+    detail: OptionalDetail = ""
 
 
 class Rows(Snapshot):

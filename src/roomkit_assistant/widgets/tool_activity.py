@@ -45,6 +45,7 @@ _TITLES = {
     "clipboard_paste": "Paste text",
     "audio_volume": "Volume",
     "media_control": "Media keys",
+    "manage_checklist": "List",
     "get_weather": "Weather",
     "show_card": "Assistant card",
     "timer_start": "Start a timer",

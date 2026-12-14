@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -18,8 +19,11 @@ from roomkit_assistant import desktop_context, network_tools, phone_tools
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cards.gallery.model import Gallery
+from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.cards.timer import tools as timer_tools
-from roomkit_assistant.cards.tools import parse_card, skipped_card
+from roomkit_assistant.cards.tools import CONTROL_ACTIONS, CardCommand, parse_card, skipped_card
+from roomkit_assistant.checklist_tools import ACTIONS as CHECKLIST_ACTIONS
+from roomkit_assistant.checklist_tools import ChecklistTools
 from roomkit_assistant.cleanup import cleanup_stale_fds
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.task_progress import TaskProgress
@@ -102,7 +106,11 @@ class ToolMixin:
     voice_task_tool: VoiceTaskTool
     timers: TimerService
     _failed_card: str | None
+    card_control: Callable[[CardCommand], dict] | None = None
     _weather: WeatherTools | None
+    _checklist: ChecklistTools | None = None
+    load_checklist: Callable[[str], dict | None] | None = None
+    save_checklist: Callable[[str, dict], None] | None = None
     _ai_channel: Any
     _channel: Any
     _session: Any
@@ -220,6 +228,10 @@ class ToolMixin:
         recorded = arguments
         if name == "telephony_send_dtmf":
             recorded = {"digits": "[redacted]"}
+        elif name == "manage_checklist":
+            action = arguments.get("action")
+            recorded = {"action": action} if action in CHECKLIST_ACTIONS else {}
+            intent = ""
         elif name == "show_card":
             kind = arguments.get("type")
             if (
@@ -236,6 +248,8 @@ class ToolMixin:
                     return skipped_card()
             # Avoid duplicating personal schedules and device data in saved tool rows.
             recorded = {"type": kind}
+            if arguments.get("action") in CONTROL_ACTIONS:
+                recorded["action"] = arguments["action"]
         call = ToolCall(
             id=uuid4().hex,
             name=name,
@@ -271,6 +285,15 @@ class ToolMixin:
             except (ValueError, RecursionError):
                 body = None
             failed = isinstance(body, dict) and bool(body.get("error"))
+            if (
+                name in ("show_card", "manage_checklist")
+                and isinstance(body, dict)
+                and "items" in body
+            ):
+                # Return the live checklist to the model, keep only counts in the saved row.
+                body.pop("items")
+                body.pop("title", None)
+                text = json.dumps(body)
             if name == desktop_context.TOOL_NAME and not failed:
                 # The tool row is saved with the transcript. Keep the snapshot out of it.
                 text = '{"status": "Desktop context checked"}'
@@ -321,6 +344,61 @@ class ToolMixin:
 
         return await self._call_mcp_tool(self._mcp, name, arguments)
 
+    def _setup_checklist(self, builtin: list[dict], off: frozenset[str]) -> None:
+        from roomkit_assistant.cards.tools import without_checklist
+
+        self._checklist = None
+        if self.in_call:
+            return
+        room = self._room_id
+        if "manage_checklist" not in off:
+
+            def active() -> bool:
+                return (
+                    self._checklist is service
+                    and self._room_id == room
+                    and self._private_session_tool("manage_checklist")
+                )
+
+            def save(snapshot: dict) -> None:
+                if self.save_checklist is not None:
+                    self.save_checklist(room, snapshot)
+
+            def display(card: Snapshot | None) -> dict:
+                if not self._cards_allowed():
+                    return {"display": "disabled", "visible": False}
+                if card is not None:
+                    self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+                if self.card_control is not None:
+                    try:
+                        state = self.card_control(
+                            CardCommand("checklist", "reopen" if card else "show")
+                        )
+                        return {
+                            k: v
+                            for k, v in state.items()
+                            if k not in ("item_count", "checked_count")
+                        }
+                    except ValueError:
+                        pass
+                return {"display": "unavailable", "visible": False}
+
+            initial = self.load_checklist(room) if self.load_checklist else None
+            service = ChecklistTools.create(initial, active, save, display)
+            if service is None:
+                return
+            self._checklist = service
+            builtin.append(service.definition(cards="show_card" not in off))
+        for i, tool in enumerate(builtin):
+            if tool["name"] == "show_card":
+                builtin[i] = without_checklist()
+
+    def toggle_checklist(self, label: str) -> None:
+        if self._checklist is not None and self._cards_allowed():
+            self._create_owned_task(  # type: ignore[attr-defined]
+                self._checklist.toggle(label), name="checklist_tap"
+            )
+
     def _cards_allowed(self) -> bool:
         return self._private_session_tool("show_card")
 
@@ -339,6 +417,11 @@ class ToolMixin:
         """The built-ins that need the engine's state; None for any other tool."""
         from roomkit_assistant.desktop_tools import serves
 
+        if name == "manage_checklist":
+            if self._checklist is None or not self._private_session_tool(name):
+                return '{"error":"Checklist unavailable in this conversation"}'
+            return await self._call_roomkit_tool(self._checklist.call, name, arguments)
+
         if name == "get_weather":
             if self._weather is None or not self._private_session_tool(name):
                 return '{"error":"Weather unavailable in this conversation"}'
@@ -347,16 +430,28 @@ class ToolMixin:
         if name == "show_card":
             if not self._cards_allowed():
                 return skipped_card("Assistant cards unavailable in this conversation")
+            if arguments.get("type") == "checklist" and (
+                self._checklist is not None or "manage_checklist" in self._disabled_tools
+            ):
+                return skipped_card("Lists require the manage_checklist tool when enabled")
             try:
                 card = parse_card(arguments)
+                if isinstance(card, CardCommand):
+                    if self.card_control is None:
+                        return skipped_card("Assistant display unavailable")
+                    result = self.card_control(card)
+                else:
+                    self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+                    result = card.result()
+                    if isinstance(card, Snapshot) and self.card_control is not None:
+                        result.update(self.card_control(CardCommand(card.kind, "show")))
             except ValueError as exc:
                 kind = arguments.get("type")
                 if isinstance(kind, str):
                     self._failed_card = kind
-                return skipped_card(str(exc))
+                return skipped_card(exc)
             self._failed_card = None
-            self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
-            return json.dumps(card.result())
+            return json.dumps(result)
 
         if name == desktop_context.TOOL_NAME:
             from roomkit import get_current_voice_session

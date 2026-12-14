@@ -48,32 +48,37 @@ class CardCarousel(QWidget):
         return button
 
     def add(self, key: str, button: CardButton, *, select: bool = False) -> None:
-        if key in self.cards:
-            raise ValueError(f"Duplicate card id {key!r}")
-        self.cards[key] = button
         button.installEventFilter(self)
         for child in button.findChildren(QAbstractButton):
             child.installEventFilter(self)
         button.clicked.connect(lambda: self._clicked(key))
+        self.attach(key, button, select=select)
+
+    def attach(self, key: str, button: CardButton, *, select: bool = True) -> None:
+        """Insert a wired button, including a previously dismissed card."""
+        if key in self.cards:
+            raise ValueError(f"Duplicate card id {key!r}")
+        self.cards[key] = button
         if not self.selected or (select and not self.cards[self.selected].priority):
             self.selected = key
         self._arrange()
 
-    def reveal(self, key: str) -> None:
+    def reveal(self, key: str, *, center: bool = False) -> None:
         """Bring an off-screen reply into view without displacing an approval."""
         if (
             key != self.selected
-            and self.cards[key].isHidden()
+            and (center or self.cards[key].isHidden())
             and not self.cards[self.selected].priority
             and self._press is None
         ):
             self.selected = key
             self._arrange()
 
-    def remove(self, key: str) -> None:
+    def remove(self, key: str, *, keep: bool = False) -> None:
         button = self.cards.pop(key)
         button.hide()
-        button.deleteLater()
+        if not keep:
+            button.deleteLater()
         if self.selected == key:
             self.selected = next(
                 (k for k, b in self.cards.items() if b.priority), next(iter(self.cards), "")

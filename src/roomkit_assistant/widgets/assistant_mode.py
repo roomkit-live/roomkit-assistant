@@ -16,6 +16,7 @@ from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.cards.snapshots import Snapshots
 from roomkit_assistant.cards.task.controller import TaskCards
 from roomkit_assistant.cards.timer.controller import TimerCards
+from roomkit_assistant.cards.tools import CardCommand
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.tool_catalog import disabled_tools
@@ -45,6 +46,9 @@ class AssistantMode(QWidget):
         self.tasks.counts_changed.connect(home.set_task_counts)
         self.music = MusicCards(home.carousel)
         self.snapshots = Snapshots(home.carousel)
+        self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
+        self._card_room = window._engine._room_id
+        window._engine.card_control = self._card_control
         self.timers = TimerCards(home.carousel, window._engine.timers)
         self._card_settings()
         self._shade = QPushButton(self)
@@ -195,6 +199,10 @@ class AssistantMode(QWidget):
         self.refresh()
 
     def _session_changed(self, state: EngineState) -> None:
+        room = self._window._engine._room_id
+        if room != self._card_room:
+            self.snapshots.clear()
+            self._card_room = room
         if state not in (EngineState.ACTIVE, EngineState.READY):
             self.snapshots.clear(private_only=True)
         if state == EngineState.CONNECTING:
@@ -204,6 +212,19 @@ class AssistantMode(QWidget):
         self.home.set_live(state == EngineState.ACTIVE and not self._window._engine.is_text)
         self._tasks_changed()
         self.refresh()
+
+    def _card_control(self, command: CardCommand) -> dict:
+        if self._card_room != self._window._engine._room_id:
+            raise ValueError("Card belongs to another conversation")
+        result = self.snapshots.control(command)
+        if result["display"] == "hidden":
+            if not self._window.isFullScreen():
+                result["hint"] = "Press F11 to open Assistant mode."
+            elif not self.home.isEnabled():
+                result["hint"] = "Close the conversation panel to see cards."
+            else:
+                result["hint"] = "Tap the clock to reveal hidden cards."
+        return result
 
     def _show_card(self, card: MusicCard | Snapshot | Gallery) -> None:
         engine = self._window._engine
@@ -219,10 +240,13 @@ class AssistantMode(QWidget):
         self.timers.configure(off)
         if "show_card" in off:
             self.snapshots.clear()
+        elif "manage_checklist" in off:
+            self.snapshots.discard("checklist")
         if "show_card" in off or "media_control" in off:
             self.music.hide()
 
     async def shutdown(self) -> None:
+        self._window._engine.card_control = None
         self.music.hide()
         self.snapshots.clear()
         await self.timers.shutdown()

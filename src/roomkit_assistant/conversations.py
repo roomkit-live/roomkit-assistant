@@ -24,6 +24,14 @@ logger = logging.getLogger(__name__)
 _LEGACY_IMPORT = "legacy-messages-only-v1"
 
 
+def _decode_checklist(raw: object) -> dict | None:
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else None
+    except (ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def _decode_details(raw: object) -> dict:
     """A thread's saved session details; {} when absent or unreadable, which
     never keeps the conversation itself from opening."""
@@ -95,6 +103,7 @@ class Conversation:
     # What its last session ran (the session panel's info, usage and
     # personality), shown once the session is over; {} before any.
     details: dict = field(default_factory=dict)
+    checklist: dict | None = None
 
     def __post_init__(self) -> None:
         if self.title_source == "fallback" and self.title not in (
@@ -177,7 +186,7 @@ class ConversationStore:
             "id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, "
             "updated_at TEXT NOT NULL, entries TEXT NOT NULL, "
             "title_source TEXT NOT NULL DEFAULT 'fallback', "
-            "details TEXT NOT NULL DEFAULT '{}')"
+            "details TEXT NOT NULL DEFAULT '{}', checklist TEXT)"
         )
         columns = {row[1] for row in connection.execute("PRAGMA table_info(ui_conversations)")}
         if "title_source" not in columns:
@@ -189,13 +198,16 @@ class ConversationStore:
             connection.execute(
                 "ALTER TABLE ui_conversations ADD COLUMN details TEXT NOT NULL DEFAULT '{}'"
             )
+        if "checklist" not in columns:
+            connection.execute("ALTER TABLE ui_conversations ADD COLUMN checklist TEXT")
         connection.execute(
             "INSERT INTO ui_conversations "
-            "(id, title, created_at, updated_at, entries, title_source, details) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "(id, title, created_at, updated_at, entries, title_source, details, checklist) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
             "updated_at=excluded.updated_at, entries=excluded.entries, "
-            "title_source=excluded.title_source, details=excluded.details",
+            "title_source=excluded.title_source, details=excluded.details, "
+            "checklist=excluded.checklist",
             (
                 conversation.id,
                 conversation.title,
@@ -204,16 +216,18 @@ class ConversationStore:
                 json.dumps(conversation.entries, ensure_ascii=False),
                 conversation.title_source,
                 json.dumps(conversation.details, ensure_ascii=False),
+                json.dumps(conversation.checklist) if conversation.checklist else None,
             ),
         )
 
     def _read(
         self, query: str, parameters: tuple = (), *, table: str = "ui_conversations"
-    ) -> list[tuple]:
+    ) -> list[sqlite3.Row]:
         if not self.path.exists():
             return []
         connection = sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True, timeout=2)
         try:
+            connection.row_factory = sqlite3.Row
             if not connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
             ).fetchone():
@@ -252,16 +266,17 @@ class ConversationStore:
         )
         if not rows:
             return None
-        row = rows[0]
-        # Columns in the order they were added: title_source, then details.
+        # Older catalogues can lack optional columns or add them in another order.
+        row = dict(rows[0])
         return Conversation(
-            row[0],
-            row[1],
-            row[2],
-            row[3],
-            _decode_entries(row[4]),
-            title_source=row[5] if len(row) > 5 else "fallback",
-            details=_decode_details(row[6]) if len(row) > 6 else {},
+            id=row["id"],
+            title=row["title"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            entries=_decode_entries(row["entries"]),
+            title_source=row.get("title_source", "fallback"),
+            details=_decode_details(row.get("details")),
+            checklist=_decode_checklist(row.get("checklist")),
         )
 
     async def delete(self, conversation_id: str) -> None:

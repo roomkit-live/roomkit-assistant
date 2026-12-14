@@ -1044,6 +1044,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             builtin.append(dict(RECALL_TOOL))
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
+        self._setup_checklist(builtin, off)
         self._weather = None
         if "get_weather" not in off and not self.in_call:
 
@@ -1364,6 +1365,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._channel = None
         self._files = None
         self._weather = None
+        self._checklist = None
         self._web = None
         self._network = {}
         self._disabled_tools = frozenset()

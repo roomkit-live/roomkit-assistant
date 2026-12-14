@@ -152,7 +152,12 @@ async def test_weather_pages_follow_up_and_failed_refresh(window):
     assert view.data.temperature == -8
     assert "Assistant card" not in window.assistant_mode.home.captions.status
     view.dismiss.click()
-    assert not deck.cards and not window.assistant_mode.snapshots._timer.isActive()
+    assert not deck.cards and not view.isVisible()
+    reopened = await window._engine._handle_tool_call(
+        "show_card", {"type": "weather", "action": "reopen", "data": WEATHER}
+    )
+    assert json.loads(reopened)["visible"]
+    assert deck.cards["card:weather"] is view and view.data.temperature == -8
 
 
 async def test_world_time_comes_from_qt_and_is_returned_to_the_model(window):
@@ -186,6 +191,26 @@ async def test_row_details_empty_day_and_paging(window):
     assert not results.grab().isNull()
     results.back.click()
     assert results.expanded is None and results.page == 0
+
+
+async def test_shopping_list_with_empty_source_displays_and_keeps_ticks_on_update(window):
+    items = [{"label": name} for name in ("Coffee", "Chocolate", "Bread", "Eggs")]
+    view = await show(window, "checklist", title="Groceries", source="", items=items)
+    assert view.pages() == 2
+    view.rows[0].click()
+    assert view.checked == {0}
+
+    # A follow-up can fill in optional columns that the first call omitted.
+    updated = await show(
+        window,
+        "checklist",
+        title="Groceries",
+        items=[{**item, "value": "", "detail": " "} for item in items] + [{"label": "Milk"}],
+    )
+    assert updated is view and updated.checked == {0}
+    assert view.page == 1
+    assert "Eggs" in view.rows[0].accessibleName()
+    assert "Milk" in view.rows[1].accessibleName()
 
 
 async def test_checklist_swipes_do_not_toggle_and_ticks_follow_reordering(window, qtbot):
