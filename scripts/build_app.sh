@@ -100,7 +100,7 @@ if [ -f "$APP_PLIST" ]; then
     /usr/bin/plutil -replace NSLocalNetworkUsageDescription -string \
         "roomkit assistant looks for devices when you enable network tools or events." "$APP_PLIST"
     /usr/bin/plutil -replace NSAppleEventsUsageDescription -string \
-        "roomkit assistant checks the active browser tab to share only the sites you select in Desktop context." "$APP_PLIST"
+        "roomkit assistant reads and controls music for the music card and checks the active browser tab for sites you select in Desktop context." "$APP_PLIST"
     echo "==> Patched Info.plist (bundle ID, microphone, camera and Automation permissions)"
 
     if [ -n "${CODESIGN_IDENTITY:-}" ]; then

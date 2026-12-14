@@ -551,6 +551,14 @@ PAGE_SPECS = (
                 (("tabs", 3),),
             ),
             SearchTarget(
+                "Weather provider",
+                "get_weather météo prévisions ville city forecast Open-Meteo OpenWeatherMap",
+                "tools.weather.provider",
+                (("tabs", 3),),
+                fallback="tools.toggles.get_weather",
+                unavailable="Turn on Weather and forecasts to select a provider.",
+            ),
+            SearchTarget(
                 "Web search",
                 "web recherche internet search fetch page exa openai",
                 "tools.search_provider",

@@ -57,7 +57,13 @@ def test_every_builtin_has_its_words():
     names = {
         t["name"] for t in (*BUILTIN_TOOLS, RECALL_TOOL, GENERATE_IMAGE_TOOL, DESKTOP_CONTEXT_TOOL)
     }
-    app_tools = {*DESKTOP_TOOL_NAMES, *FILE_TOOL_NAMES, *WEB_TOOL_NAMES, *NETWORK_TOOL_NAMES}
+    app_tools = {
+        "get_weather",
+        *DESKTOP_TOOL_NAMES,
+        *FILE_TOOL_NAMES,
+        *WEB_TOOL_NAMES,
+        *NETWORK_TOOL_NAMES,
+    }
     assert names | app_tools == described
 
 

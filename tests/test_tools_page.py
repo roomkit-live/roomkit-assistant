@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 import shiboken6
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QLineEdit
 
 from roomkit_assistant import tool_catalog
 from roomkit_assistant.settings import load_settings, save_settings
@@ -145,3 +147,28 @@ def test_desktop_context_requires_opt_in_and_keeps_exact_choices(page, monkeypat
     assert not saved[desktop.TERMINAL_KEYS] and saved[desktop.BROWSER_KEYS]
     section.sharing.setChecked(False)
     assert not page.get_settings()[desktop.ENABLED]
+
+
+def test_weather_provider_key_and_city_round_trip(page, qtbot):
+    controls = page.weather
+    assert controls.provider.currentData() == "open-meteo"
+    assert not controls.key.isEnabled()
+    controls.provider.setCurrentIndex(controls.provider.findData("openweathermap"))
+    assert controls.key.isEnabled()
+    assert controls.key.echoMode() == QLineEdit.EchoMode.Password
+    controls.city.setText("  Montréal, CA ")
+    controls.key.setText(" weather-secret ")
+    page.toggles["get_weather"].click()
+    assert not any(w.isEnabled() for w in (controls.city, controls.provider, controls.key))
+    page.toggles["get_weather"].click()
+    save_settings(page.get_settings())
+
+    assert not QSettings().contains("room/openweathermap_api_key")
+    reloaded = ToolsPage(load_settings())
+    qtbot.addWidget(reloaded)
+    assert reloaded.weather.provider.currentData() == "openweathermap"
+    assert reloaded.weather.city.text() == "Montréal, CA"
+    assert reloaded.weather.key.text() == "weather-secret"
+    assert reloaded.weather.key.isEnabled()
+    reloaded.weather.provider.setCurrentIndex(0)
+    assert not reloaded.weather.key.isEnabled()

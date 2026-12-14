@@ -26,6 +26,58 @@ _PHONE_D = (
 )
 
 _PATHS = {
+    "chevron-left": '<path stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/>',
+    "calendar": (
+        '<rect x="3" y="5" width="18" height="16" rx="3"/>'
+        '<path stroke-linecap="round" d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m-7 3h2"/>'
+    ),
+    "house": (
+        '<path stroke-linecap="round" stroke-linejoin="round" '
+        'd="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/>'
+    ),
+    "checklist": '<path stroke-linecap="round" d="m3 6 2 2 4-5m3 3h9M3 13h5m4 0h9M3 19h5m4 0h9"/>',
+    "route": (
+        '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/>'
+        '<path d="M8.5 5h8a3.5 3.5 0 0 1 0 7h-9a3.5 3.5 0 0 0 0 7h8"/>'
+    ),
+    "clock": '<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 6v6l4 2"/>',
+    "recipe": (
+        '<path stroke-linejoin="round" d="M6 14a4.5 4.5 0 0 1 1-9 5.5 5.5 0 0 1 10 0'
+        ' 4.5 4.5 0 0 1 1 9v7H6zM6 17h12"/>'
+    ),
+    "track-previous": (
+        '<path fill="currentColor" stroke="none" d="M4 4h3v16H4zm16 0L8 12l12 8z"/>'
+    ),
+    "track-next": ('<path fill="currentColor" stroke="none" d="M17 4h3v16h-3zM4 4l12 8-12 8z"/>'),
+    "pause-solid": ('<path fill="currentColor" stroke="none" d="M5 4h5v16H5zm9 0h5v16h-5z"/>'),
+    "play-solid": '<path fill="currentColor" stroke="none" d="M6 3l15 9-15 9z"/>',
+    "play-pause": (
+        '<path fill="currentColor" stroke="none" d="M2 4l10 8-10 8zm12 0h3v16h-3zm6 0h3v16h-3z"/>'
+    ),
+    "expand": (
+        '<path stroke-linecap="round" stroke-linejoin="round" '
+        'd="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5'
+        'm-6 0H4a1 1 0 0 1-1-1v-5"/>'
+    ),
+    "collapse": (
+        '<path stroke-linecap="round" stroke-linejoin="round" '
+        'd="M3 8h5V3m8 0v5h5m0 8h-5v5m-8 0v-5H3"/>'
+    ),
+    "sun": (
+        '<circle cx="12" cy="12" r="4"/><path stroke-linecap="round" '
+        'd="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>'
+    ),
+    "moon": (
+        '<path stroke-linejoin="round" d="M20.7 14.5A9 9 0 0 1 9.5 3.3a9 9 0 1 0 11.2 11.2Z"/>'
+    ),
+    "bell": (
+        '<path stroke-linecap="round" stroke-linejoin="round" '
+        'd="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8Zm-8 11a2.5 2.5 0 0 0 4 0"/>'
+    ),
+    "history": (
+        '<path stroke-linecap="round" stroke-linejoin="round" '
+        'd="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3 2"/>'
+    ),
     "photo": (
         '<rect x="3" y="3" width="18" height="18" rx="3"/>'
         '<circle cx="8" cy="8" r="1.5"/>'

@@ -167,6 +167,23 @@ photo returns directly to your draft, without a temporary photo file. Camera acc
 is requested on opening the camera, not at startup. If you previously refused it,
 the dialog links to **System Settings → Privacy & Security → Camera**.
 
+### Direct weather forecasts
+
+The dedicated weather tool needs a build of
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) that includes
+`roomkit_tools.weather`. With the two checkouts side by side and your normal
+assistant dependencies installed, launch from the assistant directory.
+Building the local extension requires Rust.
+
+```bash
+uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
+```
+
+In **Settings → Integrations → Tools → Weather**, select **Open-Meteo**
+without a key or **OpenWeatherMap** with your key. You can also set a default
+city. Press **F11**, start Live and ask about the weather. The forecast card
+appears as soon as the tool returns. [Weather settings and data](docs/features.md#direct-weather-forecasts)
+
 ### Outbound calls from a personal conversation
 
 This preview needs the local changes to RoomKit and roomkit-tools. With those
@@ -363,6 +380,45 @@ the conversation continues. Close it with Escape, the cross or **Back to convers
 Settings is available in the conversation panel once the session ends.
 Home, startup and conversation share the same background. Startup progress appears
 in the conversation area with Cancel below it; speaking decisions stay in the logs.
+
+Click the **full-screen icon** in the upper-right corner or press **F11** to open
+**Assistant mode**. The clock, day and night landscapes and shortcuts work offline.
+The center button starts or ends Live. Hover over the microphone to see its status
+and the wake phrase while its listener is running. During Live, click the microphone
+to mute or unmute your input to the assistant.
+
+During Live, your words appear as RoomKit hears them. The screen shows when
+RoomKit is thinking or using a tool, then reveals its reply at the same pace as
+**Chat**. After a few seconds the captions clear and Live keeps listening.
+
+Task cards appear as work starts. Swipe, drag, scroll or use the left and right
+arrow keys to browse them. Select the main card for details or to review a request.
+Tap the clock to hide captions, cards and shortcuts on a shared screen. Tap again to
+restore them. Finished task cards leave the screen after 30 seconds. Written results
+remain in **Activity**. Cards marked **Live only** open the chat and disappear
+when Live ends.
+
+Ask “Show the music card” to put playback controls alongside your tasks. The card
+stays after Live ends. Click **×** to hide it without stopping playback.
+On macOS, RoomKit can follow Spotify and Music while the card is visible.
+Other players can supply track details through the assistant and use system media keys.
+
+Ask “Set a five-minute timer for tea.” Each RoomKit timer gets a countdown
+card. Pause, resume or cancel it by voice or on the card. Timers continue
+after Live ends while the app stays open.
+
+Try “What's the forecast for Montréal?” followed by “And tomorrow?” The
+assistant updates the same card with the selected day's forecast. The arrows **inside**
+a card browse its pages. Swipe to move between cards. Ask for a shopping list
+to check off items locally, or a recipe to follow one step at a time.
+
+[Other assistant cards](docs/features.md#temporary-assistant-cards) include
+world time, conversions, directions, search results, generated images and
+summaries from connected calendar, reminder and home services.
+
+Open **Chat**, **History** or **Activity** beside the clock. Click the landscape to return home.
+Press **Esc** on the home screen or **F11** to restore the compact window.
+Switching views keeps your draft, conversation and Live session.
 
 The **top-left history icon** opens a sliding panel with **Recent** (the 30 most recently
 active conversations), search across all conversation titles, and **New conversation**.

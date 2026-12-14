@@ -34,6 +34,8 @@ from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.audio_focus import SETTING_KEYS as AUDIO_FOCUS_SETTINGS
 from roomkit_assistant.audio_focus import OtherApps
 from roomkit_assistant.builtin_tools import BUILTIN_TOOLS
+from roomkit_assistant.cards.timer import tools as timer_tools
+from roomkit_assistant.cards.timer.service import TimerService
 from roomkit_assistant.cleanup import cleanup_stale_fds, post_cleanup_monitor, registered_fds
 from roomkit_assistant.cli_tools import CliToolManager
 from roomkit_assistant.cli_tools_config import enabled_cli_tools
@@ -65,6 +67,7 @@ from roomkit_assistant.tool_catalog import group_of as tool_group_of
 from roomkit_assistant.toolset import ToolSet, reachable_mcp_tools, tool_summaries
 from roomkit_assistant.voice_tasks import VOICE_TASK_TOOL, VoiceTaskTool
 from roomkit_assistant.watchdog import SessionWatchdog
+from roomkit_assistant.weather_tools import WeatherTools
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
 
 if TYPE_CHECKING:
@@ -183,6 +186,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     key_missing = Signal(str)  # what the chat says: the provider's key is not set
     tool_started = Signal(object)  # ToolCall
     tool_finished = Signal(object)  # ToolResult, matched by invocation ID
+    card_requested = Signal(object)  # validated context card for the assistant home
+    media_key_sent = Signal(str)
     images_shown = Signal(object)  # tuple[ImageAttachment, ...] the assistant drew or took
     mcp_status = Signal(str)  # MCP status message
     desktop_sharing_changed = Signal(bool)
@@ -208,6 +213,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._kit: Any = None
         self._kit_lock = asyncio.Lock()
         self.conversation_tasks = ConversationTasks(self)
+        self.timers = TimerService(self)
+        self._failed_card: str | None = None
+        self.user_speaking.connect(self._reset_card_failure)
         self.voice_task_tool = VoiceTaskTool(self)
         self._task_progress = TaskProgress()
         self.conversation_tasks.updated.connect(self._task_progress.conversation)
@@ -333,6 +341,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # the app tools the user turned off (tool_catalog.py), which the
         # engine refuses even when a model calls one by its name.
         self._files: Any = None
+        self._weather: WeatherTools | None = None
         self._web: Any = None
         self._network: dict[str, Any] = {}
         self._phone: Any = None
@@ -517,9 +526,14 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     def text_session_open(self) -> bool:
         return self.is_text and self._text_ready
 
+    def _reset_card_failure(self, speaking: bool) -> None:
+        if speaking:
+            self._failed_card = None
+
     def _set_state(self, state: EngineState) -> None:
         """Assign the session state and notify the UI."""
         self._state = state
+        self._failed_card = None
         if state == EngineState.STOPPING and not self._cancelling_text_response:
             self.stop_desktop_sharing()
         if state == EngineState.ACTIVE and (notice := self._other_apps.failure_notice()):
@@ -1006,7 +1020,14 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         mcp_tools = await self._setup_mcp_tools(settings)
         off = disabled_tools(settings)
         self._disabled_tools = off
-        builtin = list(BUILTIN_TOOLS) + desktop_tools() + list(session_builtins or [])
+        builtin = [
+            tool
+            for tool in BUILTIN_TOOLS
+            if tool["name"] not in timer_tools.ACTIONS or timer_tools.enabled(tool["name"], off)
+        ]
+        builtin += desktop_tools() + list(session_builtins or [])
+        if self.in_call:
+            builtin = [tool for tool in builtin if tool["name"] != "show_card"]
         if self._desktop_context is not None and self._desktop_context.realtime:
             builtin.append(dict(desktop_context.TOOL))
         if acp_projects(settings) or (self._acp and self._acp.models_in(self._room_id)):
@@ -1023,6 +1044,21 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             builtin.append(dict(RECALL_TOOL))
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
+        self._weather = None
+        if "get_weather" not in off and not self.in_call:
+
+            def display_weather(card: Any) -> None:
+                if self._weather is weather and self._cards_allowed():
+                    self._safe_emit(self.card_requested, card)
+
+            try:
+                weather = WeatherTools.create(settings, display_weather)
+            except ValueError as exc:
+                self.session_notice.emit(str(exc))
+            else:
+                self._weather = weather
+                if weather is not None:
+                    builtin.append(weather.definition(cards="show_card" not in off))
         builtin += await self._open_file_and_web_tools(settings, off)
         self._network = {}
         if settings.get(network_tools.SETTING) is True and not self.in_call:
@@ -1327,6 +1363,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """
         self._channel = None
         self._files = None
+        self._weather = None
         self._web = None
         self._network = {}
         self._disabled_tools = frozenset()

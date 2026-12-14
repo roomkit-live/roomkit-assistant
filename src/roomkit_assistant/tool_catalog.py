@@ -33,6 +33,12 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("get_roomkit_info", "Information", "About roomkit", "What roomkit is."),
     ToolEntry("end_conversation", "Conversation", "Hang up", "End the conversation."),
     ToolEntry(
+        "show_card",
+        "Conversation",
+        "Assistant cards",
+        "Show music, timers, forecasts and other results on the full-screen home.",
+    ),
+    ToolEntry(
         "start_conversation_task",
         "Conversation",
         "Continue after Live",
@@ -88,6 +94,8 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("media_control", "Desktop", "Media keys", "Play, pause, next, previous."),
     ToolEntry("timer_start", "Desktop", "Start a timer", "Ring after a while."),
     ToolEntry("timer_list", "Desktop", "List timers", "The timers running."),
+    ToolEntry("timer_pause", "Desktop", "Pause a timer", "Keep the remaining time."),
+    ToolEntry("timer_resume", "Desktop", "Resume a timer", "Continue a paused countdown."),
     ToolEntry("timer_cancel", "Desktop", "Cancel a timer", "Stop a timer."),
     ToolEntry("app_list", "Desktop", "List applications", "The installed applications."),
     ToolEntry("app_open", "Desktop", "Open", "Open an application or a web page."),
@@ -126,6 +134,9 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Phone",
         "Blind transfer",
         "Transfer without consultation. Requires SIP REFER.",
+    ),
+    ToolEntry(
+        "get_weather", "Weather", "Weather and forecasts", "Current conditions and local forecasts"
     ),
     ToolEntry("web_search", "Web", "Search the web", "Look something up on the web."),
     ToolEntry("web_fetch", "Web", "Read web pages", "A page's text, from its address."),

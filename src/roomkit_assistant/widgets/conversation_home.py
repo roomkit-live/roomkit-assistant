@@ -11,7 +11,11 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme, themed_style
-from roomkit_assistant.widgets.buttons import ConversationMenuButton, KeyboardButton
+from roomkit_assistant.widgets.buttons import (
+    AssistantModeButton,
+    ConversationMenuButton,
+    KeyboardButton,
+)
 
 
 class ConversationSurface(QWidget):
@@ -96,6 +100,8 @@ class ConversationHeader(QWidget):
         self._details.clicked.connect(self.details_requested.emit)
         self._details.hide()
         layout.addWidget(self._details)
+        self.assistant = AssistantModeButton()
+        layout.addWidget(self.assistant)
 
         bind_theme(self, self._refresh_icon)
 
@@ -106,7 +112,7 @@ class ConversationHeader(QWidget):
         self._details.setVisible(available)
 
     def set_conversation(self, title: str) -> None:
-        self._title.setText(self._title.fontMetrics().elidedText(title, Qt.ElideRight, 310))
+        self._title.setText(self._title.fontMetrics().elidedText(title, Qt.ElideRight, 242))
         self._title.setToolTip(title)
 
 

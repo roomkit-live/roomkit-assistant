@@ -131,15 +131,17 @@ class ACPPermissions(QStackedWidget):
         self.setStyleSheet("ACPPermissions { background: transparent; }")
         self.hide()
 
-    def for_task(self, task_id: str) -> _PermissionCard | None:
+    def pending(self) -> list[_PermissionCard]:
+        pending = []
         for index in range(self.count()):
             card = self.widget(index)
-            if (
-                isinstance(card, _PermissionCard)
-                and card.request.task
-                and card.request.task.id == task_id
-                and not card.request.future.done()
-            ):
+            if isinstance(card, _PermissionCard) and not card.request.future.done():
+                pending.append(card)
+        return pending
+
+    def for_task(self, task_id: str) -> _PermissionCard | None:
+        for card in self.pending():
+            if card.request.task and card.request.task.id == task_id:
                 return card
         return None
 

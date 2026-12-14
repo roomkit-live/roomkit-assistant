@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout
 
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
@@ -31,6 +31,7 @@ from roomkit_assistant.update_check import update_service
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
 from roomkit_assistant.widgets.agent_activity import AgentActivity, AgentActivityButton
 from roomkit_assistant.widgets.agent_result import SummaryIndicator
+from roomkit_assistant.widgets.assistant_mode import AssistantMode
 from roomkit_assistant.widgets.automations import Automations
 from roomkit_assistant.widgets.chat_view import ChatView
 from roomkit_assistant.widgets.composer_dictation import ComposerDictation
@@ -77,9 +78,8 @@ class MainWindow(QMainWindow):
         self._call_poll.timeout.connect(self._call_relay.poll)
         self._call_poll.start()
 
-        self._surface = ConversationSurface()
+        self._surface = ConversationSurface(self)
         central = self._surface
-        self.setCentralWidget(central)
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -220,6 +220,8 @@ class MainWindow(QMainWindow):
         # MCP App state
         self._active_app_widgets: dict[str, MCPAppWidget] = {}  # invocation ID → widget
         self._dictation = ComposerDictation(self)
+        self.assistant_mode = AssistantMode(self)
+        self.setCentralWidget(self.assistant_mode)
 
     def toggle_session(self) -> None:
         """Toggle the voice session on/off (used by global hotkey)."""
@@ -890,10 +892,22 @@ class MainWindow(QMainWindow):
             and self._engine.state != EngineState.STOPPING
         ):
             self._request_task.cancel()
+        await self.assistant_mode.shutdown()
         await self.event_sources.stop()
         await self._engine.shutdown()
         self._history.save()  # the last words of the session that just ended
         self._history.close()
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange and hasattr(self, "assistant_mode"):
+            self.assistant_mode.window_state_changed()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self.isFullScreen() and event.key() == Qt.Key_Escape:
+            self.assistant_mode.escape()
+            return
+        super().keyPressEvent(event)
 
     def showEvent(self, event) -> None:  # noqa: N802
         # Closing the window leaves the app in the tray, which shows it again.

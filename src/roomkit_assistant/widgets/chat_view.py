@@ -93,6 +93,7 @@ class ChatView(QScrollArea):
 
     # A plain click on the name of a voice the STT tells apart ("Speaker B").
     speaker_clicked = Signal(str)
+    spoken_caption = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -122,6 +123,7 @@ class ChatView(QScrollArea):
         # finalize keeps revealing after _reply is released, and
         # a barge-in must be able to snap that reveal short.
         self._last_assistant_bubble: ChatBubble | None = None
+        self._caption_source: ChatBubble | None = None
         # A spoken reply's text comes whole each time (all its words so far,
         # then its final); a tool row or a notice inside it closes its entry,
         # and the next entry shows only the words after what that one did.
@@ -256,6 +258,7 @@ class ChatView(QScrollArea):
         final while its words are still revealing.  A reply fully shown is
         left as it is.
         """
+        self._caption_source = None
         reply = self._reply or self._reply_tail or self._last_assistant_bubble
         self._reply = self._reply_tail = None
         self._end_reply()
@@ -267,6 +270,7 @@ class ChatView(QScrollArea):
         full-duplex voice (GPT-Live) handles alone: nothing is cut, but the
         reply's entry ends here, marked, and its next words open an entry
         after the user's.  The reply's text goes on whole (_unshown)."""
+        self._caption_source = None
         reply = self._reply or self._reply_tail
         self._reply = self._reply_tail = None
         if reply is None:
@@ -290,6 +294,8 @@ class ChatView(QScrollArea):
             reply = ChatBubble("", role="assistant", speaker_name=speaker_name, spoken=True)
             self._insert_bubble(reply)
             self._reply = self._last_assistant_bubble = reply
+            self._caption_source = reply
+            reply.spoken_caption.connect(self._caption)
             reply.start_streaming(text)
             reply.streaming_tick.connect(self._scroll_to_bottom)
         else:
@@ -300,6 +306,11 @@ class ChatView(QScrollArea):
             reply.finalize()
             self._reply = None
             self._end_reply()
+
+    def _caption(self, words: str) -> None:
+        # A previous bubble can still be finishing its reveal below a tool call.
+        if self.sender() is self._caption_source:
+            self.spoken_caption.emit(words)
 
     def _unshown(self, text: str) -> str:
         """*text*, a spoken reply's words so far, less those the entries closed
@@ -357,6 +368,10 @@ class ChatView(QScrollArea):
 
     def _add_turn_text(self, text: str, role: str, is_final: bool, speaker_name: str) -> None:
         turn = self._current_bubble
+        if turn is None and self._reply is None and self._reply_tail is None:
+            # Drop leftover words when a new question starts. A late final
+            # for an existing question can still arrive during its answer.
+            self._caption_source = None
         if turn is not None and turn.role == role:
             turn.set_text(text)
             # Update speaker label when diarization catches up mid-utterance
@@ -575,6 +590,7 @@ class ChatView(QScrollArea):
 
     def end_session(self) -> None:
         """Keep displayed results, disconnect app actions and settle pending rows."""
+        self._caption_source = None
         self.set_text_pending(False)
         self._finalize_current_bubble()
         self._end_reply()
@@ -641,6 +657,7 @@ class ChatView(QScrollArea):
         self._insert_status_row(self._make_status_label(message, "ACCENT_RED"))
 
     def _clear_rows(self) -> None:
+        self._caption_source = None
         self.set_text_pending(False)
         self._empty_state.hide()
         self._live_empty.hide()

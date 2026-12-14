@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from roomkit_assistant.cards.timer.tools import ACTIONS as TIMER_ACTIONS
 from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES
 from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
@@ -49,6 +50,8 @@ DEFAULT_TOOL_SEARCH_WINDOW_PCT = 10
 SESSION_TOOLS = frozenset(
     {
         "end_conversation",
+        "show_card",
+        "get_weather",
         "set_attitude",
         "list_attitudes",
         "name_speaker",
@@ -58,6 +61,7 @@ SESSION_TOOLS = frozenset(
         "task_progress",
         "steer_task",
         *DESKTOP_TOOL_NAMES,
+        *TIMER_ACTIONS,
         *FILE_CHANGE_TOOL_NAMES,
         *NETWORK_TOOL_NAMES,
         *PHONE_TOOLS,
@@ -204,6 +208,9 @@ def reachable_mcp_tools(
     taken = {t["name"] for t in (*builtin, *cli)}
     taken.add("get_desktop_context")  # reserved even when sharing is off
     taken.add("steer_task")
+    taken.add("show_card")
+    taken.add("get_weather")
+    taken.update(TIMER_ACTIONS)
     taken.add("start_conversation_task")
     taken.update(NETWORK_TOOL_NAMES)
     taken.update(PHONE_TOOLS)

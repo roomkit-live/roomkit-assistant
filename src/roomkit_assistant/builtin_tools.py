@@ -6,9 +6,14 @@ import datetime
 import json
 import logging
 
+from roomkit_assistant.cards.timer.tools import TOOLS as TIMER_TOOLS
+from roomkit_assistant.cards.tools import SHOW_CARD_TOOL
+
 logger = logging.getLogger(__name__)
 
 BUILTIN_TOOLS: list[dict] = [
+    SHOW_CARD_TOOL,
+    *TIMER_TOOLS,
     {
         "type": "function",
         "name": "get_current_date",

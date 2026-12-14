@@ -32,6 +32,30 @@ class KeyboardButton(QPushButton):
         self.update()
 
 
+class AssistantModeButton(KeyboardButton):
+    """Open the assistant home from the conversation or the Live bar."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedSize(40, 40)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setIconSize(QSize(20, 20))
+        self.setAccessibleName("Assistant mode")
+        self.setToolTip("Full-screen assistant (F11)")
+        bind_theme(self, self._render_theme)
+
+    def _render_theme(self) -> None:
+        c = colors()
+        self.setIcon(svg_icon("expand", c["TEXT_SECONDARY"], 20))
+        self.setStyleSheet(
+            "QPushButton { background: transparent; border: 1px solid transparent;"
+            " border-radius: 12px; padding: 0; }"
+            f"QPushButton:hover {{ background: {c['BG_SECONDARY']}; }}"
+            'QPushButton[keyboardFocus="true"] {'
+            f" border-color: {c['ACCENT_BRAND']}; }}"
+        )
+
+
 class ConversationMenuButton(KeyboardButton):
     """The same sidebar shortcut on the welcome screen and during a session."""
 

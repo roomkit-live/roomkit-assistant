@@ -154,6 +154,20 @@ class TaskProgress:
             "more_tasks": len(matches) > 10,
         }
 
+    def display_updates(self, live_room: str | None, since: float) -> dict[str, dict]:
+        """Enrich Activity rows and include spoken work only for this Live session."""
+        now = time.monotonic()
+        updates = {
+            item.id: item.snapshot(now)
+            for item in self._active.values()
+            if item.kind != "background"
+        }
+        if live_room:
+            for item in (*self._active.values(), *self._recent):
+                if item.kind == "background" and item.room == live_room and item.started >= since:
+                    updates[item.id] = item.snapshot(now)
+        return updates
+
     def forget(self, room: str | None = None) -> None:
         if room is None:
             self._recent.clear()

@@ -370,7 +370,7 @@ enrolled with this model) it answers no one, and the chat says why.
   first time), name the
   window in front, read the selected text, read or write
   the clipboard and paste where the user types, set the volume and press the media keys,
-  start, list and cancel timers (a notification when one ends), list and open
+  start, list, pause, resume and cancel timers (a notification when one ends), list and open
   applications or a web page. Not given to background tasks. (`desktop_tools.py`)
 - **File tools** (roomkit-tools): list a folder, read a text file or a PDF, in the folders
   Settings → Integrations → Tools names (Downloads, Desktop and Documents by default);
@@ -897,6 +897,132 @@ on Windows the command is copied to run once the app has quit (its files stay lo
 while it runs).
 
 ### UI
+
+**Assistant mode** opens from the expand button on the compact header or the Live
+bar, or with **F11**. The full-screen clock uses local time and the system locale
+for the date. Click the sun or moon to switch landscapes. Opening the view leaves
+the microphone and wake word settings unchanged.
+
+The center button controls Live. Hover over the microphone to check its status.
+A white dot indicates standby, green indicates the wake listener or a live
+microphone, and orange indicates muted input. The wake phrase appears in the
+tooltip while the listener is active. In a session the microphone button controls
+input to the assistant. For call controls, open **Chat**. During desktop context
+sharing, the **Stop sharing** shortcut replaces **Session**.
+
+During Live, the clock moves to the top as your words appear. An animated
+indicator shows when RoomKit is thinking or using a tool. The spoken reply
+appears word by word at the same pace as **Chat**. Timing depends on the voice
+provider. Interrupting a reply clears its captions so you can see your next
+question. Captions clear after five seconds of inactivity following a
+reply. Open **Chat** to read the full exchange. Text-only sessions stay in Chat.
+
+When work starts the clock shrinks to make room for task cards. Drag a card,
+scroll on the trackpad, click a neighboring card or use the left and right arrows.
+Cards show task instructions, reported progress and short previews of results.
+Live captions fit above the cards. On a shared display, tap the clock to hide
+captions, shortcuts and card previews. You can still see a count of active tasks
+or pending approvals. Tap again to restore the view.
+
+- Select the main card to open that task in **Activity**. **Stop** cancels an
+  individual written task. Project tasks show **Review** when the agent needs a
+  decision. Inspect the action in the side panel and choose **Allow once** or **Deny**.
+- **Live only** cards open the current chat. These tasks end with Live and
+  their cards leave the screen when you hang up.
+- Finished cards disappear after 30 seconds. **Hide** removes one immediately.
+  Both keep the task in **Activity** if it was listed there. The large clock
+  returns once the last card and any Live captions have cleared.
+
+Ask “Show the music card” or use a media command in the conversation. The
+assistant can use `show_card` to display details from any music service, including
+an MCP tool. Starting a particular track still requires a player integration.
+One card follows the track through changes and stays after Live ends. Select
+the card to reach previous, play/pause and next. **×** hides it without changing
+playback. Ask for the card again to restore it.
+
+On macOS the visible card checks running Spotify and Music players. macOS may
+ask for Automation access. When a player supplies a track, the buttons target
+that player directly. Otherwise they send system media keys to the active
+player. Other services need a fresh update from the assistant for external
+track changes. Progress appears when both position and duration are known.
+Artwork comes from Music or supported HTTPS cover hosts. A record illustration
+takes its place when unavailable.
+
+In **Settings → Integrations → Tools**, **Conversation → Assistant cards**
+controls card creation. **Desktop → Media keys** controls the playback buttons
+and local player checks.
+
+Ask “Set a five-minute timer for tea.” Each timer managed by RoomKit has its
+own card with the label, original duration and remaining time. Swipe to a
+timer to use **Pause**, **Resume** or **Cancel**. The same actions work by
+voice. If several timers exist, name the one you want. Pausing cancels the
+desktop alarm and saves the seconds remaining. Resuming sets a new alarm
+for that duration. The card keeps the same ID throughout.
+
+Timers work after Live ends and while the clock hides the cards. Keep the
+app open. The desktop sends the alert at zero. Choose **Dismiss** to remove
+the finished card or wait 30 seconds. External Clock app timers stay in
+Clock. The timer switches under **Integrations → Tools → Desktop** also
+govern the card controls. Pausing requires the ability to cancel and restart.
+
+The conversation opens as a side panel with the same draft, attachments, session
+and permissions. Click outside the panel to return home. **Esc** steps back and
+exits full screen from home. **F11** exits directly.
+
+### Direct weather forecasts
+
+Open **Settings → Integrations → Tools → Weather**. Select Open-Meteo
+(the default, no key) or OpenWeatherMap (API key required). With the
+[weather-enabled build](../README.md#direct-weather-forecasts), the assistant
+uses `get_weather` independently of web search in personal Live and Chat
+sessions. It is unavailable in joined calls and background tasks.
+
+The selected service receives the requested city or the optional default
+city. The tool does not read your device location. The app keeps the key
+in the same secret store as your other integrations. Missing credentials
+leave OpenWeatherMap unavailable until you configure a key.
+
+A successful lookup supplies the card directly. Ask “What about tomorrow?”
+to reuse the city. The source, local time or forecast date, temperatures
+in Celsius and available hourly and daily forecasts appear on the card.
+The tool caches each city and language for ten minutes within a session.
+Turning off **Assistant cards** still allows a spoken or written forecast.
+
+### Temporary assistant cards
+
+Ask for the information you want in Live or Chat. The model decides when to
+use `show_card`. You can also ask explicitly to see the card. A follow-up
+refreshes the same slot and restarts its lifetime. Tap **×** to remove it.
+A swipe changes cards even when it starts on a button. The small arrows
+inside a card change pages. A tap on a side card brings it to the centre.
+
+| Card | How to use it | Lifetime |
+| --- | --- | --- |
+| Weather | Ask about a place and a time. Page through hourly and daily forecasts when the source provides them. | 3 min |
+| World clock | Ask for the time in another city. The computer calculates the local time and date from the time zone. | 3 min |
+| Answer | Keep a conversion, calculation or short translation in view. | 2 min |
+| Search | Tap a headline for the summary and again to return. | 3 min |
+| Agenda and reminders | Tap an event or reminder for details. | Up to 3 min |
+| Home | Check the latest reported state of devices in a room. Tap a row for details. | Up to 90 s |
+| Route | See the origin, destination and estimated travel time. | Up to 3 min |
+| Checklist | Check and uncheck items locally. A refresh of the same list preserves checks on matching items. | 30 min |
+| Recipe | Use the arrows to follow one instruction at a time. | 30 min |
+| Generated images | Browse the last drawing result. Tap to open the viewer and save an image. | Up to 3 min |
+
+Page changes, row taps and check marks restart the countdown. Personal cards
+for schedules, reminders, devices, routes and generated images also clear when
+the session ends. The clock hides the whole carousel. Expiration continues in
+compact mode. Dismissing a preview leaves its original conversation intact.
+Photos from the camera stay in Chat.
+
+Routes and web results depend on the available search tools or
+connected services. For personal schedules, reminders and smart devices,
+connect the relevant integration or provide the details yourself. The cards
+display the returned information. Refresh by asking again. Creating a reminder
+or operating a device requires a separate, enabled tool. Checklist ticks and
+recipe progress are local and disappear when their card closes.
+
+### Compact chat
 
 Compact chat window (420 px wide, height resizable): the user's turns in a subtle bubble, the assistant's
 text typeset in the column and rolling out with its voice, cut back to what had been said

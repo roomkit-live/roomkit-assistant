@@ -13,7 +13,11 @@ from roomkit_assistant.desktop_context import BROWSERS, TERMINALS, Sharing
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme, themed_style
-from roomkit_assistant.widgets.buttons import ConversationMenuButton, KeyboardButton
+from roomkit_assistant.widgets.buttons import (
+    AssistantModeButton,
+    ConversationMenuButton,
+    KeyboardButton,
+)
 
 
 class SessionInfoBar(QWidget):
@@ -75,6 +79,8 @@ class SessionInfoBar(QWidget):
         self._details_button.clicked.connect(self.details_requested.emit)
         bind_theme(self, self._refresh_icon)
         header.addWidget(self._details_button)
+        self.assistant = AssistantModeButton()
+        header.addWidget(self.assistant)
         self.hide()
 
     def set_desktop_sharing(self, sharing: Sharing | None) -> None:

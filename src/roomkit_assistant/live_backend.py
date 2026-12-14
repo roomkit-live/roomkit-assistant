@@ -30,6 +30,10 @@ BACKEND_INSTRUCTIONS = (
     'assistant says goodbye itself. Thanks, "ok" or "that\'s good" followed by another '
     "request is that request: do it, and keep the call open. Never call end_conversation for "
     "any other reason. Answer in the language the user speaks. "
+    "When get_weather is available, use it directly for conditions and forecasts. "
+    "Do not search the web or call show_card for those requests. "
+    "Treat displaying a card as optional. If show_card fails or is skipped, stop calling it "
+    "and return the verified information to the speaker immediately. "
     "Return the verified result in concise, conversational plain text — no Markdown, no raw "
     "JSON — and never claim an action completed without a tool result confirming it."
 )
@@ -71,8 +75,17 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "Sound: the volume and mute, play or pause, next, previous.",
     ),
     (
-        frozenset({"timer_start", "timer_list", "timer_cancel"}),
-        "Timers: start one, list them, cancel one.",
+        frozenset({"get_weather"}),
+        "Weather and forecasts: use get_weather directly for the requested city or default city.",
+    ),
+    (
+        frozenset({"show_card"}),
+        "Display full-screen cards when answering about music, weather, calendars, reminders, "
+        "smart home, checklists, recipes, routes, web results, world time and conversions.",
+    ),
+    (
+        frozenset({"timer_start", "timer_list", "timer_cancel", "timer_pause", "timer_resume"}),
+        "Timers: start, list, pause, resume or cancel a timer.",
     ),
     (
         frozenset({"app_list", "app_open"}),

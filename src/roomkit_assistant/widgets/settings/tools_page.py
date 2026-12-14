@@ -31,8 +31,10 @@ from roomkit_assistant.widgets.settings.controls import (
 )
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
 from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
+from roomkit_assistant.widgets.settings.weather_section import WeatherSettings
 
 _GROUP_HINTS = {
+    "Weather": "The selected service receives the requested city. No device location is read.",
     "Phone": "Requires SIP. Unavailable in joined calls and background tasks.",
     "Information": "",
     "Conversation": "Hanging up, the assistant's manner and the names of the voices it hears.",
@@ -98,6 +100,8 @@ class ToolsPage(QWidget):
                 layout.addWidget(self.desktop_context)
             elif group == "Files":
                 layout.addWidget(self._folders_section(settings))
+            elif group == "Weather":
+                self.weather = WeatherSettings(section, settings, self.toggles["get_weather"])
             elif group == "Web":
                 self._add_search_rows(section, settings)
 
@@ -196,6 +200,7 @@ class ToolsPage(QWidget):
             ),
             **self.desktop_context.get_settings(),
             **self.phone.get_settings(),
+            **self.weather.get_settings(),
             network_tools.SETTING: self.network_access.isChecked(),
             web_tools.PROVIDER_SETTING: self.search_provider.currentData() or "exa",
             web_tools.MODEL_SETTING: self.search_model.text().strip(),

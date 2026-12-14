@@ -17,7 +17,11 @@ from uuid import uuid4
 from roomkit_assistant import desktop_context, network_tools, phone_tools
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.builtin_tools import handle_builtin_tool
+from roomkit_assistant.cards.gallery.model import Gallery
+from roomkit_assistant.cards.timer import tools as timer_tools
+from roomkit_assistant.cards.tools import parse_card, skipped_card
 from roomkit_assistant.cleanup import cleanup_stale_fds
+from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.task_progress import TaskProgress
 from roomkit_assistant.task_steering import steer_task
 from roomkit_assistant.tool_catalog import disabled_tools
@@ -27,9 +31,11 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from roomkit_assistant.acp_agents import ACPAgents
+    from roomkit_assistant.cards.timer.service import TimerService
     from roomkit_assistant.cli_tools import CliToolManager
     from roomkit_assistant.mcp_manager import MCPManager
     from roomkit_assistant.voice_tasks import VoiceTaskTool
+    from roomkit_assistant.weather_tools import WeatherTools
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +100,9 @@ class ToolMixin:
     _acp: ACPAgents | None
     _task_progress: TaskProgress
     voice_task_tool: VoiceTaskTool
+    timers: TimerService
+    _failed_card: str | None
+    _weather: WeatherTools | None
     _ai_channel: Any
     _channel: Any
     _session: Any
@@ -208,13 +217,29 @@ class ToolMixin:
             if origin is not None and origin.tool_call_id
             else ""
         )
+        recorded = arguments
+        if name == "telephony_send_dtmf":
+            recorded = {"digits": "[redacted]"}
+        elif name == "show_card":
+            kind = arguments.get("type")
+            if (
+                self._failed_card is not None
+                and kind == self._failed_card
+                and self._cards_allowed()
+            ):
+                # A hosted backend can keep sending variants of a rejected card
+                # in one answer. Only report the first failure in Chat. Let a
+                # corrected payload through immediately, even in the same turn.
+                try:
+                    parse_card(arguments)
+                except ValueError:
+                    return skipped_card()
+            # Avoid duplicating personal schedules and device data in saved tool rows.
+            recorded = {"type": kind}
         call = ToolCall(
             id=uuid4().hex,
             name=name,
-            arguments_json=json.dumps(
-                {"digits": "[redacted]"} if name == "telephony_send_dtmf" else arguments,
-                ensure_ascii=False,
-            ),
+            arguments_json=json.dumps(recorded, ensure_ascii=False),
             resource_uri=app_info["uri"] if app_info else "",
             server_name=app_info["server"] if app_info else "",
             intent=intent,
@@ -253,6 +278,8 @@ class ToolMixin:
                 text = '{"status": "Local network checked"}'
             if name == "task_progress" and not failed:
                 text = '{"status": "Task progress checked"}'
+            if name == "media_control" and not failed and self._cards_allowed():
+                self._safe_emit(self.media_key_sent, arguments["action"])  # type: ignore[attr-defined]
             self._show_tool_result(ToolResult(call.id, "failed" if failed else "completed", text))
             return output
 
@@ -294,9 +321,42 @@ class ToolMixin:
 
         return await self._call_mcp_tool(self._mcp, name, arguments)
 
+    def _cards_allowed(self) -> bool:
+        return self._private_session_tool("show_card")
+
+    def _private_session_tool(self, name: str) -> bool:
+        from roomkit.tools.context import current_tool_room_id
+
+        room = current_tool_room_id()
+        return (
+            self._state == EngineState.ACTIVE
+            and not self.in_call
+            and (not room or room == self._room_id)
+            and name not in self._disabled_tools
+        )
+
     async def _handle_engine_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutput | None:
         """The built-ins that need the engine's state; None for any other tool."""
         from roomkit_assistant.desktop_tools import serves
+
+        if name == "get_weather":
+            if self._weather is None or not self._private_session_tool(name):
+                return '{"error":"Weather unavailable in this conversation"}'
+            return await self._call_roomkit_tool(self._weather.call, name, arguments)
+
+        if name == "show_card":
+            if not self._cards_allowed():
+                return skipped_card("Assistant cards unavailable in this conversation")
+            try:
+                card = parse_card(arguments)
+            except ValueError as exc:
+                kind = arguments.get("type")
+                if isinstance(kind, str):
+                    self._failed_card = kind
+                return skipped_card(str(exc))
+            self._failed_card = None
+            self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+            return json.dumps(card.result())
 
         if name == desktop_context.TOOL_NAME:
             from roomkit import get_current_voice_session
@@ -310,6 +370,10 @@ class ToolMixin:
             ):
                 return '{"error": "Desktop context unavailable"}'
             return context.snapshot()
+        if name in timer_tools.NATIVE or name in timer_tools.ACTIONS:
+            if not timer_tools.enabled(name, self._disabled_tools):
+                return '{"error": "Unknown tool"}'
+            return await self._call_roomkit_tool(self.timers.call, name, arguments)
         if serves(name):
             return await self._call_desktop_tool(name, arguments)
         if name in phone_tools.PHONE_TOOLS:
@@ -433,6 +497,9 @@ class ToolMixin:
         self._add_image_cost(drawing.usage, studio.pricing())  # type: ignore[attr-defined]
         try:
             self.images_shown.emit(drawing.images)  # type: ignore[attr-defined]
+            if drawing.images and self._cards_allowed():
+                gallery = Gallery(tuple(drawing.images))
+                self._safe_emit(self.card_requested, gallery)  # type: ignore[attr-defined]
         except RuntimeError:
             pass  # Qt may already have destroyed the engine during teardown.
         return drawing_result(drawing)

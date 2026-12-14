@@ -326,7 +326,8 @@ async def test_first_voice_request_survives_hangup_in_the_original_room(
     assert engine._kit.get_channel(task_id) is None
 
 
-async def test_stop_one_of_two_voice_tasks_from_activity_after_hangup(window, monkeypatch):
+@pytest.mark.parametrize("full_screen", [False, True])
+async def test_stop_one_of_two_voice_tasks_after_hangup(window, monkeypatch, full_screen):
     from roomkit.tools.context import tool_turn_context
 
     engine = window._engine
@@ -342,13 +343,23 @@ async def test_stop_one_of_two_voice_tasks_from_activity_after_hangup(window, mo
             ids.append(json.loads(result)["task_id"])
     await wait_for(lambda: first.started.is_set() and second.started.is_set())
     await engine.stop()
-    board.open_activity()
-    board.table.setCurrentItem(board._items[ids[0]])
-    board.stop_task.click()
+    if full_screen:
+        window._header.assistant.click()
+        deck = window.assistant_mode.home.carousel
+        assert deck.isVisible() and list(deck.cards) == ids
+        assert deck.cards[ids[0]].action.text() == "Stop"
+        deck.cards[ids[0]].action.click()
+    else:
+        board.open_activity()
+        board.table.setCurrentItem(board._items[ids[0]])
+        board.stop_task.click()
     await wait_for(lambda: board._items[ids[0]].text(2) == "Cancelled")
     assert first.closed and not second.closed
     second.release.set()
     await wait_for(lambda: board._items[ids[1]].text(2) == "Completed")
+    if full_screen:
+        assert "Cancelled" in deck.cards[ids[0]].accessibleName()
+        assert "Three decisions." in deck.cards[ids[1]].accessibleName()
     assert window._history.store.get("work").entries[-1]["text"] == "Three decisions."
     assert not engine.conversation_tasks._running
 

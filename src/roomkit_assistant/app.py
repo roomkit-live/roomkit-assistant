@@ -365,6 +365,7 @@ def _wire_wake_word(
 ):
     """Arm the wake word and keep it deaf whenever it should not listen."""
     wake = build_wake_word(window)
+    window.assistant_mode.wake = wake
     # Stand down while a session or dictation holds the conversation: left
     # armed, the listener hears the assistant's own reply and wakes on it.
     window.session_active_changed.connect(

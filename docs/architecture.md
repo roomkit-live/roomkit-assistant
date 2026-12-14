@@ -116,6 +116,70 @@ graph TB
 
 ## Data flow
 
+### Assistant cards
+
+`widgets/assistant_mode.py` connects the window and engine to each controller.
+`widgets/assistant_home.py` allocates space for the carousel beside the clock
+and captions. The shared [carousel](../src/roomkit_assistant/cards/carousel.py)
+owns placement, selection, keyboard navigation and gestures. It only depends on
+the [CardButton](../src/roomkit_assistant/cards/base.py) interface.
+
+| Package | Data source | Lifetime |
+| --- | --- | --- |
+| [task](../src/roomkit_assistant/cards/task/) | Activity, task progress and permission requests | Results leave the carousel after 30 seconds. Activity retains its own records. |
+| [music](../src/roomkit_assistant/cards/music/) | Model metadata, media keys and supported local players | One slot survives Live. Player reads stop when hidden. |
+| [timer](../src/roomkit_assistant/cards/timer/) | The engine's TimerService and structured results from the desktop tools | One slot per timer. Pausing replaces the native alarm with saved time. Resuming binds a new alarm to the original timer ID. |
+| [Temporary cards](../src/roomkit_assistant/cards/snapshots.py) | Validated tool arguments or a generated image result | One slot per kind with [individual deadlines](features.md#temporary-assistant-cards). Personal cards also clear at session end. |
+
+[WeatherTools](../src/roomkit_assistant/weather_tools.py) builds a
+`WeatherTool(backend=...)` for each private session. The model supplies
+location, language and day offset. The RoomKit adapter returns text to
+the model and structured data to the host. The [weather projection](../src/roomkit_assistant/cards/weather/reading.py)
+turns the latest result into a validated card through the same display
+signal as `show_card`. A newer request or a session change prevents an
+older result from replacing the current card.
+
+**Adding a temporary card**
+
+1. Create a package in [cards/](../src/roomkit_assistant/cards/). Put the data
+   in `model.py`. Use [Snapshot or Rows](../src/roomkit_assistant/cards/schema.py)
+   and define a stable `kind` and a short `usage` instruction. Add it to
+   [the tool model registry](../src/roomkit_assistant/cards/tools.py).
+   Providers get one flat vocabulary of supported fields. Use the same meaning
+   and wire type for shared fields. Before validating a snapshot, the parser
+   drops fields advertised only for other cards. GPT-Live can send `title`
+   alongside the weather's `location`, for example. Each model checks required
+   fields, bounds and nested records and rejects unknown keys.
+2. Put the Qt view in `view.py`. Extend [Panel](../src/roomkit_assistant/cards/panel.py)
+   for custom drawing or [RowPanel](../src/roomkit_assistant/cards/rows.py) for a
+   paged list. Set `lifetime` in seconds and `private = True` for session-only
+   data. Emit `interacted` on custom actions to extend the deadline. Register
+   the view in [VIEWS](../src/roomkit_assistant/cards/snapshots.py). The shared
+   controller handles refresh, dismissal, visibility and expiry.
+3. Cover validation in `tests/test_card_data.py` and interactions in
+   `tests/test_snapshot_cards.py`. The carousel and engine need no type branches.
+
+If a preview fails validation, the tool tells the model to answer directly
+with the verified information. During a series of malformed calls for the
+same type, Chat records one failure. A valid update still goes through
+immediately. A new utterance or session state clears the failure marker.
+
+`show_card` is a session tool. The engine checks the active conversation, call
+mode and tool settings. The model cannot supply a widget, callback, carousel key
+or image path. The [gallery](../src/roomkit_assistant/cards/gallery/) accepts
+only the assistant's image generation result. Keeping it separate from
+`images_shown` excludes camera images. A card displays a snapshot and cannot
+create events, set alerts, or control a device.
+
+**Adding a card with its own actions or lifetime**
+
+Keep its data in `model.py`, its Qt presentation in `view.py` and event handling
+in `controller.py` under its own package. Construct the
+buttons before calling `carousel.add(key, button)` so the carousel can intercept
+swipes on child controls. Keep the same key and widget across updates. Use
+`carousel.remove(key)` when the controller retires a card. Business actions that
+also work by voice belong in a service shared by the tool and controller.
+
 ### Typed conversation
 
 `text_chat.py` checks the text chat's model locally for its required settings and

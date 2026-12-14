@@ -33,6 +33,7 @@ dependencies = [
     "roomkit[acp,local-audio,webrtc-aec]>=0.122.0",
     "roomkit-devices[call,focus]==0.3.0 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "mcp>=2.2.0",
+    "pydantic>=2.10",
     "markdown-it-py[linkify]>=3.0",
     "httpx>=0.27",
     # Root certificates where the macOS build's OpenSSL has none (ca_bundle).
@@ -245,9 +246,9 @@ ignore_missing_imports = true
 module = ["sherpa_onnx"]
 ignore_missing_imports = true
 
-# The SIP extra and the preview adapter are optional in desktop installs.
+# SIP and the newer roomkit-tools adapters are optional in desktop installs.
 [[tool.mypy.overrides]]
-module = ["aiosipua", "aiortp.codecs", "roomkit_tools.roomkit_telephony"]
+module = ["aiosipua", "aiortp.codecs", "roomkit_tools.roomkit_telephony", "roomkit_tools.weather"]
 ignore_missing_imports = true
 
 # ── Pytest ────────────────────────────────────────────────────────────────

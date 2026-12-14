@@ -194,6 +194,7 @@ class ChatBubble(QFrame):
     timestamp; assistant as a bubble-less, full-column serif paragraph."""
 
     streaming_tick = Signal()
+    spoken_caption = Signal(str)
     speaker_clicked = Signal()
 
     def __init__(
@@ -470,6 +471,7 @@ class ChatBubble(QFrame):
         display = (
             re.sub(r"(?m)^ {0,3}#{1,6}(?:[ \t]+|$)", "", full_text) if self._spoken else full_text
         )
+        previous = self._stream_words
         self._stream_words = _reveal_words(display)
         if not self._stream_words:
             self._label.setText(display)
@@ -478,6 +480,9 @@ class ChatBubble(QFrame):
             # First words show immediately — the bubble must not sit empty.
             self._stream_index = 1
             self._show_revealed()
+        elif previous[: self._stream_index] != self._stream_words[: self._stream_index]:
+            # A partial may extend a syllable or correct already visible words.
+            self._show_revealed()
         if self._stream_index < len(self._stream_words) and not self._stream_timer.isActive():
             self._stream_timer.setInterval(_STREAM_WORD_MS)
             self._stream_timer.start()
@@ -485,6 +490,8 @@ class ChatBubble(QFrame):
     def _show_revealed(self) -> None:
         """The words revealed so far; their voice cues as stage directions."""
         shown = " ".join(self._stream_words[: self._stream_index])
+        if self._spoken:
+            self.spoken_caption.emit(shown)
         if any(audio_cues.cues(shown)):
             self._label.setTextFormat(Qt.RichText)
             self._label.setText(audio_cues.to_html(shown, colors()["TEXT_SECONDARY"]))

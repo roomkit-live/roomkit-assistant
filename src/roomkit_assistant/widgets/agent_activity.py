@@ -108,6 +108,7 @@ class _ActivityTab(KeyboardButton):
 class AgentActivity(SlidingPanel):
     cancel_requested = Signal(str)
     unread_changed = Signal(int)
+    tasks_changed = Signal()
 
     def __init__(
         self, parent: QWidget, approvals: ACPPermissions, link: AgentActivityButton
@@ -119,7 +120,7 @@ class AgentActivity(SlidingPanel):
         self._finished: list[str] = []
         self._unread_tasks: set[str] = set()
         self._unread_count = 0
-        self._link.clicked.connect(self._show_active)
+        self._link.clicked.connect(self.show_active)
 
         self.dismiss_all = KeyboardButton("Dismiss all")
         self.dismiss_all.setObjectName("dismissAll")
@@ -202,7 +203,7 @@ class AgentActivity(SlidingPanel):
         self.body.addWidget(self.retention)
         self.table.currentItemChanged.connect(self._selection)
         self._approvals.changed.connect(self._refresh)
-        self._approvals.task_requested.connect(self._show_task)
+        self._approvals.task_requested.connect(self.show_task)
         self._refresh()
         bind_theme(self, self._render_theme)
 
@@ -343,7 +344,7 @@ class AgentActivity(SlidingPanel):
             if self.table.currentItem() is None and (first := self.table.topLevelItem(0)):
                 self.table.setCurrentItem(first)
 
-    def _show_active(self) -> None:
+    def show_active(self) -> None:
         active = [
             item
             for item in reversed(self._items.values())
@@ -362,7 +363,11 @@ class AgentActivity(SlidingPanel):
         self._switch(True)
         self.present(self._link)
 
-    def _show_task(self, task_id: str) -> None:
+    def task_snapshot(self) -> list[ACPTask | ConversationTask]:
+        """Share the same immutable tasks, in arrival order, with the full-screen home."""
+        return [item.data(0, Qt.UserRole) for item in self._items.values()]
+
+    def show_task(self, task_id: str) -> None:
         if item := self._items.get(task_id):
             self.table.setCurrentItem(item)
             self._switch(True)
@@ -395,6 +400,7 @@ class AgentActivity(SlidingPanel):
         if len(self._finished) > _FINISHED_LIMIT:
             self._remove_tasks(self._finished[:-_FINISHED_LIMIT])
         self._link.setVisible(bool(active) and (working or len(active) > 1))
+        self.tasks_changed.emit()
         if active:
             if len(active) == 1:
                 task = active[0]

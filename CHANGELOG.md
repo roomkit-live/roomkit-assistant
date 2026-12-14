@@ -12,6 +12,12 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Assistant mode** opens with F11. Swipe between tasks and result cards,
+  follow Live captions, control music and timers, or open Chat beside the clock.
+  Tap the clock to hide personal information on a shared screen.
+- **Weather** in Integrations → Tools selects Open-Meteo or OpenWeatherMap
+  and an optional default city. Direct forecasts and automatic weather cards
+  require the roomkit-tools build described in the README.
 - In text or Live, ask the assistant to send an extra instruction to a
   running task in the same conversation. **Update a running task** works
   with RoomKit tasks and coding agents whose ACP connector supports steering.

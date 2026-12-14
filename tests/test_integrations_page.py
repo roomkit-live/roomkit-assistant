@@ -178,6 +178,7 @@ def test_departure_search_keeps_network_access_opt_in(panel, qapp, monkeypatch):
         ("MCP registry", 0, None, "mcp.discover.search"),
         ("CLI tools", 1, None, "cli.catalog.search"),
         ("network_devices", 3, None, "tools.network_access"),
+        ("OpenWeatherMap", 3, None, "tools.weather.provider"),
     ],
 )
 def test_global_search_opens_each_integration_destination(panel, qapp, query, tab, subtab, path):
@@ -224,6 +225,9 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
     group.tool_search.threshold.setValue(12)
     group.tools.toggles["web_fetch"].setChecked(False)
     group.tools.search_model.setText("gpt-web")
+    group.tools.weather.provider.setCurrentIndex(1)
+    group.tools.weather.city.setText("Montréal")
+    group.tools.weather.key.setText("test-weather-key")
     expected = group.get_settings()
     cli_field = group.cli._env_edit
     for index in (1, 0, 3, 2):
@@ -238,6 +242,8 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
         not_json = (
             "tool_search",
             "web_search",
+            "weather_",
+            "openweathermap_api_key",
             "file_tool",
             "desktop_events",
             "desktop_context",

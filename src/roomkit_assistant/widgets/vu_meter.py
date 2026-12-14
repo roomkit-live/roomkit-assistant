@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
@@ -15,6 +15,7 @@ from roomkit_assistant.theme_live import bind_theme
 class VUMeter(QWidget):
     """One quiet waveform; muting suppresses mic activity, never playback."""
 
+    level_changed = Signal(float)
     DECAY = 0.88
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -61,6 +62,7 @@ class VUMeter(QWidget):
         self._mic_level *= 0.5
         self._spk_level *= 0.5
         self._phase += 0.18
+        self.level_changed.emit(max(self._mic_display, self._spk_display))
         self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802
