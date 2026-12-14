@@ -13,6 +13,7 @@ import dataclasses
 import logging
 from typing import Any
 
+from roomkit_assistant.clock_context import register_clock_context
 from roomkit_assistant.conversation_tasks import app_task_room
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.engine_vc import LOCAL_LLMS, _model_pricing
@@ -105,6 +106,7 @@ class TextMixin:
             if provider_name != "local" or settings.get("vc_local_tools", True):
                 session.setup_acp(ai, self._room_id)
             register_tool_intents(session, self._tool_intents)  # type: ignore[attr-defined]
+            register_clock_context(session, self)
             self._ai_pricing = _model_pricing(provider)
             await start_local_llm(provider, self.loading_status.emit)  # type: ignore[attr-defined]
             channel = DesktopTextChannel(session, self._room_id, self.text_followup.emit)  # type: ignore[attr-defined]

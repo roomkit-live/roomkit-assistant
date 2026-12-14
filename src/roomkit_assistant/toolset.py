@@ -215,6 +215,7 @@ def reachable_mcp_tools(
     taken.add("manage_checklist")
     taken.add("show_card")
     taken.update({"get_agenda", "get_reminders"})
+    taken.update({"get_current_date", "get_date_info", "convert_time"})
     taken.add("get_route")
     taken.add("get_weather")
     taken.update(TIMER_ACTIONS)

@@ -988,6 +988,26 @@ in Celsius and available hourly and daily forecasts appear on the card.
 The tool caches each city and language for ten minutes within a session.
 Turning off **Assistant cards** still allows a spoken or written forecast.
 
+### World clock and date information
+
+With a clock-enabled build of `roomkit-tools`, ask for the current time in
+up to four cities at once. Each row shows the city's local date and UTC
+offset. A day change is relative to the first city, or to this computer
+when looking up one city. Live clocks keep running while the card is visible.
+
+Ask for a specific time and date to keep a conversion fixed. For example,
+14:00 in Montreal on March 10, 2026 is 19:00 in Paris. The conversion uses
+the source city's date and checks clock changes on that date. For an
+unknown place, specify the region or time zone. No web search or API key
+is required.
+
+Under **Integrations → Tools → Information**, the **Date** switch controls
+the weekday, ISO week and quarter. **World clock** controls current time
+and **Convert time** controls conversions. When both Date and World clock
+are enabled, private text and Voice Channel turns include the current
+local date, minute, zone identifier and UTC offset in the model context.
+Turn off **Assistant cards** to receive answers without a card.
+
 ### Calendar and reminders
 
 In **Integrations → Tools → Calendar and reminders**, choose a source for
@@ -1051,7 +1071,7 @@ can only show a temporary list with local check marks.
 | Card | How to use it | Lifetime |
 | --- | --- | --- |
 | Weather | Ask about a place and a time. Page through hourly and daily forecasts when the source provides them. | 3 min |
-| World clock | Ask for the time in another city. The computer calculates the local time and date from the time zone. | 3 min |
+| World clock | Compare clocks in up to four cities, convert a specific time or inspect a calendar date. | 3 min |
 | Answer | Keep a conversion, calculation or short translation in view. | 2 min |
 | Search | Tap a headline for the summary and again to return. | 3 min |
 | Agenda and reminders | Tap an event or reminder for details. | Up to 3 min |

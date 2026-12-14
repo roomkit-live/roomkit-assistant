@@ -18,6 +18,7 @@ from typing import Any
 from roomkit_assistant.agent_hooks import register_agent_hooks
 from roomkit_assistant.audio_tags import audio_tags_note
 from roomkit_assistant.call_mode import build_call_backend, call_notice
+from roomkit_assistant.clock_context import register_clock_context
 from roomkit_assistant.engine_audio import (
     DSP_THREADS,
     VC_INPUT_SAMPLE_RATE,
@@ -480,6 +481,7 @@ class VoiceChannelMixin:
             ),
         )
         register_tool_intents(session, self._tool_intents)
+        register_clock_context(session, self)
         register_agent_hooks(session, self)
         if llm_provider_name == "local":
             register_local_tool_hint(session, self.error_occurred.emit)  # type: ignore[attr-defined]

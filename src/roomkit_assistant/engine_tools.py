@@ -27,6 +27,8 @@ from roomkit_assistant.cards.tools import CONTROL_ACTIONS, CardCommand, parse_ca
 from roomkit_assistant.checklist_tools import ACTIONS as CHECKLIST_ACTIONS
 from roomkit_assistant.checklist_tools import ChecklistTools
 from roomkit_assistant.cleanup import cleanup_stale_fds
+from roomkit_assistant.clock_tools import NAMES as CLOCK_NAMES
+from roomkit_assistant.clock_tools import ClockTools
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.task_progress import TaskProgress
 from roomkit_assistant.task_steering import steer_task
@@ -111,6 +113,7 @@ class ToolMixin:
     _failed_card: str | None
     card_control: Callable[[CardCommand], dict] | None = None
     _event_started: bool
+    _clocks: ClockTools | None = None
     _agenda: dict[str, AgendaService]
     _routes: RouteTools | None
     _weather: WeatherTools | None
@@ -369,6 +372,11 @@ class ToolMixin:
 
         return await self._call_mcp_tool(self._mcp, name, arguments)
 
+    def _setup_clocks(self, builtin: list[dict], off: frozenset[str]) -> None:
+        self._clocks = ClockTools.create()
+        if self._clocks is not None:
+            self._clocks.install(builtin, off, cards=not self.in_call and "show_card" not in off)
+
     def _setup_agenda(self, settings: dict, builtin: list[dict], off: frozenset[str]) -> None:
         self._agenda = {}
         if self.in_call or self._event_started:
@@ -455,6 +463,17 @@ class ToolMixin:
             if self._checklist is None or not self._private_session_tool(name):
                 return '{"error":"Checklist unavailable in this conversation"}'
             return await self._call_roomkit_tool(self._checklist.call, name, arguments)
+
+        if name in CLOCK_NAMES and self._clocks is not None:
+            clocks = self._clocks
+            if not clocks.enabled(name, self._disabled_tools):
+                return '{"error":"Unknown tool"}'
+
+            def display(card: Snapshot) -> None:
+                if self._clocks is clocks and self._cards_allowed():
+                    self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+
+            return await clocks.call(name, arguments, display if self._cards_allowed() else None)
 
         if name in AGENDA_SETTINGS:
             service = self._agenda.get(name)

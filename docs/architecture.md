@@ -131,6 +131,17 @@ the [CardButton](../src/roomkit_assistant/cards/base.py) interface.
 | [timer](../src/roomkit_assistant/cards/timer/) | The engine's TimerService and structured results from the desktop tools | One slot per timer. Pausing replaces the native alarm with saved time. Resuming binds a new alarm to the original timer ID. |
 | [Temporary cards](../src/roomkit_assistant/cards/snapshots.py) | Validated tool arguments or a generated image result | One slot per kind with [individual deadlines](features.md#temporary-assistant-cards). Personal cards also clear at session end. |
 
+[ClockTools](../src/roomkit_assistant/clock_tools.py) shares a host clock
+across three RoomKit adapters. The Date switch controls `get_date_info`
+and the legacy `get_current_date` alias. Older packages keep the original
+local date and time tools. The [clock card](../src/roomkit_assistant/cards/world_clock/reading.py)
+uses one Qt instant per refresh for live comparisons and keeps converted
+wall times fixed. All modes use the same carousel slot. The model can
+still request a manual single clock with a validated time zone.
+[Clock context](../src/roomkit_assistant/clock_context.py) refreshes the
+current minute in the active room's turn notes for text and Voice Channel.
+Realtime voice uses the clock tools on demand.
+
 [AgendaService](../src/roomkit_assistant/agenda_tools.py) binds each of
 `get_agenda` and `get_reminders` to its own configured provider. The session
 only advertises connected sources in private, user-started conversations.

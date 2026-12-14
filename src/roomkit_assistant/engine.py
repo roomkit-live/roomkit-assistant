@@ -1048,6 +1048,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
         self._setup_checklist(builtin, off)
+        self._setup_clocks(builtin, off)
         self._setup_agenda(settings, builtin, off)
         self._routes = None
         if "get_route" not in off and not self.in_call:
@@ -1382,6 +1383,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         the user explicitly ends the session.
         """
         self._channel = None
+        self._clocks = None
         self._files = None
         self._agenda = {}
         self._routes = None

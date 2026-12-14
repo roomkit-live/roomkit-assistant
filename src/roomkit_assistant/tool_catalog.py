@@ -28,8 +28,13 @@ class ToolEntry:
 
 # In the order the tab shows them.
 CATALOG: tuple[ToolEntry, ...] = (
-    ToolEntry("get_current_date", "Information", "Date", "Today's date."),
-    ToolEntry("get_current_time", "Information", "Time", "The time now."),
+    ToolEntry(
+        "get_current_date", "Information", "Date", "Weekday, ISO week and quarter (get_date_info)"
+    ),
+    ToolEntry("get_current_time", "Information", "World clock", "Local time or up to four cities"),
+    ToolEntry(
+        "convert_time", "Information", "Convert time", "Compare a specific time between zones"
+    ),
     ToolEntry("get_roomkit_info", "Information", "About roomkit", "What roomkit is."),
     ToolEntry("end_conversation", "Conversation", "Hang up", "End the conversation."),
     ToolEntry(
@@ -163,7 +168,7 @@ _GROUP_OF = {entry.name: entry.group for entry in CATALOG}
 
 def group_of(name: str) -> str:
     """The group *name* is listed under, "" for a tool not the app's own."""
-    return _GROUP_OF.get(name, "")
+    return _GROUP_OF.get("get_current_date" if name == "get_date_info" else name, "")
 
 
 def disabled_tools(settings: dict[str, Any]) -> frozenset[str]:

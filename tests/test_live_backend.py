@@ -64,6 +64,8 @@ def test_every_builtin_has_its_words():
         "manage_checklist",
         "get_agenda",
         "get_reminders",
+        "convert_time",
+        "get_date_info",
         "get_route",
         "get_weather",
         *DESKTOP_TOOL_NAMES,
