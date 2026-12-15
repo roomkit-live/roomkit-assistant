@@ -99,10 +99,10 @@ def test_explicit_selection_is_independent_of_general_mcp(qtbot):
     assert selected[PROVIDER] == "hubitat" and selected[SERVER] == HUB["id"]
     assert "mcp_servers" not in selected
     page.toggles[NAME].click()
-    assert not menu.isEnabled()
+    assert menu.isEnabled() and not page.home.control.isChecked()
     page.toggles[NAME].click()
     menu.setCurrentIndex(0)
-    assert page.home.get_settings() == {PROVIDER: "", SERVER: ""}
+    assert page.home.get_settings() == {PROVIDER: "", SERVER: "", "home_control_grant": ""}
 
 
 def test_invalid_or_ambiguous_servers_are_unavailable():
@@ -228,7 +228,7 @@ def test_incomplete_home_connection_guidance_is_private(qtbot):
         assert not page.home.warning.isHidden()
         assert HomeService.create(settings) is None
         prompt = engine._compose_session_prompt(settings)
-        assert "Smart home → Read-only connection" in prompt
+        assert "Smart home → Connection" in prompt
         assert HUB["url"] not in prompt and HUB["name"] not in prompt
         page.toggles[NAME].click()
         assert page.home.warning.isHidden()
@@ -238,9 +238,9 @@ def test_incomplete_home_connection_guidance_is_private(qtbot):
         {**incomplete, "join_call": True},
         {**incomplete, "disabled_tools": json.dumps([NAME])},
     ):
-        assert "Smart home → Read-only connection" not in engine._compose_session_prompt(settings)
+        assert "Smart home → Connection" not in engine._compose_session_prompt(settings)
     engine._event_started = True
-    assert "Smart home → Read-only connection" not in engine._compose_session_prompt(incomplete)
+    assert "Smart home → Connection" not in engine._compose_session_prompt(incomplete)
 
 
 def test_saved_read_only_connection_survives_settings_reopen(qtbot):

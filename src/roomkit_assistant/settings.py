@@ -170,6 +170,7 @@ _DEFAULTS = {
     "calendar_provider": "",
     "home_provider": "",
     "home_mcp_server_id": "",
+    "home_control_grant": "",
     "reminders_provider": "",
     "route_provider": "osrm",
     "graphhopper_api_key": "",

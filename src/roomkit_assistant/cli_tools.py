@@ -50,6 +50,7 @@ _BUILTIN_NAMES = frozenset(t["name"] for t in BUILTIN_TOOLS) | frozenset(
         "convert_time",
         "manage_recipe",
         "get_home_status",
+        "control_home_device",
     )
 )
 

@@ -36,7 +36,9 @@ from roomkit_assistant.cleanup import cleanup_stale_fds
 from roomkit_assistant.clock_tools import NAMES as CLOCK_NAMES
 from roomkit_assistant.clock_tools import ClockTools
 from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.home_control import CONTROL as HOME_CONTROL
 from roomkit_assistant.home_sources import home_connection_hint
+from roomkit_assistant.home_tools import NAMES as HOME_TOOLS
 from roomkit_assistant.home_tools import HomeService
 from roomkit_assistant.recipe_tools import ACTIONS as RECIPE_ACTIONS
 from roomkit_assistant.recipe_tools import CardRecipeBackend, RecipeTools
@@ -49,6 +51,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from roomkit_assistant.acp_agents import ACPAgents
+    from roomkit_assistant.cards.home.reading import HomeTap
     from roomkit_assistant.cards.timer.service import TimerService
     from roomkit_assistant.cli_tools import CliToolManager
     from roomkit_assistant.mcp_manager import MCPManager
@@ -253,7 +256,7 @@ class ToolMixin:
         recorded = arguments
         if name == "telephony_send_dtmf":
             recorded = {"digits": "[redacted]"}
-        elif name in ("get_route", "get_home_status") or name in AGENDA_SETTINGS:
+        elif name in ("get_route", *HOME_TOOLS) or name in AGENDA_SETTINGS:
             # Keep locations, devices and schedules out of the saved activity row.
             recorded = {}
             intent = ""
@@ -338,6 +341,9 @@ class ToolMixin:
                 )
             if name in AGENDA_SETTINGS or name == "get_home_status":
                 text = '{"error":"Lookup failed"}' if failed else '{"status":"Checked"}'
+            if name == HOME_CONTROL:
+                confirmed = isinstance(body, dict) and body.get("confirmed") is True
+                text = '{"status":"Confirmed"}' if confirmed else '{"status":"Not confirmed"}'
             if name == "get_route":
                 text = (
                     '{"error": "Route unavailable"}'
@@ -401,12 +407,41 @@ class ToolMixin:
 
     def _setup_home(self, settings: dict, builtin: list[dict], off: frozenset[str]) -> None:
         self._home = None
-        if self.in_call or self._event_started or "get_home_status" in off:
+        if self.in_call or self._event_started or settings.get("join_call"):
             return
-        self._home = HomeService.create(settings)
-        if self._home is not None:
-            builtin.append(self._home.definition(cards="show_card" not in off))
+
+        def active() -> bool:
+            return (
+                self._home is service
+                and not self._event_started
+                and self._private_session_tool(HOME_CONTROL)
+            )
+
+        service = HomeService.create(settings, active)
+        self._home = service
+        if service is not None:
+            builtin.extend(service.definitions(cards="show_card" not in off))
             self._reserve_card(builtin, "home")
+
+    def control_home(self, tap: HomeTap) -> None:
+        service = self._home
+
+        async def run() -> None:
+            observed = None
+            try:
+                if (
+                    service is not None
+                    and service is self._home
+                    and self._cards_allowed()
+                    and self._private_session_tool(HOME_CONTROL)
+                ):
+                    _, card = await service.call(HOME_CONTROL, tap.arguments(), tap=tap)
+                    if self._home is service and self._cards_allowed():
+                        observed = card
+            finally:
+                self._safe_emit(self.home_tap_finished, tap, observed)  # type: ignore[attr-defined]
+
+        self._create_owned_task(run(), name="home_control_tap")  # type: ignore[attr-defined]
 
     def _setup_agenda(self, settings: dict, builtin: list[dict], off: frozenset[str]) -> None:
         self._agenda = {}
@@ -543,14 +578,14 @@ class ToolMixin:
 
             return await clocks.call(name, arguments, display if self._cards_allowed() else None)
 
-        if name in AGENDA_SETTINGS or name == "get_home_status":
-            service = self._home if name == "get_home_status" else self._agenda.get(name)
+        if name in AGENDA_SETTINGS or name in HOME_TOOLS:
+            service = self._home if name in HOME_TOOLS else self._agenda.get(name)
             if service is None or not self._private_session_tool(name):
                 return '{"error":"Source unavailable in this conversation"}'
 
             async def read(tool: str, args: dict) -> str:
                 text, card = await service.call(tool, args)
-                current = self._home if tool == "get_home_status" else self._agenda.get(tool)
+                current = self._home if tool in HOME_TOOLS else self._agenda.get(tool)
                 if current is not service or not self._private_session_tool(tool):
                     return '{"error":"Private source access ended"}'
                 if card is not None and self._cards_allowed():
@@ -573,7 +608,7 @@ class ToolMixin:
             if not self._cards_allowed():
                 return skipped_card("Assistant cards unavailable in this conversation")
             if arguments.get("type") == "home" and self._home is not None:
-                return skipped_card("Use get_home_status for a fresh home reading")
+                return skipped_card("Use get_home_status when available for a fresh home reading")
             if arguments.get("type") == "recipe" and (
                 self._recipe is not None
                 or self._event_started

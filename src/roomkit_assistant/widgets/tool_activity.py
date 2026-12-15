@@ -51,6 +51,7 @@ _TITLES = {
     "manage_recipe": "Recipe",
     "get_agenda": "Agenda",
     "get_home_status": "Smart home",
+    "control_home_device": "Home control",
     "get_reminders": "Reminders",
     "get_route": "Route",
     "get_weather": "Weather",

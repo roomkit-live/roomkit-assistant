@@ -47,6 +47,8 @@ class AssistantMode(QWidget):
         self.music = MusicCards(home.carousel)
         self.snapshots = Snapshots(home.carousel)
         self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
+        self.snapshots.home_tapped.connect(window._engine.control_home)
+        window._engine.home_tap_finished.connect(self.snapshots.home_finished)
         self._card_room = window._engine._room_id
         window._engine.card_control = self._card_control
         self.timers = TimerCards(home.carousel, window._engine.timers)

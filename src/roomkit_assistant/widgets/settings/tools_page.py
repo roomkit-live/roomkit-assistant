@@ -1,5 +1,5 @@
-"""Integrations → Tools: the app's own tools, each with its switch (all on by
-default), the folders the file tools reach and the web search's service.
+"""Integrations → Tools: the app's own tools, each with its switch,
+the folders the file tools reach and the web search's service.
 
 The list is ``tool_catalog.CATALOG``; MCP servers and CLI tools keep their own
 switches on their tabs.  A tool this computer cannot serve (a desktop without a
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant import file_tools, network_tools, tool_catalog, web_tools
+from roomkit_assistant.home_control import CONTROL
 from roomkit_assistant.widgets.settings.agenda_section import AgendaSettings
 from roomkit_assistant.widgets.settings.controls import (
     SettingRow,
@@ -115,7 +116,7 @@ class ToolsPage(QWidget):
             elif group == "Calendar and reminders":
                 self.agenda = AgendaSettings(section, settings, self.toggles)
             elif group == "Smart home":
-                self.home = HomeSettings(section, settings, self.toggles["get_home_status"])
+                self.home = HomeSettings(section, settings, self.toggles)
             elif group == "Maps":
                 self.maps = MapsSettings(section, settings, self.toggles["get_route"])
             elif group == "Weather":
@@ -209,7 +210,12 @@ class ToolsPage(QWidget):
     # -- Settings ------------------------------------------------------------
 
     def get_settings(self) -> dict:
-        off = {name for name, toggle in self.toggles.items() if not toggle.isChecked()}
+        # Home control uses an endpoint-specific opt-in, never the default-on catalogue.
+        off = {
+            name
+            for name, toggle in self.toggles.items()
+            if name != CONTROL and not toggle.isChecked()
+        }
         return {
             tool_catalog.SETTING: tool_catalog.stored(off | self._unknown_off),
             # Untouched defaults stay empty: they follow the desktop's folders.

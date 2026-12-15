@@ -508,6 +508,7 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "event_schedules",
         "home_provider",
         "home_mcp_server_id",
+        "home_control_grant",
         "calendar_provider",
         "reminders_provider",
         "route_provider",

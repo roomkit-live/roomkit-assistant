@@ -28,7 +28,7 @@ def test_every_tool_the_app_serves_has_its_switch():
     served.add("manage_recipe")
     served.update({"get_agenda", "get_reminders"})
     served.add("convert_time")
-    served.add("get_home_status")
+    served.update({"get_home_status", "control_home_device"})
     served.add("get_route")
     served.add("get_weather")
     served.add(PROGRESS_TOOL["name"])

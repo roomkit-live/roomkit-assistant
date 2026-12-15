@@ -64,6 +64,7 @@ def test_every_builtin_has_its_words():
         "manage_checklist",
         "manage_recipe",
         "get_home_status",
+        "control_home_device",
         "get_agenda",
         "get_reminders",
         "convert_time",
@@ -426,9 +427,12 @@ async def test_recipe_review_does_not_override_speech_or_existing_work(case, mon
     inject.assert_not_awaited()
 
 
-@pytest.mark.parametrize("selected", [True, False])
-async def test_live_home_status_needs_the_read_only_server(engine, live_server, selected):
+@pytest.mark.parametrize("selected,control", [(False, False), (True, False), (True, True)])
+async def test_live_home_permissions(engine, live_server, selected, control):
     pytest.importorskip("roomkit_tools.home")
+    if control:
+        pytest.importorskip("roomkit_tools.home_control")
+    from roomkit_assistant.home_control import CONTROL, GRANT, grant
     from roomkit_assistant.home_sources import LIVE_CONTEXT, PROVIDER, SERVER
 
     server = dict(
@@ -441,6 +445,7 @@ async def test_live_home_status_needs_the_read_only_server(engine, live_server, 
     settings = {
         PROVIDER: "hubitat",
         SERVER: "saved" if selected else "",
+        GRANT: grant(server) if control else "",
         "mcp_servers": json.dumps([server]),
     }
     tools = await engine._setup_tools(settings)
@@ -451,8 +456,141 @@ async def test_live_home_status_needs_the_read_only_server(engine, live_server, 
         names = {t.get("name") for t in session["delegation"]["responses"]["tools"]}
         assert ("get_home_status" in names) == selected
         assert ("Smart home readings" in session["instructions"]) == selected
+        assert (CONTROL in names) == control
+        assert ("Smart home control" in session["instructions"]) == control
+        assert "hubitat_turn_on" not in names
         assert LIVE_CONTEXT not in names
         assert "hub.invalid" not in str(session)
+    finally:
+        await engine._cleanup()
+        await engine._kit.close()
+
+
+async def test_live_french_light_follow_up_with_filled_optional_fields(
+    engine, live_server, monkeypatch
+):
+    """Replay the delegated follow-up, including a light with a room-like name."""
+    pytest.importorskip("roomkit_tools.home_control")
+    from roomkit_assistant import home_sources
+    from roomkit_assistant.home_control import CONTROL, GRANT, grant
+    from roomkit_assistant.home_sources import LIVE_CONTEXT, PROVIDER, SERVER
+
+    calls = []
+    cards = []
+    results = []
+    engine.card_requested.connect(cards.append)
+    engine.tool_finished.connect(results.append)
+
+    class Manager:
+        def __init__(self, configs, *, standby):
+            assert standby and len(configs) == 1
+
+        async def connect_all(self):
+            pass
+
+        def get_tool_server(self, name):
+            return "Hubitat" if name in {LIVE_CONTEXT, "hubitat_turn_off"} else None
+
+        async def handle_tool_call(self, name, arguments):
+            calls.append((name, arguments))
+            if name == "hubitat_turn_off":
+                return json.dumps({"result": "ok"})
+            # The first observation after the command still reports the old value.
+            changed = len(calls) >= 5
+            lamp = {
+                "id": 713,
+                "displayName": "Salon",
+                "roomName": None,
+                "capabilities": ["Light", "Switch", "SwitchLevel"],
+                "attributes": [
+                    {"name": "switch", "value": "off" if changed else "on"},
+                    {"name": "level", "value": 92},
+                ],
+            }
+            return json.dumps({"result": json.dumps({"devices": [lamp]})})
+
+        async def close_all(self):
+            pass
+
+    monkeypatch.setattr(home_sources, "MCPManager", Manager)
+    hub = dict(
+        name="Hubitat",
+        enabled=False,
+        id="saved",
+        transport="streamable_http",
+        url="https://hub.invalid/mcp",
+    )
+    settings = {
+        PROVIDER: "hubitat",
+        SERVER: hub["id"],
+        GRANT: grant(hub),
+        "mcp_servers": json.dumps([hub]),
+    }
+
+    async def delegate(turn, transcript, name, arguments):
+        send = live_server.socket.send
+        await send(json.dumps({"type": "session.input_transcript.delta", "delta": transcript}))
+        await send(
+            json.dumps(
+                {
+                    "type": "session.delegation.created",
+                    "delegation": {"id": turn, "target": "responses"},
+                }
+            )
+        )
+        await send(
+            json.dumps(
+                {
+                    "type": "response.event",
+                    "delegation_id": turn,
+                    "event": {
+                        "type": "response.output_item.done",
+                        "item": {
+                            "type": "function_call",
+                            "name": name,
+                            "call_id": f"call-{turn}",
+                            "arguments": json.dumps(arguments),
+                        },
+                    },
+                }
+            )
+        )
+
+    tools = await engine._setup_tools(settings)
+    tools.mcp.extend(_tool(f"other_{i}") for i in range(120))
+    try:
+        await _open(engine, live_server, tools=tools, tool_search_mode="auto")
+        engine._set_state(EngineState.ACTIVE)
+        await delegate(
+            "read",
+            "Quelles lumières sont allumées ?",
+            "get_home_status",
+            {"category": "light", "only_on": True},
+        )
+        await until(lambda: len(results) == 1)
+        assert cards[0].items[0].label == "Salon"
+        await delegate(
+            "change",
+            "Est-ce que tu peux l’éteindre ? La lumière Salon.",
+            CONTROL,
+            dict(
+                action="off", category="light", device="Salon", room="", level=0, all_lights=False
+            ),
+        )
+        await until(lambda: len(results) == 2)
+        assert results[-1].status == "completed"
+        assert [name for name, _ in calls] == [
+            LIVE_CONTEXT,
+            LIVE_CONTEXT,
+            "hubitat_turn_off",
+            LIVE_CONTEXT,
+            LIVE_CONTEXT,
+        ]
+        assert calls[1] == calls[3] == calls[4]
+        assert len(cards) == 2
+        assert calls[1][1]["query"] == "Salon" and "room" not in calls[1][1]
+        assert calls[2][1] == {"deviceId": 713}
+        assert cards[-1].confirmed and cards[-1].items[0].value == "off"
     finally:
         await engine._cleanup()
         await engine._kit.close()

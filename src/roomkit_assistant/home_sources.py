@@ -53,7 +53,7 @@ def home_connection_hint(settings: dict, off: frozenset[str]) -> str:
     return (
         "The smart home provider has no valid read-only connection. If asked about home "
         "states and no other connected source can answer, explain how to select the saved "
-        "Hubitat server in Settings → Integrations → Tools → Smart home → Read-only connection. "
+        "Hubitat server in Settings → Integrations → Tools → Smart home → Connection. "
         "General MCP access can stay off. Do not guess the device state."
     )
 
@@ -70,15 +70,19 @@ class HubitatReader:
         manager = MCPManager([self._config], standby=True)
         try:
             await manager.connect_all()
-            if not manager.get_tool_server(LIVE_CONTEXT):
-                raise ValueError("Live context unavailable")
-            response = await manager.handle_tool_call(LIVE_CONTEXT, arguments)
-            text = json.loads(response)["result"]
-            if not isinstance(text, str):
-                raise ValueError("Invalid home response")
-            return text
+            return await read_context(manager, arguments)
         finally:
             await manager.close_all()
+
+
+async def read_context(manager: MCPManager, arguments: dict[str, Any]) -> str:
+    if not manager.get_tool_server(LIVE_CONTEXT):
+        raise ValueError("Live context unavailable")
+    response = await manager.handle_tool_call(LIVE_CONTEXT, arguments)
+    text = json.loads(response)["result"]
+    if not isinstance(text, str):
+        raise ValueError("Invalid home response")
+    return text
 
 
 def home_backend(settings: dict) -> Any:

@@ -12,6 +12,7 @@ from roomkit_assistant.cards.carousel import CardCarousel
 from roomkit_assistant.cards.checklist.view import ChecklistButton
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.gallery.view import GalleryButton
+from roomkit_assistant.cards.home.reading import HomeReading, HomeTap
 from roomkit_assistant.cards.home.view import HomeButton
 from roomkit_assistant.cards.panel import Panel
 from roomkit_assistant.cards.recipe.model import ManagedRecipe
@@ -41,6 +42,7 @@ VIEWS: dict[str, type[Panel]] = {
 
 class Snapshots(QObject):
     checklist_toggled = Signal(str)
+    home_tapped = Signal(object)
 
     def __init__(self, carousel: CardCarousel) -> None:
         super().__init__(carousel)
@@ -59,6 +61,8 @@ class Snapshots(QObject):
             view = VIEWS[key](self._carousel)
             if isinstance(view, ChecklistButton):
                 view.toggled.connect(self.checklist_toggled)
+            if isinstance(view, HomeButton):
+                view.command.connect(self.home_tapped)
             view.dismissed.connect(lambda: self._dismiss(key))
             view.interacted.connect(lambda: self._renew(key))
             self._views[key] = view
@@ -70,6 +74,11 @@ class Snapshots(QObject):
         self._renew(key)
         if not self._timer.isActive():
             self._timer.start()
+
+    def home_finished(self, tap: HomeTap, observed: HomeReading | None) -> None:
+        view = self._views.get("home")
+        if isinstance(view, HomeButton):
+            view.finished(tap, observed)
 
     def _dismiss(self, key: str) -> None:
         # Keep one temporary view per kind until its original deadline. The

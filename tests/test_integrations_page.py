@@ -250,6 +250,7 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
             "openweathermap_api_key",
             "home_provider",
             "home_mcp_server_id",
+            "home_control_grant",
             "calendar_provider",
             "reminders_provider",
             "route_provider",

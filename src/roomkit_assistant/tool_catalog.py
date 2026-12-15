@@ -3,10 +3,10 @@ the user turned off.
 
 Every tool the app serves itself (the built-ins, the desktop, files and web
 tools of roomkit-tools, memory, drawing) has an entry here, by the name the
-model reads.  All are on by default: the setting keeps the names turned off
-(``disabled_tools``, a JSON array), so a tool a release adds starts on.  A
-tool turned off is not declared to the model, and the engine refuses a call
-to it.  MCP servers and CLI tools keep their own switches on their tabs.
+model reads. The ``disabled_tools`` JSON array records explicit opt-outs.
+Home control also requires an endpoint-specific grant and starts unchecked.
+The engine omits disabled tools and refuses calls to them. MCP servers
+and CLI tools keep their own switches on their tabs.
 """
 
 from __future__ import annotations
@@ -153,6 +153,12 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Transfer without consultation. Requires SIP REFER.",
     ),
     ToolEntry("get_home_status", "Smart home", "Device status", "Read reported device states"),
+    ToolEntry(
+        "control_home_device",
+        "Smart home",
+        "Control lights and switches",
+        "Allow voice, chat and touch controls. Verify each change",
+    ),
     ToolEntry("get_agenda", "Calendar and reminders", "Daily agenda", "Read events for a day"),
     ToolEntry(
         "get_reminders", "Calendar and reminders", "Open reminders", "Read incomplete reminders"

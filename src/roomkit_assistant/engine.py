@@ -188,6 +188,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     tool_started = Signal(object)  # ToolCall
     tool_finished = Signal(object)  # ToolResult, matched by invocation ID
     card_requested = Signal(object)  # validated context card for the assistant home
+    home_tap_finished = Signal(object, object)
     media_key_sent = Signal(str)
     images_shown = Signal(object)  # tuple[ImageAttachment, ...] the assistant drew or took
     mcp_status = Signal(str)  # MCP status message

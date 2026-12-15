@@ -187,6 +187,17 @@ The Rust projection in `roomkit-tools` selects display fields, flags stale
 readings and caps the response. The [home card](../src/roomkit_assistant/cards/home/reading.py)
 uses that result directly. Activity rows omit filters and device details.
 
+The [control adapter](../src/roomkit_assistant/home_control.py) offers
+`control_home_device` only for an explicit grant bound to the server ID,
+transport and URL. Each command opens a dedicated session. The shared
+Rust contract resolves the target, selects a supported method and checks
+fresh observations against the original IDs. The same connection handles
+all verification reads. A late device report can trigger up to three more
+reads without repeating the command. The host checks session access before
+dispatch and each read. Only one change can run at a
+time. A touch command is tied to the latest trusted reading, and only its
+originating view accepts the update. Model-generated cards have no targets.
+
 [RecipeTools](../src/roomkit_assistant/recipe_tools.py) reserves the recipe
 slot for `manage_recipe`. Its local backend reads the [recipe card](../src/roomkit_assistant/cards/recipe/view.py)
 on each call, including the position after a tap. Reads, validation and writes

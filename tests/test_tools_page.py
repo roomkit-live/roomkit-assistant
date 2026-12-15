@@ -22,9 +22,12 @@ def page(qapp):
     shiboken6.delete(page)
 
 
-def test_every_tool_starts_on(page):
+def test_only_home_control_starts_unchecked(page):
     assert set(page.toggles) == {entry.name for entry in tool_catalog.CATALOG}
-    assert all(toggle.isChecked() for toggle in page.toggles.values())
+    unchecked = {name for name, toggle in page.toggles.items() if not toggle.isChecked()}
+    assert unchecked == {"control_home_device"}
+    assert not page.toggles["control_home_device"].isEnabled()
+    assert page.get_settings()["home_control_grant"] == ""
     assert json.loads(page.get_settings()["disabled_tools"]) == []
 
 
