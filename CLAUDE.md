@@ -33,13 +33,9 @@ uv run --no-sync --with-editable ../roomkit python -m roomkit_assistant
 QT_QPA_PLATFORM=offscreen uv run --no-sync --with-editable ../roomkit pytest -q
 ```
 
-To try the optional schedule and network event sources before the next
-`roomkit-tools` release, use a temporary build of the sibling checkout.
-
-```bash
-uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
-QT_QPA_PLATFORM=offscreen uv run --no-sync --with ../roomkit-tools python -m pytest -q tests/test_event_sources*.py
-```
+The locked RoomKit and roomkit-tools releases support SIP, the card tools,
+network events and scheduled events. Use a sibling checkout only when testing
+a change to that project.
 
 `all` leaves four extras out. `qwen3-tts` and `smart-turn` pin conflicting
 `transformers` versions: they are declared in `[tool.uv].conflicts`, mirrored by
@@ -70,6 +66,10 @@ src/roomkit_assistant/
 ├── third_party.py       # Third-party notices: from the environment's packages, or third_party.json in a built app (scripts/write_notices.py)
 ├── update_check.py      # UpdateService: check after startup and at most daily, opt-out, dismiss, run_update() — one per app
 ├── engine.py            # Engine shell: start task / stop, state machine, model cache, the app's kit (one, built for the first source or session, closed at quit), ordered teardown
+├── model_cache.py       # Application-owned voice models and sample rates
+├── session_clients.py, session_cleanup.py # Release session clients in order, even on failure
+├── session_tools.py, tool_history.py      # Built-in services and private activity rows
+├── session_skills.py, session_prompt.py, session_usage.py # Shared across conversation modes
 ├── session_kit.py       # SessionKit: what one session attaches to the app's kit (channels, `session:` hooks, sources, background setup and tasks) and takes off at its end — leaf
 ├── engine_state.py      # EngineState StrEnum — leaf
 ├── engine_text.py       # Typed turns: AIChannel + in-process delivery, streaming, no audio — mixin

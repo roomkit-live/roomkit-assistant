@@ -9,7 +9,6 @@ from PySide6.QtCore import QObject, QTimer
 from roomkit_assistant.cards.carousel import CardCarousel
 from roomkit_assistant.cards.phone.model import PhoneCard
 from roomkit_assistant.cards.phone.view import PhoneButton
-from roomkit_assistant.engine_state import EngineState
 
 if TYPE_CHECKING:
     from roomkit_assistant.engine import Engine
@@ -27,16 +26,7 @@ class PhoneCards(QObject):
         self._expiry.timeout.connect(self.clear)
 
     def show(self, card: PhoneCard) -> None:
-        engine = self._engine
-        phone = engine._phone
-        if (
-            phone is None
-            or phone.cards.current is not card
-            or phone.room != engine._room_id
-            or engine.state not in (EngineState.ACTIVE, EngineState.READY)
-            or engine.in_call
-            or {"show_card", "telephony_call"} & engine._disabled_tools
-        ):
+        if not self._engine.can_show_call(card):
             return
         self._expiry.stop()
         if self._view is None:
@@ -60,9 +50,8 @@ class PhoneCards(QObject):
             self._expiry.stop()
 
     def _stop(self, card: PhoneCard) -> None:
-        phone = self._engine._phone
-        if phone and self._view and self._view.data is card and self._view.current:
-            self._engine._create_owned_task(phone.cards.hang_up(card), name="phone_card_hangup")
+        if self._view and self._view.data is card and self._view.current:
+            self._engine.hang_up_card(card)
 
     def tick(self) -> None:
         if self._view and self._view.data.status == "answered":

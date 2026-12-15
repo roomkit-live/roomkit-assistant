@@ -232,7 +232,7 @@ async def test_a_voice_channel_session_runs_the_chosen_thresholds(qapp, monkeypa
     async def no_tools(_settings, _provider):
         return ToolSet(builtin=[], cli=[], mcp=[]), None
 
-    monkeypatch.setattr(engine, "_load_vc_tools", no_tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", no_tools)
     channel, _, _ = await engine._build_vc_ai_channel(
         {**_DEFAULTS, "tool_search_mode": "off", "tool_search_threshold_tokens": 3000},
         MockAIProvider(responses=["ok"]),
@@ -259,7 +259,7 @@ async def test_a_voice_channel_on_a_local_model_does_not_search(qapp, monkeypatc
     async def no_tools(_settings, _provider):
         return ToolSet(builtin=[], cli=[], mcp=[]), None
 
-    monkeypatch.setattr(engine, "_load_vc_tools", no_tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", no_tools)
     channel, _, _ = await engine._build_vc_ai_channel(
         dict(_DEFAULTS), MockAIProvider(responses=["ok"]), llm, "Be brief."
     )

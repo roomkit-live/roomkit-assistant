@@ -40,6 +40,8 @@ if TYPE_CHECKING:
 
 from roomkit.models import HookExecution, HookTrigger
 
+from roomkit_assistant.session_cleanup import SessionCleanup
+
 logger = logging.getLogger(__name__)
 
 HOOK_PREFIX = "session:"
@@ -66,6 +68,7 @@ class SessionKit:
         self.acp_tools: list[dict] = []
         self._delegator: tuple[str, str] | None = None
         self._detached = False
+        self.detach_failed = False
 
     @property
     def detached(self) -> bool:
@@ -159,42 +162,48 @@ class SessionKit:
         if channel is None:
             return
         self._unregister(channel_id)
-        await _close(channel_id, channel)
+        try:
+            await channel.close()
+        except Exception:
+            self.detach_failed = True
+            logger.exception("cleanup: closing channel %r failed", channel_id)
 
     async def detach(self) -> None:
         """Take off everything the session attached (see the module), once."""
         if self._detached:
             return
         self._detached = True
+        cleanup = SessionCleanup()
         if self._delegator is not None:
             # The next conversation may use the same "ai"/"voice" channel id.
             # RoomKit relays only while it is still bound in the original room.
             room, agent = self._delegator
-            try:
+            with cleanup.step("delegation binding"):
                 if await self.kit.store.get_binding(room, agent) is not None:
                     await self.kit.detach_channel(room, agent)
-            except Exception:
-                logger.exception(
-                    "cleanup: releasing delegation binding %s in %s failed", agent, room
-                )
-                # Without releasing the binding, a later session reusing the
-                # channel id could receive this room's hand-back.
-                if self.acp is not None:
+            # A new session reusing the channel could receive the old hand-back.
+            if self.acp is not None and (cleanup.failures or cleanup.cancelled):
+                with cleanup.step("delegated tasks"):
                     self._tasks.update(self.acp.tasks_in(room))
         for channel_id in reversed(self._sources):
-            await self._detach_source(channel_id)
+            with cleanup.step("source"):
+                await self._detach_source(channel_id)
         self._sources.clear()
         channels = list(reversed(self._channels.items()))
         self._channels.clear()
         for channel_id, _channel in channels:
             self._unregister(channel_id)
-        await self._cancel_tasks()
+        await self._cancel_tasks(cleanup)
         for channel_id, channel in channels:
-            await _close(channel_id, channel)
-        await self._cancel_tasks()  # one a closing turn started meanwhile
+            with cleanup.step(f"channel {channel_id}"):
+                await channel.close()
+        await self._cancel_tasks(cleanup)  # one a closing turn started meanwhile
         for name in reversed(self._hooks):
             self._remove_hook(name)
         self._hooks.clear()
+        if cleanup.failures or cleanup.cancelled:
+            self.detach_failed = True
+        cleanup.finish()
 
     # -- internals --------------------------------------------------------------
 
@@ -220,24 +229,24 @@ class SessionKit:
             if task_id := (getattr(event, "metadata", None) or {}).get("task_id"):
                 self._tasks.discard(str(task_id))
 
-    async def _cancel_tasks(self) -> None:
+    async def _cancel_tasks(self, cleanup: SessionCleanup) -> None:
         for task_id in list(self._tasks):
             self._tasks.discard(task_id)
-            try:
+            with cleanup.step("background task"):
                 await self.kit.cancel_task(task_id)
-            except Exception:
-                logger.exception("cleanup: cancelling background task %s failed", task_id)
 
     async def _detach_source(self, channel_id: str) -> None:
         try:
             await self.kit.detach_source(channel_id)
         except Exception:
+            self.detach_failed = True
             logger.exception("cleanup: detaching source %r failed", channel_id)
 
     def _unregister(self, channel_id: str) -> None:
         try:
             self.kit.unregister_channel(channel_id)
         except Exception:
+            self.detach_failed = True
             logger.exception("cleanup: unregistering channel %r failed", channel_id)
 
     def _remove_hook(self, name: str) -> None:
@@ -245,11 +254,5 @@ class SessionKit:
             if not self.kit.hook_engine.remove_global_hook(name):
                 logger.debug("cleanup: hook %r was not registered", name)
         except Exception:
+            self.detach_failed = True
             logger.exception("cleanup: removing hook %r failed", name)
-
-
-async def _close(channel_id: str, channel: Any) -> None:
-    try:
-        await channel.close()
-    except Exception:
-        logger.exception("cleanup: closing channel %r failed", channel_id)

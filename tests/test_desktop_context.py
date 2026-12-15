@@ -249,7 +249,7 @@ async def test_voice_channel_uses_the_current_room_and_keeps_the_speaker_note(
 ):
     model = MockAIProvider(responses=["Okay."])
     monkeypatch.setattr(
-        voice, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+        voice, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
     )
 
     async def start(settings):
@@ -296,7 +296,10 @@ async def test_realtime_reads_on_demand_only_in_the_current_private_session(
     provider = MockRealtimeProvider()
     media = _RealtimeMedia(provider, "test", "test", MockRealtimeTransport(), None, None, 24000)
     monkeypatch.setattr(voice, "_build_realtime_media", lambda *args: media)
-    monkeypatch.setattr(voice, "_open_file_and_web_tools", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        "roomkit_assistant.session_tools.SessionTools.install_files_and_web",
+        AsyncMock(return_value=[]),
+    )
     monkeypatch.setattr("roomkit_assistant.engine.desktop_tools", lambda: [])
     monkeypatch.setattr(
         "roomkit_assistant.call_mode.find_call", lambda _: [("call", "Call")] if joined else []

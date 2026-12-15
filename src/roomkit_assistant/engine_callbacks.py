@@ -8,7 +8,15 @@ DEBUG.
 
 from __future__ import annotations
 
+import asyncio
 import collections
+import weakref
+from typing import TYPE_CHECKING
+
+from roomkit_assistant.cleanup import cleanup_stale_fds
+
+if TYPE_CHECKING:
+    from roomkit_assistant.engine import Engine
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -108,7 +116,7 @@ class CallbackMixin:
             # The connection is gone, not one reply: without this the app stayed
             # Live, microphone open, in front of nobody.  (A start that fails
             # on it tears itself down.)
-            self._create_owned_task(  # type: ignore[attr-defined]
+            self.create_session_task(  # type: ignore[attr-defined]
                 self._end_lost_session(friendly), name="engine_stop_connection_lost"
             )
             return
@@ -130,6 +138,70 @@ def _has_ended(session: Any) -> bool:
 
 def _token_counts(usage: dict) -> dict[str, int]:
     """The two totals roomkit fixes, as ints; absent or garbage counts as zero."""
-    from roomkit_assistant.engine_vc import _usage_int
+    from roomkit_assistant.session_usage import _usage_int
 
     return {key: _usage_int(usage, key) for key in ("input_tokens", "output_tokens")}
+
+
+# ---------------------------------------------------------------------------
+# Voice error log handler — surfaces roomkit errors in the chat
+# ---------------------------------------------------------------------------
+
+
+# roomkit's continuous STT logs this when its stream drops, then opens another:
+# the session goes on, so the chat says so rather than showing an error.
+_STT_STREAM_DROPPED = "Continuous STT stream error for session %s"
+STT_RECONNECT_NOTICE = "Speech recognition dropped and is reconnecting: {cause}"
+
+
+class VoiceErrorLogHandler(logging.Handler):
+    """Intercept ERROR logs from roomkit.voice and emit on the engine signal.
+
+    This lets the UI show STT/TTS connection errors (e.g. "insufficient
+    credits") that roomkit catches internally and retries silently.  A
+    streaming STT that dropped is a notice: roomkit reconnects it.
+    Debounces repeated identical messages.
+    """
+
+    def __init__(self, engine: Engine) -> None:
+        super().__init__(level=logging.ERROR)
+        self._engine_ref: weakref.ref = weakref.ref(engine)
+        self._last_msg = ""
+
+    def reset(self) -> None:
+        """Clear the debounce state so the next error is guaranteed to emit.
+
+        Called by ``Engine.stop()`` so errors from a new session aren't
+        debounced against stale messages from the previous one.
+        """
+        self._last_msg = ""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            engine = self._engine_ref()
+            if engine is None or engine.state != EngineState.ACTIVE:
+                return
+            msg = record.getMessage()
+            # Extract the root cause from the traceback if present
+            if record.exc_info and record.exc_info[1]:
+                cause = str(record.exc_info[1])
+                # Use the exception message — more user-friendly
+                msg = cause
+            # Debounce identical messages
+            if msg == self._last_msg:
+                return
+            self._last_msg = msg
+            if record.msg == _STT_STREAM_DROPPED:
+                engine.session_notice.emit(STT_RECONNECT_NOTICE.format(cause=msg))
+            else:
+                engine.error_occurred.emit(msg)
+            # Voice errors (especially TTS WebSocket disconnects) can leave
+            # orphaned anyio timer callbacks in qasync → 100% CPU.
+            # Schedule a lightweight cleanup (timers only — FDs still needed).
+            try:
+                loop = asyncio.get_running_loop()
+                loop.call_later(0.5, lambda: cleanup_stale_fds(timers_only=True))
+            except RuntimeError:
+                pass  # no running loop (called from non-main thread)
+        except Exception:
+            pass

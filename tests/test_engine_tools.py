@@ -119,7 +119,7 @@ def test_session_info_reports_tools_skills_and_failed_servers(qapp, caplog):
     from roomkit_assistant.engine import Engine
 
     engine = Engine()
-    engine._mcp = SimpleNamespace(
+    engine._clients.mcp = SimpleNamespace(
         failed_servers=["broken"],
         get_tool_server=lambda name: "Clock" if name == "now" else None,
         skill_servers=lambda: [SimpleNamespace(label="tabletop_2", name="Tabletop!")],
@@ -153,7 +153,7 @@ def test_session_info_reports_tools_skills_and_failed_servers(qapp, caplog):
         tools=[{"name": "now", "description": "Time.\nMore."}],
         skills_registry=skills,
     )
-    engine._mcp = None
+    engine._clients.mcp = None
 
     assert caplog.messages == [
         "Session ready (realtime) · gemini / gemini-2.5 · tools 1 · skills 2"

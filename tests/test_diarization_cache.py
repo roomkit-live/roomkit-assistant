@@ -42,8 +42,9 @@ def _engine(cached):
     return SimpleNamespace(
         notices=notices,
         session_notice=SimpleNamespace(emit=notices.append),
-        _get_cached=lambda kind, key: cached,
-        _set_cached=lambda kind, key, value: None,
+        _model_cache=SimpleNamespace(
+            get=lambda kind, key: cached, put=lambda kind, key, value: None
+        ),
         loading_status=SimpleNamespace(emit=lambda _text: None),
         _diarization=None,
         _primary_speaker_mode=False,

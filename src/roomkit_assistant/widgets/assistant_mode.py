@@ -52,7 +52,7 @@ class AssistantMode(QWidget):
         self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
         self.snapshots.home_tapped.connect(window._engine.control_home)
         window._engine.home_tap_finished.connect(self.snapshots.home_finished)
-        self._card_room = window._engine._room_id
+        self._card_room = window._engine.room_id
         window._engine.card_control = self._card_control
         self.timers = TimerCards(home.carousel, window._engine.timers)
         self._card_settings()
@@ -205,7 +205,7 @@ class AssistantMode(QWidget):
         self.refresh()
 
     def _session_changed(self, state: EngineState) -> None:
-        room = self._window._engine._room_id
+        room = self._window._engine.room_id
         if room != self._card_room or state not in (EngineState.ACTIVE, EngineState.READY):
             self.phone.clear()
         if room != self._card_room:
@@ -216,13 +216,13 @@ class AssistantMode(QWidget):
         if state == EngineState.CONNECTING:
             self._live_since = monotonic()
         if state == EngineState.ACTIVE:
-            self.timers.configure(self._window._engine._disabled_tools)
+            self.timers.configure(self._window._engine.disabled_tools)
         self.home.set_live(state == EngineState.ACTIVE and not self._window._engine.is_text)
         self._tasks_changed()
         self.refresh()
 
     def _card_control(self, command: CardCommand) -> dict:
-        if self._card_room != self._window._engine._room_id:
+        if self._card_room != self._window._engine.room_id:
             raise ValueError("Card belongs to another conversation")
         result = self.snapshots.control(command)
         if result["display"] == "hidden":
@@ -236,12 +236,12 @@ class AssistantMode(QWidget):
 
     def _show_card(self, card: MusicCard | PhoneCard | Snapshot | Gallery) -> None:
         engine = self._window._engine
-        if engine.in_call or "show_card" in engine._disabled_tools:
+        if engine.in_call or "show_card" in engine.disabled_tools:
             return
         if isinstance(card, PhoneCard):
             self.phone.show(card)
         elif isinstance(card, MusicCard):
-            self.music.show(card, engine._disabled_tools)
+            self.music.show(card, engine.disabled_tools)
         elif engine.state in (EngineState.ACTIVE, EngineState.READY):
             self.snapshots.show(card)
 
@@ -269,13 +269,10 @@ class AssistantMode(QWidget):
     def _tasks_changed(self) -> None:
         window = self._window
         engine = window._engine
-        live = engine.state == EngineState.ACTIVE and not engine.is_text
         self.tasks.set_tasks(
             window._agent_activity.task_snapshot(),
             [card.request for card in window._acp_permissions.pending()],
-            engine._task_progress.display_updates(
-                engine._room_id if live else None, self._live_since
-            ),
+            engine.task_updates(self._live_since),
         )
 
     def _task_details(self, task_id: str) -> None:

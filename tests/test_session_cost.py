@@ -4,7 +4,7 @@ from datetime import date
 
 from roomkit.providers.ai import ModelPricing
 
-from roomkit_assistant.engine_vc import VoiceChannelMixin, _model_pricing, _usage_int
+from roomkit_assistant.session_usage import SessionUsage, _model_pricing, _usage_int
 from roomkit_assistant.widgets.session_drawer import _usage_summary
 
 PRICING = ModelPricing(
@@ -56,44 +56,14 @@ def test_model_pricing_never_raises():
     assert _model_pricing(object()) is None  # no catalog_entry() at all
 
 
-# -- _accumulate_usage --------------------------------------------------------
-
-
-class _FakeSignal:
-    def __init__(self):
-        self.payloads = []
-
-    def emit(self, payload):
-        self.payloads.append(payload)
-
-
-class _FakeEngine:
-    """Bare object carrying just what _accumulate_usage touches."""
-
-    _accumulate_usage = VoiceChannelMixin._accumulate_usage
-    _add_image_cost = VoiceChannelMixin._add_image_cost
-    _emit_usage = VoiceChannelMixin._emit_usage
-
-    def __init__(self, pricing, task_pricing=None):
-        self._ai_pricing = pricing
-        self._task_pricing = task_pricing
-        self._images_priced = False
-        self._usage_cost = 0.0
-        self._usage_in = 0
-        self._usage_out = 0
-        self.session_cost = _FakeSignal()
-
-
 def test_accumulate_usage_totals_and_prices():
-    engine = _FakeEngine(PRICING)
-    engine._accumulate_usage({"input_tokens": 1000, "output_tokens": 2000})
-    engine._accumulate_usage(
-        {"input_tokens": 500, "output_tokens": 100, "cache_read_input_tokens": 200}
-    )
+    engine = SessionUsage(PRICING)
+    engine.add({"input_tokens": 1000, "output_tokens": 2000})
+    engine.add({"input_tokens": 500, "output_tokens": 100, "cache_read_input_tokens": 200})
 
-    assert engine._usage_in == 1700  # cache reads count as input tokens
-    assert engine._usage_out == 2100
-    payload = engine.session_cost.payloads[-1]
+    assert engine.input_tokens == 1700  # cache reads count as input tokens
+    assert engine.output_tokens == 2100
+    payload = engine.snapshot()
     # 1500 uncached input + 200 cache reads + 2100 output
     expected = (1500 * 3.0 + 200 * 0.3 + 2100 * 15.0) / 1_000_000
     assert abs(payload["cost_usd"] - expected) < 1e-9
@@ -102,21 +72,21 @@ def test_accumulate_usage_totals_and_prices():
 
 
 def test_accumulate_usage_without_pricing_reports_tokens_only():
-    engine = _FakeEngine(None)
-    engine._accumulate_usage({"input_tokens": 10, "output_tokens": 5})
+    engine = SessionUsage(None)
+    engine.add({"input_tokens": 10, "output_tokens": 5})
 
-    payload = engine.session_cost.payloads[-1]
+    payload = engine.snapshot()
     assert payload["cost_usd"] is None
     assert payload["input_tokens"] == 10
 
 
 def test_a_task_on_a_model_of_its_own_is_priced_as_that_model():
     # A local conversation model, background tasks on a priced cloud model.
-    engine = _FakeEngine(None, task_pricing=PRICING)
-    engine._accumulate_usage({"input_tokens": 10, "output_tokens": 5})
-    engine._accumulate_usage({"input_tokens": 1000, "output_tokens": 2000}, task=True)
+    engine = SessionUsage(None, task_pricing=PRICING)
+    engine.add({"input_tokens": 10, "output_tokens": 5})
+    engine.add({"input_tokens": 1000, "output_tokens": 2000}, task=True)
 
-    payload = engine.session_cost.payloads[-1]
+    payload = engine.snapshot()
     assert abs(payload["cost_usd"] - (1000 * 3.0 + 2000 * 15.0) / 1_000_000) < 1e-9
     assert (payload["input_tokens"], payload["output_tokens"]) == (1010, 2005)
 

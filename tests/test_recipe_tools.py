@@ -117,7 +117,7 @@ async def test_voice_only_state_is_bound_to_one_session():
         engine._set_state(EngineState.ACTIVE)
         assert (await cook(engine, "create", **DISH))["display"] == "disabled"
         assert (await cook(engine, "next"))["step"] == 2
-        first = engine._recipe
+        first = engine._services.recipe
         engine._room_id = "separate"
         assert (await cook(engine, "status"))["error"]
         await engine._setup_tools({"disabled_tools": '["show_card"]'})

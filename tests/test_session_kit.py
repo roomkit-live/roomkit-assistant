@@ -287,7 +287,7 @@ async def test_the_engines_voice_channel_sessions_follow_each_other_on_one_kit(q
         return ToolSet(builtin=builtin, cli=[], mcp=[]), None
 
     engine = Engine()
-    monkeypatch.setattr(engine, "_load_vc_tools", tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", tools)
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())  # pytest's loop
     settings = {
         **_DEFAULTS,

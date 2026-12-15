@@ -30,7 +30,7 @@ def call(qtbot):
     engine._set_state(EngineState.ACTIVE)
     owner = roomkit_tools.TelephonyScope(engine._room_id, "assistant", "approved")
     hangup = AsyncMock(return_value=dict(call_id="first", status="ending", reply=None))
-    phone = engine._phone = SimpleNamespace(
+    phone = engine._clients.phone = SimpleNamespace(
         engine=engine,
         room=engine._room_id,
         allowed=Mock(return_value=True),
@@ -38,7 +38,7 @@ def call(qtbot):
     )
     phone.cards = CallSession(phone)
     yield window, phone, owner
-    engine._phone = None
+    engine._clients.phone = None
     engine._set_state(EngineState.IDLE)
 
 

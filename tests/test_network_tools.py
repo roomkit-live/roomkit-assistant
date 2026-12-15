@@ -55,7 +55,10 @@ def home(monkeypatch):
 async def engine(qapp, monkeypatch):
     engine = Engine()
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
-    monkeypatch.setattr(engine, "_open_file_and_web_tools", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        "roomkit_assistant.session_tools.SessionTools.install_files_and_web",
+        AsyncMock(return_value=[]),
+    )
     monkeypatch.setattr("roomkit_assistant.engine.desktop_tools", lambda: [])
     yield engine
     await engine.shutdown()
@@ -75,7 +78,7 @@ async def test_events_never_enable_tools_and_tasks_never_inherit_them(engine, ho
     assert "Unknown tool" in await engine._dispatch_tool_call("network_devices", {})
     assert not home.calls
     engine._forget_session()
-    assert not engine._network
+    assert not engine._services.network
 
 
 async def test_text_turn_runs_a_real_tool_and_keeps_device_details_out_of_rows(

@@ -298,7 +298,7 @@ async def test_expiry_runs_in_compact_mode_and_interactions_extend_only_that_car
 
 async def test_only_generated_images_open_a_gallery(window, monkeypatch):
     engine = window._engine
-    engine._images = ImageStudio(MockImageProvider(), "openai")
+    engine._clients.images = ImageStudio(MockImageProvider(), "openai")
     deck = window.assistant_mode.home.carousel
     await engine._handle_tool_call("generate_image", {"prompt": "A blue square"})
     view = deck.cards["card:gallery"]
@@ -317,7 +317,7 @@ async def test_only_generated_images_open_a_gallery(window, monkeypatch):
     engine._disabled_tools = frozenset({"show_card"})
     await engine._handle_tool_call("generate_image", {"prompt": "A tree"})
     assert not deck.cards
-    await engine._close_image_studio()
+    await engine._cleanup()
 
 
 async def test_follow_up_reveals_a_card_that_left_the_screen_unless_reviewing(window):

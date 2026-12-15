@@ -223,8 +223,7 @@ async def test_the_next_realtime_session_runs_on_the_same_kit_and_ends_once(engi
     kit = engine._kit
     try:
         await until(lambda: engine.stops == 1)
-        await engine._detach_session()  # what the engine's cleanup does
-        engine._session = None
+        await engine._cleanup()
 
         await _realtime(engine, monkeypatch)  # no "voice" already registered
 
@@ -234,6 +233,6 @@ async def test_the_next_realtime_session_runs_on_the_same_kit_and_ends_once(engi
         assert engine.stops == 2
         assert engine.notices == ["Session closed after 15s without activity."] * 2
     finally:
-        await engine._detach_session()
+        await engine._cleanup()
         engine._state = EngineState.IDLE  # its stop only counts
         await engine.shutdown()

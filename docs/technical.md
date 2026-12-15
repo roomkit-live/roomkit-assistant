@@ -12,7 +12,8 @@ System context lives in [architecture.md](architecture.md); feature-to-code mapp
 | Language | Python | 3.12+ |
 | GUI | PySide6-Essentials (Qt 6); the PySide6 metapackage (Addons, WebEngine) via the `mcp-apps` extra; PySide6-Addons via `camera` | 6.12.1 |
 | Async/Qt bridge | qasync | 0.28.0 |
-| Voice/AI framework | roomkit (core: `acp`, `local-audio`, `webrtc-aec`; every backend through an app extra) | 0.122.0 |
+| Voice/AI framework | roomkit (core: `acp`, `local-audio`, `webrtc-aec`; every backend through an app extra) | 0.123.0 |
+| Desktop, conversation and event tools | roomkit-tools | 0.5.0 |
 | Tool protocol | mcp (2.2.0 or later) | 2.3.0 |
 | HTTP | httpx (the app's own requests); httpx2 (roomkit, mcp) | 0.28.1; 2.18.1 |
 | Secrets | keyring | 25.7.0 |
@@ -28,6 +29,9 @@ System context lives in [architecture.md](architecture.md); feature-to-code mapp
 src/roomkit_assistant/
 ├── app.py, features.py         # Startup (graphics env, --doctor, qasync); optional-backend registry
 ├── engine.py, engine_state.py  # Engine shell: start task / stop, state machine, model cache, teardown
+├── model_cache.py, session_kit.py, session_clients.py, session_cleanup.py # Ownership and teardown
+├── session_tools.py, session_skills.py, session_prompt.py, session_usage.py # Session services
+├── tool_history.py, widgets/tool_activity_controller.py # Activity rows and MCP apps
 ├── engine_text.py, text_chat.py # Typed turns via AIChannel, streaming delivery and local readiness gate
 ├── images.py, image_messages.py # Prepared images, multimodal content and bounded image resume context
 ├── image_generation.py       # Images the assistant draws: provider, generate_image tool, drawing → chat
@@ -447,7 +451,7 @@ QT_QPA_PLATFORM=offscreen uv run pytest -q
 |---|---|---|---|
 | 1 | No end-to-end coverage with real devices and providers | engine workflows, audio | Scripted smoke sessions against the providers' sandboxes |
 | 2 | SecretStore can fall back to QSettings, unencrypted, when no OS keyring backend is available; Providers & keys says so | `secret_store.py`, `settings_secrets.py`, `mcp_auth.py` | Offer not to save keys at all in that case |
-| 3 | Largest modules: `realtime_section.py` (~750 l), `engine.py` (~660 l), `engine_vc.py` (~570 l), `mcp_page.py` (~540 l), `models_page.py` (~530 l) | - | Split by responsibility when they next grow; Audio Debug has been replaced by focused Diagnostics pages |
+| 3 | Engine mixins still share session state | `engine.py` and mixins | Keep service state with its owner and test each lifetime separately |
 | 4 | Repeated stylesheet f-strings (~200 `setStyleSheet` calls) | `widgets/` | Shared style helpers per pattern |
 | 5 | `cleanup.py` depends on qasync name-mangled internals | `cleanup.py` | Re-verify on every qasync upgrade; upstream a fix |
 | 6 | MCP stdio and CLI tool execution trust is user-configured | `mcp_manager.py`, `cli_tools.py` | Consider per-call confirmation for sensitive tools |

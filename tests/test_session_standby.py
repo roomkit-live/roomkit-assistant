@@ -83,8 +83,8 @@ async def standby():
 async def engine(qapp):
     engine = Engine()
     yield engine
-    if engine._mcp is not None:
-        await engine._mcp.close_all()
+    if engine._clients.mcp is not None:
+        await engine._clients.mcp.close_all()
     await asyncio.wait_for(engine.shutdown(), 20)
 
 

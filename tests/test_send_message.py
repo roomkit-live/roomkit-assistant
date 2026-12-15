@@ -47,7 +47,7 @@ def device(monkeypatch):
 async def phone(qapp, device):
     save_settings(SETTINGS)
     engine = Mock(_room_id="room", in_call=False)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
     yield phone
     await phone.close()
 
@@ -292,10 +292,10 @@ async def test_another_service_works_alone_without_whatsapp(qapp, monkeypatch):
         names = {t["name"] for t in tools.builtin}
         assert SEND in names and "whatsapp_find_contact" not in names
         assert "send_message" in engine._compose_session_prompt(settings)
-        assert engine._phone.messages.definition["parameters"]["properties"]["service"][
+        assert engine._clients.phone.messages.definition["parameters"]["properties"]["service"][
             "enum"
         ] == ["sms", None]
-        task = asyncio.create_task(invoke(engine._phone, contact="Marie", message=TEXT))
+        task = asyncio.create_task(invoke(engine._clients.phone, contact="Marie", message=TEXT))
         dialog = await dialog_for(qapp, task)
         assert dialog.request.service == backend.account
         dialog.findChild(QPushButton, "phone_destination").click()
@@ -358,7 +358,7 @@ async def test_linked_provider_opens_only_one_outgoing_session(qapp, tmp_path, m
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: linked)
     save_settings(SETTINGS)
     engine = Mock(_room_id="room", in_call=False)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
     try:
         task = asyncio.create_task(invoke(phone, phone_number=NUMBER, message=TEXT))
         dialog = await dialog_for(qapp, task)
@@ -381,7 +381,7 @@ async def test_calls_and_messages_keep_independent_permissions(qapp, device, mon
     open_device = Mock(return_value=device)
     monkeypatch.setattr(phone_tools, "whatsapp_device", open_device)
     engine = Mock(_room_id="room", in_call=False)
-    phone = engine._phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, settings, frozenset())
     try:
         open_device.assert_called_once()
         assert phone.allowed("telephony_call") and phone.allowed(SEND)

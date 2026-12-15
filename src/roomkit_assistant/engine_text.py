@@ -16,8 +16,12 @@ from typing import Any
 from roomkit_assistant.clock_context import register_clock_context
 from roomkit_assistant.conversation_tasks import app_task_room
 from roomkit_assistant.engine_state import EngineState
-from roomkit_assistant.engine_vc import LOCAL_LLMS, _model_pricing
-from roomkit_assistant.engine_vc_helpers import local_window, reasoning_options, start_local_llm
+from roomkit_assistant.engine_vc_helpers import (
+    LOCAL_LLMS,
+    local_window,
+    reasoning_options,
+    start_local_llm,
+)
 from roomkit_assistant.features import FeatureUnavailableError
 from roomkit_assistant.hooks import register_tool_intents
 from roomkit_assistant.image_messages import ImageSessionWindow, message_content
@@ -26,25 +30,27 @@ from roomkit_assistant.memory import within_window
 from roomkit_assistant.missing_key import MissingKeyError
 from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
 from roomkit_assistant.providers.llamacpp import context_overflow
+from roomkit_assistant.session_clients import SessionClients
+from roomkit_assistant.session_usage import SessionUsage, _model_pricing
 from roomkit_assistant.text_chat import text_chat_unavailable
-from roomkit_assistant.toolset import tool_search_options
+from roomkit_assistant.toolset import ToolSet, tool_search_options
 
 logger = logging.getLogger(__name__)
 
 
 class TextMixin:
+    _clients: SessionClients
     _kit: Any
     _ai_channel: Any
-    _ai_provider: Any
     _channel: Any
-    _ai_pricing: Any
+    _toolset: ToolSet | None
+    _usage: SessionUsage
     _room_id: str
     _text_ready: bool
     _cancelling_text_response: bool
     _text_images: tuple[ImageAttachment, ...]
     _resume_image_entries: list[dict]
     _text_vision: bool
-    _images: Any
 
     async def _start_text(self, settings: dict, text: str) -> None:
         from roomkit import RoomKit
@@ -61,19 +67,20 @@ class TextMixin:
             own_model = has_own_llm(settings, "text")
             settings = llm_settings(settings, "text")
             provider_name = settings.get("vc_llm_provider", "anthropic")
-            prompt = self._compose_session_prompt(settings)  # type: ignore[attr-defined]
             session, _store = await self._attach_session(RoomKit, settings)  # type: ignore[attr-defined]
             kit = session.kit
-            toolset, skills = await self._load_vc_tools(settings, provider_name)  # type: ignore[attr-defined]
+            toolset, skills = await self._load_conversation_tools(settings, provider_name)  # type: ignore[attr-defined]
             # Hangup is a voice action. It must not cut off a written goodbye.
             toolset = dataclasses.replace(
                 toolset,
                 builtin=[t for t in toolset.builtin if t["name"] != "end_conversation"],
             )
+            self._toolset = toolset
+            prompt = self._compose_session_prompt(settings)  # type: ignore[attr-defined]
             provider = create_ai_provider(
                 provider_name, settings, role="text" if own_model else "conversation"
             )
-            self._ai_provider = provider  # the engine closes it, not the channel
+            self._clients.ai_provider = provider  # the engine closes it, not the channel
             self._text_vision = provider.supports_vision
             if self._text_images and not self._text_vision:
                 raise ValueError(
@@ -107,7 +114,7 @@ class TextMixin:
                 session.setup_acp(ai, self._room_id)
             register_tool_intents(session, self._tool_intents)  # type: ignore[attr-defined]
             register_clock_context(session, self)
-            self._ai_pricing = _model_pricing(provider)
+            self._usage.pricing = _model_pricing(provider)
             await start_local_llm(provider, self.loading_status.emit)  # type: ignore[attr-defined]
             channel = DesktopTextChannel(session, self._room_id, self.text_followup.emit)  # type: ignore[attr-defined]
             session.register_channel(channel)
@@ -164,9 +171,9 @@ class TextMixin:
                 raise ValueError(
                     "This model does not accept images. Choose a vision model in Settings."
                 )
-            if self._text_images and self._images is not None:
+            if self._text_images and self._clients.images is not None:
                 # The image the next "change it" edits is the one just shared.
-                self._images.last = self._text_images[-1]
+                self._clients.images.last = self._text_images[-1]
             result = await self._kit.process_inbound(
                 InboundMessage(
                     channel_id="text",
@@ -211,9 +218,9 @@ class TextMixin:
         self._cancelling_text_response = True
         self._set_state(EngineState.STOPPING)  # type: ignore[attr-defined]
         await self._cancel_start()  # type: ignore[attr-defined]
-        if self._cli is not None:  # type: ignore[attr-defined]
+        if self._clients.cli is not None:
             # The cancelled call left its command running, to its timeout.
-            self._cli.terminate_all()  # type: ignore[attr-defined]
+            self._clients.cli.terminate_all()
         # A full stop (window close, for example) can take over while cancelling.
         if self._cancelling_text_response:
             self._cancelling_text_response = False

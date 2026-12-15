@@ -86,6 +86,7 @@ class RealtimeMixin:
     ``self._attitude`` and friends from inside mixin methods.
     """
 
+    _toolset: ToolSet | None
     _state: EngineState
     _attitude: str
     _attitude_name: str
@@ -365,6 +366,7 @@ class RealtimeMixin:
         from roomkit import RealtimeVoiceChannel, RoomKit
 
         async def attempt(media: _RealtimeMedia, tools: ToolSet) -> None:
+            self._toolset = tools
             media.backend_tools[:] = describe_tools(tools)
             self._session = await self._start_session(
                 RoomKit,

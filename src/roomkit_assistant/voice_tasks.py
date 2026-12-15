@@ -77,8 +77,8 @@ class VoiceTaskTool:
             not room
             or room != engine._room_id
             or engine.state != EngineState.ACTIVE
-            or engine._vc_agent is None
-            or not engine._vc_agent.background
+            or engine._clients.vc_agent is None
+            or not engine._clients.vc_agent.background
             or engine._kit_store is None
             or not self.available(engine._session_settings)
             or self.store_for_room is None
@@ -92,16 +92,17 @@ class VoiceTaskTool:
         if source not in ("conversation", "files", "web"):
             return '{"error": "Choose conversation, files or web."}'
         if source == "files" and (
-            not engine._files or not any(engine._files.serves(t) for t in READ_ONLY_FILE_TOOLS)
+            not engine._services.files
+            or not any(engine._services.files.serves(t) for t in READ_ONLY_FILE_TOOLS)
         ):
             return '{"error": "Read-only file tools are unavailable."}'
-        if source == "web" and not engine._web:
+        if source == "web" and not engine._services.web:
             return '{"error": "Web tools are unavailable."}'
         store = self.store_for_room(room)
         if store is None:
             return '{"error": "The current conversation cannot be saved."}'
         # Follow the actual Voice Channel model choice, including its fallback.
-        role = "background" if engine._vc_agent.worker is not None else "conversation"
+        role = "background" if engine._clients.vc_agent.worker is not None else "conversation"
         try:
             task_id = engine.conversation_tasks.start_voice(
                 store, room, task, source=source, role=role, settings=engine._session_settings

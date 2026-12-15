@@ -215,7 +215,7 @@ async def test_turn_clock_refreshes_only_the_current_room_without_a_card():
 
     clock = Ticking()
     engine = SimpleNamespace(
-        _clocks=ClockTools.create(backend=clock),
+        _services=SimpleNamespace(clocks=ClockTools.create(backend=clock)),
         _room_id="active",
         _disabled_tools=frozenset(),
         in_call=False,
@@ -240,7 +240,7 @@ async def test_turn_clock_refreshes_only_the_current_room_without_a_card():
         disabled_session = Session()
         register_clock_context(disabled_session, engine)
         assert disabled_session.callback is None
-    engine._clocks = None
+    engine._services.clocks = None
     assert await note("active") == "hello"
 
 
@@ -277,7 +277,7 @@ async def test_realtime_respects_clock_privacy(blocked):
     from roomkit_assistant.clock_context import realtime_clock_note
 
     engine = SimpleNamespace(
-        _clocks=ClockTools.create(backend=FixedClock()),
+        _services=SimpleNamespace(clocks=ClockTools.create(backend=FixedClock())),
         _disabled_tools=frozenset({blocked}),
         in_call=blocked == "call",
         _event_started=blocked == "event",

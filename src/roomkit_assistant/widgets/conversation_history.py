@@ -199,7 +199,7 @@ class ConversationHistory(QObject):
             if not transcript:
                 return
             self._title_attempted.add(conversation_id)
-            self._title_tasks[conversation_id] = self.window._engine._create_owned_task(
+            self._title_tasks[conversation_id] = self.window._engine.create_session_task(
                 self._generate_title(conversation_id, transcript, settings, role),
                 name="conversation_title",
             )
@@ -316,7 +316,7 @@ class ConversationHistory(QObject):
             self.current = None
             self.window._controls.clear_draft()
             self.window._chat.reset()
-            self.window._active_app_widgets.clear()
+            self.window._tool_activity.clear()
             self._show_title("")
         if (task := self._title_tasks.pop(conversation_id, None)) is not None:
             task.cancel()
@@ -441,7 +441,7 @@ class ConversationHistory(QObject):
         self.current = None
         self.window._controls.clear_draft()
         self.window._chat.reset()
-        self.window._active_app_widgets.clear()
+        self.window._tool_activity.clear()
         self._show_title("")
         self.drawer.dismiss()
 
@@ -466,6 +466,6 @@ class ConversationHistory(QObject):
             return
         self.current = conversation
         self.window._controls.clear_draft()
-        self.window._active_app_widgets.clear()
+        self.window._tool_activity.clear()
         self._show_title(conversation.title)
         self.drawer.dismiss()

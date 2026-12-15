@@ -54,7 +54,7 @@ async def test_live_add_cookies_and_reopen_the_same_page(window):
             "",
             "mock",
             24000,
-            [engine._checklist.definition(cards=True)],
+            [engine._services.checklist.definition(cards=True)],
             engine._handle_tool_call,
             settings={"conversation_memory": False},
         )

@@ -48,7 +48,10 @@ def test_directory_and_isolation():
 async def engine(qapp, monkeypatch):
     engine = Engine()
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
-    monkeypatch.setattr(engine, "_open_file_and_web_tools", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        "roomkit_assistant.session_tools.SessionTools.install_files_and_web",
+        AsyncMock(return_value=[]),
+    )
     monkeypatch.setattr("roomkit_assistant.engine.desktop_tools", lambda: [])
     yield engine
     await engine.shutdown()
@@ -263,7 +266,7 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
                 text="Ask Marie",
             )
         assert not results  # Accepting the request leaves the activity pending.
-        phone = engine._phone
+        phone = engine._clients.phone
         approval.assert_awaited_once()
         remote = await asyncio.wait_for(connected, 4)
         assert remote.metadata["caller"] == (identity or f"sip:home@{LOCAL}")
@@ -477,7 +480,7 @@ async def test_declined_or_revoked_call_never_opens_a_line(engine, monkeypatch, 
     )
     save_settings(settings)
     monkeypatch.setattr(phone_tools, "confirm", approve)
-    engine._phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    engine._clients.phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
     scope = TelephonyScope(engine._room_id, "ai", "request")
     line = AsyncMock()
     monkeypatch.setattr(phone.backend, "_line", line)
@@ -507,7 +510,7 @@ async def test_line_setup_failure_reports_approved_mission(engine, monkeypatch):
     )
     save_settings(settings)
     monkeypatch.setattr(phone_tools, "confirm", AsyncMock(side_effect=approve_first))
-    engine._phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    engine._clients.phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
     monkeypatch.setattr(phone.backend, "_line", AsyncMock(side_effect=OSError("No route")))
     engine._session_kit = Mock()
     engine._session_kit.kit.deliver = AsyncMock(return_value=Mock(status="sent"))
@@ -713,7 +716,7 @@ async def test_live_protocol_during_ring_and_hangup(engine, monkeypatch, caplog,
             return provider, voice, model
 
         monkeypatch.setattr(phone_voice, "build_realtime_provider", build)
-        engine._phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
+        engine._clients.phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
         await peer.start()
         try:
             async with asyncio.timeout(10):
@@ -1044,7 +1047,7 @@ async def test_sip_owner_selects_an_extension_in_one_click(engine, qapp, qtbot, 
         phone_contacts="Chloé = 101\nChloe D. = 102\nChloe = 101\nChloe = sip:bad@example.com",
     )
     save_settings(settings)
-    engine._phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    engine._clients.phone = phone = phone_tools.PhoneTools(engine, settings, frozenset())
     scope = TelephonyScope(engine._room_id, "ai", "request")
     try:
         if action == "transfer" and "telephony_blind_transfer" not in phone.tools:
@@ -1116,7 +1119,7 @@ async def test_one_conversation_can_call_on_both_services(qapp, qtbot, monkeypat
     save_settings(settings)
     engine = Mock(_room_id="test", _session_settings=settings, in_call=False, is_text=False)
     engine._session_kit.kit.deliver = AsyncMock(return_value=Mock(status="sent"))
-    phone = engine._phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, settings, frozenset())
 
     async def invoke(key, tool, **args):
         ctx = ToolCallContext(room_id=phone.room, channel_id="assistant", tool_call_id=key)

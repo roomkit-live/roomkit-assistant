@@ -441,7 +441,7 @@ def setup_diarization(
     model_id = settings["diarization_model"]
     threshold = _coerce_threshold(settings.get("diarization_threshold", 0.4))
     diar_key = ("diar", model_id, inference_device, threshold)
-    cached = engine._get_cached("diarization", diar_key)
+    cached = engine._model_cache.get("diarization", diar_key)
     if cached is not None:
         diarization = cached
         reset_diarization(diarization)
@@ -450,7 +450,7 @@ def setup_diarization(
         engine.loading_status.emit("Loading speaker model…")
         config = build_diarization_config(model_id, provider=inference_device, threshold=threshold)
         diarization = SherpaOnnxDiarizationProvider(config)
-        engine._set_cached("diarization", diar_key, diarization)
+        engine._model_cache.put("diarization", diar_key, diarization)
     engine._diarization = diarization
 
     enrolled = _enroll_speakers(diarization)

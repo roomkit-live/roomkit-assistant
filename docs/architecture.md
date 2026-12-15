@@ -33,7 +33,7 @@ graph TB
     end
 
     subgraph Core["Engine — same thread, asyncio via qasync"]
-        E[Engine<br/>engine.py shell + 4 mixins]
+        E[Engine<br/>engine.py + 5 mixins]
         STTE[STTEngine<br/>dictation]
         WW[WakeWordController<br/>wakeword/]
         MCP[MCPManager]
@@ -85,8 +85,11 @@ graph TB
 | **App bootstrap** | `app.py` | Graphics environment decided before PySide6 loads (Linux-only OpenGL probe, Chromium flags), `--doctor`, QApplication + qasync loop, logging, hotkeys, tray, wake word |
 | **Optional backends** | `features.py`, `components.py`, `component_installer.py`, `install_env.py`, `env_extras.py`, `widgets/install_offer.py` | Extras ↔ import probes ↔ install commands; a missing backend is reported, not raised as a fault, and offered for install: Settings → Models & components → Components, under the combo that picks it, in the chat after a failed start. The app installs only its own extras, and only where it may (not a source checkout, not a frozen build): in a uv tool environment through its receipt, so an upgrade keeps them; elsewhere pinned to its version |
 | **Updates** | `updates.py`, `update_check.py`, `widgets/update_notice.py`, `widgets/settings/about_page.py` | A daily check for a newer final release (PyPI, or GitHub for the built app), opt-out in About; a notice on the home screen outside sessions; the update the install takes (uv tool, pipx, pip run by the app's installer; a command for a checkout, Homebrew and Windows; the release page for the built app), then a restart |
-| **Engine shell** | `engine.py`, `engine_state.py` | Session lifecycle (`start` as its own task, `stop` cancels it), state machine (`idle/connecting/active/stopping/error`), model caching across sessions, kit build, ordered teardown |
-| **Engine mixins** | `engine_vc.py`, `engine_realtime.py`, `engine_tools.py`, `engine_callbacks.py` | Mode-specific session builders, tool dispatch, provider→Qt callbacks. Mixins hold no state — all attributes live on `Engine` |
+| **Engine shell** | `engine.py`, `engine_state.py` | Owns the shared kit and the state machine (`idle/connecting/active/ready/stopping/error`). Cancels an in-flight start before teardown. |
+| **Engine mixins** | `engine_text.py`, `engine_vc.py`, `engine_realtime.py`, `engine_tools.py`, `engine_callbacks.py` | Mode-specific builders, dispatch and provider callbacks |
+| **Session lifetime** | `session_kit.py`, `session_clients.py`, `session_cleanup.py`, `model_cache.py` | Session attachments, client shutdown and application-owned models |
+| **Shared session behavior** | `session_prompt.py`, `session_skills.py`, `session_usage.py` | Instructions derived from available tools, local and remote skills, usage and cost |
+| **Conversation tools** | `session_tools.py`, `tool_history.py`, `widgets/tool_activity_controller.py` | Built-in services, saved activity and MCP widgets |
 | **Session builders** | `engine_vc_helpers.py`, `vc_stt.py`, `realtime_providers.py`, `live_backend.py`, `engine_audio.py` | Stateless builders: VC STT (and the turn VAD a turnless one needs)/LLM/barge-in/TTS filter/Smart Turn; realtime provider configs and per-provider audio wiring; what GPT-Live is told of its backend's tools; AEC/denoiser/VAD/diarization/recorder pipelines |
 | **Tools** | `toolset.py`, `builtin_tools.py`, `cli_tools.py`, `cli_exec.py`, `cli_help.py` | Tool grouping by source, channel options, built-ins, CLI tools seeded from `--help` |
 | **Hooks** | `hooks.py` | roomkit hook registration: transcriptions, audio levels, per-utterance speaker (VC), primary-speaker gating (VC), turn and voice errors |
@@ -110,6 +113,28 @@ graph TB
 | **Former name** | `former_name.py` | The one-time move off RoomKit UI's data folder, QSettings store and keyring service, before anything reads them |
 | **Providers** | `providers/`, `tts/` | Lazy factory registries for LLM providers and TTS backends; each LLM role's settings (conversation, background tasks, text chat) |
 | **Widgets** | `widgets/` | Main window, chat, VU meter, compact welcome and composer, loading overlay, grouped settings workspace |
+
+## Conversation boundaries
+
+- The application owns the shared RoomKit instance and `ModelCache`. A typed
+  conversation in `READY` keeps its channels, client connections and MCP apps
+  until a different conversation, changed settings or a full stop.
+- Each conversation owns one `SessionKit`, `SessionClients` and `SessionTools`.
+  The kit tracks channels, sources, tasks and hooks. Phone approvals close
+  before detaching channels. The agent, provider, image client, MCP connections
+  and CLI processes close afterwards. Teardown continues after a failed step
+  and propagates cancellation at the end. A failed detach prevents kit reuse.
+- The catalog reserves all built-in names, including aliases and disabled
+  tools. CLI tools take precedence over MCP. The selected `ToolSet` drives
+  provider declarations, tool origin and widget eligibility. A realtime
+  retry without MCP drops its tool metadata and instructions together.
+- Register a lookup such as weather or directions in `session_tools.py`.
+  The adapter owns provider selection and arguments. Recheck access and the
+  session identity before publishing a result after an asynchronous call.
+- Each invocation has a unique `ToolCall` and matching `ToolResult`.
+  `tool_history.py` projects private arguments and errors into safe rows
+  separately from the model response. A pending call completes through its
+  phone report. A widget response belongs to its original connection and row.
 
 ## Data flow
 
@@ -227,9 +252,9 @@ run in one turn of the Qt event loop. Ingredient pages have their own cursor.
 Only the internal read operation receives recipe content. Status preserves
 visibility and show recenters the same card. Expiry removes the state.
 Without a display the session uses an in-memory backend. Activity rows retain
-only the action, step counts and display state. Older packages can display static recipes.
+only the action, step counts and display state.
 
-With a checklist-capable version of `roomkit-tools`, the session reserves
+The session reserves
 the checklist slot for [manage_checklist](../src/roomkit_assistant/checklist_tools.py).
 The host binds one tool to the current conversation. Voice and taps share
 the same serialized edits. A check such as

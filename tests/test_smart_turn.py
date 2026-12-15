@@ -83,7 +83,7 @@ async def test_a_model_that_fails_to_load_is_reported_not_fatal(engine, monkeypa
     assert await engine._build_turn_detector(_SETTINGS, "cpu") is None
     assert engine.notices == ["Turn detection is off for this session: bad model file"]
     key = ("turn", _CONFIG.model_path, _CONFIG.threshold, _CONFIG.provider)
-    assert engine._get_cached("turn", key) is None  # the next session tries again
+    assert engine._model_cache.get("turn", key) is None  # the next session tries again
 
 
 def _counting_loads(monkeypatch) -> list[int]:

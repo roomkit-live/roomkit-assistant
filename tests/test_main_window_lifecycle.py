@@ -170,33 +170,33 @@ def _end_session(window: MainWindow) -> None:
 
 
 async def test_an_app_loaded_after_the_session_ended_is_not_shown(window, inserted_apps):
-    window._engine._mcp = _SlowMCP(lambda: _end_session(window))
+    window._engine._clients.mcp = _SlowMCP(lambda: _end_session(window))
     call = ToolCall("one", "chart", "{}", "ui://chart", "viz")
     window._chat.add_tool_call(call)
 
-    await window._fetch_and_show_app(call)
+    await window._tool_activity.load_app(call)
 
     assert inserted_apps == []
-    assert window._active_app_widgets == {}
+    assert window._tool_activity.widgets == {}
 
 
 async def test_an_app_loaded_while_the_session_runs_is_shown(window, inserted_apps):
-    window._engine._mcp = _SlowMCP(lambda: None)
+    window._engine._clients.mcp = _SlowMCP(lambda: None)
     call = ToolCall("one", "chart", "{}", "ui://chart", "viz")
     window._chat.add_tool_call(call)
 
-    await window._fetch_and_show_app(call)
+    await window._tool_activity.load_app(call)
 
     assert len(inserted_apps) == 1
-    assert window._active_app_widgets["one"] is inserted_apps[0]
+    assert window._tool_activity.widgets["one"] is inserted_apps[0]
 
 
 async def test_tool_activity_reports_failure_without_the_payload(window, caplog):
     caplog.set_level("INFO", logger="roomkit_assistant.activity")
     window._engine._state = EngineState.ACTIVE
     call = ToolCall("one", "get_weather", '{"city":"private address"}')
-    window._on_tool_started(call)
-    window._on_tool_finished(ToolResult(call.id, "failed", '{"error":"private result"}'))
+    window._tool_activity.started(call)
+    window._tool_activity.finished(ToolResult(call.id, "failed", '{"error":"private result"}'))
     assert caplog.messages == ["Calling tool get_weather", "Tool get_weather failed"]
 
 
@@ -204,24 +204,24 @@ async def test_result_before_app_load_reaches_only_its_own_invocation(window, in
     calls = [ToolCall(str(i), "chart", "{}", "ui://chart", "viz") for i in range(2)]
     for call in calls:
         window._chat.add_tool_call(call)
-    window._on_tool_finished(ToolResult("1", "completed", '{"result": "second"}'))
-    window._engine._mcp = _SlowMCP(lambda: None)
+    window._tool_activity.finished(ToolResult("1", "completed", '{"result": "second"}'))
+    window._engine._clients.mcp = _SlowMCP(lambda: None)
     for call in calls:
-        await window._fetch_and_show_app(call)
+        await window._tool_activity.load_app(call)
     assert inserted_apps[0].results == []
     assert inserted_apps[1].results == ['{"result": "second"}']
-    window._on_tool_finished(ToolResult("0", "failed", '{"error": "first"}'))
+    window._tool_activity.finished(ToolResult("0", "failed", '{"error": "first"}'))
     assert inserted_apps[0].results == ['{"error": "first"}']
-    assert len(window._active_app_widgets) == 2
+    assert len(window._tool_activity.widgets) == 2
 
 
 async def test_cleared_call_cannot_attach_to_replacement_session(window, inserted_apps):
     call = ToolCall("old", "chart", "{}", "ui://chart", "viz")
     window._chat.add_tool_call(call)
-    window._engine._mcp = _SlowMCP(window._chat.clear)
-    await window._fetch_and_show_app(call)
+    window._engine._clients.mcp = _SlowMCP(window._chat.clear)
+    await window._tool_activity.load_app(call)
     assert inserted_apps == []
-    window._on_tool_finished(ToolResult("old", "completed", "{}"))
+    window._tool_activity.finished(ToolResult("old", "completed", "{}"))
     assert window._chat.tool_call("old") is None
 
 
@@ -231,16 +231,16 @@ async def test_interactive_output_failure_preserves_tool_result(window, inserted
 
     call = ToolCall("one", "chart", "{}", "ui://chart", "viz")
     row = window._chat.add_tool_call(call)
-    window._engine._mcp = _SlowMCP(fail)
-    window._on_tool_finished(ToolResult(call.id, "completed", "42"))
-    await window._fetch_and_show_app(call)
+    window._engine._clients.mcp = _SlowMCP(fail)
+    window._tool_activity.finished(ToolResult(call.id, "completed", "42"))
+    await window._tool_activity.load_app(call)
     assert inserted_apps == []
     assert row.result.text == "42"
 
 
 async def test_a_new_session_forgets_the_previous_app_widgets(window, monkeypatch):
     stale = _FakeAppWidget()
-    window._active_app_widgets["chart"] = stale
+    window._tool_activity.widgets["chart"] = stale
 
     async def start(*_args, **_kwargs):
         pass
@@ -248,7 +248,7 @@ async def test_a_new_session_forgets_the_previous_app_widgets(window, monkeypatc
     monkeypatch.setattr(window._engine, "start", start)
     window._on_start()  # clears the chat, stale widget included
     await asyncio.sleep(0)  # let the (fake) engine start run
-    window._on_tool_finished(ToolResult("chart", "completed", "{}"))
+    window._tool_activity.finished(ToolResult("chart", "completed", "{}"))
 
     assert stale.results == []
 
@@ -261,7 +261,7 @@ async def test_an_app_request_queued_before_teardown_cannot_run_in_a_new_session
     handler = AsyncMock()
     monkeypatch.setattr(window._engine, "handle_app_tool_call", handler)
     window._engine._state = EngineState.ACTIVE
-    await window._proxy_app_tool_call("req", "chart", {}, "cleared-call", "viz")
+    await window._tool_activity.proxy_call("req", "chart", {}, "cleared-call", "viz")
     handler.assert_not_awaited()
 
 
@@ -272,13 +272,13 @@ async def test_app_data_is_saved_when_received_and_unchanged_polling_does_not_au
 
     call = ToolCall("roll", "roll_dice", "{}", "ui://dice", "Dice")
     row = window._chat.add_tool_call(call)
-    window._engine._mcp = _SlowMCP(lambda: None)
-    await window._fetch_and_show_app(call)
+    window._engine._clients.mcp = _SlowMCP(lambda: None)
+    await window._tool_activity.load_app(call)
     changed = Mock()
     monkeypatch.setattr(window._history, "changed", changed)
     monkeypatch.setattr(window._engine, "handle_app_tool_call", AsyncMock(return_value="11"))
     for request_id in ("first", "poll"):
-        await window._proxy_app_tool_call(
+        await window._tool_activity.proxy_call(
             request_id, "get_screen_data", {"view": "dice"}, "roll", "Dice"
         )
     changed.assert_called_once()
@@ -289,21 +289,21 @@ async def test_app_data_is_saved_when_received_and_unchanged_polling_does_not_au
 async def test_late_app_data_cannot_overwrite_a_reopened_view(window, inserted_apps, monkeypatch):
     call = ToolCall("roll", "roll_dice", "{}", "ui://dice", "Dice")
     row = window._chat.add_tool_call(call)
-    window._engine._mcp = _SlowMCP(lambda: None)
-    await window._fetch_and_show_app(call)
+    window._engine._clients.mcp = _SlowMCP(lambda: None)
+    await window._tool_activity.load_app(call)
     original = inserted_apps[0]
 
     async def replace(*_):
-        window._active_app_widgets["roll"] = _FakeAppWidget()
+        window._tool_activity.widgets["roll"] = _FakeAppWidget()
         return "late response"
 
     monkeypatch.setattr(window._engine, "handle_app_tool_call", replace)
-    await window._proxy_app_tool_call(
+    await window._tool_activity.proxy_call(
         "request", "get_screen_data", {"view": "dice"}, "roll", "Dice"
     )
     assert row.app_results.snapshot() == []
     assert original.responses == []
-    assert window._active_app_widgets["roll"].responses == []
+    assert window._tool_activity.widgets["roll"].responses == []
 
 
 def test_the_chat_holds_no_native_window(window):

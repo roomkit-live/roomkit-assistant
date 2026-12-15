@@ -72,10 +72,6 @@ async def setup_text(qapp, monkeypatch):
     monkeypatch.setattr("roomkit_assistant.text_chat.is_available", lambda _: True)
     # qasync-specific FD cleanup is covered separately; never touch pytest's loop.
     monkeypatch.setattr(Engine, "_finalize_event_loop", AsyncMock())
-    monkeypatch.setattr(
-        Engine, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
-    )
-
     engines = []
 
     def install(provider, engine=None):
@@ -83,6 +79,9 @@ async def setup_text(qapp, monkeypatch):
             "roomkit_assistant.engine_text.create_ai_provider", lambda *_, **__: provider
         )
         eng = engine or Engine()
+        monkeypatch.setattr(
+            eng, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+        )
         if eng not in engines:
             engines.append(eng)
         eng._start_voice_channel = AsyncMock(side_effect=AssertionError("Audio opened"))
@@ -216,7 +215,7 @@ async def test_stop_during_setup_and_refuse_duplicate_send(setup_text, monkeypat
         reached.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(engine, "_load_vc_tools", tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", tools)
     task = asyncio.create_task(engine.start(SETTINGS, text="First", conversation_id="first"))
     await asyncio.wait_for(reached.wait(), 3)
     await engine.start(SETTINGS, text="Second", conversation_id="second")
@@ -249,7 +248,7 @@ async def test_tool_segments_are_finalized_once_without_technical_events(setup_t
     engine = setup_text(provider)
     monkeypatch.setattr(
         engine,
-        "_load_vc_tools",
+        "_load_conversation_tools",
         AsyncMock(
             return_value=(
                 ToolSet(BUILTIN_TOOLS, [], []),
@@ -337,7 +336,9 @@ async def test_cancel_response_can_continue_on_the_same_channel(setup_text):
     await asyncio.wait_for(arrived.wait(), 3)
     kit = engine._kit
     killed = []
-    engine._cli = SimpleNamespace(terminate_all=lambda: killed.append(1), has_tool=lambda _: False)
+    engine._clients.cli = SimpleNamespace(
+        terminate_all=lambda: killed.append(1), has_tool=lambda _: False
+    )
     await engine.cancel_response()
     await task
     assert engine.state == EngineState.READY

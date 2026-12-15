@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from roomkit_assistant.cards.phone.model import PhoneCard
-from roomkit_assistant.engine_state import EngineState
 
 if TYPE_CHECKING:
     from roomkit_assistant.phone_tools import PhoneTools
@@ -69,8 +68,7 @@ class CallSession:
             "telephony_hangup"
         )
         self.current = replace(card, can_stop=can_stop)
-        if engine._phone is self._phone and engine._room_id == self._phone.room:
-            engine._safe_emit(engine.card_requested, self.current)
+        engine.publish_call_card(self.current)
 
     async def hang_up(self, card: PhoneCard) -> None:
         """Never accept a call ID or a caller identity from the display."""
@@ -83,8 +81,7 @@ class CallSession:
             or not card.can_stop
             or owner is None
             or not call_id
-            or engine.state not in (EngineState.ACTIVE, EngineState.READY)
-            or "show_card" in engine._disabled_tools
+            or not engine.can_show_call(card)
             or not self._phone.allowed("telephony_hangup")
         ):
             return

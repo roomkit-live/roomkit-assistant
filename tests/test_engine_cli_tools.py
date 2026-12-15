@@ -32,7 +32,7 @@ async def test_setup_tools_without_declarations_leaves_the_manager_unbuilt(engin
     toolset = await engine._setup_tools({})
 
     assert toolset.cli == []
-    assert engine._cli is None
+    assert engine._clients.cli is None
 
 
 async def test_setup_tools_skips_a_disabled_declaration(engine):
@@ -69,9 +69,9 @@ async def test_unknown_tool_is_still_reported_when_cli_tools_exist(engine):
 async def test_cleanup_terminates_cli_children_and_clears_the_manager(engine):
     await engine._setup_tools({"cli_tools": json.dumps([DECL])})
     killed = []
-    engine._cli.terminate_all = lambda: killed.append(True)
+    engine._clients.cli.terminate_all = lambda: killed.append(True)
 
     await engine._cleanup()
 
     assert killed == [True]
-    assert engine._cli is None
+    assert engine._clients.cli is None

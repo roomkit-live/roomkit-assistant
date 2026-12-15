@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def _session_clock(engine: Any) -> ClockTools | None:
-    clocks: ClockTools | None = engine._clocks
+    clocks: ClockTools | None = engine._services.clocks
     if clocks is None or engine.in_call or engine._event_started:
         return None
     if not all(
@@ -60,7 +60,7 @@ def register_clock_context(session: Any, engine: Any) -> None:
     @session.hook(HookTrigger.BEFORE_AI_GENERATION, HookExecution.SYNC, name="local_clock")
     async def local_clock(event: Any, context: Any) -> Any:
         room_id = getattr(getattr(context, "room", None), "id", None)
-        if not room_id or room_id != engine._room_id or engine._clocks is not clocks:
+        if not room_id or room_id != engine._room_id or engine._services.clocks is not clocks:
             return HookResult.allow()
         try:
             note = (

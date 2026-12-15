@@ -612,7 +612,7 @@ async def test_a_task_runs_on_its_own_model_with_the_session_tools(qapp, monkeyp
         ]
         return ToolSet(builtin=builtin, cli=[], mcp=[]), None
 
-    monkeypatch.setattr(engine, "_load_vc_tools", tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", tools)
     settings = {
         **_DEFAULTS,
         "vc_llm_provider": "anthropic",
@@ -620,7 +620,7 @@ async def test_a_task_runs_on_its_own_model_with_the_session_tools(qapp, monkeyp
         "vc_background_model": "llamacpp",
     }
     ai, _, _ = await engine._build_vc_ai_channel(settings, conversation, "anthropic", "Be brief.")
-    background = engine._vc_agent.worker_channel
+    background = engine._clients.vc_agent.worker_channel
     # A local model: every tool in its prompt, as for a local conversation model.
     assert background._tool_search is False
     await until(lambda: worker.started)  # loaded while the session opens
@@ -628,7 +628,7 @@ async def test_a_task_runs_on_its_own_model_with_the_session_tools(qapp, monkeyp
     kit = RoomKit()
     kit.register_channel(SMSChannel("sms", provider=MockSMSProvider()))
     kit.register_channel(ai)
-    engine._vc_agent.setup_background(kit, ai)
+    engine._clients.vc_agent.setup_background(kit, ai)
     await kit.create_room(room_id="main")
     await kit.attach_channel("main", "sms")
     await kit.attach_channel("main", "ai", category=ChannelCategory.INTELLIGENCE)
@@ -684,7 +684,7 @@ async def test_a_spoken_turn_is_offered_background_work_beside_tool_search(
         return ToolSet(builtin=builtin, cli=[], mcp=many), None
 
     engine = Engine()
-    monkeypatch.setattr(engine, "_load_vc_tools", tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", tools)
     conversation = MockAIProvider(responses=["On it."])
     settings = {
         **_DEFAULTS,
@@ -697,7 +697,7 @@ async def test_a_spoken_turn_is_offered_background_work_beside_tool_search(
     kit.register_channel(SMSChannel("sms", provider=MockSMSProvider()))
     kit.register_channel(ai)
     with caplog.at_level(logging.INFO, logger="roomkit_assistant.vc_agent"):
-        engine._vc_agent.setup_background(kit, ai)
+        engine._clients.vc_agent.setup_background(kit, ai)
     await kit.create_room(room_id="main")
     await kit.attach_channel("main", "sms")
     await kit.attach_channel("main", "ai", category=ChannelCategory.INTELLIGENCE)

@@ -74,24 +74,31 @@ def test_the_note_joins_the_users_prompt_and_survives_an_attitude(qapp):
 
 
 async def test_a_voice_channel_start_puts_the_note_in_its_prompt(qapp, monkeypatch):
-    """The prompt is composed before anything is built: the STT, built
-    first, sees the note in it."""
+    """The final channel prompt includes both voice tags and the selected tools."""
+    from roomkit.providers.ai import MockAIProvider
+
     from roomkit_assistant.engine import Engine
 
     engine = Engine()
-    prompts = []
-
-    async def no_stt(*_args):
-        prompts.append(engine._base_system_prompt)
-        raise RuntimeError("no STT in this test")
-
-    monkeypatch.setattr(engine, "_build_stt", no_stt)
-    await engine._start_voice_channel(
-        {**_DEFAULTS, **_GEMINI, "system_prompt": "Be brief.", "vc_tts_audio_tags": True}
-    )
-
-    assert prompts[0].startswith("Be brief.\n\nYour voice performs audio tags.")
-    assert "[whispers]" in prompts[0]
+    settings = {
+        **_DEFAULTS,
+        **_GEMINI,
+        "system_prompt": "Be brief.",
+        "vc_tts_audio_tags": True,
+        "vc_background": True,
+    }
+    try:
+        channel, tools, _ = await engine._build_vc_ai_channel(
+            settings, MockAIProvider(), "anthropic"
+        )
+        assert any(tool["name"] == "task_progress" for tool in tools)
+        prompt = engine._session_prompt()
+        assert prompt.startswith("Be brief.\n\nYour voice performs audio tags.")
+        assert "[whispers]" in prompt
+        assert "task_progress" in prompt
+        await channel.close()
+    finally:
+        await engine._cleanup()
 
 
 # -- settings ----------------------------------------------------------------------------

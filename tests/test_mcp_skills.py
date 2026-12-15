@@ -315,7 +315,7 @@ async def test_a_cli_tool_runs_for_a_served_skill_once_the_user_says_yes(qapp):
     from roomkit_assistant.engine import Engine
 
     engine = Engine()
-    engine._mcp = _Manager()
+    engine._clients.mcp = _Manager()
 
     assert await _turn(engine, True) == ["gh"]
 
@@ -324,7 +324,7 @@ async def test_a_cli_tool_the_user_refuses_does_not_run(qapp):
     from roomkit_assistant.engine import Engine
 
     engine = Engine()
-    engine._mcp = _Manager()
+    engine._clients.mcp = _Manager()
 
     assert await _turn(engine, False) == []
 

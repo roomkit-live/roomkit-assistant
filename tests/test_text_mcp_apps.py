@@ -116,18 +116,18 @@ async def test_app_remains_interactive_between_turns_and_closes_on_new_thread(
 
     async def tools(*_):
         loads.append(True)
-        engine._mcp = mcp
+        engine._clients.mcp = mcp
         return ToolSet([], [], [DICE]), None
 
-    monkeypatch.setattr(engine, "_load_vc_tools", tools)
+    monkeypatch.setattr(engine, "_load_conversation_tools", tools)
     window._on_send("Lance un dé")
     await window._request_task
     await until(lambda: not window._start_pending)
     assert engine.state == EngineState.READY
     assert not provider.closed and mcp.closed == 0
     mcp.resources.set()  # HTML can arrive after the final assistant token
-    await until(lambda: bool(window._active_app_widgets))
-    key, widget = next(iter(window._active_app_widgets.items()))
+    await until(lambda: bool(window._tool_activity.widgets))
+    key, widget = next(iter(window._tool_activity.widgets.items()))
     conversation_id = window._history.current.id
     assert widget.results == ['{"total":12}']
     assert not widget.released
@@ -138,7 +138,7 @@ async def test_app_remains_interactive_between_turns_and_closes_on_new_thread(
     window._on_send("Merci")
     await window._request_task
     await until(lambda: not window._start_pending)
-    assert window._active_app_widgets[key] is widget
+    assert window._tool_activity.widgets[key] is widget
     assert not widget.released and mcp.closed == 0
     assert loads == [True]  # no reconnect or skill/tool discovery per reply
     window._show_session_details()
@@ -147,7 +147,7 @@ async def test_app_remains_interactive_between_turns_and_closes_on_new_thread(
     window._history.new()
     await until(lambda: not window._start_pending)
     assert mcp.closed == 1 and provider.closed
-    assert widget.released and not window._active_app_widgets
+    assert widget.released and not window._tool_activity.widgets
     assert engine._session_kit is None and engine.state == EngineState.IDLE
     window._history.select(conversation_id)
     restored = window._chat.tool_call(key)._app
@@ -157,13 +157,12 @@ async def test_app_remains_interactive_between_turns_and_closes_on_new_thread(
     assert restored.results == ['{"total":12}']
     assert restored.saved_results.lookup("roll_dice", {"notation": "1d20"}) == '{"total":8}'
     assert loads == [True] and len(mcp.app_calls) == 1
-    assert not window._active_app_widgets
+    assert not window._tool_activity.widgets
 
 
 async def test_real_stdio_server_survives_followup_and_app_calls(
     setup_text, tmp_path, monkeypatch
 ):
-    from roomkit_assistant.engine_vc import VoiceChannelMixin
 
     server = tmp_path / "dice.py"
     server.write_text("""
@@ -195,19 +194,19 @@ app.run("stdio")
     }
     provider = DiceProvider()
     engine = setup_text(provider)
-    monkeypatch.setattr(engine, "_load_vc_tools", VoiceChannelMixin._load_vc_tools.__get__(engine))
+    monkeypatch.delattr(engine, "_load_conversation_tools")
     results = []
     engine.tool_finished.connect(results.append)
     await asyncio.wait_for(engine.start(settings, text="Roll", conversation_id="dice"), 10)
     assert engine.state == EngineState.READY
     first = json.loads(json.loads(results[0].text)["result"])
-    manager = engine._mcp
+    manager = engine._clients.mcp
     await engine.start(settings, text="Thanks", conversation_id="dice")
-    assert engine._mcp is manager
+    assert engine._clients.mcp is manager
     reroll = json.loads(
         json.loads(await engine.handle_app_tool_call("Dice", "roll_dice", {}))["result"]
     )
     assert reroll["pid"] == first["pid"]
     assert reroll["rolls"] == first["rolls"] + 1
     await asyncio.wait_for(engine.stop(), 5)
-    assert engine._mcp is None and provider.closed
+    assert engine._clients.mcp is None and provider.closed

@@ -657,7 +657,7 @@ async def test_next_turn_in_open_text_session_sees_the_result_once(window, worke
         "roomkit_assistant.engine_text.create_ai_provider", lambda *a, **kw: foreground
     )
     monkeypatch.setattr(
-        engine, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+        engine, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
     )
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
     settings = load_settings()

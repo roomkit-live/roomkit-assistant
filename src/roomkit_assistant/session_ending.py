@@ -77,4 +77,4 @@ def register_session_end(kit: Any, engine: Any) -> None:
         quiet = quiet_seconds(engine._session_settings)
         if reason == "silence" and quiet is not None:
             engine.session_timed_out.emit(f"Session closed after {quiet:.0f}s without activity.")
-        engine._create_owned_task(engine.stop(), name="engine_stop_session_ended")
+        engine.create_session_task(engine.stop(), name="engine_stop_session_ended")

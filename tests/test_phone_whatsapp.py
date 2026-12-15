@@ -89,7 +89,7 @@ async def test_decline_extension_and_revoked_approval_never_open_a_line(engine, 
     device.find_contacts.return_value = []
     approval = AsyncMock(return_value=None)
     monkeypatch.setattr(phone_tools, "confirm", approval)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
     assert set(phone.tools) == {
         "telephony_call",
         "telephony_get_call_status",
@@ -160,7 +160,7 @@ async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
         return PhoneChoice(request.matches(request.query)[0])
 
     monkeypatch.setattr(phone_tools, "confirm", approve)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
 
     async def invoke(request, tool, **args):
         ctx = ToolCallContext(room_id=phone.room, channel_id="assistant", tool_call_id=request)
@@ -287,7 +287,7 @@ async def test_whatsapp_with_separate_transcription_and_synthesis(engine, monkey
         ]
     )
     monkeypatch.setattr(phone_voice, "create_ai_provider", Mock(return_value=model))
-    phone = engine._phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, settings, frozenset())
     scope = roomkit_tools.TelephonyScope("room", "assistant", "call")
     try:
         receipt = await phone.backend.dial(scope, contact="Marie", phone_number=None, goal=GOAL)
@@ -326,7 +326,7 @@ async def test_search_only_returns_private_reference_and_never_approves_a_call(
     )
     monkeypatch.setattr(device, "connect", Mock(return_value=peer))
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
 
     async def invoke(tool, actor="assistant", **args):
         ctx = ToolCallContext(room_id=phone.room, channel_id=actor, tool_call_id=tool)
@@ -387,7 +387,7 @@ async def test_call_by_name_is_one_click_with_automatic_contacts(
     monkeypatch.setattr(
         phone_voice, "build_realtime_provider", lambda *a, **k: (model, "", "mock")
     )
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
 
     async def dial():
         ctx = ToolCallContext(room_id=phone.room, channel_id="assistant", tool_call_id="req")
@@ -429,7 +429,7 @@ async def test_approved_call_in_live_session(engine, monkeypatch, caplog, ending
 
     pytest.importorskip("roomkit_providers_whatsapp_personal")
     caplog.set_level("INFO")
-    engine._mcp = None
+    engine._clients.mcp = None
     engine._tool_intents = {}
     engine._session_settings = settings = {
         **SETTINGS,
@@ -561,7 +561,7 @@ async def test_approved_call_in_live_session(engine, monkeypatch, caplog, ending
             return provider, voice, model
 
         monkeypatch.setattr(phone_voice, "build_realtime_provider", build)
-        phone = engine._phone = phone_tools.PhoneTools(engine, settings, frozenset())
+        phone = engine._clients.phone = phone_tools.PhoneTools(engine, settings, frozenset())
         engine._dispatch_tool_call = phone.call
         ctx = ToolCallContext(room_id=phone.room, channel_id="assistant", tool_call_id="req")
         try:
@@ -670,7 +670,7 @@ async def test_owner_can_cancel_without_dialing_or_loading_for_a_number(
 
     device = Mock(label="WhatsApp · ••••2222", load_contacts=AsyncMock())
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
     try:
         task = asyncio.create_task(
             phone.backend.dial(
@@ -706,7 +706,7 @@ async def test_saved_contacts_and_manual_entry_work_without_device_contacts(
     device = Mock(label="WhatsApp · ••••2222", load_contacts=AsyncMock(side_effect=OSError))
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
     off = frozenset({"whatsapp_find_contact"} if disabled else ())
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, off)
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, off)
     try:
         scope = roomkit_tools.TelephonyScope("room", "assistant", "one")
         task = asyncio.create_task(phone.authorize(scope, "dial", "Marie", None, GOAL))
@@ -740,7 +740,7 @@ async def test_cancelling_during_contact_loading_stops_the_search(engine, monkey
 
     device = Mock(label="WhatsApp · ••••2222", load_contacts=load)
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
     try:
         task = asyncio.create_task(
             phone.backend.dial(
@@ -766,7 +766,7 @@ async def test_contact_permission_revoked_before_click(engine, monkeypatch, qapp
     device = Mock(label="WhatsApp · ••••2222", load_contacts=AsyncMock())
     device.find_contacts.return_value = [("Chloé", NUMBER)]
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
-    phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, SETTINGS, frozenset())
     try:
         task = asyncio.create_task(
             phone.backend.dial(
@@ -811,7 +811,7 @@ async def test_omitted_service_is_chosen_in_the_contact_row(
         lambda *_: phone_tools.PhoneLine(device.label, wa),
     )
     settings = {**SETTINGS, "phone_host": "pbx.test", "phone_contacts": "Chloé = 101"}
-    phone = engine._phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    phone = engine._clients.phone = phone_tools.PhoneTools(engine, settings, frozenset())
 
     async def dial(key, **kwargs):
         ctx = ToolCallContext(room_id=phone.room, channel_id="assistant", tool_call_id=key)

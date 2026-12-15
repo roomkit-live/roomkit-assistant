@@ -62,6 +62,9 @@ Each released section is the source for that version's GitHub release notes.
   individual conversations. Neither source starts a voice session.
 
 ### Changed
+- Assistant now requires RoomKit 0.123.0 and roomkit-tools 0.5.0 or later.
+  The weather, map, calendar, home, list and recipe tools and SIP support
+  can use published packages. SIP still needs its extra.
 - The terminal summarizes sessions and MCP connections, shows tool calls by name,
   and reports why a session ended automatically. The first speaker underrun and
   a first slow microphone callback within its block duration stay in the log file.
@@ -72,6 +75,13 @@ Each released section is the source for that version's GitHub release notes.
   handling are unchanged.
 
 ### Fixed
+- Built-in names stay reserved when disabled. An excluded MCP tool can no
+  longer attach its widget to a local call, including after a provider retry.
+- Private tool failures keep exception details out of saved activity rows.
+- The assistant only advertises outbound calling and messaging instructions
+  when those tools are available in the conversation.
+- Session shutdown continues after a client fails to close. Late lookup
+  results and MCP widgets cannot reappear in a new conversation.
 - Wake word detection shares one 16 kHz conversion across decoders and filters.
   Arming the listener no longer prints duplicate Sherpa resampler messages.
 - Private realtime sessions receive the local date and time at startup when

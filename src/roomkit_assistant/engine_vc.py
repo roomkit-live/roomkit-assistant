@@ -9,7 +9,6 @@ TTS, VAD + diarization + smart-turn, skills, and MCP tools.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 from datetime import UTC, datetime
@@ -41,7 +40,6 @@ from roomkit_assistant.engine_vc_helpers import (
     build_turn_detector,
     local_window,
     log_vc_audio_pipeline,
-    mcp_servers_configured,
     reasoning_options,
     register_local_tool_hint,
     smart_turn_config,
@@ -59,16 +57,16 @@ from roomkit_assistant.features import (
 from roomkit_assistant.hooks import register_tool_intents, register_vc_hooks
 from roomkit_assistant.memory import session_window
 from roomkit_assistant.missing_key import MissingKeyError
+from roomkit_assistant.model_cache import ModelCache
 from roomkit_assistant.providers import create_ai_provider, llm_settings
+from roomkit_assistant.session_clients import SessionClients
 from roomkit_assistant.session_ending import session_ending
 from roomkit_assistant.session_models import built_with, voice_channel_models
+from roomkit_assistant.session_usage import SessionUsage, _model_pricing
 from roomkit_assistant.speaker_naming import (
-    NAME_SPEAKER_TOOL,
     build_roster,
     start_notices,
-    with_speaker_note,
 )
-from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.toolset import ToolSet, tool_search_options
 from roomkit_assistant.tts import (
     create_tts_provider,
@@ -91,6 +89,8 @@ class VoiceChannelMixin:
     ``self._attitude`` and friends from inside mixin methods.
     """
 
+    _clients: SessionClients
+    _toolset: ToolSet | None
     _state: EngineState
     _attitude: str
     _attitude_name: str
@@ -104,76 +104,15 @@ class VoiceChannelMixin:
     _ai_channel: Any
     _kit: Any
     _session: Any
-    _mcp: Any
     _skill_approvals: Any
     _diarization: Any
     _primary_speaker_mode: bool
     _primary_speaker_name: str
-    _ai_pricing: Any
-    _task_pricing: Any
-    _images_priced: bool
-    _usage_cost: float
-    _usage_in: int
-    _usage_out: int
+    _model_cache: ModelCache
+    _usage: SessionUsage
     _capture_source: Any
     _capture_since: Any
-    _vc_agent: Any
     _speakers: Any
-
-    def _accumulate_usage(self, usage: dict, *, task: bool = False) -> None:
-        """Add one AI response's token usage to the session totals and emit.
-
-        Called from the ON_AI_RESPONSE hook.  Cost is priced with the model
-        that answered's catalog ``ModelPricing`` when roomkit carries one: the
-        session LLM's, or with *task* the background tasks' model of its own.
-        Without one (local models, unknown ids) only token counts are reported.
-        """
-        pricing = self._task_pricing if task else self._ai_pricing
-        self._usage_in += (
-            _usage_int(usage, "input_tokens")
-            + _usage_int(usage, "cache_read_input_tokens")
-            + _usage_int(usage, "cache_creation_input_tokens")
-        )
-        self._usage_out += _usage_int(usage, "output_tokens")
-        if pricing is not None:
-            try:
-                self._usage_cost += pricing.cost_for(usage)
-            except Exception:
-                logger.debug("cost_for() failed for usage=%s", usage, exc_info=True)
-        self._emit_usage()
-
-    def _add_image_cost(self, usage: dict, pricing: Any) -> None:
-        """Add a drawing's cost: priced by its image model's catalog entry, or
-        the amount the vendor reports it billed (``usage["cost"]``).  Its
-        tokens are the image model's, kept out of the conversation's counts.
-        A model billed per image with no price in roomkit adds nothing."""
-        cost: float | None = None
-        if pricing is not None:
-            try:
-                cost = pricing.cost_for(usage)
-            except Exception:
-                logger.debug("cost_for() failed for image usage=%s", usage, exc_info=True)
-        elif isinstance(usage.get("cost"), int | float):
-            cost = float(usage["cost"])
-        if cost is None:
-            return
-        self._usage_cost += cost
-        self._images_priced = True
-        self._emit_usage()
-
-    def _emit_usage(self) -> None:
-        priced = (
-            self._ai_pricing is not None or self._task_pricing is not None or self._images_priced
-        )
-        payload = {
-            "cost_usd": self._usage_cost if priced else None,
-            "input_tokens": self._usage_in,
-            "output_tokens": self._usage_out,
-        }
-        try:
-            self.session_cost.emit(payload)  # type: ignore[attr-defined]
-        except Exception:
-            pass
 
     async def _start_voice_channel(self, settings: dict) -> None:
         from roomkit_assistant.settings import take_model_notices
@@ -185,9 +124,6 @@ class VoiceChannelMixin:
                 # Before the providers are built; the voice never reaches the
                 # speakers, so there is no echo to cancel.
                 aec_mode = "none"
-            system_prompt = self._compose_session_prompt(  # type: ignore[attr-defined]
-                settings, voice_note=_voice_note(settings)
-            )
             denoise_mode = settings.get("denoise", "none")
             # A saved choice moved on (settings._RETIRED_DEFAULTS): said before the
             # providers are built, so a TTS this install lacks does not hide why.
@@ -206,14 +142,14 @@ class VoiceChannelMixin:
             self.loading_status.emit("Connecting to LLM…")  # type: ignore[attr-defined]
             llm_provider_name = settings.get("vc_llm_provider", "anthropic")
             ai_provider = create_ai_provider(llm_provider_name, settings)
-            self._ai_provider = ai_provider  # type: ignore[attr-defined]
+            self._clients.ai_provider = ai_provider
             self._live_images_reason = (  # type: ignore[attr-defined]
                 ""
                 if getattr(ai_provider, "supports_vision", False)
                 else "The conversation model does not see images (Think · LLM)."
             )
             model = ai_provider.model_name
-            self._ai_pricing = _model_pricing(ai_provider)  # type: ignore[attr-defined]
+            self._usage.pricing = _model_pricing(ai_provider)  # type: ignore[attr-defined]
             announce_llm_model(ai_provider, self.session_notice.emit)  # type: ignore[attr-defined]
             await start_local_llm(ai_provider, self.loading_status.emit)  # type: ignore[attr-defined]
 
@@ -253,7 +189,7 @@ class VoiceChannelMixin:
 
             # 8-9. Skills, tools, then the AIChannel that takes their options
             ai_channel, tools, skills_registry = await self._build_vc_ai_channel(
-                settings, ai_provider, llm_provider_name, system_prompt
+                settings, ai_provider, llm_provider_name
             )
             self._ai_channel = ai_channel  # type: ignore[attr-defined]
 
@@ -271,6 +207,8 @@ class VoiceChannelMixin:
 
             self._enter_active()  # type: ignore[attr-defined]
 
+            agent = self._clients.vc_agent
+            assert agent is not None  # Installed by _build_vc_ai_channel.
             self._emit_session_info(  # type: ignore[attr-defined]
                 provider=llm_provider_name,
                 model=model,
@@ -283,9 +221,9 @@ class VoiceChannelMixin:
                     stt_provider=stt_provider_name,
                     llm=ai_provider,
                     tts=tts,
-                    agent=self._vc_agent,
+                    agent=agent,
                 ),
-                agent=self._vc_agent.summary,
+                agent=agent.summary,
             )
 
         except FeatureUnavailableError as e:
@@ -343,7 +281,11 @@ class VoiceChannelMixin:
         )
 
     async def _build_vc_ai_channel(
-        self, settings: dict, ai_provider: Any, llm_provider_name: str, system_prompt: str
+        self,
+        settings: dict,
+        ai_provider: Any,
+        llm_provider_name: str,
+        system_prompt: str | None = None,
     ) -> tuple[Any, list[dict], Any]:
         """The AIChannel, after the skills, tools and agent parts it is built with.
 
@@ -351,8 +293,13 @@ class VoiceChannelMixin:
         """
         from roomkit.channels import AIChannel
 
-        toolset, skills_registry = await self._load_vc_tools(settings, llm_provider_name)
-        self._vc_agent = build_vc_agent(
+        toolset, skills_registry = await self._load_conversation_tools(settings, llm_provider_name)
+        self._toolset = toolset
+        if system_prompt is None:
+            system_prompt = self._compose_session_prompt(
+                settings, voice_note=_voice_note(settings)
+            )
+        agent = self._clients.vc_agent = build_vc_agent(
             settings,
             ai_provider,
             self.session_notice.emit,  # type: ignore[attr-defined]
@@ -379,28 +326,19 @@ class VoiceChannelMixin:
             **tool_search_options(
                 settings, realtime=False, local_model=llm_provider_name in LOCAL_LLMS
             ),
-            **self._vc_agent.channel_options(),
+            **agent.channel_options(),
         )
-        if self._vc_agent.worker is not None:
-            self._task_pricing = _model_pricing(self._vc_agent.worker)
-            self._vc_agent.worker_channel = _background_worker_channel(
-                settings, self._vc_agent, system_prompt, toolset, skills_registry, self
+        if agent.worker is not None:
+            self._usage.task_pricing = _model_pricing(agent.worker)
+            agent.worker_channel = _background_worker_channel(
+                settings, agent, system_prompt, toolset, skills_registry, self
             )
             # Not awaited: the session opens while the tasks' model loads.
-            self._create_owned_task(  # type: ignore[attr-defined]
-                warm_up_worker(self._vc_agent.worker, self.session_notice.emit),  # type: ignore[attr-defined]
+            self.create_session_task(  # type: ignore[attr-defined]
+                warm_up_worker(agent.worker, self.session_notice.emit),  # type: ignore[attr-defined]
                 name="background-model",
             )
         return ai_channel, toolset.all, skills_registry
-
-    def _conversation_turn_config(self, toolset: ToolSet) -> Any:
-        """Tools and any speaker and desktop notes for a text or Voice Channel turn."""
-        provide = toolset.turn_config()
-        if self._speakers is not None:
-            provide = with_speaker_note(provide, self)
-        if self._desktop_context is not None:
-            provide = self._desktop_context.turn_config(provide, self)
-        return provide
 
     def _announce_speakers(self) -> None:
         """Say in the chat what primary-speaker mode holds back until a
@@ -409,25 +347,6 @@ class VoiceChannelMixin:
             return
         for notice in start_notices(self._speakers):
             self.session_notice.emit(notice)  # type: ignore[attr-defined]
-
-    async def _load_vc_tools(self, settings: dict, llm_provider_name: str) -> tuple[ToolSet, Any]:
-        """The session's tools and skills: none for a local model with
-        "supports tool use" off.  Returns ``(toolset, skills_registry)``."""
-        if llm_provider_name == "local" and not settings.get("vc_local_tools", True):
-            logger.info("Local model tool support disabled — skipping MCP/tools")
-            return ToolSet(builtin=[], cli=[], mcp=[]), None
-        if mcp_servers_configured(settings):
-            self.loading_status.emit("Connecting MCP servers…")  # type: ignore[attr-defined]
-        session_builtins = []
-        if self._speakers is not None and "name_speaker" not in disabled_tools(settings):
-            # The assistant names the voices it hears introduced, unless the
-            # user turned the tool off (Integrations → Tools).
-            session_builtins.append(NAME_SPEAKER_TOOL)
-            self._speakers.assistant_names = True
-        toolset = await self._setup_tools(  # type: ignore[attr-defined]
-            settings, session_builtins=session_builtins
-        )
-        return toolset, await self._load_all_skills(settings, toolset)
 
     async def _open_vc_room(
         self,
@@ -452,7 +371,9 @@ class VoiceChannelMixin:
         # The agent itself does the work, or its worker, in a room of its
         # own, with the session's tools (ToolSet.turn_config); its result
         # comes back as a turn the agent speaks.
-        self._vc_agent.setup_background(session, ai_channel)
+        agent = self._clients.vc_agent
+        assert agent is not None
+        agent.setup_background(session, ai_channel)
         if llm_provider_name != "local" or settings.get("vc_local_tools", True):
             session.setup_acp(ai_channel, self._room_id)
         await ensure_room(kit, self._room_id, channels=("voice", "ai"))
@@ -462,8 +383,8 @@ class VoiceChannelMixin:
             self._memory_recap = await memory_recap(kit, self._room_id)
             prompt = self._session_prompt()  # type: ignore[attr-defined]
             ai_channel.set_system_prompt(prompt)
-            if self._vc_agent.worker_channel is not None:
-                self._vc_agent.worker_channel.set_system_prompt(prompt)
+            if agent.worker_channel is not None:
+                agent.worker_channel.set_system_prompt(prompt)
 
         voice_binding = await kit.attach_channel(self._room_id, "voice")
         # No tools in the binding's metadata: they come with each turn
@@ -594,13 +515,13 @@ class VoiceChannelMixin:
             )
         stt_translate = settings.get("stt_translate", False)
         stt_key = ("stt", stt_model_id, stt_language, stt_translate, inference_device)
-        cached_stt = None if fresh else self._get_cached("stt", stt_key)  # type: ignore[attr-defined]
+        cached_stt = None if fresh else self._model_cache.get("stt", stt_key)
         if cached_stt is not None:
             logger.info("STT: reusing cached %s", stt_model_id)
             return cached_stt
 
         if not fresh:
-            await self._evict_cached("stt")  # type: ignore[attr-defined]  # before the next loads
+            await self._model_cache.evict("stt")  # before the next loads
         self.loading_status.emit("Loading STT model…")  # type: ignore[attr-defined]
         local_stt_config = build_stt_config(
             stt_model_id,
@@ -614,7 +535,7 @@ class VoiceChannelMixin:
             self.loading_status.emit("Warming up STT model…")  # type: ignore[attr-defined]
             await warm_up(stt)
         if not fresh:
-            self._set_cached("stt", stt_key, stt)  # type: ignore[attr-defined]
+            self._model_cache.put("stt", stt_key, stt)
         return stt
 
     # -- TTS ---------------------------------------------------------------
@@ -625,14 +546,14 @@ class VoiceChannelMixin:
         """Build the TTS provider. Returns (tts, output_sample_rate)."""
         tts_provider_name = settings.get("vc_tts_provider", "pocket")
         tts_key = _tts_cache_key(settings, tts_provider_name, inference_device)
-        cached_tts = None if fresh else self._get_cached("tts", tts_key)  # type: ignore[attr-defined]
+        cached_tts = None if fresh else self._model_cache.get("tts", tts_key)
         if cached_tts is not None:
             tts, output_sample_rate = cached_tts
             logger.info("TTS: reusing cached %s", tts_provider_name)
         else:
             if not fresh and is_cached_tts(tts_provider_name):
                 # The model it replaces goes first: two on one GPU may not fit.
-                await self._evict_cached("tts")  # type: ignore[attr-defined]
+                await self._model_cache.evict("tts")
             self.loading_status.emit("Loading TTS model…")  # type: ignore[attr-defined]
             tts, output_sample_rate = create_tts_provider(tts_provider_name, settings)
             if hasattr(tts, "warmup"):
@@ -640,7 +561,7 @@ class VoiceChannelMixin:
                 await warm_up(tts)
             # Cache local TTS providers (their models are expensive to load)
             if not fresh and is_cached_tts(tts_provider_name):
-                self._set_cached("tts", tts_key, (tts, output_sample_rate))  # type: ignore[attr-defined]
+                self._model_cache.put("tts", tts_key, (tts, output_sample_rate))
         logger.info("TTS: provider=%s, sample_rate=%d", tts_provider_name, output_sample_rate)
         return tts, output_sample_rate
 
@@ -685,7 +606,7 @@ class VoiceChannelMixin:
             self.session_notice.emit(f"Turn detection is off for this session. {reason}")  # type: ignore[attr-defined]
             return None
         key = ("turn", config.model_path, config.threshold, config.provider)
-        detector = self._get_cached("turn", key)  # type: ignore[attr-defined]
+        detector = self._model_cache.get("turn", key)
         if detector is not None:
             return detector
         detector = build_turn_detector(config)
@@ -696,50 +617,9 @@ class VoiceChannelMixin:
             logger.exception("Smart Turn failed to load")
             self.session_notice.emit(f"Turn detection is off for this session: {exc}")  # type: ignore[attr-defined]
             return None
-        self._set_cached("turn", key, detector)  # type: ignore[attr-defined]
+        await self._model_cache.evict("turn")
+        self._model_cache.put("turn", key, detector)
         return detector
-
-    # -- Skills + session info -------------------------------------------
-
-    async def _load_all_skills(self, settings: dict, toolset: ToolSet) -> Any:
-        """The session's skills: the user's own, then those its MCP servers
-        publish (``mcp_skills``), once they are connected.  None when none."""
-        registry = self._load_skills(settings)
-        servers = self._mcp.skill_servers() if self._mcp is not None else []
-        if not servers:
-            return registry
-        from roomkit_assistant.mcp_skills import add_served_skills
-
-        self.loading_status.emit("Reading MCP skills…")  # type: ignore[attr-defined]
-        approvals = self._skill_approvals
-        approvals.set_servers({served.label: served.name for served in servers})
-        return await add_served_skills(
-            registry,
-            servers,
-            approve_execution=approvals.approve,
-            # A CLI tool starts a program: on a served skill's behalf, it asks first.
-            execution_tools=[tool["name"] for tool in toolset.cli],
-            notice=self.mcp_status.emit,  # type: ignore[attr-defined]
-        )
-
-    def _load_skills(self, settings: dict) -> Any:
-        try:
-            from roomkit_assistant.skill_manager import build_registry
-
-            sources = json.loads(settings.get("skill_sources", "[]"))
-            enabled = json.loads(settings.get("enabled_skills", "[]"))
-            if not sources or not enabled:
-                return None
-            self.loading_status.emit("Loading skills…")  # type: ignore[attr-defined]
-            registry = build_registry(sources, enabled, notice=self.session_notice.emit)  # type: ignore[attr-defined]
-            if registry.skill_count == 0:
-                return None
-            logger.info("Skills loaded: %s", ", ".join(registry.skill_names))
-            return registry
-        except Exception as exc:
-            logger.exception("Failed to load skills")
-            self.session_notice.emit(f"Skills are off for this session: {exc}")  # type: ignore[attr-defined]
-            return None
 
 
 def _voice_note(settings: dict) -> str:
@@ -814,28 +694,6 @@ def _tts_cache_key(settings: dict, provider: str, device: str) -> tuple:
 # ---------------------------------------------------------------------------
 # Usage accounting helpers (module-level — no engine state)
 # ---------------------------------------------------------------------------
-
-
-def _usage_int(usage: dict, key: str) -> int:
-    """A usage counter as int, treating absent/None/garbage as zero."""
-    try:
-        return int(usage.get(key) or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _model_pricing(provider: Any) -> Any:
-    """The active model's catalog ``ModelPricing``, or None when unknown.
-
-    ``catalog_entry()`` returns None for ids the offline catalog does not
-    carry (local/custom models); vLLM providers ship an empty catalog on
-    purpose.  Never raises — pricing is decoration, not session-critical.
-    """
-    try:
-        entry = provider.catalog_entry()
-    except Exception:
-        return None
-    return getattr(entry, "pricing", None) if entry is not None else None
 
 
 def _turn_retry_policy() -> Any:

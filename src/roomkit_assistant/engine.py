@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import collections
 import gc
-import inspect
 import logging
 import weakref
 from datetime import UTC, datetime
@@ -28,7 +27,7 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from roomkit_assistant import desktop_context, network_tools
+from roomkit_assistant import desktop_context
 from roomkit_assistant.acp_model import MODEL_TOOL
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.app_logging import activity
@@ -43,13 +42,14 @@ from roomkit_assistant.cli_tools import CliToolManager
 from roomkit_assistant.cli_tools_config import enabled_cli_tools
 from roomkit_assistant.conversation_tasks import ConversationTasks
 from roomkit_assistant.desktop_tools import desktop_tools
-from roomkit_assistant.engine_callbacks import CallbackMixin
+from roomkit_assistant.engine_callbacks import STT_RECONNECT_NOTICE as STT_RECONNECT_NOTICE
+from roomkit_assistant.engine_callbacks import CallbackMixin, VoiceErrorLogHandler
 from roomkit_assistant.engine_realtime import RealtimeMixin
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.engine_text import TextMixin
 from roomkit_assistant.engine_tools import ToolMixin
 from roomkit_assistant.engine_vc import VoiceChannelMixin
-from roomkit_assistant.file_tools import FILE_TOOL_NAMES, FileTools
+from roomkit_assistant.engine_vc_helpers import mcp_servers_configured
 from roomkit_assistant.image_generation import (
     GENERATE_IMAGE_TOOL,
     create_image_studio,
@@ -59,19 +59,24 @@ from roomkit_assistant.images import ImageAttachment
 from roomkit_assistant.mcp_config import enabled_mcp_servers
 from roomkit_assistant.mcp_manager import MCPManager
 from roomkit_assistant.message_backends import enabled_services
-from roomkit_assistant.route_tools import RouteTools
+from roomkit_assistant.model_cache import ModelCache, close_model
+from roomkit_assistant.session_cleanup import SessionCleanup
+from roomkit_assistant.session_clients import SessionClients
 from roomkit_assistant.session_kit import SessionKit
 from roomkit_assistant.session_models import SessionModel
+from roomkit_assistant.session_skills import load_skills, skill_summaries
 from roomkit_assistant.session_standby import SessionStandby
+from roomkit_assistant.session_tools import SessionTools
+from roomkit_assistant.session_usage import SessionUsage
 from roomkit_assistant.skill_approval import SkillApprovals
+from roomkit_assistant.speaker_naming import NAME_SPEAKER_TOOL, with_speaker_note
 from roomkit_assistant.task_progress import PROGRESS_TOOL, TaskProgress
 from roomkit_assistant.task_steering import STEER_TOOL
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_catalog import group_of as tool_group_of
-from roomkit_assistant.toolset import ToolSet, reachable_mcp_tools, tool_summaries
+from roomkit_assistant.tool_events import AppResources
+from roomkit_assistant.toolset import ToolSet, tool_summaries
 from roomkit_assistant.voice_tasks import VOICE_TASK_TOOL, VoiceTaskTool
-from roomkit_assistant.weather_tools import WeatherTools
-from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
 
 if TYPE_CHECKING:
     from roomkit_assistant.acp_agents import ACPAgents
@@ -100,70 +105,6 @@ def kit_config(settings: dict | None) -> tuple:
 
 
 # ---------------------------------------------------------------------------
-# Voice error log handler — surfaces roomkit errors in the chat
-# ---------------------------------------------------------------------------
-
-
-# roomkit's continuous STT logs this when its stream drops, then opens another:
-# the session goes on, so the chat says so rather than showing an error.
-_STT_STREAM_DROPPED = "Continuous STT stream error for session %s"
-STT_RECONNECT_NOTICE = "Speech recognition dropped and is reconnecting: {cause}"
-
-
-class _VoiceErrorLogHandler(logging.Handler):
-    """Intercept ERROR logs from roomkit.voice and emit on the engine signal.
-
-    This lets the UI show STT/TTS connection errors (e.g. "insufficient
-    credits") that roomkit catches internally and retries silently.  A
-    streaming STT that dropped is a notice: roomkit reconnects it.
-    Debounces repeated identical messages.
-    """
-
-    def __init__(self, engine: Engine) -> None:
-        super().__init__(level=logging.ERROR)
-        self._engine_ref: weakref.ref = weakref.ref(engine)
-        self._last_msg = ""
-
-    def reset(self) -> None:
-        """Clear the debounce state so the next error is guaranteed to emit.
-
-        Called by ``Engine.stop()`` so errors from a new session aren't
-        debounced against stale messages from the previous one.
-        """
-        self._last_msg = ""
-
-    def emit(self, record: logging.LogRecord) -> None:
-        try:
-            engine = self._engine_ref()
-            if engine is None or engine._state != EngineState.ACTIVE:
-                return
-            msg = record.getMessage()
-            # Extract the root cause from the traceback if present
-            if record.exc_info and record.exc_info[1]:
-                cause = str(record.exc_info[1])
-                # Use the exception message — more user-friendly
-                msg = cause
-            # Debounce identical messages
-            if msg == self._last_msg:
-                return
-            self._last_msg = msg
-            if record.msg == _STT_STREAM_DROPPED:
-                engine.session_notice.emit(STT_RECONNECT_NOTICE.format(cause=msg))
-            else:
-                engine.error_occurred.emit(msg)
-            # Voice errors (especially TTS WebSocket disconnects) can leave
-            # orphaned anyio timer callbacks in qasync → 100% CPU.
-            # Schedule a lightweight cleanup (timers only — FDs still needed).
-            try:
-                loop = asyncio.get_running_loop()
-                loop.call_later(0.5, lambda: cleanup_stale_fds(timers_only=True))
-            except RuntimeError:
-                pass  # no running loop (called from non-main thread)
-        except Exception:
-            pass
-
-
-# ---------------------------------------------------------------------------
 # Engine
 # ---------------------------------------------------------------------------
 
@@ -171,7 +112,7 @@ class _VoiceErrorLogHandler(logging.Handler):
 class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMixin, QObject):
     """Manages roomkit voice sessions and text requests, bridging events to Qt."""
 
-    state_changed = Signal(str)  # idle / connecting / active / error
+    state_changed = Signal(str)  # EngineState values
     transcription = Signal(str, str, bool, str)  # text, role, is_final, speaker_name
     speaker_identified = Signal(str, float)  # speaker_name, confidence
     mic_audio_level = Signal(float)  # 0.0-1.0
@@ -238,20 +179,16 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._desktop_context: desktop_context.DesktopContext | None = None
         self._channel: Any = None
         self._ai_channel: Any = None
-        # The conversation's LLM provider: the engine's to close, not the
-        # AIChannel's (``_close_ai_provider``).
-        self._ai_provider: Any = None
+        self._clients = SessionClients()
         self._session: Any = None
         self._transport: Any = None
         self._backend: Any = None  # LocalAudioBackend for voice channel mode
         self._stt: Any = None
         self._tts: Any = None
-        self._mcp: MCPManager | None = None
         # The next session's MCP servers, connected ahead while the wake word
         # is on, with these settings (keep_ready).
         self._standby = SessionStandby()
         self._standby_settings: dict | None = None
-        self._cli: CliToolManager | None = None
         # Questions before a program runs for a skill an MCP server serves.
         self._skill_approvals = SkillApprovals(
             lambda approval: self._safe_emit(self.skill_approval_requested, approval),
@@ -294,10 +231,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # Realtime partial transcription accumulator: Gemini/OpenAI send
         # incremental fragments, but the UI expects full accumulated text.
         self._partial_buffers: dict[str, str] = {}  # role → accumulated text
-        # Model cache: persist heavy ONNX models across sessions to avoid
-        # reloading STT / TTS / diarization on every conversation start.
-        # Maps type → (cache_key_tuple, provider_instance).
-        self._cached_models: dict[str, tuple[tuple, Any]] = {}
+        self._model_cache = ModelCache()
         self._cleanup_monitor_task: asyncio.Task | None = None
         # FDs the loop watched before the session: the app's own sockets,
         # which the end-of-session FD cleanup must leave alone.
@@ -327,39 +261,16 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._capture_since: Any = None
         self._event_started = False
 
-        # Session usage/cost accounting, both modes.  _ai_pricing is the
-        # active LLM's ModelPricing, or None where the offline catalog has no
-        # price — every realtime model, whose sessions show tokens only.
-        self._ai_pricing: Any = None
-        # The background tasks' model's, when they run on one of their own.
-        self._task_pricing: Any = None
-        # The Voice Channel agent's parts (speak policy …) and the clients
-        # they opened, closed after the kit (vc_agent.VCAgent).
-        self._vc_agent: Any = None
-        # The image provider generate_image draws with (image_generation.py),
-        # and whether an image's cost was priced into the session's.
-        self._images: Any = None
-        self._images_priced = False
-        # The session's file and web tools (file_tools.py, web_tools.py), and
-        # the app tools the user turned off (tool_catalog.py), which the
-        # engine refuses even when a model calls one by its name.
-        self._files: Any = None
-        self._agenda = {}
-        self._routes: RouteTools | None = None
-        self._weather: WeatherTools | None = None
-        self._web: WebTools | None = None
-        self._network: dict[str, Any] = {}
-        self._phone: Any = None
+        self._usage = SessionUsage()
+        self._toolset: ToolSet | None = None
+        self._services = SessionTools()
         self._disabled_tools: frozenset[str] = frozenset()
         # Why the live session cannot take an image the user shares, "" when
         # it can: its model sees (Voice Channel), its voice injects (realtime).
         self._live_images_reason = ""
-        self._usage_cost: float = 0.0
-        self._usage_in: int = 0
-        self._usage_out: int = 0
 
         # Log handler to surface roomkit voice errors in the UI
-        self._log_handler = _VoiceErrorLogHandler(self)
+        self._log_handler = VoiceErrorLogHandler(self)
         logging.getLogger("roomkit.voice").addHandler(self._log_handler)
 
         # Speaker RMS queue: audio arrives in bursts from the provider but
@@ -371,39 +282,6 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._spk_timer.setInterval(20)  # one playback block
         self._spk_timer.timeout.connect(self._drain_speaker_level)
 
-    # -- model cache ---------------------------------------------------------
-
-    def _get_cached(self, model_type: str, cache_key: tuple) -> Any | None:
-        """Return a cached provider if the key matches, else None."""
-        entry = self._cached_models.get(model_type)
-        if entry is not None and entry[0] == cache_key:
-            return entry[1]
-        return None
-
-    def _set_cached(self, model_type: str, cache_key: tuple, provider: Any) -> None:
-        self._cached_models[model_type] = (cache_key, provider)
-
-    async def _evict_cached(self, model_type: str) -> None:
-        """Drop and close what the cache holds for *model_type*, before a new one loads.
-
-        No session uses it: a session closes what it does not share with the
-        cache (``_close_session_models``).  Vui, dropped unclosed, would leave
-        its thread and torch's inference mode behind.
-        """
-        entry = self._cached_models.pop(model_type, None)
-        if entry is None:
-            return
-        provider = entry[1][0] if model_type == "tts" else entry[1]
-        close = getattr(provider, "close", None)
-        if close is None:
-            return
-        try:
-            closing = close()
-            if inspect.isawaitable(closing):  # the diarization's is not
-                await closing
-        except Exception:
-            logger.exception("cleanup: cached %s.close() failed", model_type)
-
     async def shutdown(self) -> None:
         """End the session, whoever began to, and release the cached models:
         the app is quitting.  The caller bounds the wait."""
@@ -414,42 +292,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._standby_settings = None
         await self._standby.close()
         await self._cancel_cleanup_monitor()
-        for model_type in list(self._cached_models):
-            await self._evict_cached(model_type)
+        await self._model_cache.close()
         await self._close_kit()
         await self._other_apps.close()
 
-    def _is_cached_instance(self, model_type: str, provider: Any) -> bool:
-        """Whether *provider* is the instance the cache keeps for the next session."""
-        entry = self._cached_models.get(model_type)
-        if entry is None:
-            return False
-        cached = entry[1]
-        if model_type == "tts":
-            cached = cached[0]  # cached with its output sample rate
-        return cached is provider
-
-    async def _close_session_models(self) -> None:
-        """Close this session's STT and TTS, but never the cached instances.
-
-        The VoiceChannel is built with close_providers=False, so its close()
-        leaves STT/TTS alone (avoids a double aclose, e.g. ElevenLabs's httpx
-        client hang): the engine closes them.  What the cache holds survives
-        for the next session; anything else — a cloud provider, or a local
-        one the cache has since replaced — is this session's to close.
-        """
-        for model_type, provider in (("tts", self._tts), ("stt", self._stt)):
-            if provider is None or self._is_cached_instance(model_type, provider):
-                continue
-            close = getattr(provider, "close", None)
-            if close is None:
-                continue
-            try:
-                await close()
-            except Exception:
-                logger.exception("cleanup: %s.close() failed", model_type)
-
-    def _create_owned_task(
+    def create_session_task(
         self,
         coro: Any,
         *,
@@ -477,6 +324,35 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         return self._state
 
     @property
+    def room_id(self) -> str:
+        return self._room_id
+
+    @property
+    def session_generation(self) -> int:
+        return self._session_generation
+
+    @property
+    def disabled_tools(self) -> frozenset[str]:
+        return self._disabled_tools
+
+    @property
+    def desktop_sharing(self) -> desktop_context.Sharing | None:
+        return self._desktop_context.sharing if self._desktop_context else None
+
+    @property
+    def app_resources(self) -> AppResources | None:
+        """A typed thread keeps its widgets alive across READY and the next turn."""
+        if self.state == EngineState.ACTIVE or (
+            self.text_session_open and self.state in (EngineState.READY, EngineState.CONNECTING)
+        ):
+            return self._clients.mcp
+        return None
+
+    def task_updates(self, since: float) -> dict[str, dict]:
+        live = self.state == EngineState.ACTIVE and not self.is_text
+        return self._task_progress.display_updates(self._room_id if live else None, since)
+
+    @property
     def is_text(self) -> bool:
         return self._text_request is not None
 
@@ -487,7 +363,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
     def share_images(self, images: tuple[ImageAttachment, ...]) -> None:
         """Images the user shares while Live: a turn of theirs, answered aloud."""
-        self._create_owned_task(self._share_images(images), name="share_images")
+        self.create_session_task(self._share_images(images), name="share_images")
 
     async def _share_images(self, images: tuple[ImageAttachment, ...]) -> None:
         """Into the realtime provider's session, or into the Voice Channel's
@@ -495,8 +371,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         channel, session = self._channel, self._session
         if not images or channel is None or session is None or self._kit is None:
             return
-        if self._images is not None:
-            self._images.last = images[-1]  # what "change it" edits next
+        if self._clients.images is not None:
+            self._clients.images.last = images[-1]  # what "change it" edits next
         try:
             inject = getattr(channel, "inject_image", None)
             if inject is not None:  # a realtime voice
@@ -726,12 +602,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             voice_logger.addHandler(self._log_handler)
 
         if not reuse:
-            self._ai_pricing = None
-            self._task_pricing = None
-            self._images_priced = False
-            self._usage_cost = 0.0
-            self._usage_in = 0
-            self._usage_out = 0
+            self._usage = SessionUsage()
 
         # Its own task, so stop() can cancel it wherever it is waiting.
         task = asyncio.create_task(self._open_session(settings), name="engine_start")
@@ -752,7 +623,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """Tie a delivery to this session's lifetime, including the wait for idle."""
         from roomkit_assistant.event_voice import deliver_voice
 
-        self._create_owned_task(
+        self.create_session_task(
             deliver_voice(self, self._session, instruction, opening=opening),
             name="event_voice",
         )
@@ -775,15 +646,25 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         task = asyncio.current_task()
         return task is not None and task.cancelling() > 0
 
+    def _accumulate_usage(self, usage: dict, *, task: bool = False) -> None:
+        self._usage.add(usage, task=task)
+        self._safe_emit(self.session_cost, self._usage.snapshot())
+
+    def _add_image_cost(self, usage: dict, pricing: Any) -> None:
+        if self._usage.add_image(usage, pricing):
+            self._safe_emit(self.session_cost, self._usage.snapshot())
+
     def _tool_group(self, name: str) -> str:
         """Where a tool comes from, as the session panel groups it: the app's
         own by their group in Integrations → Tools, then CLI tools, then the
         MCP server that serves it."""
         if group := tool_group_of(name):
             return group
-        if self._cli is not None and self._cli.has_tool(name):
+        if self._clients.cli is not None and self._clients.cli.has_tool(name):
             return "CLI tools"
-        if self._mcp is not None and (server := self._mcp.get_tool_server(name)):
+        if self._toolset is not None:
+            return self._toolset.servers.get(name) or "Other tools"
+        if self._clients.mcp is not None and (server := self._clients.mcp.get_tool_server(name)):
             return str(server)
         return "Other tools"
 
@@ -801,26 +682,14 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """Tell the UI's session panel what this session runs: models by role,
         tools, skills, the agent's turn-taking, the MCP servers that failed —
         and the attitude."""
-        skill_info: list[dict] = []
-        if skills_registry and skills_registry.skill_count > 0:
-            # Keep the publisher's display name in the saved session, including
-            # for servers that publish skills without any tools.
-            publishers = {}
-            if self._mcp and getattr(skills_registry, "has_served", False):
-                publishers = {s.label: s.name for s in self._mcp.skill_servers()}
-            for skill in skills_registry.all_metadata():
-                entry = {"name": skill.name, "description": skill.description}
-                label, _, path = skill.name.partition(":")
-                if path and label in publishers:
-                    entry["group"] = publishers[label]
-                skill_info.append(entry)
-        if self._images is not None:
+        skill_info = skill_summaries(skills_registry, self._clients.mcp)
+        if self._clients.images is not None:
             models = [
                 *models,
                 {
                     "role": "Images",
-                    "provider": self._images.provider_name,
-                    "model": self._images.model,
+                    "provider": self._clients.images.provider_name,
+                    "model": self._clients.images.model,
                     "description": "Draws when asked (generate_image).",
                 },
             ]
@@ -843,8 +712,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             info["tools"].extend({**t, "group": "ACP agents"} for t in acp)
         if agent:
             info["agent"] = list(agent)
-        if self._mcp and self._mcp.failed_servers:
-            info["failed_servers"] = list(self._mcp.failed_servers)
+        if self._clients.mcp and self._clients.mcp.failed_servers:
+            info["failed_servers"] = list(self._clients.mcp.failed_servers)
         activity.info(
             "Session ready (%s) · %s / %s · tools %d · skills %d",
             mode,
@@ -1006,7 +875,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             await self._cleanup()
         except Exception:
             logger.exception("Error during the cleanup of a failed start")
-        self._set_state(EngineState.ERROR)
+        finally:
+            self._set_state(EngineState.ERROR)
         if missing:
             self.component_missing.emit(missing, message)
         elif key_missing:
@@ -1021,6 +891,45 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             return
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+    def _conversation_turn_config(self, toolset: ToolSet) -> Any:
+        """Tools and any speaker and desktop notes for a text or Voice Channel turn."""
+        provide = toolset.turn_config()
+        if self._speakers is not None:
+            provide = with_speaker_note(provide, self)
+        if self._desktop_context is not None:
+            provide = self._desktop_context.turn_config(provide, self)
+        return provide
+
+    async def _load_conversation_tools(
+        self, settings: dict, llm_provider_name: str
+    ) -> tuple[ToolSet, Any]:
+        """The session's tools and skills: none for a local model with
+        "supports tool use" off.  Returns ``(toolset, skills_registry)``."""
+        if llm_provider_name == "local" and not settings.get("vc_local_tools", True):
+            logger.info("Local model tool support disabled — skipping MCP/tools")
+            return ToolSet(builtin=[], cli=[], mcp=[]), None
+        if mcp_servers_configured(settings):
+            self.loading_status.emit("Connecting MCP servers…")
+        session_builtins = []
+        if self._speakers is not None and "name_speaker" not in disabled_tools(settings):
+            # The assistant names the voices it hears introduced, unless the
+            # user turned the tool off (Integrations → Tools).
+            session_builtins.append(NAME_SPEAKER_TOOL)
+            self._speakers.assistant_names = True
+        toolset = await self._setup_tools(settings, session_builtins=session_builtins)
+        return toolset, await self._load_all_skills(settings, toolset)
+
+    async def _load_all_skills(self, settings: dict, toolset: ToolSet) -> Any:
+        return await load_skills(
+            settings,
+            toolset,
+            self._clients.mcp,
+            self._skill_approvals,
+            loading=self.loading_status.emit,
+            notice=self.session_notice.emit,
+            mcp_notice=self.mcp_status.emit,
+        )
 
     async def _setup_tools(
         self, settings: dict, *, session_builtins: list[dict] | None = None
@@ -1037,6 +946,12 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         mcp_tools = await self._setup_mcp_tools(settings)
         off = disabled_tools(settings)
         self._disabled_tools = off
+        services = self._services = SessionTools()
+
+        def display(card: Any) -> None:
+            if self._services is services and self._cards_allowed():
+                self._safe_emit(self.card_requested, card)
+
         builtin = [
             tool
             for tool in BUILTIN_TOOLS
@@ -1066,105 +981,41 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._setup_clocks(builtin, off)
         self._setup_agenda(settings, builtin, off)
         self._setup_home(settings, builtin, off)
-        self._routes = None
-        if "get_route" not in off and not self.in_call:
+        if not self.in_call:
+            builtin += services.install_lookups(settings, off, display, self.session_notice.emit)
+            builtin += services.install_network(settings, off, self.session_notice.emit)
+        builtin += await services.install_files_and_web(
+            settings,
+            off,
+            self.session_notice.emit,
+            cards="show_card" not in off and not self.in_call and not self._event_started,
+        )
+        builtin += self._setup_communications(settings, off)
+        self._toolset, dropped = ToolSet.resolve(
+            builtin, cli_tools, mcp_tools, disabled=off, manager=self._clients.mcp
+        )
+        if dropped:
+            self.mcp_status.emit(
+                f"MCP tools not offered (name taken or invalid): {', '.join(dropped)}"
+            )
+        return self._toolset
 
-            def display_route(card: Any) -> None:
-                if self._routes is routes and self._cards_allowed():
-                    self._safe_emit(self.card_requested, card)
-
-            try:
-                routes = RouteTools.create(settings, display_route)
-            except ValueError as exc:
-                self.session_notice.emit(str(exc))
-            else:
-                self._routes = routes
-                if routes is not None:
-                    builtin.append(routes.definition(cards="show_card" not in off))
-        self._weather = None
-        if "get_weather" not in off and not self.in_call:
-
-            def display_weather(card: Any) -> None:
-                if self._weather is weather and self._cards_allowed():
-                    self._safe_emit(self.card_requested, card)
-
-            try:
-                weather = WeatherTools.create(settings, display_weather)
-            except ValueError as exc:
-                self.session_notice.emit(str(exc))
-            else:
-                self._weather = weather
-                if weather is not None:
-                    builtin.append(weather.definition(cards="show_card" not in off))
-        builtin += await self._open_file_and_web_tools(settings, off)
-        self._network = {}
-        if settings.get(network_tools.SETTING) is True and not self.in_call:
-            try:
-                adapters = network_tools.adapters(off)
-                builtin += [{"type": "function", **tool.definition} for tool in adapters.values()]
-                self._network = adapters
-            except Exception:
-                logger.exception("Network tools not declared")
-                self.session_notice.emit("Local network tools are unavailable.")
+    def _setup_communications(self, settings: dict, off: frozenset[str]) -> list[dict]:
         messages = enabled_services(settings, off)
         calls = settings.get("phone_enabled") is True
         if (calls or messages) and not self.in_call and not self._event_started:
             from roomkit_assistant.phone_tools import PhoneSetupError, PhoneTools
 
             try:
-                self._phone = PhoneTools(self, settings, off)
-                builtin += self._phone.definitions()
+                self._clients.phone = PhoneTools(self, settings, off)
+                return self._clients.phone.definitions()
             except PhoneSetupError as exc:
                 self.session_notice.emit(str(exc))
             except (ImportError, KeyError, TypeError, ValueError):
                 self.session_notice.emit(
                     "Phone unavailable. Check the configured services and their installation."
                 )
-        # An MCP tool named like an app tool is dropped even when the user
-        # turned that tool off: the name stays the app's.
-        mcp_tools, dropped = reachable_mcp_tools(builtin, cli_tools, mcp_tools)
-        if dropped:
-            self.mcp_status.emit(
-                f"MCP tools not offered (name taken or invalid): {', '.join(dropped)}"
-            )
-        builtin = [tool for tool in builtin if tool["name"] not in off]
-        instructions: dict[str, str] = {}
-        servers: dict[str, str] = {}
-        if self._mcp is not None:
-            instructions = self._mcp.instructions()
-            servers = {t["name"]: self._mcp.get_tool_server(t["name"]) or "" for t in mcp_tools}
-        return ToolSet(
-            builtin=builtin,
-            cli=cli_tools,
-            mcp=mcp_tools,
-            instructions=instructions,
-            servers=servers,
-        )
-
-    async def _open_file_and_web_tools(self, settings: dict, off: frozenset[str]) -> list[dict]:
-        """The file tools on the chosen folders and the web tools, those the
-        user left on.  A search that cannot run (no key) is left out and the
-        chat says why; the page reader stays."""
-        wanted = frozenset(FILE_TOOL_NAMES + WEB_TOOL_NAMES) - off
-        declared: list[dict] = []
-        try:
-            self._files = await FileTools.create(settings, wanted)
-        except Exception:
-            logger.exception("File tools not declared")
-            self._files = None
-        if self._files is not None:
-            declared += self._files.definitions
-        try:
-            self._web, missing = WebTools.create(settings, wanted)
-        except Exception:
-            logger.exception("Web tools not declared")
-            self._web, missing = None, ""
-        if missing:
-            self.session_notice.emit(f"The assistant cannot search the web: {missing}")
-        if self._web is not None:
-            cards = "show_card" not in off and not self.in_call and not self._event_started
-            declared += self._web.session_definitions(cards=cards)
-        return declared
+        return []
 
     def _open_image_studio(self, settings: dict) -> bool:
         """The provider generate_image draws with, as the Images tab sets it.
@@ -1176,12 +1027,16 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if not images_requested(settings):
             return False
         try:
-            self._images = create_image_studio(settings)
+            self._clients.images = create_image_studio(settings)
         except Exception as exc:
             logger.warning("Image generation unavailable: %s", exc)
             self.session_notice.emit(f"The assistant cannot draw images: {exc}")
             return False
-        logger.debug("Image generation: %s (%s)", self._images.provider_name, self._images.model)
+        logger.debug(
+            "Image generation: %s (%s)",
+            self._clients.images.provider_name,
+            self._clients.images.model,
+        )
         return True
 
     async def _setup_cli_tools(self, settings: dict) -> list[dict]:
@@ -1190,14 +1045,14 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if not declared:
             return []
         self.loading_status.emit("Reading CLI tools…")
-        self._cli = CliToolManager(declared)
-        await self._cli.probe_all()
-        if self._cli.failed_tools:
+        self._clients.cli = CliToolManager(declared)
+        await self._clients.cli.probe_all()
+        if self._clients.cli.failed_tools:
             # A declared tool that never reaches the model must say so — a log
             # line alone reads as "it worked" from the chat.
-            failed = ", ".join(self._cli.failed_tools)
+            failed = ", ".join(self._clients.cli.failed_tools)
             self.mcp_status.emit(f"CLI tools unavailable: {failed}")
-        return self._cli.get_tools()
+        return self._clients.cli.get_tools()
 
     async def _setup_mcp_tools(self, settings: dict) -> list[dict]:
         """Connect MCP servers and return the tools they expose."""
@@ -1205,14 +1060,14 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if not mcp_servers:
             return []
 
-        self._mcp = await self._standby.take(mcp_servers)
-        if self._mcp is None:
-            self._mcp = MCPManager(mcp_servers)
-            await self._mcp.connect_all()
-        discovered = self._mcp.get_tools()
+        self._clients.mcp = await self._standby.take(mcp_servers)
+        if self._clients.mcp is None:
+            self._clients.mcp = MCPManager(mcp_servers)
+            await self._clients.mcp.connect_all()
+        discovered = self._clients.mcp.get_tools()
 
-        if self._mcp.failed_servers:
-            self.mcp_status.emit(f"MCP failed: {self._mcp.describe_failures()}")
+        if self._clients.mcp.failed_servers:
+            self.mcp_status.emit(f"MCP failed: {self._clients.mcp.describe_failures()}")
 
         if discovered and logger.isEnabledFor(logging.DEBUG):
             names = ", ".join(t["name"] for t in discovered)
@@ -1249,8 +1104,10 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         try:
             # A start still connecting is stopped where it waits, and the
             # teardown runs once it has unwound, never alongside it.
-            await self._cancel_start()
-            await self._cleanup()
+            try:
+                await self._cancel_start()
+            finally:
+                await self._cleanup()
         except Exception:
             logger.exception("Error during stop")
         else:
@@ -1264,7 +1121,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             self._log_handler.reset()
             self._set_state(EngineState.IDLE)
 
-    async def _close_unowned_backends(self) -> None:
+    async def _close_unowned_backends(self, cleanup: SessionCleanup) -> None:
         """Close the audio backends no channel on the kit took over.
 
         A stop while the session is still being built (MCP servers
@@ -1275,127 +1132,80 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         for backend in (self._transport, self._backend):
             if backend is None:
                 continue
-            try:
+            with cleanup.step("unowned audio backend"):
                 await backend.close()
-            except Exception:
-                logger.exception("cleanup: closing an unowned audio backend failed")
 
     async def _cleanup(self) -> None:
         """Tear the session down, in the order the fixes below depend on."""
-        self._skill_approvals.cancel_all()  # closes a question still open
-        self._spk_timer.stop()
-        self._spk_rms_queue.clear()
-        await self._cancel_cleanup_monitor()
-        await self._cancel_owned_tasks()
+        cleanup = SessionCleanup()
+        with cleanup.step("approvals"):
+            self._skill_approvals.cancel_all()
+        with cleanup.step("speaker meter"):
+            self._spk_timer.stop()
+            self._spk_rms_queue.clear()
+        with cleanup.step("monitor"):
+            await self._cancel_cleanup_monitor()
+        with cleanup.step("tasks"):
+            await self._cancel_owned_tasks()
         self._background_tasks = 0
-        await self._end_voice_session()
-        gc.unfreeze()  # the audio is over: see spare_audio_from_gc
-        await self._close_session_models()
-        await self._detach_session()
-        await self._close_vc_agent()
-        await self._close_ai_provider()
-        await self._close_image_studio()
-        # Remove the voice error log handler to prevent handler accumulation.
+        await self._end_voice_session(cleanup)
+        gc.unfreeze()
+        # Close unshared TTS and STT before removing the channel. Its backend is
+        # closed by SessionKit while cached providers stay open across sessions.
+        for role, model in (("tts", self._tts), ("stt", self._stt)):
+            if model is not None and not self._model_cache.owns(role, model):
+                with cleanup.step(role):
+                    await close_model(model)
+
+        await self._clients.before_detach(cleanup)
+        with cleanup.step("session"):
+            await self._detach_session(cleanup)
+        await self._clients.after_detach(cleanup)
         logging.getLogger("roomkit.voice").removeHandler(self._log_handler)
-        await self._close_tool_sources()
-        # Skip close for cached diarization (extractor survives)
-        if self._diarization is not None and "diarization" not in self._cached_models:
-            try:
+        if self._diarization is not None and not self._model_cache.owns(
+            "diarization", self._diarization
+        ):
+            with cleanup.step("diarization"):
                 self._diarization.close()
-            except Exception:
-                logger.debug("cleanup: diarization close failed", exc_info=True)
         self._forget_session()
-        await self._finalize_event_loop()
+        with cleanup.step("event loop"):
+            await self._finalize_event_loop()
+        cleanup.finish()
 
     async def _cancel_cleanup_monitor(self) -> None:
         """Cancel a post_cleanup_monitor still running from the last session."""
-        if self._cleanup_monitor_task is None:
-            return
-        self._cleanup_monitor_task.cancel()
-        try:
-            await self._cleanup_monitor_task
-        except (asyncio.CancelledError, Exception):
-            pass
-        self._cleanup_monitor_task = None
+        task, self._cleanup_monitor_task = self._cleanup_monitor_task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
-    async def _end_voice_session(self) -> None:
-        """Stop the mic and end the session: the backend in voice-channel
-        mode, the channel in realtime mode."""
+    async def _end_voice_session(self, cleanup: SessionCleanup) -> None:
         if self._backend and self._session:
-            try:
-                logger.debug("cleanup: disconnecting voice channel backend …")
+            with cleanup.step("microphone"):
                 await self._backend.stop_listening(self._session)
+            with cleanup.step("voice backend"):
                 await self._backend.disconnect(self._session)
-                logger.debug("cleanup: backend disconnected")
-            except Exception:
-                logger.exception("cleanup: backend disconnect failed")
-        elif self._channel and self._session and not self._backend:
-            try:
-                logger.debug("cleanup: ending voice session …")
+        elif self._channel and self._session:
+            with cleanup.step("realtime channel"):
                 await self._channel.end_session(self._session)
-                logger.debug("cleanup: voice session ended")
-            except Exception:
-                logger.exception("cleanup: end_session failed")
 
-    async def _detach_session(self) -> None:
+    async def _detach_session(self, cleanup: SessionCleanup) -> None:
         """Take the session off the app's kit, which stays open
         (``session_kit``): its sources, its channels — closed, their in-flight
         turns and streams with them, and VoiceChannel.close() closes the
         backend (close_providers only gates STT/TTS) —, its background tasks
         and its hooks.  A stop before the session's voice channel was on the
         kit closes the audio backends directly."""
-        phone, self._phone = self._phone, None
-        if phone is not None:
-            await phone.close()
         session, self._session_kit = self._session_kit, None
         if session is None or not session.owns("voice"):
-            await self._close_unowned_backends()
+            await self._close_unowned_backends(cleanup)
         if session is not None:
-            logger.debug("cleanup: taking the session off roomkit …")
+            # Force a fresh kit on the next use if a channel or hook remains.
+            previous = self._kit_config
+            self._kit_config = None
             await session.detach()
-            logger.debug("cleanup: session taken off roomkit")
-
-    async def _close_vc_agent(self) -> None:
-        """Close the speak policy's classifier: roomkit leaves it open, and
-        the channel that asked it is closed by now."""
-        if self._vc_agent is not None:
-            await self._vc_agent.close()
-
-    async def _close_ai_provider(self) -> None:
-        """Close the conversation's LLM provider.  Since roomkit 0.115 an
-        AIChannel leaves the provider it was handed open (RFC §6.4); this runs
-        after the session's channels closed, ending the turns that use it,
-        and after the agent parts that ask it too (classifier, thinker)."""
-        provider, self._ai_provider = self._ai_provider, None
-        if provider is None:
-            return
-        try:
-            await provider.close()
-        except Exception:
-            logger.exception("cleanup: closing the LLM provider failed")
-
-    async def _close_image_studio(self) -> None:
-        """Close the image provider's client; the session's tool goes with it."""
-        if self._images is not None:
-            await self._images.close()
-            self._images = None
-
-    async def _close_tool_sources(self) -> None:
-        """Disconnect the MCP servers and kill any CLI tool still running."""
-        if self._mcp:
-            try:
-                logger.debug("cleanup: closing MCP …")
-                await self._mcp.close_all()
-                logger.debug("cleanup: MCP closed")
-            except Exception:
-                logger.exception("cleanup: mcp.close_all() failed")
-        if self._cli:
-            # closeEvent fires stop() without awaiting it, so a child mid-call
-            # would otherwise outlive the app.
-            try:
-                self._cli.terminate_all()
-            except Exception:
-                logger.exception("cleanup: cli.terminate_all() failed")
+            if not getattr(session, "detach_failed", False):
+                self._kit_config = previous
 
     def _forget_session(self) -> None:
         """Drop every reference the session held.
@@ -1404,24 +1214,16 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         the user explicitly ends the session.
         """
         self._channel = None
-        self._clocks = None
-        self._home = None
-        self._files = None
-        self._agenda = {}
-        self._routes = None
-        self._weather = None
-        self._checklist = None
-        self._recipe = None
-        self._web = None
-        self._network = {}
+        self._clients = SessionClients()
+        self._tool_intents.clear()
+        self._services = SessionTools()
+        self._toolset = None
         self._disabled_tools = frozenset()
         self._live_images_reason = ""
         self._text_ready = False
         self._text_images = ()
         self._resume_image_entries = []
         self._ai_channel = None
-        self._ai_provider = None
-        self._vc_agent = None
         self._session = None
         self._session_kit = None  # the kit itself stays, for the next session
         self._transport = None
@@ -1429,8 +1231,6 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._call_apps = []
         self._stt = None
         self._tts = None
-        self._mcp = None
-        self._cli = None
         self._diarization = None
         self._primary_speaker_mode = False
         self._primary_speaker_name = ""
@@ -1476,7 +1276,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                 self.keep_ready(self._standby_settings)
 
         asyncio.get_running_loop().call_later(0.1, finish_cleanup)
-        self._cleanup_monitor_task = self._create_owned_task(
+        self._cleanup_monitor_task = self.create_session_task(
             post_cleanup_monitor(),
             name="post_cleanup_monitor",
         )

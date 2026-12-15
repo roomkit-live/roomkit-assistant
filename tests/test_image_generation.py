@@ -211,15 +211,15 @@ async def test_the_tool_is_declared_only_when_the_assistant_can_draw(qapp, monke
     )
     on = await engine._setup_tools({"image_provider": "openai"})
     assert "generate_image" in {tool["name"] for tool in on.builtin}
-    await engine._close_image_studio()
-    assert engine._images is None
+    await engine._cleanup()
+    assert engine._clients.images is None
 
 
 async def test_a_drawing_is_shown_in_the_chat_and_the_model_told(qapp):
     from roomkit_assistant.engine import Engine
 
     engine = Engine()
-    engine._images = ImageStudio(MockImageProvider(), "openai")
+    engine._clients.images = ImageStudio(MockImageProvider(), "openai")
     shown: list[tuple] = []
     engine.images_shown.connect(shown.append)
 

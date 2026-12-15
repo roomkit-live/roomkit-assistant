@@ -49,7 +49,7 @@ async def test_without_a_reachable_folder_no_file_tool_is_declared(engine):
     toolset = await engine._setup_tools({})
 
     assert not {"list", "read", "pdf_read"} & _names(toolset)
-    assert engine._files is None
+    assert engine._services.files is None
 
 
 async def test_a_search_that_cannot_run_says_why_in_the_chat(engine):
@@ -74,13 +74,13 @@ async def test_drawing_turned_off_opens_no_image_provider(engine, monkeypatch):
 
 
 def test_the_session_forgets_its_tools(engine):
-    engine._files = object()
-    engine._web = object()
+    engine._services.files = object()
+    engine._services.web = object()
     engine._disabled_tools = frozenset({"read"})
 
     engine._forget_session()
 
-    assert engine._files is None and engine._web is None
+    assert engine._services.files is None and engine._services.web is None
     assert engine._disabled_tools == frozenset()
 
 

@@ -31,7 +31,7 @@ class _FailingAppMCP:
 
 
 async def test_a_failed_mcp_app_tool_raises_and_still_reaches_its_widget(engine):
-    engine._mcp = _FailingAppMCP()
+    engine._clients.mcp = _FailingAppMCP()
     shown = []
     calls = []
     engine.tool_started.connect(calls.append)
@@ -92,7 +92,7 @@ async def test_cancelled_mcp_tool_reports_stopped_and_cleans_up(engine, monkeypa
         async def handle_tool_call(self, _name, _arguments):
             await asyncio.Event().wait()
 
-    engine._mcp = WaitingMCP()
+    engine._clients.mcp = WaitingMCP()
     results = []
     engine.tool_finished.connect(results.append)
     task = asyncio.create_task(engine._handle_tool_call("search", {}))

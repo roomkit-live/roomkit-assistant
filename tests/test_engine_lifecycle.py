@@ -229,9 +229,9 @@ async def test_shutdown_waits_for_the_stop_already_running(engine, monkeypatch):
             closed.append(self.name)
 
     monkeypatch.setattr(engine, "_cleanup", slow_cleanup)
-    engine._set_cached("stt", ("a",), Model("stt"))
-    engine._set_cached("tts", ("b",), (Model("tts"), 24000))
-    engine._set_cached("diarization", ("c",), SyncModel("diarization"))
+    engine._model_cache.put("stt", ("a",), Model("stt"))
+    engine._model_cache.put("tts", ("b",), (Model("tts"), 24000))
+    engine._model_cache.put("diarization", ("c",), SyncModel("diarization"))
     stop = asyncio.create_task(engine.stop())
     await asyncio.sleep(0)
 
@@ -243,4 +243,4 @@ async def test_shutdown_waits_for_the_stop_already_running(engine, monkeypatch):
 
     assert stop.done()
     assert closed == ["session", "stt", "tts", "diarization"]
-    assert engine._cached_models == {}
+    assert len(engine._model_cache) == 0

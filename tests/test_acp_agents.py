@@ -487,7 +487,7 @@ async def test_text_assistant_comments_on_the_worker_result_between_turns(
     room, _ = window._history.prepare(settings, typed=True)
     engine = window._engine
     monkeypatch.setattr(
-        engine, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+        engine, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
     )
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
     monkeypatch.setattr("roomkit_assistant.engine_text.create_ai_provider", lambda *a, **kw: model)
@@ -557,7 +557,7 @@ async def test_voice_channel_speaks_the_assistants_comment_on_the_report(
     engine = Engine()
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
     monkeypatch.setattr(
-        engine, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+        engine, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
     )
     settings = {
         **_DEFAULTS,
@@ -631,7 +631,7 @@ async def test_project_is_offered_in_the_conversation_model_turn(
         "acp_projects": json.dumps([asdict(project)]),
     }
     monkeypatch.setattr(
-        engine, "_load_vc_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
+        engine, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([], [], []), None))
     )
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
     try:

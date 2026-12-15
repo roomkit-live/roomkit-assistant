@@ -5,15 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import sqlite3
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout
 
-from roomkit_assistant.app_logging import activity, debug_enabled
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
@@ -27,7 +25,6 @@ from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.stt_engine import STTEngine
 from roomkit_assistant.text_chat import image_chat_unavailable, text_chat_unavailable
-from roomkit_assistant.tool_events import ToolCall, ToolResult
 from roomkit_assistant.update_check import update_service
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
 from roomkit_assistant.widgets.agent_activity import AgentActivity, AgentActivityButton
@@ -44,12 +41,10 @@ from roomkit_assistant.widgets.session_info import SessionInfoBar
 from roomkit_assistant.widgets.session_loading import SessionLoading
 from roomkit_assistant.widgets.settings import SettingsPanel
 from roomkit_assistant.widgets.skill_approval_dialog import show_skill_approval
+from roomkit_assistant.widgets.tool_activity_controller import ToolActivityController
 from roomkit_assistant.widgets.update_notice import UpdateNotice
 from roomkit_assistant.widgets.voice_name_dialog import ask_voice_name
 from roomkit_assistant.widgets.vu_meter import VUMeter
-
-if TYPE_CHECKING:
-    from roomkit_assistant.widgets.mcp_app_widget import MCPAppWidget
 
 logger = logging.getLogger(__name__)
 
@@ -195,8 +190,7 @@ class MainWindow(QMainWindow):
         )
         # Likewise a key not entered yet: said in the chat, not logged again.
         self._engine.key_missing.connect(self._chat.add_error)
-        self._engine.tool_started.connect(self._on_tool_started)
-        self._engine.tool_finished.connect(self._on_tool_finished)
+        self._tool_activity = ToolActivityController(self._engine, self._chat, self._history)
         self._engine.images_shown.connect(self._on_images_shown)
         self._engine.mcp_status.connect(self._on_mcp_status)
         self._engine.session_notice.connect(self._chat.add_info)
@@ -221,8 +215,6 @@ class MainWindow(QMainWindow):
         self.settings_saved.connect(self._refresh_text_availability)
         self._refresh_text_availability()
 
-        # MCP App state
-        self._active_app_widgets: dict[str, MCPAppWidget] = {}  # invocation ID → widget
         self._dictation = ComposerDictation(self)
         self.assistant_mode = AssistantMode(self)
         self.setCentralWidget(self.assistant_mode)
@@ -275,7 +267,7 @@ class MainWindow(QMainWindow):
             self._history.store, rule.room or None, rule.instruction, event
         )
         if rule.audio and not quiet:
-            self._announcements[task.id] = (rule, self._engine._session_generation, live)
+            self._announcements[task.id] = (rule, self._engine.session_generation, live)
             return (
                 task.room,
                 "Written task · Notify in Live" if live else "Audio · Announce result",
@@ -290,7 +282,7 @@ class MainWindow(QMainWindow):
             return
         rule, generation, was_live = pending
         if (
-            generation != self._engine._session_generation
+            generation != self._engine.session_generation
             or not self.event_sources.active(rule)
             or busy_reason()
             or self._silent_event_reason()
@@ -431,7 +423,7 @@ class MainWindow(QMainWindow):
         if event_opening:
             # The first instruction carries only this event or its completed result.
             context = "This is a personal voice session opened by an automation."
-        self._active_app_widgets.clear()
+        self._tool_activity.clear()
         try:
             self._start_pending = True
             self._dictation.refresh()
@@ -594,8 +586,7 @@ class MainWindow(QMainWindow):
         self._end_notice = reason
 
     def _on_desktop_sharing(self, active: bool) -> None:
-        context = self._engine._desktop_context
-        self._info_bar.set_desktop_sharing(context.sharing if active and context else None)
+        self._info_bar.set_desktop_sharing(self._engine.desktop_sharing if active else None)
 
     def _on_state_changed(self, state: str) -> None:
         self._history.drawer.set_busy(
@@ -655,7 +646,7 @@ class MainWindow(QMainWindow):
             self._session_drawer.clear_session()
             if was_open:
                 self._header._history.setFocus()
-            self._active_app_widgets.clear()
+            self._tool_activity.clear()
             if not text_mode:
                 self.session_active_changed.emit(False)
         elif state == EngineState.STOPPING:
@@ -745,144 +736,6 @@ class MainWindow(QMainWindow):
     def _on_loading_status(self, message: str) -> None:
         logger.debug("Session startup: %s", message)
         self._loading.set_status(message)
-
-    def _on_tool_started(self, call: ToolCall) -> None:
-        if self._engine.state not in (EngineState.ACTIVE, EngineState.CONNECTING):
-            return
-        activity.info("Calling tool %s", call.name)
-        self._chat.add_tool_call(call)
-        self._history.changed()
-        if call.resource_uri:
-            self._engine._create_owned_task(
-                self._fetch_and_show_app(call),
-                name=f"mcp_app_resource_{call.id}",
-            )
-
-    async def _fetch_and_show_app(self, call: ToolCall) -> None:
-        """Fetch HTML from MCP server and embed an app widget in the chat."""
-        html: str | None = None
-        mcp = self._engine._mcp  # noqa: SLF001
-        if mcp is not None:
-            try:
-                html = await mcp.read_resource(call.name, call.resource_uri)
-            except Exception:
-                logger.warning(
-                    "Could not load interactive output for %s", call.name, exc_info=True
-                )
-                return  # Keep the ordinary tool row and its result available.
-            if self._session_is_over(mcp):
-                return  # the chat it belonged to is gone
-        row = self._chat.tool_call(call.id)
-        if row is None:
-            return
-        if html and debug_enabled():
-            # Cache for offline debugging
-            import tempfile
-
-            safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in call.name)
-            path = os.path.join(tempfile.gettempdir(), f"mcp_app_{safe_name}.html")
-            try:
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(html)
-                logger.debug("MCP App HTML cached: %s (%d bytes)", path, len(html))
-            except Exception:
-                logger.debug("MCP App HTML cache write failed: %s", path, exc_info=True)
-
-        widget = self._chat.attach_app(call.id, html)
-        # HTML may arrive after the reply (and its autosave) completed.
-        self._history.changed()
-        if widget is None:
-            return
-
-        self._active_app_widgets[call.id] = widget
-
-        # Push tool input to the app
-        try:
-            arguments = json.loads(call.arguments_json)
-        except (json.JSONDecodeError, TypeError):
-            logger.debug("Malformed tool arguments for %s, sending empty input", call.name)
-            arguments = {}
-        widget.send_tool_input(arguments)
-
-        # Connect app-initiated tool calls
-        widget.tool_call_requested.connect(
-            lambda rid, tname, targs: self._handle_app_tool_request(
-                rid,
-                tname,
-                targs,
-                call.id,
-                call.server_name,
-            )
-        )
-
-        # Check if a result arrived before the widget was ready
-        if row.result is not None:
-            widget.send_tool_result(row.result.text)
-
-    def _session_is_over(self, mcp: Any) -> bool:
-        """Whether the session that owned *mcp* has ended (or been replaced).
-
-        Each session builds its own MCP manager, so a different one means a
-        new session started while the caller was awaiting.
-        """
-        if self._engine.state != EngineState.ACTIVE and not (
-            self._engine.text_session_open
-            and self._engine.state in (EngineState.READY, EngineState.CONNECTING)
-        ):
-            return True
-        return self._engine._mcp is not mcp  # noqa: SLF001
-
-    def _handle_app_tool_request(
-        self,
-        request_id: str,
-        tool_name: str,
-        arguments: dict[str, Any],
-        widget_key: str,
-        origin_server: str,
-    ) -> None:
-        """Proxy a tools/call from an MCP App through the engine."""
-        self._engine._create_owned_task(
-            self._proxy_app_tool_call(request_id, tool_name, arguments, widget_key, origin_server),
-            name=f"mcp_app_call_{request_id}",
-        )
-
-    async def _proxy_app_tool_call(
-        self,
-        request_id: str,
-        tool_name: str,
-        arguments: dict[str, Any],
-        widget_key: str,
-        origin_server: str,
-    ) -> None:
-        mcp = self._engine._mcp
-        widget = self._active_app_widgets.get(widget_key)
-        row = self._chat.tool_call(widget_key)
-        if self._session_is_over(mcp) or widget is None or row is None:
-            return  # A queued request must not run in a replacement session.
-        result = await self._engine.handle_app_tool_call(origin_server, tool_name, arguments)
-        if (
-            self._session_is_over(mcp)
-            or self._active_app_widgets.get(widget_key) is not widget
-            or self._chat.tool_call(widget_key) is not row
-        ):
-            return  # Navigation may have replaced this view while its call ran.
-        if row.app_results.record(tool_name, arguments, result):
-            self._history.changed()
-        widget.send_tool_call_response(request_id, result)
-
-    def _on_tool_finished(self, result: ToolResult) -> None:
-        row = self._chat.tool_call(result.call_id)
-        if row is None or row.result is not None:
-            return  # A late result belongs to a cleared session, or is a duplicate.
-        if result.status == "failed":
-            activity.warning("Tool %s failed", row.call.name)
-        elif result.status == "cancelled":
-            activity.info("Tool %s cancelled", row.call.name)
-        self._chat.finish_tool_call(result)
-        self._history.changed()
-        widget = self._active_app_widgets.get(result.call_id)
-        if widget is not None:
-            widget.send_tool_result(result.text)
 
     def _on_images_shown(self, images: tuple) -> None:
         if self._engine.state not in (EngineState.ACTIVE, EngineState.CONNECTING):

@@ -200,7 +200,7 @@ async def test_the_session_toolset_carries_them(tmp_path, qapp):
         assert toolset.instructions == {"game_master": INSTRUCTIONS}
         assert toolset.channel_options()["server_instructions"] == {"game_master": INSTRUCTIONS}
     finally:
-        await asyncio.wait_for(engine._mcp.close_all(), timeout=5)
+        await asyncio.wait_for(engine._clients.mcp.close_all(), timeout=5)
 
 
 # -- the Voice Channel ----------------------------------------------------------------------
@@ -210,7 +210,7 @@ async def _vc_channel(engine: Engine, settings: dict, toolset: ToolSet, provider
     async def tools(_settings, _provider):
         return toolset, None
 
-    engine._load_vc_tools = tools
+    engine._load_conversation_tools = tools
     prompt = engine._compose_session_prompt(settings)
     channel, _, _ = await engine._build_vc_ai_channel(settings, provider, "anthropic", prompt)
     engine._ai_channel = channel
@@ -308,7 +308,9 @@ async def test_a_typed_turn_carries_them_once(qapp, monkeypatch):
 
     monkeypatch.setattr("roomkit_assistant.text_chat.is_available", lambda _: True)
     monkeypatch.setattr(Engine, "_finalize_event_loop", AsyncMock())
-    monkeypatch.setattr(Engine, "_load_vc_tools", AsyncMock(return_value=(_toolset(), None)))
+    monkeypatch.setattr(
+        Engine, "_load_conversation_tools", AsyncMock(return_value=(_toolset(), None))
+    )
     provider = MockAIProvider(responses=["The goblin falls."])
     monkeypatch.setattr(
         "roomkit_assistant.engine_text.create_ai_provider", lambda *_, **__: provider

@@ -26,6 +26,7 @@ from roomkit_assistant.phone_contacts import (
     saved_contacts,
 )
 from roomkit_assistant.phone_profiles import load_profiles, selected_profile
+from roomkit_assistant.session_cleanup import SessionCleanup
 from roomkit_assistant.settings import (
     DEFAULT_PHONE_CODEC,
     DEFAULT_PHONE_DURATION,
@@ -34,22 +35,13 @@ from roomkit_assistant.settings import (
     PHONE_INSTRUCTION_LIMIT,
     load_setting,
 )
+from roomkit_assistant.tool_catalog import PHONE_TOOLS as PHONE_TOOLS
 from roomkit_assistant.tool_events import ToolResult
 
 logger = logging.getLogger(__name__)
 
 # Static RTP payload types accepted by SIPVoiceBackend.dial.
 PHONE_CODECS = {"G722": 9, "PCMU": 0, "PCMA": 8}
-
-PHONE_TOOLS = (
-    LOOKUP,
-    SEND,
-    "telephony_call",
-    "telephony_get_call_status",
-    "telephony_hangup",
-    "telephony_send_dtmf",
-    "telephony_blind_transfer",
-)
 
 
 @dataclass(frozen=True)
@@ -445,7 +437,7 @@ class PhoneTools:
             {tool_catalog.SETTING: load_setting(tool_catalog.SETTING)}
         )
         return (
-            self.engine._phone is self
+            self.engine._clients.phone is self
             and not self.engine.in_call
             and self.engine._room_id == self.room
             and name in self.tools
@@ -717,7 +709,7 @@ class PhoneTools:
         info = call_report(info, details)
         engine = self.engine
         session = engine._session_kit
-        if engine._phone is not self or not session or engine._room_id != scope.room_id:
+        if engine._clients.phone is not self or not session or engine._room_id != scope.room_id:
             return
         payload = json.dumps(info, ensure_ascii=False)
         self._results[info["call_id"]] = payload
@@ -740,7 +732,7 @@ class PhoneTools:
             @session.hook(HookTrigger.AFTER_BROADCAST, HookExecution.ASYNC)
             async def _phone_followup(event: Any, context: Any) -> None:
                 if (
-                    engine._phone is not self
+                    engine._clients.phone is not self
                     or event.room_id != self.room
                     or not event.responds_to
                     or event.type != EventType.MESSAGE
@@ -756,7 +748,7 @@ class PhoneTools:
                     and parent.metadata.get("report", {}).get("source") == "phone"
                 ):
                     key = parent.metadata.get("phone_call")
-                    if key in self._reports and engine._phone is self:
+                    if key in self._reports and engine._clients.phone is self:
                         self._reports.remove(key)
                         engine.text_followup.emit(self.room, event.content.body)
 
@@ -778,22 +770,28 @@ class PhoneTools:
             metadata={"phone_call": info["call_id"]},
             idempotency_key=info["call_id"],
         )
-        if outcome.status not in ("sent", "queued", "unknown") and engine._phone is self:
+        if outcome.status not in ("sent", "queued", "unknown") and engine._clients.phone is self:
             self._reports.discard(info["call_id"])
             engine.session_notice.emit("Phone result available in call status.")
 
     async def close(self) -> None:
         self._closed = True
+        cleanup = SessionCleanup()
         if self.messages:
-            await self.messages.close()
+            with cleanup.step("messages"):
+                await self.messages.close()
         if self.lookup:
-            self.lookup.close()
+            with cleanup.step("contact lookup"):
+                self.lookup.close()
         if self._approval:
-            self._approval.cancel()
-            await asyncio.gather(self._approval, return_exceptions=True)
+            with cleanup.step("phone approval"):
+                self._approval.cancel()
+                await asyncio.gather(self._approval, return_exceptions=True)
         if self.backend is not None:
-            await self.backend.close()
+            with cleanup.step("phone backend"):
+                await self.backend.close()
         self.endings.clear()
         self._results.clear()
         self._call_rows.clear()
         self._call_services.clear()
+        cleanup.finish()

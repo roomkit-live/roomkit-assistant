@@ -1,7 +1,13 @@
 """Per-invocation tool events shared by the engine and conversation UI."""
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
+
+
+class AppResources(Protocol):
+    """The part of the current MCP connection needed to load a widget."""
+
+    async def read_resource(self, tool_name: str, uri: str) -> str | None: ...
 
 
 @dataclass(frozen=True)

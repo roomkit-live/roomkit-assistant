@@ -144,7 +144,7 @@ class DesktopContext:
         except Exception:
             self._unavailable(engine)
             return
-        engine._create_owned_task(self._read(engine, self._source), name="desktop-context")
+        engine.create_session_task(self._read(engine, self._source), name="desktop-context")
         engine.desktop_sharing_changed.emit(True)
 
     async def _read(self, engine: Any, source: DesktopContextSource) -> None:

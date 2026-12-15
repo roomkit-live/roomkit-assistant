@@ -109,7 +109,7 @@ async def test_voice_channel_teardown_order(engine):
     engine._session = object()
     engine._session_kit = _Session(rec, ch)
     engine._tts = _TTS(rec)
-    engine._mcp = _MCP(rec)
+    engine._clients.mcp = _MCP(rec)
 
     await _run_cleanup(engine)
 
@@ -153,7 +153,7 @@ async def test_cached_tts_is_not_closed(engine):
     engine._session_kit = _Session(rec, ch)
     engine._tts = tts
     # _build_tts caches the provider with its output rate.
-    engine._cached_models["tts"] = (("tts", "pocket", "cpu"), (tts, 24000))
+    engine._model_cache.put("tts", ("tts", "pocket", "cpu"), (tts, 24000))
 
     await _run_cleanup(engine)
 
@@ -176,15 +176,15 @@ async def test_the_llm_provider_is_closed_after_the_channels_and_the_agent(engin
     ch = _Channel()
     engine._channel = ch
     engine._session_kit = _Session(rec, ch)
-    engine._vc_agent = _Closes(rec, "agent.close")
-    engine._ai_provider = _Closes(rec, "llm.close")
+    engine._clients.vc_agent = _Closes(rec, "agent.close")
+    engine._clients.ai_provider = _Closes(rec, "llm.close")
 
     await _run_cleanup(engine)
 
     names = rec.names()
     assert names.index("session.detach") < names.index("agent.close") < names.index("llm.close")
     assert names.count("llm.close") == 1
-    assert engine._ai_provider is None
+    assert engine._clients.ai_provider is None
 
 
 async def test_cleanup_nullifies_session_state(engine):
@@ -213,7 +213,7 @@ async def test_cleanup_nullifies_session_state(engine):
 
 
 async def test_cleanup_cancels_engine_owned_tasks(engine):
-    task = engine._create_owned_task(asyncio.sleep(60), name="test_owned_task")
+    task = engine.create_session_task(asyncio.sleep(60), name="test_owned_task")
 
     await _run_cleanup(engine)
 
@@ -246,7 +246,7 @@ async def test_a_cloud_tts_is_closed_after_a_cached_local_one(engine):
     # is not that instance and must be closed.
     rec = _Recorder()
     ch = _Channel()
-    engine._cached_models["tts"] = (("tts", "pocket", "cpu"), (_TTS(rec), 24000))
+    engine._model_cache.put("tts", ("tts", "pocket", "cpu"), (_TTS(rec), 24000))
     engine._channel = ch
     engine._session_kit = _Session(rec, ch)
     engine._tts = _TTS(rec)
@@ -269,7 +269,7 @@ async def test_a_remote_stt_is_closed_and_a_cached_one_kept(engine):
     assert engine._stt is None
 
     cached = _STT(rec)
-    engine._cached_models["stt"] = (("stt", "model", "en", False, "cpu"), cached)
+    engine._model_cache.put("stt", ("stt", "model", "en", False, "cpu"), cached)
     engine._session_kit = _Session(rec, ch)
     engine._stt = cached
 
