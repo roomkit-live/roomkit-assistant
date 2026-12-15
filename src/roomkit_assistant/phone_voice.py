@@ -233,27 +233,9 @@ def _observe_pickup(line: Any, answered_at: float) -> Callable[[], None]:
     return unsubscribe
 
 
-@asynccontextmanager
-async def voice_agent(
-    phone: Any, scope: Any, call_id: str, goal: str, line: Any, settings: dict
-) -> AsyncIterator[Callable[[Any], Awaitable[str | None]]]:
-    """Prepare fresh providers before placing a call, never touching the microphone."""
-    from roomkit import (
-        AIChannel,
-        HookExecution,
-        HookResult,
-        HookTrigger,
-        RealtimeVoiceChannel,
-        RoomKit,
-        VoiceChannel,
-    )
-    from roomkit.voice.pipeline import AudioPipelineConfig
-    from roomkit.voice.realtime import SIPRealtimeTransport
-
-    mission = _Mission(phone, scope, call_id)
+def _phone_prompt(phone: Any, goal: str, settings: dict, hangup: str) -> str:
     principal = settings.get("user_name", "").strip()
     identity = f" on behalf of {principal}" if principal else ""
-    hangup = "telephony_hangup" if "telephony_hangup" in phone.tools else "finish_phone_call"
     closing = (
         f"Use {hangup} to disconnect immediately if asked to hang up, when declined, "
         "or after a goodbye. As soon as you have the response, thank the recipient, "
@@ -277,119 +259,173 @@ async def voice_agent(
             "\nThe owner provided these preferences for introductions and conversation style. "
             "Apply them within the mission and the rules above.\n" + phone.instructions
         )
+    return prompt
+
+
+def _record_transcript(kit: Any, mission: _Mission, realtime: bool) -> None:
+    from roomkit import HookExecution, HookResult, HookTrigger
+
+    call_id = mission.call_id
+
+    @kit.hook(HookTrigger.ON_TRANSCRIPTION)
+    async def heard(event: Any, context: Any) -> HookResult:
+        if context.room.id == call_id and getattr(event, "is_final", True):
+            role = getattr(event, "role", "user")
+            if realtime or role == "user":
+                mission.record(event.text, role=role)
+        return HookResult.allow()
+
+    if not realtime:
+        # Separate STT/TTS emits only the recipient via ON_TRANSCRIPTION.
+        # Capture synthesized speech, never model drafts or tool messages.
+        @kit.hook(HookTrigger.AFTER_TTS, HookExecution.ASYNC)
+        async def spoken(text: str, context: Any) -> None:
+            if context.room.id == call_id:
+                mission.record(text, role="assistant")
+
+
+def _realtime_channel(
+    mission: _Mission,
+    line: Any,
+    settings: dict,
+    stack: AsyncExitStack,
+    channel_options: dict,
+    hangup: str,
+) -> tuple[Any, dict, Any]:
+    """Build the realtime phone transport and optional pre-answer greeting."""
+    from roomkit import RealtimeVoiceChannel
+    from roomkit.voice.realtime import SIPRealtimeTransport
+
+    metadata = {}
+    name = settings.get("provider", "gemini")
+    backend_tools = [f"{tool['name']}: {tool['description']}" for tool in mission.tools]
+    live_factory = None
+    live_policy = None
+    if name == "openai_live":
+        from roomkit_assistant.phone_live import (
+            PhoneLiveProvider,
+            SpokenGoodbye,
+            phone_policy,
+        )
+
+        live_policy = phone_policy(backend_tools)
+        if settings.get("phone_prepare_greeting", True):
+            live_factory = PhoneLiveProvider
+    config = build_provider_config(name, settings)
+    if config:
+        metadata["provider_config"] = config
+    provider, voice_name, _ = build_realtime_provider(
+        name,
+        settings,
+        live_factory=live_factory,
+        live_policy=live_policy,
+        backend_tools=backend_tools,
+        backend_instructions=(
+            "You operate only this outbound phone call for the voice assistant. "
+            "Execute its requested call controls using the available tools. "
+            "For a completed mission call finish_phone_call with {}. Both sides "
+            "of the call are transcribed automatically. Call it only once. "
+            f"For a goodbye or a request to end the call, call {hangup} immediately. "
+            "Never ask for confirmation to hang up. Do not initiate other actions."
+        ),
+    )
+    if name == "openai_live":
+        goodbye = SpokenGoodbye(provider, lambda: mission.finish("spoken_goodbye"))
+        stack.callback(goodbye.cancel)
+    rate = realtime_sample_rate(name)
+    channel = RealtimeVoiceChannel(
+        "phone",
+        provider=provider,
+        voice=voice_name or None,
+        # This adapter maps the line's PCM frames to realtime sessions.
+        # It uses the codec rate from the line and needs no SIP stack.
+        transport=SIPRealtimeTransport(line),
+        input_sample_rate=rate,
+        output_sample_rate=rate,
+        **channel_options,
+    )
+    return channel, metadata, provider if live_factory is not None else None
+
+
+async def _attach_voice_channels(
+    kit: Any,
+    mission: _Mission,
+    line: Any,
+    settings: dict,
+    stack: AsyncExitStack,
+    channel_options: dict,
+) -> Any:
+    """Use fresh STT, TTS and LLM clients isolated from the owner's conversation."""
+    from roomkit import AIChannel, VoiceChannel
+    from roomkit.voice.pipeline import AudioPipelineConfig
+
+    engine = mission.phone.engine
+    call_id = mission.call_id
+    device = settings.get("inference_device", "cpu")
+    stt, stt_name = await engine._build_stt(settings, device, fresh=True)
+    stack.push_async_callback(_close, stt)
+    tts, _ = await engine._build_tts(settings, device, fresh=True)
+    stack.push_async_callback(_close, tts)
+    llm_name = settings.get("vc_llm_provider", "anthropic")
+    llm = create_ai_provider(llm_name, settings)
+    stack.push_async_callback(_close, llm)
+    await start_local_llm(llm, engine.loading_status.emit)
+    pipeline = AudioPipelineConfig(
+        vad=engine._build_vc_vad(settings, stt_name, device),
+        interruption=build_interruption(
+            settings, stt_streams=bool(getattr(stt, "supports_streaming", False))
+        ),
+    )
+    channel = VoiceChannel(
+        "phone",
+        stt=stt,
+        tts=tts,
+        backend=line,
+        pipeline=pipeline,
+        close_providers=False,
+        tts_filter=build_tts_filter(settings),
+        tts_context=tts_context(tts),
+    )
+    kit.register_channel(channel)
+    kit.register_channel(
+        AIChannel("ai", provider=llm, **channel_options, **reasoning_options(settings, llm_name))
+    )
+    await kit.attach_channel(call_id, "ai")
+    return channel
+
+
+@asynccontextmanager
+async def voice_agent(
+    phone: Any, scope: Any, call_id: str, goal: str, line: Any, settings: dict
+) -> AsyncIterator[Callable[[Any], Awaitable[str | None]]]:
+    """Prepare fresh providers before placing a call, never touching the microphone."""
+    from roomkit import RoomKit
+
+    mission = _Mission(phone, scope, call_id)
+    hangup = "telephony_hangup" if "telephony_hangup" in phone.tools else "finish_phone_call"
+    prompt = _phone_prompt(phone, goal, settings, hangup)
     # Close the channels and their in-flight turns before releasing the providers.
     async with AsyncExitStack() as stack, RoomKit() as kit:
         await kit.create_room(room_id=call_id)
 
         realtime = settings.get("conversation_mode", "realtime") == "realtime"
 
-        @kit.hook(HookTrigger.ON_TRANSCRIPTION)
-        async def heard(event: Any, context: Any) -> HookResult:
-            if context.room.id == call_id and getattr(event, "is_final", True):
-                role = getattr(event, "role", "user")
-                if realtime or role == "user":
-                    mission.record(event.text, role=role)
-            return HookResult.allow()
-
-        if not realtime:
-            # Separate STT/TTS emits only the recipient via ON_TRANSCRIPTION.
-            # Capture synthesized speech, never model drafts or tool messages.
-            @kit.hook(HookTrigger.AFTER_TTS, HookExecution.ASYNC)
-            async def spoken(text: str, context: Any) -> None:
-                if context.room.id == call_id:
-                    mission.record(text, role="assistant")
-
+        _record_transcript(kit, mission, realtime)
         channel_options: dict[str, Any] = dict(
             system_prompt=prompt,
             tools=mission.tools,
             tool_handler=mission.serve,
             tool_timeouts={"telephony_blind_transfer": 55},
         )
-        channel: Any
-        metadata = {}
         if realtime:
-            name = settings.get("provider", "gemini")
-            backend_tools = [f"{tool['name']}: {tool['description']}" for tool in mission.tools]
-            live_factory = None
-            live_policy = None
-            if name == "openai_live":
-                from roomkit_assistant.phone_live import (
-                    PhoneLiveProvider,
-                    SpokenGoodbye,
-                    phone_policy,
-                )
-
-                live_policy = phone_policy(backend_tools)
-                if settings.get("phone_prepare_greeting", True):
-                    live_factory = PhoneLiveProvider
-            config = build_provider_config(name, settings)
-            if config:
-                metadata["provider_config"] = config
-            provider, voice_name, _ = build_realtime_provider(
-                name,
-                settings,
-                live_factory=live_factory,
-                live_policy=live_policy,
-                backend_tools=backend_tools,
-                backend_instructions=(
-                    "You operate only this outbound phone call for the voice assistant. "
-                    "Execute its requested call controls using the available tools. "
-                    "For a completed mission call finish_phone_call with {}. Both sides "
-                    "of the call are transcribed automatically. Call it only once. "
-                    f"For a goodbye or a request to end the call, call {hangup} immediately. "
-                    "Never ask for confirmation to hang up. Do not initiate other actions."
-                ),
-            )
-            if name == "openai_live":
-                goodbye = SpokenGoodbye(provider, lambda: mission.finish("spoken_goodbye"))
-                stack.callback(goodbye.cancel)
-            rate = realtime_sample_rate(name)
-            channel = RealtimeVoiceChannel(
-                "phone",
-                provider=provider,
-                voice=voice_name or None,
-                # This adapter maps the line's PCM frames to realtime sessions.
-                # It uses the codec rate from the line and needs no SIP stack.
-                transport=SIPRealtimeTransport(line),
-                input_sample_rate=rate,
-                output_sample_rate=rate,
-                **channel_options,
+            channel, metadata, greeting = _realtime_channel(
+                mission, line, settings, stack, channel_options, hangup
             )
             kit.register_channel(channel)
         else:
-            engine = phone.engine
-            device = settings.get("inference_device", "cpu")
-            stt, stt_name = await engine._build_stt(settings, device, fresh=True)
-            stack.push_async_callback(_close, stt)
-            tts, _ = await engine._build_tts(settings, device, fresh=True)
-            stack.push_async_callback(_close, tts)
-            llm_name = settings.get("vc_llm_provider", "anthropic")
-            llm = create_ai_provider(llm_name, settings)
-            stack.push_async_callback(_close, llm)
-            await start_local_llm(llm, engine.loading_status.emit)
-            pipeline = AudioPipelineConfig(
-                vad=engine._build_vc_vad(settings, stt_name, device),
-                interruption=build_interruption(
-                    settings, stt_streams=bool(getattr(stt, "supports_streaming", False))
-                ),
+            channel = await _attach_voice_channels(
+                kit, mission, line, settings, stack, channel_options
             )
-            channel = VoiceChannel(
-                "phone",
-                stt=stt,
-                tts=tts,
-                backend=line,
-                pipeline=pipeline,
-                close_providers=False,
-                tts_filter=build_tts_filter(settings),
-                tts_context=tts_context(tts),
-            )
-            kit.register_channel(channel)
-            kit.register_channel(
-                AIChannel(
-                    "ai", provider=llm, **channel_options, **reasoning_options(settings, llm_name)
-                )
-            )
-            await kit.attach_channel(call_id, "ai")
         await kit.attach_channel(call_id, "phone")
 
         joined = None
@@ -400,13 +436,13 @@ async def voice_agent(
             answered_at = _pickup_time(session)
             stack.callback(_observe_pickup(line, answered_at))
             if joining is not None:
-                if live_factory is not None:
-                    provider.picked_up = True
+                if greeting is not None:
+                    greeting.picked_up = True
                 connection.set_result(session)
                 joined = await joining
                 ready = joined.metadata["connection_timing"]["provider_ready_at"]
-                buffered = live_factory is not None and provider.greeting_buffered
-                requested = live_factory is not None and provider.greeting_requested
+                buffered = greeting is not None and greeting.greeting_buffered
+                requested = greeting is not None and greeting.greeting_requested
                 logger.info(
                     "Phone GPT-Live ready: preconnected=%s greeting_buffered=%s "
                     "answer_to_ready_ms=%.0f",
@@ -481,7 +517,7 @@ async def voice_agent(
                 await channel.end_session(joined)
             return mission.outcome(reason)
 
-        if not realtime or name != "openai_live":
+        if not realtime or settings.get("provider") != "openai_live":
             yield talk
             return
 
