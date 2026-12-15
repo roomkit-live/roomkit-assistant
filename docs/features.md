@@ -965,6 +965,18 @@ the finished card or wait 30 seconds. External Clock app timers stay in
 Clock. The timer switches under **Integrations → Tools → Desktop** also
 govern the card controls. Pausing requires the ability to cancel and restart.
 
+After you approve an outgoing call, a single card follows it through dialing,
+pickup and the final result. The card shows the approved contact name and
+service. Elapsed time starts at pickup. You can swipe to another card while
+the call continues. **Cancel** during dialing and **Hang up** during a call
+control the outbound line only. Both require **Phone → Hang up**.
+
+The card shows a short preview of the recipient's reply when available.
+Select **View report** to read the full reply or a warning about an
+unconfirmed hang-up. Close the card with **×** or leave it for two minutes.
+Opening the report pauses this countdown. Leaving the conversation clears
+the card.
+
 The conversation opens as a side panel with the same draft, attachments, session
 and permissions. Click outside the panel to return home. **Esc** steps back and
 exits full screen from home. **F11** exits directly.

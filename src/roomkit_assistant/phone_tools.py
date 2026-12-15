@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from roomkit_assistant import tool_catalog
+from roomkit_assistant.cards.phone.session import CallSession
 from roomkit_assistant.phone_contacts import (
     LOOKUP,
     Contact,
@@ -182,6 +183,7 @@ class PhoneTools:
         )
         self.engine = engine
         self.room = engine._room_id
+        self.cards = CallSession(self)
         self.contacts = saved_contacts(settings["phone_contacts"])
         self._approval: asyncio.Task[PhoneChoice | None] | None = None
         self._reports: set[str] = set()
@@ -480,6 +482,7 @@ class PhoneTools:
         if action == "dial":
             # RoomKit reserves the only active call before invoking authorize.
             self.transport = choice.service
+            self.cards.approve(scope, choice.contact.name, choice.service)
             self.profile = choice.profile or self.default_profile
             self.endings[scope] = {
                 "goal": goal,
@@ -552,6 +555,8 @@ class PhoneTools:
                 self._requested_service.reset(token)
         else:
             result = str(await self.tools[name].handler(name, arguments))
+        if name == "telephony_hangup" and json.loads(result).get("status") == "ending":
+            self.cards.ending(arguments["call_id"])
         if name == "telephony_get_call_status":
             # Use the richer report only after the adapter has verified ownership.
             call_id = arguments["call_id"]
@@ -562,6 +567,7 @@ class PhoneTools:
         if name == "telephony_call":
             receipt = json.loads(result)
             if receipt.get("status") == "accepted" and self.transport:
+                self.cards.accepted(receipt["call_id"])
                 self._call_services[receipt["call_id"]] = self.transport
                 receipt.update(
                     service=self.transport,
@@ -633,6 +639,7 @@ class PhoneTools:
             return
         payload = json.dumps(info, ensure_ascii=False)
         self._results[info["call_id"]] = payload
+        self.cards.finished(scope, info)
         self._finish_row(info)
         if service == "whatsapp":
             logger.info(

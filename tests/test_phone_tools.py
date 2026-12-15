@@ -16,6 +16,7 @@ from roomkit.voice.tts.mock import MockTTSProvider
 from roomkit_assistant import phone_tools, phone_voice
 from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_realtime import _RealtimeMedia
+from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.phone_contacts import Contact, PhoneChoice, PhoneRequest, saved_contacts
 from roomkit_assistant.settings import save_settings
 from roomkit_assistant.toolset import SESSION_TOOLS, reachable_mcp_tools
@@ -90,6 +91,12 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
     from roomkit.tools.context import ToolCallContext, tool_turn_context
     from roomkit.voice.backends import SIPVoiceBackend
 
+    from roomkit_assistant.cards.phone.model import PhoneCard
+
+    cards = []
+    engine.card_requested.connect(
+        lambda card: cards.append(card) if isinstance(card, PhoneCard) else None
+    )
     callee, second = ports()
     password = secrets.token_hex(16) if live else ""
     # The peer accepts exactly one payload, so a wrong offer cannot connect.
@@ -388,6 +395,10 @@ async def test_phone_call_returns_to_original_session(engine, mode, live, ending
         assert not phone.endings
         assert summary["connected"] is True
         assert summary["duration_seconds"] >= 0
+        assert [card.status for card in cards] == ["accepted", "answered", "completed"]
+        assert all(card.contact == "Marie" and card.service == "SIP" for card in cards)
+        assert cards[-1].duration == summary["duration_seconds"]
+        assert cards[-1].reply == summary["reply"]
         assert summary["profile"] == ("Agenda" if use_profile else "Conversation")
         assert summary["recipient_turns"] >= 1
         dialogue = summary["transcript"]
@@ -1054,7 +1065,8 @@ async def test_sip_owner_selects_an_extension_in_one_click(engine, qapp, qtbot, 
         await phone.close()
 
 
-async def test_one_conversation_can_call_on_both_services(qapp, qtbot, monkeypatch):
+@pytest.mark.parametrize("touch", [False, True])
+async def test_one_conversation_can_call_on_both_services(qapp, qtbot, monkeypatch, touch):
     """Run real SIP on loopback, then the WhatsApp line with a simulated linked device."""
     pytest.importorskip("aiosipua")
     pytest.importorskip("roomkit_tools.roomkit_telephony")
@@ -1161,8 +1173,17 @@ async def test_one_conversation_can_call_on_both_services(qapp, qtbot, monkeypat
                     await invoke("tones", "send_dtmf", digits="1", **target)
             else:
                 first = target
-            await invoke(f"stop{i}", "hangup", **target)
+            if touch:
+                engine.state = EngineState.ACTIVE
+                engine._disabled_tools = frozenset()
+                assert phone.cards.current.service == ("WhatsApp" if i else "SIP")
+                assert phone.cards.current.status == "answered"
+                await phone.cards.hang_up(phone.cards.current)
+            else:
+                await invoke(f"stop{i}", "hangup", **target)
+            assert phone.cards.current.status == "ending"
             await wait_for(lambda cid=receipt["call_id"]: cid in phone._results)
+            assert phone.cards.current.status == "cancelled"
             report = await invoke(f"report{i}", "get_call_status", **target)
             assert report["service"] == service and report["status"] == "cancelled"
         assert (await invoke("previous", "get_call_status", **first))["service"] == "sip"

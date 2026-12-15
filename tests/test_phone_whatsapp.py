@@ -11,6 +11,7 @@ from roomkit.tools.context import ToolCallContext, tool_turn_context
 from roomkit.voice.realtime import MockRealtimeProvider
 
 from roomkit_assistant import phone_tools, phone_voice
+from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.phone_contacts import Contact, PhoneChoice
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.widgets.settings.tools_page import ToolsPage
@@ -108,6 +109,7 @@ async def test_decline_extension_and_revoked_approval_never_open_a_line(engine, 
     assert request.matches(request.query) == []
     approval.reset_mock()
     await dial("Marie", "declined")
+    assert phone.cards.current is None
     approval.assert_awaited_once()
     (request,) = approval.await_args.args
     assert request.service == device.label and request.goal == GOAL
@@ -130,7 +132,8 @@ async def wait_for(predicate):
 
 
 @pytest.mark.parametrize(
-    "ending", ["agent", "owner", "recipient", "local_only", "ack_timeout", "ack_error", "sent"]
+    "ending",
+    ["agent", "owner", "touch", "recipient", "local_only", "ack_timeout", "ack_error", "sent"],
 )
 async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
     provider = pytest.importorskip("roomkit_providers_whatsapp_personal")
@@ -165,6 +168,10 @@ async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
     try:
         receipt = await invoke("call", "call", contact="Marie", goal=GOAL)
         assert receipt["status"] == "accepted"
+        assert phone.cards.current.status == "accepted"
+        assert phone.cards.current.service == "WhatsApp"
+        assert phone.cards.current.contact == "Marie"
+        assert NUMBER not in repr(phone.cards.current)
         target = {"call_id": receipt["call_id"]}
         phone.track_call(receipt["call_id"], "row")
         await wait_for(lambda: peer.dial.called)
@@ -172,11 +179,17 @@ async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
         peer.dial.assert_called_once_with(NUMBER)
         assert (await invoke("waiting", "get_call_status", **target))["status"] == "dialing"
         assert not model.injected_texts
-        if ending == "owner":
+        if ending == "touch":
+            engine.state = EngineState.ACTIVE
+            engine._disabled_tools = frozenset()
+            await phone.cards.hang_up(phone.cards.current)
+            assert phone.cards.current.status == "ending"
+        elif ending == "owner":
             await invoke("stop", "hangup", **target)
         else:
             peer.state = "answered"
             await wait_for(lambda: model.injected_texts)
+            assert phone.cards.current.status == "answered"
             agent = next(iter(model._sessions.values()))
             assert agent.metadata["transport_sample_rate"] == 16000
             assert (await invoke("active", "get_call_status", **target))["status"] == "answered"
@@ -195,13 +208,16 @@ async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
                 peer.state = "ended"
         await wait_for(lambda: engine._session_kit.kit.deliver.called)
         report = await invoke("final", "get_call_status", **target)
-        assert report["status"] == ("cancelled" if ending == "owner" else "completed")
+        assert phone.cards.current.status == report["status"]
+        assert phone.cards.current.warning == report.get("hangup_warning", "")
+        cancelled = ending in ("owner", "touch")
+        assert report["status"] == ("cancelled" if cancelled else "completed")
         engine._show_tool_result.assert_called_once()
         row = engine._show_tool_result.call_args.args[0]
         assert row.call_id == "row" and row.status == report["status"]
-        assert report["connected"] is (ending != "owner")
+        assert report["connected"] is not cancelled
         assert "Friday" not in row.text and GOAL not in row.text
-        if ending != "owner":
+        if not cancelled:
             assert report["reply"] == "Friday"
             assert {"speaker": "recipient", "text": "Friday"} in report["transcript"]
             assert report["ended_by"] == ("disconnected" if ending == "recipient" else "agent")

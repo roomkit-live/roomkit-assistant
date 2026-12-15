@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.music.controller import MusicCards
 from roomkit_assistant.cards.music.model import MusicCard
+from roomkit_assistant.cards.phone.controller import PhoneCards
+from roomkit_assistant.cards.phone.model import PhoneCard
 from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.cards.snapshots import Snapshots
 from roomkit_assistant.cards.task.controller import TaskCards
@@ -45,6 +47,7 @@ class AssistantMode(QWidget):
         self.tasks = TaskCards(home.carousel)
         self.tasks.counts_changed.connect(home.set_task_counts)
         self.music = MusicCards(home.carousel)
+        self.phone = PhoneCards(home.carousel, window._engine)
         self.snapshots = Snapshots(home.carousel)
         self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
         self.snapshots.home_tapped.connect(window._engine.control_home)
@@ -196,12 +199,15 @@ class AssistantMode(QWidget):
 
     def _tick(self) -> None:
         self.tasks.expire()
+        self.phone.tick()
         if self._window._engine.state == EngineState.ACTIVE or self.tasks.counts()[0]:
             self._tasks_changed()
         self.refresh()
 
     def _session_changed(self, state: EngineState) -> None:
         room = self._window._engine._room_id
+        if room != self._card_room or state not in (EngineState.ACTIVE, EngineState.READY):
+            self.phone.clear()
         if room != self._card_room:
             self.snapshots.clear()
             self._card_room = room
@@ -228,11 +234,13 @@ class AssistantMode(QWidget):
                 result["hint"] = "Tap the clock to reveal hidden cards."
         return result
 
-    def _show_card(self, card: MusicCard | Snapshot | Gallery) -> None:
+    def _show_card(self, card: MusicCard | PhoneCard | Snapshot | Gallery) -> None:
         engine = self._window._engine
         if engine.in_call or "show_card" in engine._disabled_tools:
             return
-        if isinstance(card, MusicCard):
+        if isinstance(card, PhoneCard):
+            self.phone.show(card)
+        elif isinstance(card, MusicCard):
             self.music.show(card, engine._disabled_tools)
         elif engine.state in (EngineState.ACTIVE, EngineState.READY):
             self.snapshots.show(card)
@@ -240,6 +248,7 @@ class AssistantMode(QWidget):
     def _card_settings(self) -> None:
         off = disabled_tools({"disabled_tools": load_setting("disabled_tools")})
         self.timers.configure(off)
+        self.phone.clear()
         if "show_card" in off:
             self.snapshots.clear()
         elif "manage_checklist" in off:
@@ -253,6 +262,7 @@ class AssistantMode(QWidget):
     async def shutdown(self) -> None:
         self._window._engine.card_control = None
         self.music.hide()
+        self.phone.clear()
         self.snapshots.clear()
         await self.timers.shutdown()
 

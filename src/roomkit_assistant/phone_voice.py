@@ -459,6 +459,7 @@ async def voice_agent(
             picked_up = _pickup_time(session)
             ending = phone.endings[scope]
             ending["connected"] = True
+            phone.cards.answered(scope, call_id, picked_up)
             # Keep the list through teardown, including remote hangup or an error.
             ending["transcript"] = mission.transcript
             try:
