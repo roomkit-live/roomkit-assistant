@@ -24,7 +24,7 @@ class WhatsAppLink(QWidget):
         self.button.setObjectName("phone_whatsapp_link")
         self.button.clicked.connect(self._link)
         self.status = FeedbackLabel()
-        self.rows = layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 12)
         layout.addWidget(
             SettingRow(
@@ -59,7 +59,8 @@ class WhatsAppLink(QWidget):
             pairing = phone_tools.whatsapp_device().pair()
         except (phone_tools.PhoneSetupError, OSError, RuntimeError):
             self.status.set_status(
-                "Cannot open the device. Close any active call and retry.", "error"
+                "Cannot open the device. Wait for active calls or sends to finish and retry.",
+                "error",
             )
             return
         dialog = QDialog(self)

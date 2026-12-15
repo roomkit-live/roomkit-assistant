@@ -34,7 +34,6 @@ from roomkit_assistant.widgets.settings.controls import (
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
 from roomkit_assistant.widgets.settings.home_section import HomeSettings
 from roomkit_assistant.widgets.settings.maps_section import MapsSettings
-from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 from roomkit_assistant.widgets.settings.weather_section import WeatherSettings
 
 _GROUP_HINTS = {
@@ -48,7 +47,6 @@ _GROUP_HINTS = {
         "No device location or live traffic is used."
     ),
     "Weather": "The selected service receives the requested city. No device location is read.",
-    "Phone": "Calls and private texts. Unavailable in joined calls and background tasks.",
     "Information": "",
     "Conversation": "Lists, assistant cards, hanging up, attitudes and voice names.",
     "Memory": "Offered while conversation memory is on (Privacy).",
@@ -81,10 +79,15 @@ class ToolsPage(QWidget):
         self._unknown_off = off - {entry.name for entry in tool_catalog.CATALOG}
         self.toggles: dict[str, SettingsToggle] = {}
         self.first_toggle: SettingsToggle | None = None
+        # One set of permissions across the Tools and Communications tabs.
+        for entry in tool_catalog.CATALOG:
+            toggle = SettingsToggle(entry.label, entry.name not in off)
+            toggle.setObjectName(f"tool_{entry.name}")
+            self.toggles[entry.name] = toggle
         for group in tool_catalog.GROUPS:
+            if group in tool_catalog.COMMUNICATION_GROUPS:
+                continue
             section = SettingsSection(group, _GROUP_HINTS.get(group, ""))
-            if group == "Phone":
-                self.phone = PhoneSettings(section, settings)
             if group == "Local network":
                 self.network_access = SettingsToggle(
                     "Allow network tools", settings.get(network_tools.SETTING) is True
@@ -96,34 +99,13 @@ class ToolsPage(QWidget):
                     self.network_access,
                 )
             for entry in (e for e in tool_catalog.CATALOG if e.group == group):
-                toggle = SettingsToggle(entry.label, entry.name not in off)
-                toggle.setObjectName(f"tool_{entry.name}")
+                toggle = self.toggles[entry.name]
                 if group == "Local network":
                     toggle.setEnabled(self.network_access.isChecked())
                     self.network_access.toggled.connect(toggle.setEnabled)
-                if entry.name == "send_message":
-                    toggle.setEnabled(self.phone.messages.isChecked())
-                    self.phone.messages.toggled.connect(toggle.setEnabled)
-                elif entry.name == "whatsapp_find_contact":
-                    self.phone.enabled.toggled.connect(self._update_contact_access)
-                    self.phone.messages.toggled.connect(self._update_contact_access)
-                    toggle.setEnabled(
-                        self.phone.enabled.isChecked() or self.phone.messages.isChecked()
-                    )
-                elif group == "Phone":
-                    toggle.setEnabled(self.phone.enabled.isChecked())
-                    self.phone.enabled.toggled.connect(toggle.setEnabled)
-                self.toggles[entry.name] = toggle
                 self.first_toggle = self.first_toggle or toggle
                 description = f"{entry.description} · {entry.name}"
-                if entry.name == "whatsapp_find_contact":
-                    self.phone.whatsapp.rows.addWidget(
-                        SettingRow(entry.label, description, toggle)
-                    )
-                elif entry.name in ("telephony_send_dtmf", "telephony_blind_transfer"):
-                    self.phone.sip_layout.addWidget(SettingRow(entry.label, description, toggle))
-                else:
-                    section.add_row(entry.label, description, toggle)
+                section.add_row(entry.label, description, toggle)
             layout.addWidget(section)
             if group == "Desktop":
                 self.desktop_context = DesktopContextSection(settings)
@@ -140,11 +122,6 @@ class ToolsPage(QWidget):
                 self.weather = WeatherSettings(section, settings, self.toggles["get_weather"])
             elif group == "Web":
                 self._add_search_rows(section, settings)
-
-    def _update_contact_access(self) -> None:
-        self.toggles["whatsapp_find_contact"].setEnabled(
-            self.phone.enabled.isChecked() or self.phone.messages.isChecked()
-        )
 
     # -- Folders -------------------------------------------------------------
 
@@ -245,7 +222,6 @@ class ToolsPage(QWidget):
                 "" if self._folders_were_default else file_tools.stored(self.folders)
             ),
             **self.desktop_context.get_settings(),
-            **self.phone.get_settings(),
             **self.agenda.get_settings(),
             **self.home.get_settings(),
             **self.maps.get_settings(),

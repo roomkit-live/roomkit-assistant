@@ -79,7 +79,7 @@ def load_profiles(settings: dict) -> dict[str, PhoneProfile]:
 def selected_profile(settings: dict) -> PhoneProfile:
     profile = load_profiles(settings).get(settings.get("phone_profile", ""))
     if profile is None:
-        raise ValueError("Select a valid phone agent profile in Phone settings.")
+        raise ValueError("Select a valid phone agent profile in Communications → Calls.")
     if len(profile.instructions.strip()) > PHONE_INSTRUCTION_LIMIT:
-        raise ValueError("Shorten the phone agent instructions in Phone settings.")
+        raise ValueError("Shorten the phone agent instructions in Communications → Calls.")
     return profile

@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QWidget
 
 from roomkit_assistant.widgets.settings.acp_page import ACPPage
 from roomkit_assistant.widgets.settings.cli_tools_page import _CliToolsPage
+from roomkit_assistant.widgets.settings.communications_page import CommunicationsPage
 from roomkit_assistant.widgets.settings.controls import SettingsTabs, page_layout
 from roomkit_assistant.widgets.settings.event_sources_page import EventSourcesPage
 from roomkit_assistant.widgets.settings.mcp_page import _MCPPage
@@ -22,6 +23,7 @@ class IntegrationsPage(QWidget):
         self.mcp = _MCPPage(settings)
         self.cli = _CliToolsPage(settings)
         self.tools = ToolsPage(settings)
+        self.communications = CommunicationsPage(settings, self.tools.toggles)
         self.acp = ACPPage(settings)
         self.events = EventSourcesPage(settings)
         self.tabs = SettingsTabs(
@@ -32,20 +34,26 @@ class IntegrationsPage(QWidget):
                 ("Tools", self.tools),
                 ("ACP agents", self.acp),
                 ("Event sources", self.events),
+                ("Communications", self.communications),
             ]
         )
-        self.tabs.current_changed.connect(self._sync_home_sources)
         layout.addWidget(self.tabs)
-        # Every tool counts, whatever its source: one setting below the tabs.
+        # Tool search applies to the whole catalogue and lives below the tool tabs.
         self.tool_search = ToolSearchSection(settings)
+        self.tabs.current_changed.connect(self._refresh_tab)
         layout.addWidget(self.tool_search)
         layout.addStretch()
 
-    def _sync_home_sources(self) -> None:
+    def _refresh_tab(self) -> None:
+        self.tool_search.setVisible(self.communications.isHidden())
+        if not self.communications.isHidden():
+            self.communications.whatsapp.refresh()
         if not self.tools.isHidden():
             self.tools.home.refresh(self.mcp.get_settings())
 
     def refresh(self) -> None:
+        if not self.communications.isHidden():
+            self.communications.whatsapp.refresh()
         self.skills._refresh_skills()
         self.mcp.catalog.refresh()
         self.cli.catalog.refresh()
@@ -73,6 +81,7 @@ class IntegrationsPage(QWidget):
             **self.mcp.get_settings(),
             **self.cli.get_settings(),
             **self.tools.get_settings(),
+            **self.communications.get_settings(),
             **self.events.get_settings(),
             **self.acp.get_settings(),
             **self.tool_search.get_settings(),

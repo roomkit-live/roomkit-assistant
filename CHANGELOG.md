@@ -12,6 +12,8 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Integrations → Communications** brings together SIP and WhatsApp accounts,
+  calls, outgoing messages and shared contacts. Existing permissions carry over.
 - **Send messages** lets you preview a private text and choose one recipient
   in the phone dialog. WhatsApp Personal is the first supported service.
   Enable messages separately from calls. Replies stay in WhatsApp.

@@ -184,7 +184,7 @@ class PhoneTools:
                 errors.append(str(exc))
             else:
                 if not device.label:
-                    errors.append("Link WhatsApp in Integrations → Tools → Phone.")
+                    errors.append("Link WhatsApp in Integrations → Communications → Accounts.")
                     device = None
                 else:
                     self._whatsapp_label = device.label
@@ -209,7 +209,7 @@ class PhoneTools:
             self.messages = SendMessage(self, backends)
             self.tools[SEND] = self.messages
         if not self.lines and not self.messages:
-            problem = errors[0] if errors else "Enable a configured service in Phone settings."
+            problem = errors[0] if errors else "Enable a service in Integrations → Communications."
             raise PhoneSetupError(problem)
         if errors and ("sip" not in self.lines or messages.keys() != backends.keys()):
             engine.session_notice.emit(errors[0])
@@ -242,7 +242,7 @@ class PhoneTools:
 
         self.max_duration = int(settings.get("phone_max_duration", DEFAULT_PHONE_DURATION))
         if not MIN_PHONE_DURATION <= self.max_duration <= MAX_PHONE_DURATION:
-            raise PhoneSetupError("Check the maximum call duration in Phone settings.")
+            raise PhoneSetupError("Check the maximum call duration in Communications → Calls.")
         try:
             self.default_profile = selected_profile(settings)
         except ValueError as exc:

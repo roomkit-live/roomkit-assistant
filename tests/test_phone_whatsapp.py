@@ -14,7 +14,7 @@ from roomkit_assistant import phone_tools, phone_voice
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.phone_contacts import Contact, PhoneChoice
 from roomkit_assistant.settings import load_settings, save_settings
-from roomkit_assistant.widgets.settings.tools_page import ToolsPage
+from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
 
 NUMBER = "+12025550123"
 GOAL = "Ask Marie when she is free"
@@ -27,24 +27,25 @@ SETTINGS = {
 }
 
 
-def test_select_service_and_preserve_sip_without_module(qapp, monkeypatch):
+def test_open_accounts_and_preserve_sip_without_module(qapp, monkeypatch):
     unavailable = Mock(side_effect=phone_tools.PhoneSetupError("Install the provider"))
     monkeypatch.setattr(phone_tools, "whatsapp_device", unavailable)
-    page = ToolsPage({**load_settings(), "phone_host": "trunk.example", "phone_enabled": True})
-    phone = page.phone
-    assert phone.transport.currentData() == "sip"
+    page = IntegrationsPage(
+        {**load_settings(), "phone_host": "trunk.example", "phone_enabled": True}
+    )
+    accounts = page.communications
     unavailable.assert_not_called()
-    phone.transport.setCurrentIndex(phone.transport.findData("whatsapp"))
-    assert phone.sip.isHidden()
-    assert not phone.whatsapp.isHidden()
-    assert not phone.whatsapp.button.isEnabled()
-    assert "Install" in phone.whatsapp.status.text()
-    saved = phone.get_settings()
-    assert saved["phone_transport"] == "whatsapp" and saved["phone_host"] == "trunk.example"
+    page.tabs.bar.setCurrentIndex(6)
+    assert not accounts.sip.content.isVisibleTo(accounts)
+    assert not accounts.whatsapp.button.isEnabled()
+    assert "Install" in accounts.whatsapp.status.text()
+    saved = page.get_settings()
+    assert saved["phone_host"] == "trunk.example"
     with pytest.raises(phone_tools.PhoneSetupError):
         phone_tools.PhoneTools(Mock(), saved, frozenset())
-    phone.transport.setCurrentIndex(0)
-    assert not phone.sip.isHidden() and phone.whatsapp.isHidden()
+    accounts.sip.button.click()
+    assert accounts.sip.content.isVisibleTo(accounts)
+    assert accounts.whatsapp.isVisibleTo(accounts)
     page.deleteLater()
 
 
@@ -53,9 +54,10 @@ def test_pairing_uses_local_qr_and_saves_no_secrets(qtbot, monkeypatch):
     client = Mock(state="qr", qr="SYNTHETIC-QR", finished=False)
     factory = Mock(return_value=client)
     monkeypatch.setattr(storage, "Session", factory)
-    page = ToolsPage({**load_settings(), **SETTINGS})
+    page = IntegrationsPage({**load_settings(), **SETTINGS})
     qtbot.addWidget(page)
-    link = page.phone.whatsapp
+    page.tabs.bar.setCurrentIndex(6)
+    link = page.communications.whatsapp
     factory.assert_not_called()
     link.button.click()
     device = phone_tools.whatsapp_device()
@@ -67,7 +69,7 @@ def test_pairing_uses_local_qr_and_saves_no_secrets(qtbot, monkeypatch):
     client.state, client.finished = "closed", True
     qtbot.waitUntil(lambda: link._dialog is None, timeout=3000)
     assert "2222" in link.status.text()
-    saved = json.dumps(page.phone.get_settings())
+    saved = json.dumps(page.get_settings())
     assert "15550002222" not in saved and "SYNTHETIC-QR" not in saved
     client.dial.assert_not_called()
 
@@ -855,15 +857,15 @@ async def test_omitted_service_is_chosen_in_the_contact_row(
 def test_editing_one_service_preserves_independent_switches(qapp, monkeypatch):
     device = Mock(label="WhatsApp · ••••2222")
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
-    page = ToolsPage({**load_settings(), "phone_host": "pbx.test", "phone_enabled": True})
+    page = IntegrationsPage({**load_settings(), "phone_host": "pbx.test", "phone_enabled": True})
     try:
-        phone = page.phone
+        phone = page.communications.calls
         phone.service_toggles["phone_sip_enabled"].setChecked(False)
-        phone.transport.setCurrentIndex(phone.transport.findData("whatsapp"))
-        saved = phone.get_settings()
+        page.tabs.bar.setCurrentIndex(6)
+        saved = page.get_settings()
         assert saved["phone_whatsapp_enabled"] and not saved["phone_sip_enabled"]
         assert saved["phone_host"] == "pbx.test"
-        phone.transport.setCurrentIndex(phone.transport.findData("sip"))
+        page.communications.sip.button.click()
         assert phone.get_settings()["phone_sip_enabled"] is False
     finally:
         page.deleteLater()

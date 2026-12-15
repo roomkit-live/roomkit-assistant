@@ -195,11 +195,12 @@ checked out alongside Assistant, run this from your development environment.
 uv run --no-sync --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
 ```
 
-1. Open **Settings → Integrations → Tools → Phone**. Under **Configure service**,
-   choose **WhatsApp Personal**. Link a test account with its QR code if needed.
+1. Open **Settings → Integrations → Communications**. Under **Accounts**,
+   link a WhatsApp Personal test account with the QR code if needed.
    This unofficial client can put the account at risk. Use a consenting recipient.
-2. Turn on **Allow WhatsApp messages** and leave **Send messages** enabled.
-   Calls can stay off. **Search WhatsApp contacts** is optional. You can also use
+2. Under **Messages**, turn on **Allow WhatsApp messages** and leave **Send
+   messages** enabled. Calls can stay off. In **Contacts**, you can enable
+   **Search WhatsApp contacts** for name searches. You can also use
    saved contacts or an international number starting with `+`. A name search
    can load contacts from WhatsApp before approval. An explicit number skips
    this step.
@@ -225,10 +226,11 @@ uv run --no-sync --with-editable '../roomkit[sip]' --with ../roomkit-tools \
   --with 'aiortp[g722]>=0.8.0' python -m roomkit_assistant
 ```
 
-The tests use scripted models and loopback SIP peers. In the app, **Settings
-→ Integrations → Tools → Phone** is off by default. For a local trial, use
-a test PBX with no external route. Enter its hostname or IPv4 address,
-username and optional password. Assistant uses the OS keyring for secrets,
+The tests use scripted models and loopback SIP peers. In **Settings →
+Integrations → Communications**, open **Accounts → SIP account**. For a
+local trial, use a test PBX with no external route. Enter its hostname or
+IPv4 address, username and optional password. Turn on **Allow phone calls**
+under **Calls** when ready. Assistant uses the OS keyring for secrets,
 with a plaintext QSettings fallback when the keyring is unavailable.
 The trunk must accept outbound calls directly, with optional Digest
 authentication. The app uses RTP and does not register a line.
@@ -245,8 +247,8 @@ PYTHONPATH=../roomkit/src uv run --no-sync --with ../roomkit-tools \
   python -m roomkit_assistant
 ```
 
-**Configure service** only switches the settings pane. Set up SIP and link
-WhatsApp, leaving **Allow SIP calls** and **Allow WhatsApp calls** on. Save
+In **Accounts**, set up SIP and link WhatsApp. In **Calls**, enable
+**Allow phone calls**, **Allow SIP calls** and **Allow WhatsApp calls**. Save
 and start a new conversation. Ask “Call Marie via SIP and ask about Friday”
 or “Call Marie on WhatsApp and ask about Friday”. Only the requested service
 is offered for approval. If it is unavailable, the call stops. When you
@@ -255,7 +257,7 @@ and **Call via WhatsApp** if both are available. Either button approves
 and starts that call. Only one call can be active at a time, across services.
 The call report and status include the service used for that call.
 
-**Advanced settings** lets you change the proxy port (UDP 5060 by default),
+Under **SIP account**, **Advanced settings** lets you change the proxy port (UDP 5060 by default),
 audio codec and SIP identity. Calls offer **G722** by default for wideband
 audio. Select **PCMU** or **PCMA** for a trunk that requires G.711. Only
 one codec is offered per call. To use the From URI supplied by your operator,
@@ -263,7 +265,7 @@ uncheck the identity suggestion and enter a bare address such as
 `sip:101@identity.example` with an optional port. This leaves the proxy and
 Digest login unchanged.
 
-Add a contact on its own line, for example `Marie = 101`. Start a new personal
+In **Contacts**, add one entry per line, for example `Marie = 101`. Start a new personal
 conversation and type or say “Call Marie and ask when she is free on Friday.”
 SIP and WhatsApp share one call window. Check the service, goal and phone
 agent. Each matching number has its own **Call** row. Clicking the row
@@ -283,7 +285,9 @@ use saved contacts and international numbers. A standalone contact search
 only lets you **Choose** a contact. The agent gets a temporary reference
 and must obtain call approval separately.
 
-By default, **Phone agent → Conversation** follows your Realtime or Voice
+Open **Calls → Call agent and duration** to configure the agent or **Call
+tools** to set individual tool permissions. By default, **Phone agent →
+Conversation** follows your Realtime or Voice
 Channel settings, including for requests from text chat. The phone agent
 gets a separate session with the mission and enabled call controls.
 Use **New…** to copy the selected profile. Give it a name and edit its
@@ -299,7 +303,7 @@ When approving a call you can pick a different profile just for that call.
 With GPT-Live, approval starts the model connection alongside SIP dialing.
 The model receives the mission during ringing and the provider may charge
 for that time even on unanswered calls. **Prepare the GPT-Live greeting
-while ringing** is on by default in **Advanced settings**. Audio stays
+while ringing** is on by default in **Call agent and duration**. Audio stays
 local until pickup. If pickup comes first, the model gets its cue as soon
 as the voice session starts. Turning this off delays the cue until pickup
 and keeps the early connection. The call uses adaptive inbound playout

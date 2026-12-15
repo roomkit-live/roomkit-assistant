@@ -1,4 +1,4 @@
-"""The app's own tools as Settings → Integrations → Tools lists them, and which
+"""The app's own tools as Settings → Integrations lists them, and which
 the user turned off.
 
 Every tool the app serves itself (the built-ins, the desktop, files and web
@@ -137,30 +137,30 @@ CATALOG: tuple[ToolEntry, ...] = (
     ),
     ToolEntry(
         "whatsapp_find_contact",
-        "Phone",
+        "Contacts",
         "Search WhatsApp contacts",
         "Load contacts automatically for name searches. Only you see the matches.",
     ),
     ToolEntry(
         "send_message",
-        "Phone",
+        "Messages",
         "Send messages",
-        "Review the text and choose a recipient to send once. Replies stay in the messaging app.",
+        "Review the exact text and choose a recipient to approve each send.",
     ),
-    ToolEntry("telephony_call", "Phone", "Call", "Choose a number to approve and place a call."),
+    ToolEntry("telephony_call", "Calls", "Call", "Choose a number to approve and place a call."),
     ToolEntry(
         "telephony_get_call_status",
-        "Phone",
+        "Calls",
         "Call status",
         "Read the outcome in this conversation.",
     ),
-    ToolEntry("telephony_hangup", "Phone", "Hang up", "Stop the call or cancel dialing."),
+    ToolEntry("telephony_hangup", "Calls", "Hang up", "Stop the call or cancel dialing."),
     ToolEntry(
-        "telephony_send_dtmf", "Phone", "Telephone menus", "Send keypad tones. Never enter a PIN."
+        "telephony_send_dtmf", "Calls", "Telephone menus", "Send keypad tones. Never enter a PIN."
     ),
     ToolEntry(
         "telephony_blind_transfer",
-        "Phone",
+        "Calls",
         "Blind transfer",
         "Transfer without consultation. Requires SIP REFER.",
     ),
@@ -185,6 +185,7 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("web_fetch", "Web", "Read web pages", "A page's text, from its address."),
 )
 
+COMMUNICATION_GROUPS = frozenset({"Calls", "Messages", "Contacts"})
 GROUPS: tuple[str, ...] = tuple(dict.fromkeys(entry.group for entry in CATALOG))
 
 

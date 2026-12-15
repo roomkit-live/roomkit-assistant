@@ -73,6 +73,7 @@ def test_integrations_groups_skills_servers_and_cli_tools(panel):
         "Tools",
         "ACP agents",
         "Event sources",
+        "Communications",
     ]
     assert not {"skills", "mcp", "cli_tools", "tools"} & {spec.key for spec in PAGE_SPECS}
 
@@ -467,7 +468,6 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "file_tool_folders",
         "network_tools_enabled",
         "phone_enabled",
-        "phone_transport",
         "phone_sip_enabled",
         "phone_whatsapp_enabled",
         "phone_whatsapp_messages_enabled",
@@ -1142,34 +1142,34 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     from roomkit_assistant.settings import load_setting
 
     panel = open_panel()
-    phone = panel.page("integrations").tools.phone
+    phone = panel.page("integrations").communications.calls
     assert not phone.enabled.isChecked()
     assert not phone.instructions.isEnabled()
     assert phone.duration.value() == 120
-    password = phone.fields["phone_password"]
-    assert not password.isEnabled()
+    password = panel.page("integrations").communications.sip.fields["phone_password"]
+    assert password.isEnabled()  # Editing the account does not grant permission to call.
     assert password.echoMode() == QLineEdit.EchoMode.Password
     phone.enabled.setChecked(True)
     assert password.isEnabled()
     phone.duration.setValue(75)
     phone.instructions.setPlainText("Présente-toi comme mon assistant vocal.\nPropose un rappel.")
     password.setText("dummy")
-    phone.contacts.setPlainText("Marie = 101")
+    panel.page("integrations").communications.contacts.setPlainText("Marie = 101")
     panel.reject()
     assert load_settings()["phone_password"] == "dummy"
     with pytest.raises(ValueError, match="secret"):
         load_setting("phone_password")
     panel = open_panel()
-    phone = panel.page("integrations").tools.phone
+    phone = panel.page("integrations").communications.calls
     assert phone.enabled.isChecked()
-    assert phone.contacts.toPlainText() == "Marie = 101"
+    assert panel.page("integrations").communications.contacts.toPlainText() == "Marie = 101"
     assert phone.duration.value() == 75
     assert phone.instructions.toPlainText().endswith("Propose un rappel.")
     phone.instructions.setPlainText("a" * 2001)
     assert phone.instruction_warning.text()
     phone.instructions.clear()
     assert not phone.instruction_warning.text()
-    phone.fields["phone_password"].clear()
+    panel.page("integrations").communications.sip.fields["phone_password"].clear()
     panel.reject()
     assert load_settings()["phone_password"] == ""
 
@@ -1185,7 +1185,7 @@ def test_phone_agent_can_choose_gemini_4_live_and_keep_its_voice(open_panel, mon
     monkeypatch.setattr(GeminiLiveProvider, "available_models", lambda: previous)
     save_settings({"model": "gemini-3.8-live", "voice": "Aoede"})
     panel = open_panel()
-    profiles = panel.page("integrations").tools.phone.profiles
+    profiles = panel.page("integrations").communications.calls.profiles
     monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Test", True))
     profiles._add()
     profiles.provider.setCurrentIndex(profiles.provider.findData("gemini"))
@@ -1195,7 +1195,7 @@ def test_phone_agent_can_choose_gemini_4_live_and_keep_its_voice(open_panel, mon
     panel.reject()
     settings = load_settings()
     assert settings["model"] == "gemini-3.8-live"
-    reopened = open_panel().page("integrations").tools.phone.profiles
+    reopened = open_panel().page("integrations").communications.calls.profiles
     assert reopened.model.currentText() == "gemini-4-live"
     assert reopened.voice.currentData() == "Aoede"
     chosen = selected_profile(settings).apply(settings)
@@ -1210,11 +1210,11 @@ def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, 
     from roomkit_assistant.phone_profiles import selected_profile
 
     panel = open_panel()
-    phone = panel.page("integrations").tools.phone
+    phone = panel.page("integrations").communications.calls
     phone.enabled.setChecked(True)
     phone.instructions.setPlainText("Default introduction")
     phone.prepare_greeting.setChecked(False)
-    phone.fields["phone_password"].setText("trunk-secret")
+    panel.page("integrations").communications.sip.fields["phone_password"].setText("trunk-secret")
     profiles = phone.profiles
     monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Rendez-vous", True))
     profiles._add()
@@ -1233,7 +1233,7 @@ def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, 
     assert agent.provider == "openai_live" and agent.voice == selected
     assert agent.instructions == "Présente-toi au nom de Sylvain."
     panel = open_panel()
-    phone = panel.page("integrations").tools.phone
+    phone = panel.page("integrations").communications.calls
     assert not phone.prepare_greeting.isChecked()
     assert phone.profiles.choice.currentText() == agent.name
     assert phone.instructions.toPlainText() == agent.instructions
@@ -1247,37 +1247,37 @@ def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, 
 
 def test_phone_identity_and_codec_survive_reopening(open_panel):
     panel = open_panel()
-    phone = panel.page("integrations").tools.phone
-    phone.enabled.setChecked(True)
-    assert not phone.advanced.button.isChecked()
-    phone.advanced.button.click()
-    assert phone.codec.currentText() == "G722"
-    assert phone.auto_from.isChecked() and phone.from_uri.isReadOnly()
-    phone.fields["phone_host"].setText("proxy.example")
-    phone.fields["phone_user"].setText("alice")
-    assert phone.from_uri.text() == "sip:alice@proxy.example"
-    phone.auto_from.setChecked(False)
-    assert not phone.from_uri.isReadOnly()
-    phone.from_uri.setText("bad")
-    assert phone.warning.text()
-    phone.from_uri.setText("sip:101@identity.example")
-    assert not phone.warning.text()
-    phone.fields["phone_user"].setText("bob")
-    phone.fields["phone_port"].setText("5070")
-    phone.codec.setCurrentText("PCMA")
-    assert phone.from_uri.text() == "sip:101@identity.example"
+    sip = panel.page("integrations").communications.sip
+    sip.set_expanded(True)
+    assert not sip.advanced.button.isChecked()
+    sip.advanced.button.click()
+    assert sip.codec.currentText() == "G722"
+    assert sip.auto_from.isChecked() and sip.from_uri.isReadOnly()
+    sip.fields["phone_host"].setText("proxy.example")
+    sip.fields["phone_user"].setText("alice")
+    assert sip.from_uri.text() == "sip:alice@proxy.example"
+    sip.auto_from.setChecked(False)
+    assert not sip.from_uri.isReadOnly()
+    sip.from_uri.setText("bad")
+    assert sip.warning.text()
+    sip.from_uri.setText("sip:101@identity.example")
+    assert not sip.warning.text()
+    sip.fields["phone_user"].setText("bob")
+    sip.fields["phone_port"].setText("5070")
+    sip.codec.setCurrentText("PCMA")
+    assert sip.from_uri.text() == "sip:101@identity.example"
     panel.reject()
 
     panel = open_panel()
-    phone = panel.page("integrations").tools.phone
-    assert phone.codec.currentText() == "PCMA"
-    assert phone.fields["phone_port"].text() == "5070"
-    assert not phone.auto_from.isChecked()
-    assert phone.from_uri.text() == "sip:101@identity.example"
-    phone.auto_from.setChecked(True)
-    assert phone.from_uri.text() == "sip:bob@proxy.example"
-    phone.fields["phone_host"].setText("pbx.example")
-    assert phone.from_uri.text() == "sip:bob@pbx.example"
-    phone.auto_from.setChecked(False)
-    assert phone.from_uri.text() == "sip:101@identity.example"
+    sip = panel.page("integrations").communications.sip
+    assert sip.codec.currentText() == "PCMA"
+    assert sip.fields["phone_port"].text() == "5070"
+    assert not sip.auto_from.isChecked()
+    assert sip.from_uri.text() == "sip:101@identity.example"
+    sip.auto_from.setChecked(True)
+    assert sip.from_uri.text() == "sip:bob@proxy.example"
+    sip.fields["phone_host"].setText("pbx.example")
+    assert sip.from_uri.text() == "sip:bob@pbx.example"
+    sip.auto_from.setChecked(False)
+    assert sip.from_uri.text() == "sip:101@identity.example"
     panel.reject()

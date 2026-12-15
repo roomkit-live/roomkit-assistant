@@ -18,7 +18,7 @@ from roomkit_assistant.message_tools import SEND, MessageBackend, SendStatus
 from roomkit_assistant.phone_contacts import PhoneChoice
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.toolset import SESSION_TOOLS
-from roomkit_assistant.widgets.settings.tools_page import ToolsPage
+from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
 
 NUMBER = "+12025550123"
 TEXT = "Bonjour Chloé 👋\n<à bientôt> & merci !"
@@ -69,22 +69,23 @@ async def dialog_for(qapp, task, button="phone_destination"):
 
 
 def test_messages_are_opt_in_independently_of_calls(qtbot, device):
-    page = ToolsPage(load_settings())
+    page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.phone.transport.setCurrentIndex(page.phone.transport.findData("whatsapp"))
-    assert not page.phone.enabled.isChecked()
-    assert not page.phone.messages.isChecked()
-    assert page.phone.messages.isEnabled() and page.phone.whatsapp.button.isEnabled()
-    assert not page.toggles[SEND].isEnabled()
-    page.phone.messages.click()
-    assert page.toggles[SEND].isEnabled()
-    assert page.toggles["whatsapp_find_contact"].isEnabled()
-    assert not page.toggles["telephony_call"].isEnabled()
-    assert page.phone.contacts.isEnabled()
+    page.tabs.bar.setCurrentIndex(6)
+    comm = page.communications
+    assert not comm.calls.enabled.isChecked()
+    assert not comm.whatsapp_messages.isChecked()
+    assert comm.whatsapp_messages.isEnabled() and comm.whatsapp.button.isEnabled()
+    assert not page.tools.toggles[SEND].isEnabled()
+    comm.whatsapp_messages.click()
+    assert page.tools.toggles[SEND].isEnabled()
+    assert page.tools.toggles["whatsapp_find_contact"].isEnabled()
+    assert not page.tools.toggles["telephony_call"].isEnabled()
+    assert comm.contacts.isEnabled()
     save_settings(page.get_settings())
     assert load_settings()[WHATSAPP_MESSAGES]
     assert not load_settings()["phone_enabled"]
-    page.toggles[SEND].click()
+    page.tools.toggles[SEND].click()
     assert SEND in json.loads(page.get_settings()["disabled_tools"])
     device.send_text.assert_not_called()
 

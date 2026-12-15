@@ -389,10 +389,13 @@ enrolled with this model) it answers no one, and the chat says why.
 - **Web tools** (roomkit-tools): search the web (Exa without an account, or OpenAI's web
   search with the Providers key) and read a public page. Background tasks get them, to
   look things up while the conversation goes on. (`web_tools.py`)
-- **Tools tab** (Settings → Integrations → Tools): a switch per app tool, all on by
-  default; a tool turned off is not declared and the engine refuses a call to it. MCP
-  servers and CLI tools keep their switches on their own tabs. (`tool_catalog.py`,
-  `widgets/settings/tools_page.py`)
+- **Communications** in Settings → Integrations groups accounts, calls, messages and
+  contacts. Link WhatsApp once and configure SIP in Accounts. Calls and outgoing
+  private messages each require a separate opt-in. Both use the same saved contacts
+  and ask for approval on each request. Replies stay in WhatsApp.
+- **Tools** in Settings → Integrations holds the other built-in tool switches.
+  Turning a tool off hides it from the model and blocks execution. MCP servers
+  and CLI tools keep their own switches. (`tool_catalog.py`, `widgets/settings/tools_page.py`)
 - **CLI tools**: declare a local binary once (Settings → Integrations → CLI tools) and the model can run
   it, its `--help` seeded into the tool description. The page warns that a declared CLI
   runs with the user's permissions and any arguments the assistant chooses, without
