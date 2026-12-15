@@ -167,6 +167,16 @@ class ToolMixin:
         from roomkit_assistant.engine_audio import resolve_attitude
 
         self._base_system_prompt = settings.get("system_prompt", _DEFAULT_SYSTEM_PROMPT)
+        if phone_tools.enabled_services(settings, disabled_tools(settings)):
+            self._base_system_prompt += (
+                "\n\nWhen send_message is available, use it only on an explicit request to "
+                "send a private text. Pass the exact message and the name directly as contact "
+                "or a +country-code phone_number. Specify service only if requested. "
+                "Ask for missing text or recipient. The owner approves in one dialog. "
+                "Do not look up the contact first, switch services or resend. "
+                "Accepted means the service accepted the text. Delivery and reading are "
+                "unknown. Replies are unavailable here."
+            )
         if settings.get("phone_enabled") is True:
             self._base_system_prompt += (
                 "\n\nUse telephony_call for outbound calls. Pass service='sip' or "
@@ -272,8 +282,11 @@ class ToolMixin:
         recorded = arguments
         if name == "telephony_send_dtmf":
             recorded = {"digits": "[redacted]"}
-        elif name in ("get_route", *HOME_TOOLS, phone_tools.LOOKUP) or name in AGENDA_SETTINGS:
-            # Keep locations, devices and schedules out of the saved activity row.
+        elif (
+            name in ("get_route", *HOME_TOOLS, phone_tools.LOOKUP, phone_tools.SEND)
+            or name in AGENDA_SETTINGS
+        ):
+            # Keep addresses, message bodies, device names and schedules out of activity rows.
             recorded = {}
             intent = ""
         elif name in ("manage_checklist", "manage_recipe"):

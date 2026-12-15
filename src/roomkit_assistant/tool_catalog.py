@@ -141,6 +141,12 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Search WhatsApp contacts",
         "Load contacts automatically for name searches. Only you see the matches.",
     ),
+    ToolEntry(
+        "send_message",
+        "Phone",
+        "Send messages",
+        "Review the text and choose a recipient to send once. Replies stay in the messaging app.",
+    ),
     ToolEntry("telephony_call", "Phone", "Call", "Choose a number to approve and place a call."),
     ToolEntry(
         "telephony_get_call_status",

@@ -184,6 +184,34 @@ without a key or **OpenWeatherMap** with your key. You can also set a default
 city. Press **F11**, start Live and ask about the weather. The forecast card
 appears as soon as the tool returns. [Weather settings and data](docs/features.md#direct-weather-forecasts)
 
+### Send a private text from a personal conversation
+
+The `send_message` tool sends one plain text after you approve its contents,
+recipient and service. WhatsApp Personal is the first service. To try it with
+the [optional provider](https://github.com/roomkit-live/roomkit-providers/tree/main/bindings/whatsapp-personal)
+checked out alongside Assistant, run this from your development environment.
+
+```bash
+uv run --no-sync --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
+```
+
+1. Open **Settings → Integrations → Tools → Phone**. Under **Configure service**,
+   choose **WhatsApp Personal**. Link a test account with its QR code if needed.
+   This unofficial client can put the account at risk. Use a consenting recipient.
+2. Turn on **Allow WhatsApp messages** and leave **Send messages** enabled.
+   Calls can stay off. **Search WhatsApp contacts** is optional. You can also use
+   saved contacts or an international number starting with `+`. A name search
+   can load contacts from WhatsApp before approval. An explicit number skips
+   this step.
+3. Save and start a new conversation. Try “Send Chloé a WhatsApp message saying
+   ‘I’ll arrive at six.’” Check the account, text and number. Click **Send** on
+   the right match to approve once or **Cancel** to discard.
+
+An accepted message has a service acknowledgement. Delivery and reading remain
+unknown. Check the original app if the result is uncertain. Assistant never
+retries automatically or switches to another service. Replies stay in WhatsApp.
+Joined calls and background tasks cannot send messages.
+
 ### Outbound calls from a personal conversation
 
 This preview needs the local changes to RoomKit and roomkit-tools. With those

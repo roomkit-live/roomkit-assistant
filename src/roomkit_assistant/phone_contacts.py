@@ -6,7 +6,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
@@ -77,7 +77,7 @@ class Contact:
 
 @dataclass(frozen=True)
 class PhoneRequest:
-    action: Literal["dial", "transfer", "lookup"]
+    action: Literal["dial", "transfer", "lookup", "send"]
     service: str
     query: str
     goal: str = ""
@@ -85,6 +85,8 @@ class PhoneRequest:
     sources: tuple[ContactSource, ...] = ()
     routes: tuple[str, ...] = ()
     fixed: Contact | None = None
+    message: str = ""
+    route_titles: dict[str, str] = field(default_factory=dict)
 
     def matches(self, query: str) -> list[Contact]:
         """Merge aliases by number. Different numbers for the same name stay distinct."""
@@ -102,7 +104,7 @@ class PhoneRequest:
                 continue
             for name, number in source.search(query):
                 contact = Contact(_clean(name), number, source)
-                if contact.name and contact.valid("sip" in self.routes):
+                if contact.name and contact.valid(self.action != "send" and "sip" in self.routes):
                     results.setdefault(number, contact)
                 if len(results) == MAX_MATCHES:
                     break
@@ -125,8 +127,8 @@ class WhatsAppContacts:
     definition = {
         "name": LOOKUP,
         "description": (
-            "Find a WhatsApp contact by name only for an explicit lookup without a call. "
-            "For a call, pass the name directly to telephony_call instead. "
+            "Find a WhatsApp contact by name only for an explicit standalone lookup. "
+            "Pass the name directly to telephony_call or send_message for those actions. "
             "A standalone lookup returns a private contact reference and never dials."
         ),
         "parameters": {

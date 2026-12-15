@@ -174,6 +174,23 @@ The [snapshot controller](../src/roomkit_assistant/cards/snapshots.py)
 reads visibility and page information from the carousel. Dismissal detaches
 the view until its deadline. Reopening reuses its connections and local state.
 
+[PhoneTools](../src/roomkit_assistant/phone_tools.py) shares contact sources
+and the approval dialog between calls and private texts. It builds separate
+sets of voice lines and [message backends](../src/roomkit_assistant/message_backends.py).
+The [send_message tool](../src/roomkit_assistant/message_tools.py) exposes
+only the services configured for that conversation. A requested service
+restricts the choices. Otherwise the owner chooses the service and number
+together after reviewing the text. The tool rejects repeated request IDs
+and omits the text and recipient from its activity row.
+
+To add another service that addresses people by phone number, register a
+`MessageService` with its settings key and backend factory. Give it an opt-in
+control in Phone settings. The factory returns a `MessageBackend` bound to
+one account. Its send function must check the approval callback just before
+transmission, make a single attempt and map the provider receipt to a
+`SendStatus`. Keep network code in the provider. WhatsApp Personal uses
+`WhatsAppDevice.send_text` without starting an incoming message source.
+
 [HomeService](../src/roomkit_assistant/home_tools.py) binds `get_home_status`
 to a host-selected backend. [HubitatReader](../src/roomkit_assistant/home_sources.py)
 accepts only a saved HTTP server chosen explicitly in Smart home settings.

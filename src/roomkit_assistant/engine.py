@@ -57,6 +57,7 @@ from roomkit_assistant.image_generation import (
 from roomkit_assistant.images import ImageAttachment
 from roomkit_assistant.mcp_config import enabled_mcp_servers
 from roomkit_assistant.mcp_manager import MCPManager
+from roomkit_assistant.message_backends import enabled_services
 from roomkit_assistant.route_tools import RouteTools
 from roomkit_assistant.session_kit import SessionKit
 from roomkit_assistant.session_models import SessionModel
@@ -1096,7 +1097,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             except Exception:
                 logger.exception("Network tools not declared")
                 self.session_notice.emit("Local network tools are unavailable.")
-        if settings.get("phone_enabled") is True and not self.in_call and not self._event_started:
+        messages = enabled_services(settings, off)
+        calls = settings.get("phone_enabled") is True
+        if (calls or messages) and not self.in_call and not self._event_started:
             from roomkit_assistant.phone_tools import PhoneSetupError, PhoneTools
 
             try:

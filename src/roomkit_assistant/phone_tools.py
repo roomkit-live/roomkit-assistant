@@ -15,6 +15,8 @@ from typing import Any, Literal
 
 from roomkit_assistant import tool_catalog
 from roomkit_assistant.cards.phone.session import CallSession
+from roomkit_assistant.message_backends import enabled_services
+from roomkit_assistant.message_tools import SEND, MessageBackend, SendMessage
 from roomkit_assistant.phone_contacts import (
     LOOKUP,
     Contact,
@@ -41,6 +43,7 @@ PHONE_CODECS = {"G722": 9, "PCMU": 0, "PCMA": 8}
 
 PHONE_TOOLS = (
     LOOKUP,
+    SEND,
     "telephony_call",
     "telephony_get_call_status",
     "telephony_hangup",
@@ -147,6 +150,76 @@ class PhoneTools:
     """Bind the tools to the original engine session, including asynchronous reports."""
 
     def __init__(self, engine: Any, settings: dict, off: frozenset[str]) -> None:
+        self.engine = engine
+        self.room = engine._room_id
+        self.cards = CallSession(self)
+        self.contacts = saved_contacts(settings.get("phone_contacts", ""))
+        self._approval: asyncio.Task[PhoneChoice | None] | None = None
+        self._reports: set[str] = set()
+        self.endings: dict[Any, dict[str, Any]] = {}
+        self._results: dict[str, str] = {}
+        self._call_rows: dict[str, str] = {}
+        self._hooked = False
+        self.lookup: WhatsAppContacts | None = None
+        # Keep one RoomKit registry for ownership, deduplication and the single
+        # active call. Only the approved service creates a line for that call.
+        self.lines: dict[str, PhoneLine] = {}
+        self._requested_service: ContextVar[str | None] = ContextVar("phone_service", default=None)
+        self.transport: str | None = None
+        self._call_services: dict[str, str] = {}
+        self._closed = False
+        self.backend: Any = None
+        self.tools: dict[str, Any] = {}
+        self.messages: SendMessage | None = None
+        self._whatsapp_label = ""
+        calls = settings.get("phone_enabled") is True
+        whatsapp_calls = calls and settings.get("phone_whatsapp_enabled", True)
+        messages = enabled_services(settings, off)
+        errors: list[str] = []
+        device = None
+        if whatsapp_calls or "whatsapp" in messages:
+            try:
+                device = whatsapp_device()
+            except PhoneSetupError as exc:
+                errors.append(str(exc))
+            else:
+                if not device.label:
+                    errors.append("Link WhatsApp in Integrations → Tools → Phone.")
+                    device = None
+                else:
+                    self._whatsapp_label = device.label
+        self.whatsapp = device
+        if calls:
+            try:
+                self._configure_calls(settings, off, device if whatsapp_calls else None, errors)
+            except PhoneSetupError as exc:
+                if not messages:
+                    raise
+                errors.append(str(exc))
+        backends = {}
+        for key, spec in messages.items():
+            try:
+                backend = spec.build(self)
+            except PhoneSetupError as exc:
+                errors.append(str(exc))
+            else:
+                if backend:
+                    backends[key] = backend
+        if backends:
+            self.messages = SendMessage(self, backends)
+            self.tools[SEND] = self.messages
+        if not self.lines and not self.messages:
+            problem = errors[0] if errors else "Enable a configured service in Phone settings."
+            raise PhoneSetupError(problem)
+        if errors and ("sip" not in self.lines or messages.keys() != backends.keys()):
+            engine.session_notice.emit(errors[0])
+        if device and LOOKUP not in off and ("whatsapp" in self.lines or "whatsapp" in backends):
+            self.lookup = WhatsAppContacts(self, device)
+            self.tools[LOOKUP] = self.lookup
+
+    def _configure_calls(
+        self, settings: dict, off: frozenset[str], device: Any, errors: list[str]
+    ) -> None:
         try:
             from roomkit_tools import (
                 TelephonyBlindTransfer,
@@ -181,51 +254,19 @@ class PhoneTools:
             if profile.name != self.default_profile.name
             and len(profile.instructions.strip()) <= PHONE_INSTRUCTION_LIMIT
         )
-        self.engine = engine
-        self.room = engine._room_id
-        self.cards = CallSession(self)
-        self.contacts = saved_contacts(settings["phone_contacts"])
-        self._approval: asyncio.Task[PhoneChoice | None] | None = None
-        self._reports: set[str] = set()
-        self.endings: dict[Any, dict[str, Any]] = {}
-        self._results: dict[str, str] = {}
-        self._call_rows: dict[str, str] = {}
-        self._hooked = False
-        self.lookup: WhatsAppContacts | None = None
-        # Keep one RoomKit registry for ownership, deduplication and the single
-        # active call. Only the approved service creates a line for that call.
-        self.lines: dict[str, PhoneLine] = {}
-        self._requested_service: ContextVar[str | None] = ContextVar("phone_service", default=None)
-        self.transport: str | None = None
-        self._call_services: dict[str, str] = {}
-        errors: list[str] = []
         if settings.get("phone_sip_enabled", True) and settings.get("phone_host"):
             try:
                 self.lines["sip"] = self._sip_line(settings)
             except PhoneSetupError as exc:
-                errors.append(str(exc))
+                errors.insert(0, str(exc))
             except ImportError:
-                errors.append("Install the SIP component to use the configured SIP line.")
+                errors.insert(0, "Install the SIP component to use the configured SIP line.")
             except (OSError, KeyError, TypeError, ValueError):
-                errors.append("Check the SIP settings and installation.")
-        if settings.get("phone_whatsapp_enabled", True):
-            try:
-                device = whatsapp_device()
-            except PhoneSetupError as exc:
-                errors.append(str(exc))
-            else:
-                if device.label:
-                    self.lines["whatsapp"] = self._whatsapp_line(device)
-                    if LOOKUP not in off:
-                        self.lookup = WhatsAppContacts(self, device)
-                else:
-                    errors.append("Link WhatsApp in Integrations → Tools → Phone.")
+                errors.insert(0, "Check the SIP settings and installation.")
+        if device:
+            self.lines["whatsapp"] = self._whatsapp_line(device)
         if not self.lines:
-            problem = errors[0] if errors else "Enable a configured service in Phone settings."
-            raise PhoneSetupError(problem)
-        if errors and "sip" not in self.lines:
-            # A configured SIP line can fail independently of the linked device.
-            engine.session_notice.emit(errors[0])
+            return
         transfers = any(line.transfers for line in self.lines.values())
 
         self.backend = RoomKitTelephonyBackend(
@@ -252,9 +293,6 @@ class PhoneTools:
             for item in adapters
             if item.definition["name"] not in off
         }
-
-        if self.lookup:
-            self.tools[LOOKUP] = self.lookup
 
     def definitions(self) -> list[dict]:
         """Give both the live model and its delegated backend the actual service."""
@@ -383,7 +421,21 @@ class PhoneTools:
         return service in self.lines and load_setting(f"phone_{service}_enabled") is True
 
     def allowed(self, name: str) -> bool:
-        if name == LOOKUP and not self._enabled("whatsapp"):
+        if self._closed:
+            return False
+        calls = load_setting("phone_enabled") is True
+        if name == SEND:
+            if not self.messages or not any(b.enabled() for b in self.messages.backends.values()):
+                return False
+        elif name == LOOKUP:
+            if not (calls and self._enabled("whatsapp")) and not (
+                self.messages
+                and "whatsapp" in self.messages.backends
+                and self.allowed(SEND)
+                and self.messages.backends["whatsapp"].enabled()
+            ):
+                return False
+        elif not calls:
             return False
         if name in ("telephony_blind_transfer", "telephony_send_dtmf") and not self._enabled(
             "sip"
@@ -398,35 +450,53 @@ class PhoneTools:
             and self.engine._room_id == self.room
             and name in self.tools
             and name not in disabled
-            and load_setting("phone_enabled") is True
         )
 
     async def choose(
         self,
-        action: Literal["dial", "transfer", "lookup"],
+        action: Literal["dial", "transfer", "lookup", "send"],
         query: str,
         goal: str = "",
         fixed: Contact | None = None,
+        *,
+        message: str = "",
+        message_routes: dict[str, MessageBackend] | None = None,
     ) -> PhoneChoice | None:
-        """One owner dialog per session. Only a call or transfer button authorizes dialing."""
-        if self._approval:
+        """One owner dialog per session. The chosen route belongs to this action only."""
+        if self._approval or self._closed:
             return None
-        requested = {"transfer": "sip", "lookup": "whatsapp"}.get(action)
-        if action == "dial":
-            requested = self._requested_service.get()
-        routes = tuple(
-            key for key in self.lines if (not requested or key == requested) and self._enabled(key)
-        )
-        if not routes:
-            return None
+        titles = {"sip": "SIP", "whatsapp": "WhatsApp"}
+        routes: tuple[str, ...]
+        if action == "send":
+            if not message_routes or not message or not self.allowed(SEND):
+                return None
+            routes = tuple(message_routes)
+            labels = [backend.account for backend in message_routes.values()]
+            titles = {key: backend.title for key, backend in message_routes.items()}
+        elif action == "lookup":
+            if not self.allowed(LOOKUP):
+                return None
+            routes = ("whatsapp",)
+            labels = [self._whatsapp_label]
+        else:
+            requested = "sip" if action == "transfer" else self._requested_service.get()
+            routes = tuple(
+                key
+                for key in self.lines
+                if (not requested or key == requested) and self._enabled(key)
+            )
+            if not routes:
+                return None
+            labels = [
+                f"SIP · {self.lines[key].authority}" if key == "sip" else self.lines[key].authority
+                for key in routes
+            ]
         sources = [self.contacts]
         if "whatsapp" in routes and self.lookup and self.allowed(LOOKUP):
             sources.append(self.lookup.source)
-        labels = [
-            f"SIP · {self.lines[key].authority}" if key == "sip" else self.lines[key].authority
-            for key in routes
-        ]
         request = PhoneRequest(
+            message=message,
+            route_titles=titles,
             action=action,
             service="\n".join(labels),
             query=query,
@@ -442,9 +512,11 @@ class PhoneTools:
             if not choice:
                 return None
             service = choice.service or (routes[0] if len(routes) == 1 else None)
-            if not service or service not in routes or not self._enabled(service):
+            if not service or service not in routes:
                 return None
-            if not choice.contact.valid(extensions=service == "sip"):
+            if action in ("dial", "transfer") and not self._enabled(service):
+                return None
+            if not choice.contact.valid(extensions=action != "send" and service == "sip"):
                 return None
             if fixed is not None and choice.contact != fixed:
                 return None
@@ -453,6 +525,16 @@ class PhoneTools:
             return replace(choice, service=service)
         finally:
             self._approval = None
+
+    def resolve_reference(self, actor: str, query: str) -> Contact | None:
+        """Resolve a private selection only for the channel that made it."""
+        if not re.fullmatch(r"wa-[0-9a-f]{32}", query):
+            return None
+        if self.lookup and self.allowed(LOOKUP):
+            selected = self.lookup.selected(actor, query)
+            if selected:
+                return selected
+        raise ValueError("Unknown contact reference")
 
     async def authorize(
         self, scope: Any, action: str, contact: str | None, phone_number: str | None, goal: str
@@ -469,11 +551,11 @@ class PhoneTools:
                 raise AccessRefusedError("Invalid phone destination")
         elif not contact or not contact.strip():
             raise AccessRefusedError("Missing phone destination")
-        elif re.fullmatch(r"wa-[0-9a-f]{32}", contact):
-            if self.lookup and self.allowed(LOOKUP):
-                fixed = self.lookup.selected(scope.caller_id, contact)
-            if not fixed:
-                raise AccessRefusedError("Unknown contact reference")
+        else:
+            try:
+                fixed = self.resolve_reference(scope.caller_id, contact)
+            except ValueError as exc:
+                raise AccessRefusedError("Unknown contact reference") from exc
         choice = await self.choose(
             "dial" if action == "dial" else "transfer", contact or "", goal, fixed
         )
@@ -701,12 +783,16 @@ class PhoneTools:
             engine.session_notice.emit("Phone result available in call status.")
 
     async def close(self) -> None:
+        self._closed = True
+        if self.messages:
+            await self.messages.close()
         if self.lookup:
             self.lookup.close()
         if self._approval:
             self._approval.cancel()
             await asyncio.gather(self._approval, return_exceptions=True)
-        await self.backend.close()
+        if self.backend is not None:
+            await self.backend.close()
         self.endings.clear()
         self._results.clear()
         self._call_rows.clear()

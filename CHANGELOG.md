@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Send messages** lets you preview a private text and choose one recipient
+  in the phone dialog. WhatsApp Personal is the first supported service.
+  Enable messages separately from calls. Replies stay in WhatsApp.
 - **Assistant mode** opens with F11. Swipe between tasks and result cards,
   follow Live captions, control music and timers, or open Chat beside the clock.
   Tap the clock to hide personal information on a shared screen.

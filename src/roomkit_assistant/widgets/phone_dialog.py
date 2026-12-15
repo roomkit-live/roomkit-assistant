@@ -29,6 +29,7 @@ _ACTIONS = {
     "dial": ("Make a call", "Call"),
     "transfer": ("Transfer call", "Transfer"),
     "lookup": ("Find a contact", "Choose"),
+    "send": ("Send a message", "Send"),
 }
 
 
@@ -88,7 +89,15 @@ class PhoneDialog(QDialog):
         service.setToolTip(request.service)
         header.addWidget(service)
         layout.addLayout(header)
-        if request.goal and len(request.goal) <= 105 and "\n" not in request.goal:
+        if request.action == "send":
+            preview = QPlainTextEdit()
+            preview.setObjectName("message_preview")
+            preview.setAccessibleName("Message to send")
+            preview.setReadOnly(True)
+            preview.setPlainText(request.message)
+            preview.setFixedHeight(128)
+            layout.addWidget(preview)
+        elif request.goal and len(request.goal) <= 105 and "\n" not in request.goal:
             summary = _label(request.goal, "phone_goal")
             summary.setWordWrap(True)
             layout.addWidget(summary)
@@ -146,6 +155,8 @@ class PhoneDialog(QDialog):
             note = _label(
                 "Both sides of the call will be transcribed and shared with this conversation."
                 if request.action == "dial"
+                else "Choose a recipient to send once. Replies stay in the messaging app."
+                if request.action == "send"
                 else "Only you see these numbers. Choosing a contact does not place a call.",
                 "phone_note",
             )
@@ -235,11 +246,13 @@ class PhoneDialog(QDialog):
             for route in self.request.routes:
                 if not contact.valid(extensions=route == "sip"):
                     continue
-                title = "SIP" if route == "sip" else "WhatsApp"
-                call = QPushButton(f"Call via {title}")
+                title = self.request.route_titles.get(
+                    route, "SIP" if route == "sip" else "WhatsApp"
+                )
+                call = QPushButton(f"{self.verb} via {title}")
                 call.setObjectName("phone_route")
                 call.setAutoDefault(False)
-                call.setAccessibleName(f"Call {contact.name} {contact.number} via {title}")
+                call.setAccessibleName(f"{self.verb} {contact.name} {contact.number} via {title}")
                 call.setCursor(Qt.CursorShape.PointingHandCursor)
                 call.clicked.connect(lambda checked=False, key=route: self._choose(contact, key))
                 row.addWidget(call)

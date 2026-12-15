@@ -821,3 +821,59 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
     finally:
         await engine._cleanup()
         await engine._kit.close()
+
+
+async def test_live_delegates_a_private_text_without_enabling_calls(
+    engine, live_server, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from roomkit.models.delivery import ProviderResult
+
+    from roomkit_assistant import phone_tools
+    from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
+    from roomkit_assistant.message_tools import SEND
+    from roomkit_assistant.phone_contacts import PhoneChoice
+    from roomkit_assistant.settings import save_settings
+
+    settings = {
+        WHATSAPP_MESSAGES: True,
+        "phone_contacts": "Chloé = +12025550123",
+        "disabled_tools": '["whatsapp_find_contact"]',
+    }
+    save_settings(settings)
+    send = AsyncMock(
+        return_value=ProviderResult(
+            success=True, provider_message_id="id", metadata={"status": "acknowledged"}
+        )
+    )
+    device = SimpleNamespace(label="WhatsApp · ••••2222", send_text=send)
+    monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
+    approve = AsyncMock(side_effect=lambda req: PhoneChoice(req.matches(req.query)[0]))
+    monkeypatch.setattr(phone_tools, "confirm", approve)
+    tools = await engine._setup_tools(settings)
+    results = []
+    engine.tool_finished.connect(results.append)
+    try:
+        await _open(engine, live_server, tools=tools, tool_search_mode="on", **settings)
+        engine._set_state(EngineState.ACTIVE)
+        opened = live_server.opened[0]
+        assert "send_message" in opened["instructions"]
+        assert "2222" not in opened["instructions"]
+        backend = opened["delegation"]["responses"]
+        offered = {tool.get("name") for tool in backend["tools"]}
+        assert SEND in offered and "telephony_call" not in offered
+        await _delegate(
+            live_server,
+            "text",
+            "Écris bonjour à Chloé sur WhatsApp",
+            SEND,
+            {"contact": "Chloé", "message": "Bonjour", "service": "whatsapp"},
+        )
+        await until(lambda: bool(results))
+        assert results[-1].status == "completed", results[-1].text
+        approve.assert_awaited_once()
+        send.assert_awaited_once()
+        assert send.await_args.args == ("+12025550123", "Bonjour")
+    finally:
+        await engine.shutdown()

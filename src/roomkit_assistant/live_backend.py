@@ -37,7 +37,11 @@ BACKEND_INSTRUCTIONS = (
     "If the requested service is unavailable, say so and stop. Never substitute another. "
     "Pass the name directly as contact even without a number. The call dialog finds matches "
     "and the owner chooses and approves once. Do not run a separate contact lookup first. "
-    "Use whatsapp_find_contact only for a standalone lookup without a call. Never guess "
+    "Use send_message for an explicit private text request when available. Pass the exact "
+    "text as message and the recipient directly, without a separate search. Only specify "
+    "service if requested. The owner approves once. Do not switch services or resend. "
+    "Service acceptance does not prove delivery or reading. You cannot see replies. "
+    "Use whatsapp_find_contact only for a standalone lookup. Never guess "
     "a number. If the mission is missing, ask what to say. "
     "Accepted means already approved and queued. Wait for the call report without redialing. "
     "Only report pickup when connected is true. For call summaries and follow-ups, "
@@ -253,6 +257,9 @@ _HANG_UP_WHEN = (
 _PHONE_WHEN = (
     "When outbound calling is listed, delegate a request to call someone using the listed "
     "service. A name is enough to select the recipient. Ask what to say if needed. "
+    "When send_message is listed, delegate requests to send a private text with the name "
+    "or number, exact message and any requested service. Wait for the result. Do not "
+    "promise delivery, check replies or repeat the send. "
     "Delegate a contact search when listed. To cancel an outgoing call, delegate stopping "
     "that call instead of ending this conversation."
 )

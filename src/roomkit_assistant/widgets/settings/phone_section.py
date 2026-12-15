@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.phone_tools import PHONE_CODECS, suggested_from_uri, valid_from_uri
 from roomkit_assistant.settings import (
     DEFAULT_PHONE_CODEC,
@@ -86,6 +87,18 @@ class PhoneSettings:
                     toggle,
                 ),
             )
+        self.messages = SettingsToggle(
+            "Allow WhatsApp messages", settings.get(WHATSAPP_MESSAGES) is True
+        )
+        self.messages.setObjectName(WHATSAPP_MESSAGES)
+        self.whatsapp.rows.insertWidget(
+            1,
+            SettingRow(
+                "Allow WhatsApp messages",
+                "Send private texts after your approval. The assistant cannot read replies.",
+                self.messages,
+            ),
+        )
         section.add_widget(services)
         self.fields: dict[str, QLineEdit] = {}
         for key, title, hint in (
@@ -164,12 +177,13 @@ class PhoneSettings:
         )
         self.transport.currentIndexChanged.connect(self._show_service)
         self._show_service()
+        self.messages.toggled.connect(self._contact_access)
+        self.enabled.toggled.connect(self._contact_access)
+        self._contact_access()
         for control in (
-            self.transport,
-            self.whatsapp,
+            self.service_toggles["phone_whatsapp_enabled"],
             self.prepare_greeting,
             self.sip,
-            self.contacts,
             self.advanced,
             self.duration,
             self.profiles,
@@ -177,6 +191,9 @@ class PhoneSettings:
         ):
             control.setEnabled(self.enabled.isChecked())
             self.enabled.toggled.connect(control.setEnabled)
+
+    def _contact_access(self) -> None:
+        self.contacts.setEnabled(self.enabled.isChecked() or self.messages.isChecked())
 
     def _show_service(self) -> None:
         service = self.transport.currentData()
@@ -282,6 +299,7 @@ class PhoneSettings:
         automatic = self.auto_from.isChecked()
         return {
             "phone_enabled": self.enabled.isChecked(),
+            WHATSAPP_MESSAGES: self.messages.isChecked(),
             "phone_transport": self.transport.currentData(),
             **{key: toggle.isChecked() for key, toggle in self.service_toggles.items()},
             "phone_contacts": self.contacts.toPlainText(),

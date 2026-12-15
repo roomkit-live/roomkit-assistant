@@ -48,7 +48,7 @@ _GROUP_HINTS = {
         "No device location or live traffic is used."
     ),
     "Weather": "The selected service receives the requested city. No device location is read.",
-    "Phone": "SIP or WhatsApp. Unavailable in joined calls and background tasks.",
+    "Phone": "Calls and private texts. Unavailable in joined calls and background tasks.",
     "Information": "",
     "Conversation": "Lists, assistant cards, hanging up, attitudes and voice names.",
     "Memory": "Offered while conversation memory is on (Privacy).",
@@ -101,7 +101,16 @@ class ToolsPage(QWidget):
                 if group == "Local network":
                     toggle.setEnabled(self.network_access.isChecked())
                     self.network_access.toggled.connect(toggle.setEnabled)
-                if group == "Phone":
+                if entry.name == "send_message":
+                    toggle.setEnabled(self.phone.messages.isChecked())
+                    self.phone.messages.toggled.connect(toggle.setEnabled)
+                elif entry.name == "whatsapp_find_contact":
+                    self.phone.enabled.toggled.connect(self._update_contact_access)
+                    self.phone.messages.toggled.connect(self._update_contact_access)
+                    toggle.setEnabled(
+                        self.phone.enabled.isChecked() or self.phone.messages.isChecked()
+                    )
+                elif group == "Phone":
                     toggle.setEnabled(self.phone.enabled.isChecked())
                     self.phone.enabled.toggled.connect(toggle.setEnabled)
                 self.toggles[entry.name] = toggle
@@ -131,6 +140,11 @@ class ToolsPage(QWidget):
                 self.weather = WeatherSettings(section, settings, self.toggles["get_weather"])
             elif group == "Web":
                 self._add_search_rows(section, settings)
+
+    def _update_contact_access(self) -> None:
+        self.toggles["whatsapp_find_contact"].setEnabled(
+            self.phone.enabled.isChecked() or self.phone.messages.isChecked()
+        )
 
     # -- Folders -------------------------------------------------------------
 

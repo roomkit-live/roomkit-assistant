@@ -30,7 +30,7 @@ class WhatsAppLink(QWidget):
             SettingRow(
                 "WhatsApp Personal",
                 "Experimental, unofficial client. WhatsApp may suspend the account. "
-                "Use a test account and call only consenting contacts. "
+                "Use a test account and contact only people who consent. "
                 "Remove this device in WhatsApp → Linked devices.",
                 self.button,
             )
