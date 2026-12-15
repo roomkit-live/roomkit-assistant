@@ -261,6 +261,7 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
             "network_events",
             "network_tools",
             "phone_",
+            "whatsapp_self_chat_account",
         )
         if key.startswith(not_json):
             assert str(saved[key]) == str(value)
