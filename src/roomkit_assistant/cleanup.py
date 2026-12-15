@@ -9,6 +9,7 @@ import os
 import sys
 from collections.abc import AsyncIterator, Collection
 from time import monotonic
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -92,75 +93,40 @@ def _is_open(fd: int) -> bool:
     return True
 
 
-def cleanup_stale_fds(*, timers_only: bool = False, keep: Collection[int] = ()) -> None:
-    """Purge all qasync event-loop state that MCP/anyio may have leaked.
-
-    qasync has TWO notifier layers that can hold stale FDs:
-    1. _QEventLoop._read_notifiers / _write_notifiers  (from _add_reader)
-    2. _Selector.__read_notifiers / __write_notifiers   (from register)
-    Layer 2 is especially dangerous because its notifier callbacks do NOT
-    disable the notifier before invoking the callback, causing a tight
-    busy-loop if the FD is always-ready.
-
-    We also purge cancelled timer callbacks and stale asyncio handles.
-
-    When *timers_only* is True, skip FD notifier cleanup (Layers 1-2).
-    Use this during an active session where FDs may still be needed.
-    FDs in *keep* — what ``registered_fds()`` saw when the session started —
-    are not removed while they are open: they belong to the app, not to the
-    session.  One closed since was an MCP server's, connected ahead and taken
-    over by the session (``session_standby``).  Nor is any
-    while the app has a request of its own under way (``app_sockets``).
-    """
-    loop = asyncio.get_running_loop()
-    self_pipe_fd = getattr(getattr(loop, "_ssock", None), "fileno", lambda: -1)()
-    spared = {self_pipe_fd, *filter(_is_open, keep)}
-
+def _remove_notifiers(owner: Any, names: tuple[str, ...], spared: set[int]) -> int:
+    """Both qasync layers keep separate maps of read and write notifiers."""
     removed = 0
-
-    if not timers_only and not _app_requests:
-        # --- Layer 1: _QEventLoop notifiers (_add_reader / _add_writer) ---
-        for attr in ("_read_notifiers", "_write_notifiers"):
-            notifiers: dict | None = getattr(loop, attr, None)
-            if not notifiers:
+    for name in names:
+        notifiers = getattr(owner, name, None)
+        if not notifiers:
+            continue
+        for fd in list(notifiers):
+            if fd in spared:
                 continue
-            for fd in list(notifiers):
-                if fd in spared:
-                    continue
-                try:
-                    target = os.readlink(f"/proc/self/fd/{fd}")
-                except OSError:
-                    target = "?"
-                logger.warning("cleanup L1: removing %s FD %d → %s", attr, fd, target)
-                notifier = notifiers.pop(fd, None)
-                if notifier is not None:
-                    notifier.setEnabled(False)
-                removed += 1
+            logger.warning("cleanup: removing %s FD %d", name, fd)
+            notifier = notifiers.pop(fd, None)
+            if notifier is not None:
+                notifier.setEnabled(False)
+            removed += 1
+    return removed
 
-        # --- Layer 2: _Selector notifiers (register / unregister) ---------
-        selector = getattr(loop, "_selector", None)
-        if selector is not None:
-            fd_to_key: dict = getattr(selector, "_fd_to_key", {})
-            for mangled in _SELECTOR_NOTIFIERS:
-                sel_notifiers: dict | None = getattr(selector, mangled, None)
-                if not sel_notifiers:
-                    continue
-                for fd in list(sel_notifiers):
-                    if fd in spared:
-                        continue
-                    logger.warning("cleanup L2: removing %s FD %d", mangled, fd)
-                    notifier = sel_notifiers.pop(fd, None)
-                    if notifier is not None:
-                        notifier.setEnabled(False)
-                    removed += 1
-            # Clean corresponding selector keys (skip self-pipe and kept FDs)
-            for fd in list(fd_to_key):
-                if fd in spared:
-                    continue
-                logger.warning("cleanup L2: removing selector key FD %d", fd)
-                del fd_to_key[fd]
-                removed += 1
 
+def _remove_stale_fds(loop: asyncio.AbstractEventLoop, spared: set[int]) -> int:
+    removed = _remove_notifiers(loop, ("_read_notifiers", "_write_notifiers"), spared)
+    selector = getattr(loop, "_selector", None)
+    if selector is None:
+        return removed
+    removed += _remove_notifiers(selector, _SELECTOR_NOTIFIERS, spared)
+    keys = getattr(selector, "_fd_to_key", {})
+    for fd in list(keys):
+        if fd not in spared:
+            logger.warning("cleanup: removing selector key FD %d", fd)
+            del keys[fd]
+            removed += 1
+    return removed
+
+
+def _remove_orphaned_timers(loop: asyncio.AbstractEventLoop) -> int:
     # --- Layer 3: orphaned timer callbacks in _SimpleTimer -------------
     # After MCP/anyio cleanup, two non-cancelled callbacks can get stuck
     # in an infinite 0 ms timer loop:
@@ -202,10 +168,14 @@ def cleanup_stale_fds(*, timers_only: bool = False, keep: Collection[int] = ()) 
         for tid in kill_tids:
             timer.killTimer(tid)
             del cbs[tid]
-            removed += 1
+
         if kill_tids:
             logger.debug("cleanup L3: killed %d timers", len(kill_tids))
+        return len(kill_tids)
+    return 0
 
+
+def _remove_cancelled_handles(loop: asyncio.AbstractEventLoop) -> int:
     # --- Layer 4: purge cancelled handles from asyncio _ready queue ---
     # Rotate through the deque in O(N): pop from left, re-append if active.
     # This is safe even if new handles are appended during the iteration
@@ -221,7 +191,37 @@ def cleanup_stale_fds(*, timers_only: bool = False, keep: Collection[int] = ()) 
                 ready.append(h)
         if dropped:
             logger.debug("cleanup L4: dropped %d cancelled handles", dropped)
-            removed += dropped
+        return dropped
+    return 0
+
+
+def cleanup_stale_fds(*, timers_only: bool = False, keep: Collection[int] = ()) -> None:
+    """Purge all qasync event-loop state that MCP/anyio may have leaked.
+
+    qasync has TWO notifier layers that can hold stale FDs:
+    1. _QEventLoop._read_notifiers / _write_notifiers  (from _add_reader)
+    2. _Selector.__read_notifiers / __write_notifiers   (from register)
+    Layer 2 is especially dangerous because its notifier callbacks do NOT
+    disable the notifier before invoking the callback, causing a tight
+    busy-loop if the FD is always-ready.
+
+    We also purge cancelled timer callbacks and stale asyncio handles.
+
+    When *timers_only* is True, skip FD notifier cleanup (Layers 1-2).
+    Use this during an active session where FDs may still be needed.
+    FDs in *keep* — what ``registered_fds()`` saw when the session started —
+    are not removed while they are open: they belong to the app, not to the
+    session.  One closed since was an MCP server's, connected ahead and taken
+    over by the session (``session_standby``).  Nor is any
+    while the app has a request of its own under way (``app_sockets``).
+    """
+    loop = asyncio.get_running_loop()
+    self_pipe_fd = getattr(getattr(loop, "_ssock", None), "fileno", lambda: -1)()
+    removed = 0
+    if not timers_only and not _app_requests:
+        removed = _remove_stale_fds(loop, {self_pipe_fd, *filter(_is_open, keep)})
+    removed += _remove_orphaned_timers(loop)
+    removed += _remove_cancelled_handles(loop)
 
     # --- Summary -----------------------------------------------------
     if not logger.isEnabledFor(logging.DEBUG):
