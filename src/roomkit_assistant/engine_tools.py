@@ -797,8 +797,7 @@ class ToolMixin:
         return output
 
     def _show_photos(self, parts: list[Any]) -> None:
-        """Show in the chat the photos among a tool's *parts*; one the chat
-        could not hold (not a PNG or JPEG data URL, too large) is left out."""
+        """Show the photos the chat can hold and keep the latest for edits."""
         from roomkit.providers.ai import AIImagePart
 
         from roomkit_assistant.images import ImageAttachment
@@ -816,6 +815,8 @@ class ToolMixin:
             photos.append(photo)
         if not photos:
             return
+        if self._clients.images is not None:
+            self._clients.images.last = photos[-1]
         try:
             self.images_shown.emit(tuple(photos))  # type: ignore[attr-defined]
         except RuntimeError:

@@ -8,11 +8,13 @@ import asyncio
 
 import pytest
 import roomkit_tools
+from roomkit import MockImageProvider
 from roomkit.providers.ai import AIImagePart, AITextPart
 
 from roomkit_assistant import desktop_tools
 from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
 from roomkit_assistant.engine import Engine
+from roomkit_assistant.image_generation import ImageStudio
 from roomkit_assistant.stt_engine import STTEngine
 from roomkit_assistant.toolset import SESSION_TOOLS, ToolSet
 
@@ -94,6 +96,19 @@ async def test_a_photo_is_shown_in_the_chat_and_reaches_the_model(engine, monkey
     assert image.url == url
     ((photo,),) = shown
     assert photo.data_url == url
+
+
+async def test_an_edit_uses_the_photo_just_taken(engine, monkeypatch):
+    url = "data:image/jpeg;base64,/9j/4AAQ"
+    monkeypatch.setattr(desktop_tools, "_adapters", lambda: {"camera_capture": _Photo(url)})
+    provider = MockImageProvider()
+    engine._clients.images = ImageStudio(provider, "gemini")
+
+    await engine._handle_tool_call("camera_capture", {})
+    await engine._handle_tool_call("generate_image", {"prompt": "Make it sepia", "edit": True})
+
+    [(_prompt, _size, _n, references)] = provider.calls
+    assert [part.url for part in references] == [url]
 
 
 async def test_a_photo_the_chat_cannot_hold_still_reaches_the_model(engine, monkeypatch):
