@@ -135,7 +135,13 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Check network settings",
         "Review what devices announce and explain settings worth checking.",
     ),
-    ToolEntry("telephony_call", "Phone", "Call", "Ask a contact a question by phone."),
+    ToolEntry(
+        "whatsapp_find_contact",
+        "Phone",
+        "Search WhatsApp contacts",
+        "Load contacts automatically for name searches. Only you see the matches.",
+    ),
+    ToolEntry("telephony_call", "Phone", "Call", "Choose a number to approve and place a call."),
     ToolEntry(
         "telephony_get_call_status",
         "Phone",

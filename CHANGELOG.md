@@ -27,13 +27,16 @@ Each released section is the source for that version's GitHub release notes.
   and automated tasks in the current conversation. **Task progress** can
   report recent actions, shared plan steps and pending coding approvals
   in text or Live without interrupting the worker.
-- **Phone** lets you approve outbound SIP calls from personal conversations.
+- **Phone** lets you approve outgoing SIP and WhatsApp calls in personal
+  conversations. Ask for a specific service or choose one when you click
+  a matching number. The experimental WhatsApp Personal provider requires
+  a separate installation and QR pairing. It uses an unofficial client.
   Pick an agent profile at confirmation or use your Conversation voice.
-  GPT-Live can prepare the greeting while the phone rings. Call reports
-  include the recipient's reply and any verified availability or callback
-  quotes. Set a call time limit, allow DTMF or
-  enable separately approved blind transfers. This preview needs the matching
-  RoomKit and roomkit-tools checkouts described in the README.
+  GPT-Live can prepare the greeting while the phone rings and hang up after
+  a clear goodbye. The original conversation gets the full transcript for
+  summaries and follow-up questions. Set a call time limit for either service.
+  SIP also supports menu keys and separately approved blind transfers.
+  See the README for the required checkouts.
 - **Automations → Run a task** runs written instructions when a download
   finishes, a file arrives, a device appears or a reminder is due. Choose
   a saved conversation or start a new one for each event. File reading

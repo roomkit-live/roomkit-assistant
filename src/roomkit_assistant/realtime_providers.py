@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from roomkit_assistant.features import REALTIME_PROVIDER_FEATURES, require
 from roomkit_assistant.live_backend import BACKEND_INSTRUCTIONS, delegation_policy
 from roomkit_assistant.missing_key import MissingKeyError
 from roomkit_assistant.session_models import built_with
+
+if TYPE_CHECKING:
+    from roomkit.providers.openai import LiveDelegationPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +42,7 @@ def build_realtime_provider(
     backend_tools: Sequence[str] = (),
     backend_instructions: str = BACKEND_INSTRUCTIONS,
     live_factory: Callable[..., Any] | None = None,
+    live_policy: LiveDelegationPolicy | None = None,
 ) -> tuple[Any, str, str]:
     """Instantiate the realtime provider. Returns (provider, voice, model).
 
@@ -71,7 +75,9 @@ def build_realtime_provider(
         return _build_xai_realtime(settings)
 
     if provider_name == "openai_live":
-        return _build_openai_live(settings, backend_tools, backend_instructions, live_factory)
+        return _build_openai_live(
+            settings, backend_tools, backend_instructions, live_factory, live_policy
+        )
 
     api_key = settings.get("api_key", "")
     if not api_key:
@@ -302,6 +308,7 @@ def _build_openai_live(
     backend_tools: Sequence[str],
     backend_instructions: str,
     live_factory: Callable[..., Any] | None = None,
+    live_policy: LiveDelegationPolicy | None = None,
 ) -> tuple[Any, str, str]:
     """GPT-Live: a full-duplex live model, and a backend OpenAI hosts for tools.
 
@@ -327,7 +334,7 @@ def _build_openai_live(
         api_key=api_key,
         model=model,
         delegation=backend,
-        delegation_policy=delegation_policy(backend_tools),
+        delegation_policy=live_policy or delegation_policy(backend_tools),
     )
     return provider, voice, model
 

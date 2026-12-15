@@ -51,6 +51,9 @@ _SECRET_KEYS = _PROVIDER_KEYS | {"phone_password", "openweathermap_api_key", "gr
 
 _DEFAULTS = {
     "phone_enabled": False,
+    "phone_transport": "sip",  # Last configuration pane, independent of call routing.
+    "phone_sip_enabled": True,
+    "phone_whatsapp_enabled": True,
     "phone_host": "",
     "phone_port": "5060",
     "phone_codec": DEFAULT_PHONE_CODEC,

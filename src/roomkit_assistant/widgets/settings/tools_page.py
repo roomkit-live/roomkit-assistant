@@ -48,7 +48,7 @@ _GROUP_HINTS = {
         "No device location or live traffic is used."
     ),
     "Weather": "The selected service receives the requested city. No device location is read.",
-    "Phone": "Requires SIP. Unavailable in joined calls and background tasks.",
+    "Phone": "SIP or WhatsApp. Unavailable in joined calls and background tasks.",
     "Information": "",
     "Conversation": "Lists, assistant cards, hanging up, attitudes and voice names.",
     "Memory": "Offered while conversation memory is on (Privacy).",
@@ -106,7 +106,15 @@ class ToolsPage(QWidget):
                     self.phone.enabled.toggled.connect(toggle.setEnabled)
                 self.toggles[entry.name] = toggle
                 self.first_toggle = self.first_toggle or toggle
-                section.add_row(entry.label, f"{entry.description} · {entry.name}", toggle)
+                description = f"{entry.description} · {entry.name}"
+                if entry.name == "whatsapp_find_contact":
+                    self.phone.whatsapp.rows.addWidget(
+                        SettingRow(entry.label, description, toggle)
+                    )
+                elif entry.name in ("telephony_send_dtmf", "telephony_blind_transfer"):
+                    self.phone.sip_layout.addWidget(SettingRow(entry.label, description, toggle))
+                else:
+                    section.add_row(entry.label, description, toggle)
             layout.addWidget(section)
             if group == "Desktop":
                 self.desktop_context = DesktopContextSection(settings)

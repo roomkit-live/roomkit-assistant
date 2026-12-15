@@ -1,4 +1,4 @@
-"""Optional outbound SIP settings in Integrations → Tools."""
+"""Optional outbound phone settings in Integrations → Tools."""
 
 from __future__ import annotations
 
@@ -25,11 +25,13 @@ from roomkit_assistant.settings import (
 from roomkit_assistant.widgets.settings.controls import (
     AdvancedSection,
     FeedbackLabel,
+    SettingRow,
     SettingsSection,
     SettingsToggle,
     label,
 )
 from roomkit_assistant.widgets.settings.phone_profiles import PhoneProfiles
+from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink
 
 
 class PhoneSettings:
@@ -38,9 +40,53 @@ class PhoneSettings:
         self.enabled.setObjectName("phone_enabled")
         section.add_row(
             "Allow phone calls",
-            "You approve every call and transfer. The default voice follows Conversation.",
+            "Choose a number to approve each call or transfer. The voice follows Conversation.",
             self.enabled,
         )
+        self.transport = QComboBox()
+        self.transport.setObjectName("phone_transport")
+        self.transport.addItem("SIP", "sip")
+        self.transport.addItem("WhatsApp Personal", "whatsapp")
+        self.transport.setCurrentIndex(
+            self.transport.findData(settings.get("phone_transport", "sip"))
+        )
+        self.transport.setFixedWidth(208)
+        section.add_row(
+            "Configure service",
+            "Choose which settings to edit. You can use both services in one conversation.",
+            self.transport,
+        )
+        services = QWidget()
+        layout = QVBoxLayout(services)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.whatsapp = WhatsAppLink()
+        layout.addWidget(self.whatsapp)
+        self.sip = QWidget()
+        layout.addWidget(self.sip)
+        self.sip_layout = sip = QVBoxLayout(self.sip)
+        sip.setContentsMargins(0, 0, 0, 0)
+        sip.setSpacing(0)
+        self.service_toggles = {}
+        for key, name, container in (
+            ("sip", "SIP", sip),
+            ("whatsapp", "WhatsApp", self.whatsapp.rows),
+        ):
+            setting = f"phone_{key}_enabled"
+            title = f"Allow {name} calls"
+            toggle = SettingsToggle(title, settings.get(setting, True) is True)
+            toggle.setObjectName(setting)
+            self.service_toggles[setting] = toggle
+            container.insertWidget(
+                0,
+                SettingRow(
+                    title,
+                    f"Offer {name} in new conversations once configured. "
+                    "Choose the service by voice or when confirming each call.",
+                    toggle,
+                ),
+            )
+        section.add_widget(services)
         self.fields: dict[str, QLineEdit] = {}
         for key, title, hint in (
             ("phone_host", "SIP server", "Hostname or IPv4 address of your outbound trunk."),
@@ -54,10 +100,18 @@ class PhoneSettings:
                 field.setEchoMode(QLineEdit.EchoMode.Password)
             field.setText(settings.get(key, ""))
             self.fields[key] = field
-            section.add_row(title, hint, field)
+            sip.addWidget(SettingRow(title, hint, field))
 
         self.advanced = self._advanced(settings)
-        section.add_widget(self.advanced)
+        sip.addWidget(self.advanced)
+        self.prepare_greeting = SettingsToggle("Prepare the GPT-Live greeting while ringing")
+        self.prepare_greeting.setObjectName("phone_prepare_greeting")
+        self.prepare_greeting.setChecked(settings.get("phone_prepare_greeting", True))
+        section.add_row(
+            "Prepare the GPT-Live greeting while ringing",
+            "Audio starts at pickup. The provider may charge even when nobody answers.",
+            self.prepare_greeting,
+        )
         self.duration = QSpinBox()
         self.duration.setObjectName("phone_max_duration")
         self.duration.setRange(MIN_PHONE_DURATION, MAX_PHONE_DURATION)
@@ -102,11 +156,19 @@ class PhoneSettings:
         self.contacts.setFixedWidth(208)
         self.contacts.setObjectName("phone_contacts")
         self.contacts.setMaximumHeight(95)
-        self.contacts.setPlaceholderText("Marie = +15145550123\nReception = 101")
         self.contacts.setPlainText(settings.get("phone_contacts", ""))
-        section.add_row("Contacts", "One name = number or extension per line.", self.contacts)
+        section.add_row(
+            "Contacts",
+            "One name = international number per line. Extensions work with SIP only.",
+            self.contacts,
+        )
+        self.transport.currentIndexChanged.connect(self._show_service)
+        self._show_service()
         for control in (
-            *self.fields.values(),
+            self.transport,
+            self.whatsapp,
+            self.prepare_greeting,
+            self.sip,
             self.contacts,
             self.advanced,
             self.duration,
@@ -115,6 +177,14 @@ class PhoneSettings:
         ):
             control.setEnabled(self.enabled.isChecked())
             self.enabled.toggled.connect(control.setEnabled)
+
+    def _show_service(self) -> None:
+        service = self.transport.currentData()
+        self.sip.setVisible(service == "sip")
+        self.whatsapp.setVisible(service == "whatsapp")
+        if service == "whatsapp":
+            self.whatsapp.refresh()
+        self.contacts.setPlaceholderText("Marie = +15145550123\nReception = 101")
 
     def _check_instructions(self) -> None:
         over = len(self.instructions.toPlainText().strip()) - PHONE_INSTRUCTION_LIMIT
@@ -171,21 +241,6 @@ class PhoneSettings:
         )
         self.warning = FeedbackLabel()
         layout.addWidget(self.warning, 6, 0, 1, 2)
-        self.prepare_greeting = QCheckBox("Prepare the GPT-Live greeting while ringing")
-        self.prepare_greeting.setObjectName("phone_prepare_greeting")
-        self.prepare_greeting.setChecked(settings.get("phone_prepare_greeting", True))
-        layout.addWidget(self.prepare_greeting, 7, 0, 1, 2)
-        layout.addWidget(
-            label(
-                "Audio starts at pickup. The provider may charge for the greeting even "
-                "when nobody answers.",
-                "settingsHint",
-            ),
-            8,
-            0,
-            1,
-            2,
-        )
         self.auto_from.toggled.connect(self._show_identity)
         self.fields["phone_host"].textChanged.connect(self._suggest)
         self.fields["phone_user"].textChanged.connect(self._suggest)
@@ -227,6 +282,8 @@ class PhoneSettings:
         automatic = self.auto_from.isChecked()
         return {
             "phone_enabled": self.enabled.isChecked(),
+            "phone_transport": self.transport.currentData(),
+            **{key: toggle.isChecked() for key, toggle in self.service_toggles.items()},
             "phone_contacts": self.contacts.toPlainText(),
             "phone_codec": self.codec.currentText(),
             "phone_max_duration": str(self.duration.value()),

@@ -1098,14 +1098,12 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
             try:
                 self._phone = PhoneTools(self, settings, off)
-                builtin += [
-                    {"type": "function", **tool.definition} for tool in self._phone.tools.values()
-                ]
+                builtin += self._phone.definitions()
             except PhoneSetupError as exc:
                 self.session_notice.emit(str(exc))
             except (ImportError, KeyError, TypeError, ValueError):
                 self.session_notice.emit(
-                    "Phone unavailable. Check SIP settings and install the SIP component."
+                    "Phone unavailable. Check the configured services and their installation."
                 )
         # An MCP tool named like an app tool is dropped even when the user
         # turned that tool off: the name stays the app's.

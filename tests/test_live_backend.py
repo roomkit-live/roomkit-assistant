@@ -466,6 +466,35 @@ async def test_live_home_permissions(engine, live_server, selected, control):
         await engine._kit.close()
 
 
+async def test_whatsapp_is_named_in_live_and_delegated_instructions(
+    engine, live_server, monkeypatch
+):
+    from roomkit_assistant import phone_tools
+
+    monkeypatch.setattr(
+        phone_tools, "whatsapp_device", lambda: SimpleNamespace(label="WhatsApp · ••••2222")
+    )
+    settings = {"phone_enabled": True, "phone_transport": "whatsapp", "phone_contacts": ""}
+    phone = phone_tools.PhoneTools(engine, settings, frozenset())
+    tools = ToolSet(builtin=phone.definitions(), cli=[], mcp=[])
+    try:
+        await _open(engine, live_server, tools=tools, tool_search_mode="on", **settings)
+        (session,) = live_server.opened
+        assert "outbound WhatsApp voice call" in session["instructions"]
+        assert "Find a WhatsApp contact by name" in session["instructions"]
+        backend = session["delegation"]["responses"]
+        offered = {tool["name"]: tool for tool in backend["tools"]}
+        assert "WhatsApp" in offered["telephony_call"]["description"]
+        assert "Do not run a contact lookup first" in offered["telephony_call"]["description"]
+        assert "standalone lookup" in backend["instructions"]
+        assert "whatsapp_find_contact" in offered
+        assert "telephony_send_dtmf" not in offered
+        assert "2222" not in session["instructions"]
+    finally:
+        await phone.close()
+        await engine._kit.close()
+
+
 @pytest.mark.parametrize(
     "transcript,command,expected",
     [

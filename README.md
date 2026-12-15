@@ -205,6 +205,27 @@ with a plaintext QSettings fallback when the keyring is unavailable.
 The trunk must accept outbound calls directly, with optional Digest
 authentication. The app uses RTP and does not register a line.
 
+To use **SIP and WhatsApp Personal together** with the local RoomKit and
+roomkit-providers checkouts, start Assistant from this directory with
+the SIP dependencies and the WhatsApp extension.
+
+```bash
+PYTHONPATH=../roomkit/src uv run --no-sync \
+  --with ../roomkit-providers/bindings/whatsapp-personal \
+  --with 'aiosipua[rtp]>=0.7.1' --with 'aiortp[g722]>=0.8.0' \
+  python -m roomkit_assistant
+```
+
+**Configure service** only switches the settings pane. Set up SIP and link
+WhatsApp, leaving **Allow SIP calls** and **Allow WhatsApp calls** on. Save
+and start a new conversation. Ask “Call Marie via SIP and ask about Friday”
+or “Call Marie on WhatsApp and ask about Friday”. Only the requested service
+is offered for approval. If it is unavailable, the call stops. When you
+leave the service open, each international number offers **Call via SIP**
+and **Call via WhatsApp** if both are available. Either button approves
+and starts that call. Only one call can be active at a time, across services.
+The call report and status include the service used for that call.
+
 **Advanced settings** lets you change the proxy port (UDP 5060 by default),
 audio codec and SIP identity. Calls offer **G722** by default for wideband
 audio. Select **PCMU** or **PCMA** for a trunk that requires G.711. Only
@@ -215,10 +236,23 @@ Digest login unchanged.
 
 Add a contact on its own line, for example `Marie = 101`. Start a new personal
 conversation and type or say “Call Marie and ask when she is free on Friday.”
-Check the number, server and goal in the confirmation dialog. An explicit
-international number starting with `+` also works. Approving a call uses the
-configured trunk. A blind transfer asks for separate approval and requires
-SIP REFER and NOTIFY. Turn off menu keys or transfers individually if unneeded.
+SIP and WhatsApp share one call window. Check the service, goal and phone
+agent. Each matching number has its own **Call** row. Clicking the row
+approves that destination and starts the call. Even a single match waits
+for your click. Edit the name to refine the list or enter an international
+number starting with `+`. Extensions are limited to saved SIP contacts.
+Each SIP blind transfer requires a separate **Transfer** click and support
+for SIP REFER and NOTIFY.
+
+With **Search WhatsApp contacts** enabled, asking to call someone by name
+when WhatsApp is among the choices loads contacts into local memory
+once per conversation. This can connect to WhatsApp before you approve the
+call. An explicit SIP request only searches saved contacts. The call window
+matches names without regard to accents or case and
+combines entries sharing a number. You can disable this setting and still
+use saved contacts and international numbers. A standalone contact search
+only lets you **Choose** a contact. The agent gets a temporary reference
+and must obtain call approval separately.
 
 By default, **Phone agent → Conversation** follows your Realtime or Voice
 Channel settings, including for requests from text chat. The phone agent
@@ -247,19 +281,45 @@ ready) and `answer_to_audio_ms` (first active audio sent to the trunk).
 Both durations start at the SIP answer. They exclude downstream network
 and handset delays.
 
-The phone agent can quote the recipient's last complete turn or hang up
-the current line. If the quote is missing, partial or followed by a correction,
-the parent conversation gets recent recipient speech in order (up to 16 final
-turns and 4,096 UTF-8 bytes). This also works when the recipient hangs up
-first or the deadline expires. This excerpt may be saved in conversation
-history. The parent uses it to explain the result and any missing details.
+After an approved WhatsApp or SIP call, the originating conversation gets
+the full dialogue in the `transcript` field of its `call_ended` report. Each
+entry has a `speaker` (`phone_agent` or `recipient`) and `text`. The entries
+follow the order in which the speech provider finalized them. For a separate
+speech recognition and synthesis pipeline, the agent's side comes from text
+sent for speech. Drafts, internal instructions and tool arguments are excluded.
+The report can be saved in conversation history and sent to the conversation
+model. Consider this when choosing whom to call.
 
-The `call_ended` report and subsequent status queries include the mission,
-agent profile, connection status, connected duration, ending reason, recipient
-turn count and reply source. The agent can also supply `availability` and
-`callback_request` as complete recipient quotes. Assistant checks the wording
-against final transcripts. Empty fields mean unconfirmed. Check the reply
-for context. A request for a callback never schedules a call on its own.
+For follow-up questions, the same agent can retrieve the report with
+`telephony_get_call_status` and the original `call_id` during this session.
+The short `reply` stays within the 4,096-byte tool receipt limit. That limit
+does not apply to `transcript`. Review the full exchange to interpret short
+answers, corrections and goodbyes. Only the recipient's own words count as
+evidence. The optional `availability` and `callback_request` quotes can be
+empty even when the dialogue includes an answer. A callback request never
+schedules a call on its own.
+
+The first finish request ends the call after a short playback drain. An
+explicit WhatsApp `telephony_hangup` stops playback immediately. The app
+checks optional quotes against final transcripts after disconnection.
+An unverifiable quote is omitted and cannot keep the line open.
+
+On SIP and WhatsApp, the GPT-Live phone agent delegates hangup to its
+own call controls. If it says a clear French or English goodbye such as
+“Merci, au revoir.” after hearing the recipient and omits the tool call,
+Assistant waits one second after the final transcript before ending the
+line. A correction or continued conversation cancels the pending hangup.
+Silence or “thank you” alone does not trigger it. The log records
+`Phone hangup requested (spoken_goodbye)` when this fallback runs. The
+phone's GPT-Live session closes separately from the original conversation,
+which stays available to receive the report.
+
+For a connected WhatsApp call, the provider waits up to two seconds after
+local hangup for a matching acknowledgment. `hangup_status=acknowledged`
+confirms that WhatsApp acknowledged the signal. The app cannot verify the
+remote phone's screen. If the acknowledgment is missing or reports an
+error, Assistant warns the owner and includes `hangup_warning` alongside
+the conversation in the call report.
 
 One call can run at a time in that session, with 30 seconds to answer.
 **Maximum call duration** limits the connected call to 120 seconds by

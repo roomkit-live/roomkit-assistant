@@ -585,7 +585,8 @@ class ChatView(QScrollArea):
         self._finalize_current_bubble()
         self._end_reply()
         for row in self._tool_calls.values():
-            if row.result is None:
+            # Approved phone calls can outlive the text turn that requested them.
+            if row.result is None and row.call.name != "telephony_call":
                 row.finish(ToolResult(row.call.id, "cancelled", "The request ended."))
 
     def end_session(self) -> None:
