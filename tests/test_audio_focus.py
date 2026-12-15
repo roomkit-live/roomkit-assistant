@@ -304,3 +304,42 @@ def test_settings_say_why_they_cannot_lower_them(qapp: Any, monkeypatch) -> None
     assert not page.lower_other_apps.isEnabled()
     assert not page.lower_other_apps_level.isEnabled()
     assert page.lower_other_apps.accessibleDescription() == reason
+
+
+async def test_two_instances_never_open_competing_duckers(monkeypatch, tmp_path):
+    from roomkit.voice import AudioFocus, MockDuckingProvider
+
+    monkeypatch.setattr(audio_focus, "data_dir", lambda: tmp_path)
+    first, second = MockDuckingProvider(), MockDuckingProvider()
+    a = AudioFocus(audio_focus._ExclusiveDucking(first))
+    b = AudioFocus(audio_focus._ExclusiveDucking(second))
+    assert await a.request(WAKE_WORD)
+    assert not await b.request(WAKE_WORD)
+    assert not second.calls
+    assert await a.request("live")
+    await a.abandon(WAKE_WORD)
+    await b.abandon(WAKE_WORD)
+    assert not await b.request("live")
+    assert not second.calls
+    await b.abandon("live")
+    await a.abandon("live")
+    assert await b.request("later")
+    await a.close()
+    await b.close()
+
+
+@pytest.mark.parametrize("failure", ["lower", "restore"])
+async def test_audio_focus_lock_is_released_on_error(monkeypatch, tmp_path, failure):
+    from roomkit.voice import AudioFocus, MockDuckingProvider
+
+    monkeypatch.setattr(audio_focus, "data_dir", lambda: tmp_path)
+    provider = MockDuckingProvider(
+        fail_lower=failure == "lower", fail_restore=failure == "restore"
+    )
+    first = AudioFocus(audio_focus._ExclusiveDucking(provider))
+    await first.request("live")
+    await first.abandon("live")
+    second = AudioFocus(audio_focus._ExclusiveDucking(MockDuckingProvider()))
+    assert await second.request("live")
+    await first.close()
+    await second.close()

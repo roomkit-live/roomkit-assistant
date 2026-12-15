@@ -10,7 +10,11 @@ sounddevice calls into PortAudio with the GIL released.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from threading import Lock, Thread
 from typing import Any
+
+from PySide6.QtCore import QObject
 
 logger = logging.getLogger(__name__)
 
@@ -99,3 +103,42 @@ def cleanup() -> None:
         sd.stop()
     except Exception:
         pass
+
+
+class NotificationSounds(QObject):
+    """Never let a PortAudio device operation hold up the Qt event loop."""
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        self._active = False
+        self._closed = False
+        self._busy = Lock()
+
+    def session_changed(self, active: bool) -> None:
+        # A cancelled connection also returns to idle. It has no end tone.
+        if active != self._active:
+            self._active = active
+            self._submit(play_session_start if active else play_session_stop)
+
+    def recording_changed(self, recording: bool) -> None:
+        self._submit(play_dictation_start if recording else play_dictation_stop)
+
+    def close(self) -> None:
+        if not self._closed:
+            self._submit(cleanup)
+            self._closed = True
+
+    def _submit(self, play: Callable[[], None]) -> None:
+        # sounddevice.play and stop share one stream. Drop overlapping tones
+        # instead of queueing old sounds behind a stalled driver. A daemon
+        # keeps the Qt executor from waiting for that driver on quit.
+        if self._closed or not self._busy.acquire(blocking=False):
+            return
+
+        def run() -> None:
+            try:
+                play()
+            finally:
+                self._busy.release()
+
+        Thread(target=run, name="notification-sound", daemon=True).start()

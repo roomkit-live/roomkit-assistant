@@ -50,3 +50,48 @@ def test_a_sound_that_cannot_play_is_skipped(monkeypatch):
     )
 
     sounds.play_session_start()  # no exception: a sound is a nicety
+
+
+def test_no_end_sound_when_the_connection_never_opened(monkeypatch, qapp):
+    player = sounds.NotificationSounds(qapp)
+    queued = []
+    monkeypatch.setattr(player, "_submit", queued.append)
+    player.session_changed(False)
+    assert not queued
+    player.session_changed(True)
+    player.session_changed(False)
+    player.session_changed(False)
+    assert queued == [sounds.play_session_start, sounds.play_session_stop]
+
+
+def test_stalled_audio_does_not_block_qt_or_queue_more_tones(monkeypatch, qtbot, qapp):
+    from threading import Event, get_ident
+
+    from PySide6.QtCore import QTimer
+
+    player = sounds.NotificationSounds(qapp)
+    opened = Event()
+    release = Event()
+    callers = []
+
+    def stalled(*args):
+        callers.append(get_ident())
+        opened.set()
+        release.wait(2)
+
+    fake = types.SimpleNamespace(play=stalled, stop=stalled)
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
+    try:
+        player.session_changed(True)
+        qtbot.waitUntil(opened.is_set)
+        player.session_changed(False)
+        player.recording_changed(True)
+        player.close()
+        tick = Event()
+        QTimer.singleShot(0, tick.set)
+        qtbot.waitUntil(tick.is_set)
+        assert len(callers) == 1 and callers[0] != get_ident()
+        assert player._busy.locked()
+    finally:
+        release.set()
+        qtbot.waitUntil(lambda: not player._busy.locked())

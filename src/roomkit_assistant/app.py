@@ -158,12 +158,6 @@ def build_wake_word(window):
     )
 
 
-def _reload_wake_word(wake) -> None:
-    """Apply what was saved, then listen again now Settings has closed."""
-    wake.apply(load_settings())
-    wake.resume("settings")
-
-
 class _Application(QApplication):
     """The app, which quits once: asked again while it closes, it goes on closing."""
 
@@ -277,15 +271,7 @@ def _wire_tray_and_dictation(
 
     Returns the dictation log window, which the caller keeps alive.
     """
-    from roomkit_assistant.sounds import (
-        cleanup as sounds_cleanup,
-    )
-    from roomkit_assistant.sounds import (
-        play_dictation_start,
-        play_dictation_stop,
-        play_session_start,
-        play_session_stop,
-    )
+    from roomkit_assistant.sounds import NotificationSounds
 
     def _show_window() -> None:
         window.showNormal()
@@ -309,17 +295,14 @@ def _wire_tray_and_dictation(
     tray.log_action.triggered.connect(dictation_log.raise_)
 
     # session state → tray icon + notification sounds
-    app.aboutToQuit.connect(sounds_cleanup)
+    sounds = NotificationSounds(window)
+    app.aboutToQuit.connect(sounds.close)
     window.session_active_changed.connect(tray.on_session_changed)
-    window.session_active_changed.connect(
-        lambda active: play_session_start() if active else play_session_stop()
-    )
+    window.session_active_changed.connect(sounds.session_changed)
 
     # dictation → tray status + sounds + log, then paste into the focused input
     stt.recording_changed.connect(tray.on_recording_changed)
-    stt.recording_changed.connect(
-        lambda recording: play_dictation_start() if recording else play_dictation_stop()
-    )
+    stt.recording_changed.connect(sounds.recording_changed)
     stt.recording_changed.connect(dictation_log.on_recording_changed)
     stt.text_ready.connect(tray.on_text_ready)
     stt.text_ready.connect(dictation_log.on_text_ready)
@@ -364,7 +347,11 @@ def _wire_wake_word(
     app: QApplication, window: MainWindow, stt: STTEngine, tray: TrayService, settings: dict
 ):
     """Arm the wake word and keep it deaf whenever it should not listen."""
+    from roomkit_assistant.wakeword.startup import WakeStartup
+
     wake = build_wake_word(window)
+    startup = WakeStartup(wake)
+    startup.waiting_changed.connect(window.set_audio_starting)
     window.assistant_mode.wake = wake
     # Stand down while a session or dictation holds the conversation: left
     # armed, the listener hears the assistant's own reply and wakes on it.
@@ -380,11 +367,13 @@ def _wire_wake_word(
     # Deaf while Settings is open: trying the phrase aloud there would
     # otherwise open a session behind the dialog.
     window.settings_opened.connect(lambda: wake.suspend("settings"))
-    window.settings_saved.connect(lambda: _reload_wake_word(wake))
+    window.settings_saved.connect(lambda: startup.apply(load_settings()))
+    window.settings_saved.connect(lambda: wake.resume("settings"))
     # Release the shared microphone on the way out, or the device stays held
     # until the process is torn down.
+    app.aboutToQuit.connect(startup.close)
     app.aboutToQuit.connect(wake.close)
-    wake.apply(settings)
+    startup.apply(settings)
     return wake
 
 

@@ -44,6 +44,7 @@ class ComposerDictation(QObject):
         # Not a closed window: dictation into other apps runs from the tray.
         blocked = (
             self._settings_open
+            or self.window.audio_starting
             or self.window._start_pending
             or self.window._engine.state
             not in (EngineState.IDLE, EngineState.ERROR, EngineState.READY)

@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
         )
         root.addWidget(self._controls)
         self._start_pending = False
+        self.audio_starting = False
         self._closed = False
         self._request_task: asyncio.Future | None = None
         self._history = ConversationHistory(self)
@@ -402,7 +403,14 @@ class MainWindow(QMainWindow):
         task.add_done_callback(finished)
         return True
 
+    def set_audio_starting(self, waiting: bool) -> None:
+        self.audio_starting = waiting
+        self._dictation.refresh()
+
     def _on_start(self, capture_since: Any = None, *, event_opening: str = "") -> None:
+        if self.audio_starting:
+            self._chat.add_info("Waiting for system audio. You can still use Chat.")
+            return
         if (
             self._stt.busy
             or self._start_pending

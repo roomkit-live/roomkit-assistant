@@ -28,6 +28,11 @@ from collections.abc import Awaitable, Callable
 from platform import mac_ver
 from typing import Any
 
+from PySide6.QtCore import QLockFile
+from roomkit.voice import DuckingProvider
+
+from roomkit_assistant.paths import data_dir
+
 logger = logging.getLogger(__name__)
 
 # The holder name the wake word requests the focus under.
@@ -69,12 +74,40 @@ def unavailable_reason() -> str | None:
     return None
 
 
+class _ExclusiveDucking(DuckingProvider):
+    """Two app instances can hear the same phrase. Only one may change system audio."""
+
+    def __init__(self, provider: DuckingProvider) -> None:
+        self._provider = provider
+        self._lock = QLockFile(str(data_dir() / "audio-focus.lock"))
+        self._lock.setStaleLockTime(0)  # A conversation can last longer than 30 seconds.
+
+    async def lower(self, level_db: float, fade_ms: int) -> None:
+        if not self._lock.tryLock(0):
+            raise RuntimeError("Cannot get exclusive access to lower other apps.")
+        try:
+            await self._provider.lower(level_db, fade_ms)
+        except BaseException:
+            self._lock.unlock()
+            raise
+
+    async def restore(self, fade_ms: int) -> None:
+        try:
+            await self._provider.restore(fade_ms)
+        finally:
+            self._lock.unlock()
+
+    async def close(self) -> None:
+        await self._provider.close()
+
+
 def system_focus(level: int) -> Any:
     """roomkit's audio focus over this Mac's ducking, at ``level`` dB."""
     from roomkit.voice import AudioFocus, AudioFocusConfig
     from roomkit_devices.focus import SystemDucking
 
-    return AudioFocus(SystemDucking(), AudioFocusConfig(level_db=float(level), fade_ms=FADE_MS))
+    provider = _ExclusiveDucking(SystemDucking())
+    return AudioFocus(provider, AudioFocusConfig(level_db=float(level), fade_ms=FADE_MS))
 
 
 class OtherApps:
