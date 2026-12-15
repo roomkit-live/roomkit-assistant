@@ -213,8 +213,22 @@ control under Integrations → Communications → Messages. The factory returns
 a `MessageBackend` bound to one account. Its send function must check the
 approval callback just before transmission, make a single attempt and map
 the provider receipt to a `SendStatus`. Keep network code in the provider.
-WhatsApp Personal uses
-`WhatsAppDevice.send_text` without starting an incoming message source.
+WhatsApp Personal uses `WhatsAppDevice.send_text` for approved sends. This
+tool never starts an incoming message source.
+
+The optional [WhatsApp self-chat](../src/roomkit_assistant/whatsapp_chat.py)
+listener belongs to the app. It shares its linked device with calls,
+contact lookups and approved sends. The provider verifies both sides of
+a self note against the linked account and filters its own replies. The
+listener checks the self-note flag, sender, private delivery, offline flag
+and message ID before passing any text to a model. It rechecks the saved
+account grant and link before sending to the fixed account number.
+
+The serial callback uses RoomKit's text AI provider with a separate bounded
+`AIContext`. It has no tool handler or desktop conversation history. Only
+acknowledged exchanges join the in-memory context. Closing a local conversation
+releases its contact snapshot. Turning off self-chat or quitting closes the
+source and releases the private chat context.
 
 [HomeService](../src/roomkit_assistant/home_tools.py) binds `get_home_status`
 to a host-selected backend. [HubitatReader](../src/roomkit_assistant/home_sources.py)

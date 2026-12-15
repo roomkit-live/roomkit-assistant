@@ -8,6 +8,7 @@ from roomkit_assistant import tool_catalog
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.message_tools import SEND
 from roomkit_assistant.phone_contacts import LOOKUP
+from roomkit_assistant.whatsapp_chat import SETTING as SELF_CHAT
 from roomkit_assistant.widgets.settings.controls import (
     SettingRow,
     SettingsSection,
@@ -15,7 +16,7 @@ from roomkit_assistant.widgets.settings.controls import (
 )
 from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 from roomkit_assistant.widgets.settings.sip_section import SipAccount
-from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink
+from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink, WhatsAppSelfChat
 
 
 class CommunicationsPage(QWidget):
@@ -27,7 +28,7 @@ class CommunicationsPage(QWidget):
 
         accounts = SettingsSection(
             "Accounts",
-            "Calls and messages are unavailable in joined calls and background tasks.",
+            "Call and message tools are unavailable in joined calls and background tasks.",
         )
         self.whatsapp = WhatsAppLink()
         self.sip = SipAccount(settings)
@@ -49,13 +50,17 @@ class CommunicationsPage(QWidget):
         layout.addWidget(self.calls)
 
         messages = SettingsSection("Messages")
+        self.self_chat = WhatsAppSelfChat(settings)
+        self.whatsapp.refreshed.connect(self.self_chat.refresh)
+        messages.add_widget(self.self_chat)
+        send_title = "Send WhatsApp messages to contacts"
         self.whatsapp_messages = SettingsToggle(
-            "Allow WhatsApp messages", settings.get(WHATSAPP_MESSAGES) is True
+            send_title, settings.get(WHATSAPP_MESSAGES) is True
         )
         self.whatsapp_messages.setObjectName(WHATSAPP_MESSAGES)
         messages.add_row(
-            "Allow WhatsApp messages",
-            "Approve each private text before sending. Replies stay in WhatsApp.",
+            send_title,
+            "Approve each text to a contact before sending. Contact replies stay in WhatsApp.",
             self.whatsapp_messages,
         )
         self.send = toggles[SEND]
@@ -104,5 +109,6 @@ class CommunicationsPage(QWidget):
             **self.sip.get_settings(),
             **self.calls.get_settings(),
             WHATSAPP_MESSAGES: self.whatsapp_messages.isChecked(),
+            SELF_CHAT: self.self_chat.grant,
             "phone_contacts": self.contacts.toPlainText(),
         }

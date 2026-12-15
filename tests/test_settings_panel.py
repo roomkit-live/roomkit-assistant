@@ -471,6 +471,7 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "phone_sip_enabled",
         "phone_whatsapp_enabled",
         "phone_whatsapp_messages_enabled",
+        "whatsapp_self_chat_account",
         "phone_user",
         "phone_host",
         "phone_port",

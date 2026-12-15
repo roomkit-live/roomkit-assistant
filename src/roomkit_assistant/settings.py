@@ -55,6 +55,7 @@ _DEFAULTS = {
     "phone_sip_enabled": True,
     "phone_whatsapp_enabled": True,
     "phone_whatsapp_messages_enabled": False,
+    "whatsapp_self_chat_account": "",  # Empty until approved for a specific linked account.
     "phone_host": "",
     "phone_port": "5060",
     "phone_codec": DEFAULT_PHONE_CODEC,

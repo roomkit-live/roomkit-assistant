@@ -26,6 +26,7 @@ from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.stt_engine import STTEngine
 from roomkit_assistant.text_chat import image_chat_unavailable, text_chat_unavailable
 from roomkit_assistant.update_check import update_service
+from roomkit_assistant.whatsapp_chat import chat_service
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
 from roomkit_assistant.widgets.agent_activity import AgentActivity, AgentActivityButton
 from roomkit_assistant.widgets.agent_result import SummaryIndicator
@@ -125,6 +126,8 @@ class MainWindow(QMainWindow):
         self.event_sources = EventSources(self._engine, self._history.can_record, self._event_task)
         self.event_sources.recorded.connect(self._history.record_event)
         self.settings_saved.connect(self.event_sources.apply)
+        self.whatsapp_chat = chat_service()
+        self.settings_saved.connect(self.whatsapp_chat.apply)
         self._agent_activity = AgentActivity(central, self._acp_permissions, self._activity_link)
         tasks = self._engine.conversation_tasks
         self._engine.voice_task_tool.store_for_room = self._history.voice_store
@@ -764,6 +767,7 @@ class MainWindow(QMainWindow):
         ):
             self._request_task.cancel()
         await self.assistant_mode.shutdown()
+        await self.whatsapp_chat.stop()
         await self.event_sources.stop()
         await self._engine.shutdown()
         self._history.save()  # the last words of the session that just ended

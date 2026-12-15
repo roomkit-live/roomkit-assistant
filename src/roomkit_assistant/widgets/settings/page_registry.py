@@ -547,6 +547,14 @@ PAGE_SPECS = (
                 (("tabs", 6),),
             ),
             SearchTarget(
+                "Chat with Assistant on WhatsApp",
+                "communications self-chat message yourself notes à soi-même assistant à distance",
+                "communications.self_chat.toggle",
+                (("tabs", 6),),
+                fallback="communications.self_chat.status",
+                unavailable="Check the linked account and WhatsApp provider.",
+            ),
+            SearchTarget(
                 "Contacts",
                 "communications WhatsApp carnet numéros annuaire directory whatsapp_find_contact",
                 "communications.contacts",

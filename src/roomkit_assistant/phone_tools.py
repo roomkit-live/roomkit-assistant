@@ -58,6 +58,7 @@ class PhoneSetupError(ValueError):
 def whatsapp_device() -> Any:
     """Look up a locally paired device without opening a network connection."""
     from roomkit_assistant.paths import data_dir
+    from roomkit_assistant.whatsapp_chat import chat_service
 
     try:
         from roomkit_providers.whatsapp.personal import WhatsAppDevice
@@ -66,7 +67,8 @@ def whatsapp_device() -> Any:
             "Install roomkit-providers and restart Assistant to use WhatsApp Personal."
         ) from exc
     try:
-        return WhatsAppDevice(data_dir() / "whatsapp-personal", device_name="RoomKit Assistant")
+        device = WhatsAppDevice(data_dir() / "whatsapp-personal", device_name="RoomKit Assistant")
+        return chat_service().shared_device(device)
     except (OSError, ValueError) as exc:
         raise PhoneSetupError("Cannot read the local WhatsApp device.") from exc
 
@@ -789,6 +791,10 @@ class PhoneTools:
         if self.backend is not None:
             with cleanup.step("phone backend"):
                 await self.backend.close()
+        # A self-chat listener can keep this device alive across conversations.
+        if clear := getattr(self.whatsapp, "clear_contacts", None):
+            with cleanup.step("WhatsApp contacts"):
+                clear()
         self.endings.clear()
         self._results.clear()
         self._call_rows.clear()

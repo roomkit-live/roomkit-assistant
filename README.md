@@ -205,7 +205,7 @@ uv run --locked --extra all python -m roomkit_assistant
 1. Open **Settings → Integrations → Communications**. Under **Accounts**,
    link a WhatsApp Personal test account with the QR code if needed.
    This unofficial client can put the account at risk. Use a consenting recipient.
-2. Under **Messages**, turn on **Allow WhatsApp messages** and leave **Send
+2. Under **Messages**, turn on **Send WhatsApp messages to contacts** and leave **Send
    messages** enabled. Calls can stay off. In **Contacts**, you can enable
    **Search WhatsApp contacts** for name searches. You can also use
    saved contacts or an international number starting with `+`. A name search
@@ -219,6 +219,36 @@ An accepted message has a service acknowledgement. Delivery and reading remain
 unknown. Check the original app if the result is uncertain. Assistant never
 retries automatically or switches to another service. Replies stay in WhatsApp.
 Joined calls and background tasks cannot send messages.
+
+### Chat privately from WhatsApp
+
+This feature requires self-chat support from `roomkit-providers`. The published
+`0.1.0a1` does not have it. With the two current checkouts side by side and
+Assistant's dependencies installed, stop the standalone WhatsApp listener
+and run this from `roomkit-assistant`.
+
+```bash
+uv run --no-sync --with ../roomkit-providers python -m roomkit_assistant
+```
+
+1. Configure **Settings → Conversation → Text chat** and link your WhatsApp
+   account in **Integrations → Communications → Accounts**.
+2. Under **Messages**, enable **Chat with Assistant on WhatsApp** and close
+   Settings. Calls and messages to contacts can stay off.
+3. In WhatsApp, open **Message yourself** and send a new text. Assistant
+   replies in that same chat while the app is running, including in the tray.
+   Reopen Communications to check the connection or turn it off.
+
+**Every new note** from the phone or any other device linked to that WhatsApp
+account goes to your configured Text chat model and can receive an automatic
+reply. Anyone with access to those devices can use this chat. Check Linked
+devices before enabling it. Messages from contacts, groups and the offline
+queue are excluded. A different linked number requires fresh approval.
+
+The chat uses your system prompt and attitude. It keeps up to six exchanges
+in memory, separate from desktop conversations. Turning it off or quitting
+clears this context. WhatsApp keeps the messages. The remote chat has no
+tools and cannot start calls, access desktop files or message contacts.
 
 ### Outbound calls from a personal conversation
 
