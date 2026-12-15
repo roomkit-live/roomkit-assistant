@@ -70,6 +70,8 @@ Each released section is the source for that version's GitHub release notes.
   handling are unchanged.
 
 ### Fixed
+- Wake word detection shares one 16 kHz conversion across decoders and filters.
+  Arming the listener no longer prints duplicate Sherpa resampler messages.
 - Private realtime sessions receive the local date and time at startup when
   both clock tools are enabled. Forecasts for a future day use the same
   local date as the weather card, including after midnight UTC.

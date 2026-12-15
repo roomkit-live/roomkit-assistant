@@ -31,7 +31,11 @@ def test_wake_filter_uses_its_native_rate_without_changing_capture(rate):
     converted, stream = denoiser.process.call_args.args
     assert stream == "mic" and converted.sample_rate == 16000 and len(converted.data) == 640
     first, second = recognizer.process.call_args_list
-    assert first == call(raw, "mic")
+    assert first == call(converted, "mic")
+    assert first.args[0] is converted
+    assert raw.sample_rate == rate and len(raw.data) == rate // 25
+    if rate == 16000:
+        assert converted is raw
     assert second.args[0].sample_rate == 16000 and second.args[0].data == bytes(640)
     assert second.args[1] != "mic"
     detector.reset("mic")
@@ -64,23 +68,57 @@ def test_filter_failure_leaves_original_recognition_running():
     denoiser.process.assert_called_once()
 
 
-def test_unavailable_or_disabled_filter_keeps_the_original_detector(monkeypatch):
+@pytest.mark.parametrize("mode", ["none", "dpdfnet", "rnnoise"])
+def test_without_a_filter_the_model_still_gets_16khz(mode, monkeypatch):
     recognizer = Mock(spec=WakeWordDetector)
+    recognizer.process.return_value = MATCH
     build = Mock(return_value=None)
+    if mode == "rnnoise":
+        build.side_effect = OSError("Library missing")
     monkeypatch.setattr(engine_audio, "build_denoiser", build)
-    assert with_noise_suppression(recognizer, "none") is recognizer
-    build.assert_not_called()
-    assert with_noise_suppression(recognizer, "dpdfnet") is recognizer
-    build.assert_called_once_with("dpdfnet", 16000)
-    build.side_effect = OSError("Library missing")
-    assert with_noise_suppression(recognizer, "rnnoise") is recognizer
+    detector = with_noise_suppression(recognizer, mode)
+    if mode == "none":
+        build.assert_not_called()
+    else:
+        build.assert_called_once_with(mode, 16000)
+    frame = AudioFrame(data=bytes(960), sample_rate=24000)
+    assert detector.process(frame, "mic") is MATCH
+    recognizer.process.assert_called_once()
+    assert recognizer.process.call_args.args[0].sample_rate == 16000
+    detector.close()
 
 
-async def test_filtered_wake_replays_original_request_once_in_realtime(qapp, monkeypatch):
+def test_resampling_failure_restarts_at_capture_rate_until_reset(monkeypatch):
+    recognizer = Mock(spec=WakeWordDetector)
+    recognizer.process.return_value = None
+    detector = with_noise_suppression(recognizer, "none")
+    frame = AudioFrame(data=bytes(960), sample_rate=24000)
+    detector.process(frame, "mic")
+    assert recognizer.process.call_args.args[0].sample_rate == 16000
+    recognizer.reset_mock()
+    with monkeypatch.context() as patch:
+        convert = Mock(side_effect=ValueError)
+        patch.setattr(detector._resampler, "resample", convert)
+        detector.process(frame, "mic")
+        detector.process(frame, "mic")
+        convert.assert_called_once()
+    assert recognizer.method_calls == [
+        call.reset("mic"),
+        call.process(frame, "mic"),
+        call.process(frame, "mic"),
+    ]
+    detector.reset("mic")
+    detector.process(frame, "mic")
+    assert recognizer.process.call_args.args[0].sample_rate == 16000
+    detector.close()
+
+
+@pytest.mark.parametrize("filtered", [False, True])
+async def test_wake_replays_original_request_once_in_realtime(qapp, monkeypatch, filtered):
     source = MockCaptureSource(sample_rate=24000)
     recognizer = Mock(spec=WakeWordDetector)
     recognizer.process.side_effect = lambda frame, stream: (
-        MATCH if frame.sample_rate == 16000 else None
+        MATCH if stream.endswith(":clean") == filtered else None
     )
     denoiser = Mock(spec=DenoiserProvider)
     denoiser.process.side_effect = lambda frame, stream: frame
@@ -90,8 +128,9 @@ async def test_filtered_wake_replays_original_request_once_in_realtime(qapp, mon
     monkeypatch.setattr(
         "roomkit.voice.SherpaOnnxWakeWordDetector.kroko_fr", lambda *a, **k: recognizer
     )
+    mode = "dpdfnet" if filtered else "none"
     listener = build_listener(
-        {"wakeword_phrases": "OK Nova", "provider": "openai_live", "denoise": "dpdfnet"}, source
+        {"wakeword_phrases": "OK Nova", "provider": "openai_live", "denoise": mode}, source
     )
     marks = []
     listener.detected.connect(marks.append)
@@ -108,7 +147,10 @@ async def test_filtered_wake_replays_original_request_once_in_realtime(qapp, mon
             assert received == audio
         finally:
             sub.unsubscribe()
-        build.assert_called_once_with("dpdfnet", 16000)
+        if filtered:
+            build.assert_called_once_with("dpdfnet", 16000)
+        else:
+            build.assert_not_called()
     finally:
         listener.close()
         source.close()

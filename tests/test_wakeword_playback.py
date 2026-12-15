@@ -58,9 +58,12 @@ def test_reference_requires_explicit_opt_in(devices, monkeypatch):
     )
     source = MockCaptureSource(sample_rate=24000)
     listener = build_listener({"wakeword_phrases": "OK Nova"}, source)
-    assert listener._load_detector() is recognizer
+    detector = listener._load_detector()
+    detector.process(mic(0), "mic")
+    recognizer.process.assert_called_once()
     devices.audio_capture_permission.assert_not_called()
     devices.AudioCapture.assert_not_called()
+    detector.close()
     source.close()
 
 
@@ -80,7 +83,8 @@ def test_system_tap_reuses_microphone_timing_and_releases_on_reset(devices):
     capture.start.assert_called_once_with()
     assert capture.read.call_args_list == [call(timeout=0)] * 2
     original, filtered = recognizer.process.call_args_list[-2:]
-    assert original == call(mic(3), "mic")
+    raw, stream = original.args
+    assert raw.sample_rate == 16000 and raw.metadata == mic(3).metadata and stream == "mic"
     frame, key = filtered.args
     assert key == "mic:playback" and frame.metadata == mic(0).metadata
     assert frame.sample_rate == 16000 and frame.data != reference(0).data

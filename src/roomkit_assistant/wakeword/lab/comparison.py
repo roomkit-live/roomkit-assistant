@@ -77,7 +77,7 @@ class Comparison:
                 self.detector.reset(name)
 
         raw = self._resampler.resample(pair.mic, 16000, 1, 2, "mic")
-        check(pair.mic, "raw")
+        check(raw, "raw")
         if self.denoiser:
             check(self.denoiser.process(raw, "raw"), "raw+noise")
         if self._filters:

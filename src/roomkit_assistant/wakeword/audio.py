@@ -24,24 +24,19 @@ _RATE = 16000
 
 def with_noise_suppression(
     detector: WakeWordDetector, mode: str, *, cancel_playback: bool = False
-) -> WakeWordDetector:
-    """Build a private filter for the listener, independent of any live session."""
-    if mode == "none" and not cancel_playback:
-        return detector
-    from roomkit_assistant.engine_audio import build_denoiser
-
+) -> EnhancedDetector:
+    """Prepare the wake model's input, with optional noise and playback filters."""
     denoiser = None
-    try:
-        if mode != "none":
+    if mode != "none":
+        from roomkit_assistant.engine_audio import build_denoiser
+
+        try:
             denoiser = build_denoiser(mode, _RATE)
-    except Exception:
-        logger.warning("Could not prepare wake word noise suppression", exc_info=True)
-    if denoiser is None and not cancel_playback:
-        logger.warning("Wake word using raw audio only (%s unavailable)", mode)
-        return detector
+        except Exception:
+            logger.warning("Could not prepare wake word noise suppression", exc_info=True)
     # DPDFNet's streaming output trails the microphone by 50 ms.
     delay_ms = 50 if mode == "dpdfnet" else 0
-    logger.info(
+    logger.debug(
         "Wake word filters: denoiser=%s playback=%s", mode if denoiser else "none", cancel_playback
     )
     return EnhancedDetector(detector, denoiser, delay_ms, cancel_playback=cancel_playback)
@@ -80,18 +75,23 @@ class EnhancedDetector(WakeWordDetector):
         return self._detector.name
 
     def process(self, frame: AudioFrame, stream: str) -> WakeWordDetection | None:
-        # Filtering can also remove quiet syllables. Keep the original path
-        # first, and let the listener return a single mark on the first match.
-        raw = self._detector.process(frame, stream)
-        if raw is not None or stream in self._failed_resampling:
-            return raw
+        if stream in self._failed_resampling:
+            return self._detector.process(frame, stream)
+        # Convert once on the wake worker. Both of Kroko's staggered decoders
+        # and the optional filters use 16 kHz. The session keeps its own rate.
         try:
             converted = self._resampler.resample(frame, _RATE, 1, 2, stream)
         except Exception:
             self._failed_resampling.add(stream)
             self._stop_playback(stream)
+            # Sherpa requires a constant sample rate for the life of a stream.
+            self._detector.reset(stream)
             logger.warning("Wake word continuing on the original microphone", exc_info=True)
-            return None
+            return self._detector.process(frame, stream)
+        # Noise suppression can remove quiet syllables. Try unfiltered speech first.
+        raw = self._detector.process(converted, stream)
+        if raw is not None:
+            return raw
         if self._cancel_playback and (
             match := self._without_playback(converted, stream, frame.sample_rate)
         ):

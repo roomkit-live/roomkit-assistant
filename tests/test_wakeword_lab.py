@@ -154,7 +154,10 @@ def test_separate_decoders_get_only_microphone_signals_and_missing_tap_is_report
     denoiser = Mock(spec=DenoiserProvider)
     denoiser.process.side_effect = lambda frame, key: replace(frame, data=bytes(len(frame.data)))
     comparison = Comparison(detector, denoiser, True)
-    pair = Pair(AudioFrame(data=bytes(640)), AudioFrame(data=b"\x21\x01" * 640, channels=2))
+    pair = Pair(
+        AudioFrame(data=bytes(960), sample_rate=24000),
+        AudioFrame(data=b"\x21\x01" * 640, channels=2),
+    )
     observation = comparison.process(pair)
     assert len(comparison.names) == 8
     # No echo has been confirmed in a silent mic. Avoid a second denoise pass.
@@ -165,6 +168,7 @@ def test_separate_decoders_get_only_microphone_signals_and_missing_tap_is_report
         "stereo",
     }
     assert all(c.args[0].data == bytes(640) for c in detector.process.call_args_list)
+    assert all(c.args[0].sample_rate == 16000 for c in detector.process.call_args_list)
     assert observation.power["reference"] > 0
     missing = comparison.process(Pair(pair.mic))
     assert set(missing.power) == {"raw", "raw+noise"}

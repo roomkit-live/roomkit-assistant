@@ -415,8 +415,10 @@ at the rate the next session needs. On its own thread, roomkit's `WakeWordListen
 feeds the microphone to `SherpaOnnxWakeWordDetector`. Kroko's French streaming
 model transcribes speech and compares the sounds with the typed phrase.
 
-[wakeword/audio.py](../src/roomkit_assistant/wakeword/audio.py) keeps the original
-microphone path and resamples a copy to 16 kHz for optional filters. Noise reduction
+[wakeword/audio.py](../src/roomkit_assistant/wakeword/audio.py) converts each microphone
+block once to 16 kHz for the wake model and its optional filters. Both staggered
+decoders try unfiltered speech first. The shared capture and conversation replay
+keep the session's sample rate. Noise reduction
 and playback cancellation each have their own decoder state and share the recognizer
 weights. The first match opens a session. The replay mark accounts for the matching
 filter's delay and includes the request immediately following the phrase.
