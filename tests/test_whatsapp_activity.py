@@ -31,8 +31,8 @@ async def wait_for_eyes(turn):
 
 
 async def test_short_turn_and_slow_delivery_never_add_eyes(turn):
-    async with turn.show():
-        turn.ready = True
+    async with turn.show() as pause_typing:
+        await pause_typing()
         await asyncio.sleep(0.04)
     turn.source.react_to_self.assert_not_awaited()
     assert turn.source.send_typing.await_args_list == [
@@ -43,9 +43,13 @@ async def test_short_turn_and_slow_delivery_never_add_eyes(turn):
 
 async def test_slow_turn_clears_temporary_eyes_and_logs_only_local_status(turn, caplog):
     with caplog.at_level(logging.INFO, logger=activity.__name__):
-        async with turn.show():
+        async with turn.show() as pause_typing:
             await wait_for_eyes(turn)
+            await pause_typing()
+            turn.source.send_typing.assert_awaited_with(turn.recipient, is_typing=False)
             turn.source.react_to_self.assert_awaited_once_with("private-id", "👀")
+            assert "state=composing result=sent" in caplog.text
+            assert "state=paused result=sent" in caplog.text
     assert turn.source.react_to_self.await_args_list == [
         call("private-id", "👀"),
         call("private-id", ""),

@@ -141,9 +141,9 @@ class _SelfChat:
                 return InboundResult()
             question = AIMessage(role="user", content=message.content.body)
             turn = Turn(self.source, self.recipient, None if selection else mid, self.allowed)
-            async with turn.activity.show():
+            async with turn.activity.show() as pause_typing:
                 answer = await _answer(settings, [*self.history, question], turn)
-                turn.activity.ready = True
+                await pause_typing()
                 if not self.allowed():
                     return InboundResult()
                 if isinstance(answer, Choice):

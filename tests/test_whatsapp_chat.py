@@ -260,7 +260,7 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
     pending.poll.return_value = ("acknowledged", "sent")
     peer = Mock(state="ready", finished=True, account=ACCOUNT)
     peer.send_text.return_value = pending
-    peer.send_typing.return_value = pending
+    peer.send_typing.return_value.poll.return_value = ("sent", None)
     inbox = deque(
         SimpleNamespace(
             sender_id="+" + sender,
@@ -299,9 +299,10 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
         assert len(model.calls) == 1 and model.calls[0].messages[0].content == "note"
         peer.send_text.assert_called_once_with(f"+{ACCOUNT}", "reply")
         if hasattr(service._session.source, "send_typing"):
-            assert peer.send_typing.call_args_list == [
-                call(f"+{ACCOUNT}", True),
-                call(f"+{ACCOUNT}", False),
+            assert [item for item in peer.method_calls if item[0].startswith("send_")] == [
+                call.send_typing(f"+{ACCOUNT}", True),
+                call.send_typing(f"+{ACCOUNT}", False),
+                call.send_text(f"+{ACCOUNT}", "reply"),
             ]
         assert phone_tools.whatsapp_device().connect() is peer.open_line.return_value
         factory.assert_called_once()

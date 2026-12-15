@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -26,7 +26,6 @@ class Activity:
     recipient: str
     note_id: str | None
     allowed: Callable[[], bool]
-    ready: bool = field(default=False, init=False)
     _chosen: bool = field(default=False, init=False)
     _temporary: bool = field(default=False, init=False)
 
@@ -78,7 +77,7 @@ class Activity:
 
     async def _eyes(self) -> None:
         await asyncio.sleep(_EYES_SECONDS)
-        if self.ready or self._chosen or not self.allowed():
+        if self._chosen or not self.allowed():
             return
         # Mark before awaiting the ACK. Cancellation after the write can still
         # leave a reaction on the phone, so cleanup must cover that case too.
@@ -88,34 +87,51 @@ class Activity:
             self._temporary = False
 
     @asynccontextmanager
-    async def show(self) -> AsyncIterator[None]:
+    async def show(self) -> AsyncIterator[Callable[[], Awaitable[None]]]:
+        """Pause before sending the reply, then clear temporary eyes after delivery."""
         start = asyncio.get_running_loop().time()
         initial = "cancelled"
+        paused: str | None = None
         refreshes = written = 0
+        tasks: list[asyncio.Task[None]] = []
+
+        async def write(active: bool) -> str:
+            status = await self._typing(active)
+            logger.info(
+                "WhatsApp self-chat typing (local write) state=%s result=%s elapsed_ms=%d",
+                "composing" if active else "paused",
+                status,
+                (asyncio.get_running_loop().time() - start) * 1000,
+            )
+            return status
 
         async def refresh() -> None:
             nonlocal refreshes, written
             while True:
                 await asyncio.sleep(_REFRESH_SECONDS)
-                if self.ready or not self.allowed():
+                if not self.allowed():
                     return
                 refreshes += 1
-                if await self._typing(True) == "sent":
+                if await write(True) == "sent":
                     written += 1
 
-        tasks = []
-        if self.note_id and callable(getattr(self.source, "react_to_self", None)):
-            tasks.append(asyncio.create_task(self._eyes()))
-        try:
-            initial = await self._typing(True)
-            tasks.append(asyncio.create_task(refresh()))
-            yield
-        finally:
-            self.ready = True
+        async def pause() -> None:
+            nonlocal paused
+            if paused is not None:
+                return
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            paused = await self._typing(False)
+            paused = await write(False)
+
+        if self.note_id and callable(getattr(self.source, "react_to_self", None)):
+            tasks.append(asyncio.create_task(self._eyes()))
+        try:
+            initial = await write(True)
+            tasks.append(asyncio.create_task(refresh()))
+            yield pause
+        finally:
+            await pause()
             cleanup = "none"
             if self._temporary:
                 receipt = await self._react("", 1.5)
