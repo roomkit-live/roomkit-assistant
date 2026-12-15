@@ -10,7 +10,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from roomkit.models import ProviderResult
+from roomkit.models import ProviderResult, RichContent
 from roomkit.providers.ai import AIContext, AIResponse, AITool
 
 _REFRESH_SECONDS = 4.0
@@ -31,23 +31,34 @@ _REACT = AITool(
         "additionalProperties": False,
     },
 )
-_ASK = AITool(
-    name="whatsapp_ask_choice",
-    description="Ask a single-choice question with tappable WhatsApp options and await a vote.",
-    parameters={
-        "type": "object",
-        "properties": {
-            "question": {"type": "string", "maxLength": 255},
-            "choices": {
-                "type": "array",
-                "items": {"type": "string", "maxLength": 100},
-                "minItems": 2,
-                "maxItems": 6,
+
+
+def _question_tool(name: str, description: str, count: int, length: int) -> AITool:
+    return AITool(
+        name=name,
+        description=description,
+        parameters={
+            "type": "object",
+            "properties": {
+                "question": {"type": "string", "maxLength": 255},
+                "choices": {
+                    "type": "array",
+                    "items": {"type": "string", "maxLength": length},
+                    "minItems": 2,
+                    "maxItems": count,
+                },
             },
+            "required": ["question", "choices"],
+            "additionalProperties": False,
         },
-        "required": ["question", "choices"],
-        "additionalProperties": False,
-    },
+    )
+
+
+_ASK = _question_tool(
+    "whatsapp_ask_choice", "Ask a question with two or three short reply buttons.", 3, 20
+)
+_POLL = _question_tool(
+    "whatsapp_poll", "Send a single-choice poll only when the user requests a poll.", 6, 100
 )
 
 
@@ -62,27 +73,57 @@ def instructions() -> str:
 class Choice:
     question: str
     choices: list[str]
+    poll: bool
 
     @property
     def transcript(self) -> str:
         return "\n".join([self.question, *(f"• {label}" for label in self.choices)])
 
+    def card(self) -> RichContent:
+        return RichContent(
+            body=self.question,
+            buttons=[
+                {"text": label, "callback_data": str(index)}
+                for index, label in enumerate(self.choices)
+            ],
+        )
+
+    def accepts(self, sent_id: str, label: str, metadata: dict) -> bool:
+        if label not in self.choices:
+            return False
+        if self.poll:
+            return (
+                metadata.get("poll_id") == sent_id
+                and "button_message_id" not in metadata
+                and "callback_data" not in metadata
+            )
+        return (
+            "poll_id" not in metadata
+            and metadata.get("button_message_id") == sent_id
+            and metadata.get("callback_data") == str(self.choices.index(label))
+        )
+
     @classmethod
-    def parse(cls, args: dict) -> Choice:
+    def parse(cls, args: dict, *, poll: bool) -> Choice:
+        count, length = (6, 100) if poll else (3, 20)
         question, labels = args.get("question"), args.get("choices")
         if (
             set(args) != {"question", "choices"}
             or not isinstance(question, str)
             or not 1 <= len(question.strip()) <= 255
             or not isinstance(labels, list)
-            or not 2 <= len(labels) <= 6
-            or not all(isinstance(item, str) and 1 <= len(item.strip()) <= 100 for item in labels)
+            or not 2 <= len(labels) <= count
+            or not all(
+                isinstance(item, str) and 1 <= len(item.strip()) <= length for item in labels
+            )
         ):
             raise ValueError("Invalid question")
         choices = [label.strip() for label in labels]
+        if not poll and any("\n" in label or "\r" in label for label in choices):
+            raise ValueError("Invalid button label")
         if len({label.casefold() for label in choices}) != len(choices):
             raise ValueError("Duplicate choices")
-        return cls(question.strip(), choices)
+        return cls(question.strip(), choices, poll)
 
 
 @dataclass(frozen=True)
@@ -145,8 +186,10 @@ class Turn:
         tools = []
         if controls and self.note_id and callable(getattr(self.source, "react_to_self", None)):
             tools.append(_REACT)
-        if controls and callable(getattr(self.source, "send_self_poll", None)):
+        if controls and callable(getattr(self.source, "send_rich", None)):
             tools.append(_ASK)
+        if controls and callable(getattr(self.source, "send_self_poll", None)):
+            tools.append(_POLL)
         if tools:
             context.system_prompt = f"{context.system_prompt}\n\n{instructions()}"
         context.tools = tools
@@ -161,7 +204,9 @@ class Turn:
             action = response.tool_calls[0]
             args = action.arguments
             if action.name == _ASK.name and _ASK in context.tools:
-                return Choice.parse(args)
+                return Choice.parse(args, poll=False)
+            if action.name == _POLL.name and _POLL in context.tools:
+                return Choice.parse(args, poll=True)
             if action.name != _REACT.name or _REACT not in context.tools:
                 raise ValueError("Unknown channel action")
             emoji, reply = args.get("emoji"), args.get("reply", "")

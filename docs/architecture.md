@@ -226,9 +226,11 @@ account grant and link before sending to the fixed account number.
 
 The serial callback uses RoomKit's text AI provider with a separate bounded
 `AIContext`. A [channel skill](../src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
-guides two presentation controls, a reaction to the current note and a
-single-choice poll. The host fixes the target and verifies the question ID
-before a selection reaches the model. Typing stops in a finally block.
+guides reactions to the current note, reply buttons and single-choice polls.
+The host builds RoomKit `RichContent.buttons` with the same `text` and
+`callback_data` fields as Telegram. It fixes the target and verifies the
+question ID, selection type and label before passing a choice to the model.
+Typing stops in a finally block.
 No desktop tool registry or desktop history is exposed. Only acknowledged
 exchanges join the in-memory context. Closing a local conversation
 releases its contact snapshot. Turning off self-chat or quitting closes the

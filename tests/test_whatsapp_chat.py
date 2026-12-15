@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
-from roomkit.models import InboundMessage, ProviderResult, TextContent
+from roomkit.models import InboundMessage, ProviderResult, RichContent, TextContent
 from roomkit.providers.ai import AIResponse, AIToolCall
 from roomkit.providers.ai.mock import MockAIProvider
 from roomkit.sources import SourceStatus
@@ -271,6 +271,7 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
             is_offline=False,
             message_id=mid,
             poll_id=None,
+            button_reply=None,
             timestamp=123,
             push_name="Owner",
             body=body,
@@ -329,6 +330,9 @@ def action(name, **args):
 
 
 def interactions(source):
+    source.send_rich = AsyncMock(
+        return_value=ProviderResult(success=True, provider_message_id="card")
+    )
     source.react_to_self = AsyncMock(
         return_value=ProviderResult(success=True, provider_message_id="reaction")
     )
@@ -383,7 +387,11 @@ async def test_contextual_reaction_can_stand_alone_on_the_latest_note(running, e
     source.send_text.assert_not_awaited()
     assert service._session.history[-1].content == emoji
     context = model.generate.await_args.args[0]
-    assert {tool.name for tool in context.tools} == {"whatsapp_ask_choice", "whatsapp_react"}
+    assert {tool.name for tool in context.tools} == {
+        "whatsapp_ask_choice",
+        "whatsapp_poll",
+        "whatsapp_react",
+    }
     assert "👀" in context.system_prompt and "👍" in context.system_prompt
 
 
@@ -412,9 +420,64 @@ async def test_eyes_are_followed_by_an_answer(running):
     source.react_to_self.assert_awaited_once_with("in", "👀")
     assert model.generate.await_count == 2
     assert [tool.name for tool in model.generate.await_args.args[0].tools] == [
-        "whatsapp_ask_choice"
+        "whatsapp_ask_choice",
+        "whatsapp_poll",
     ]
     source.send_text.assert_awaited_once_with("+" + ACCOUNT, "J’ai comparé les deux.")
+
+
+async def test_reply_buttons_use_roomkit_rich_content_and_accept_only_one_matching_tap(running):
+    _, source, model, _ = running
+    interactions(source)
+    model.generate = AsyncMock(
+        side_effect=[
+            action("whatsapp_ask_choice", question="Où ?", choices=["Montréal", "Québec"]),
+            AIResponse(content="Allons à Québec."),
+        ]
+    )
+    await source.receive(note(text="Propose deux villes avec des boutons"))
+    source.send_rich.assert_awaited_once_with(
+        "+" + ACCOUNT,
+        RichContent(
+            body="Où ?",
+            buttons=[
+                {"text": "Montréal", "callback_data": "0"},
+                {"text": "Québec", "callback_data": "1"},
+            ],
+        ),
+    )
+    source.send_self_poll.assert_not_awaited()
+    source.send_text.assert_not_awaited()
+    tap = {"button_message_id": "card", "callback_data": "1"}
+    await source.receive(note("other", "Québec", sender=OTHER, **tap))
+    await source.receive(note("stale", "Québec", button_message_id="old", callback_data="1"))
+    await source.receive(note("wrong", "Québec", poll_id="card"))
+    await source.receive(note("fake", "Ottawa", button_message_id="card", callback_data="1"))
+    await source.receive(note("mismatch", "Montréal", **tap))
+    assert model.generate.await_count == 1
+    await source.receive(note("selected", "Québec", **tap))
+    await source.receive(note("again", "Québec", **tap))
+    assert model.generate.await_count == 2
+    ctx = model.generate.await_args.args[0]
+    assert ctx.messages[-2].content == "Où ?\n• Montréal\n• Québec"
+    assert ctx.messages[-1].content == "Québec"
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "Allons à Québec.")
+
+
+async def test_unconfirmed_card_does_not_trigger_a_second_send_or_accept_taps(running):
+    service, source, model, _ = running
+    interactions(source)
+    source.send_rich.return_value = ProviderResult(success=False, error="unconfirmed")
+    model.generate = AsyncMock(
+        return_value=action("whatsapp_ask_choice", question="Où ?", choices=["Paris", "Lyon"])
+    )
+    await source.receive(note())
+    await source.receive(note("press", "Paris", button_message_id="card", callback_data="0"))
+    assert model.generate.await_count == 1
+    assert service._session.pending is None
+    assert not service._session.history
+    source.send_text.assert_not_awaited()
+    source.send_self_poll.assert_not_awaited()
 
 
 async def test_only_the_first_matching_vote_enters_the_conversation(running):
@@ -422,12 +485,13 @@ async def test_only_the_first_matching_vote_enters_the_conversation(running):
     interactions(source)
     model.generate = AsyncMock(
         side_effect=[
-            action("whatsapp_ask_choice", question="Que veux-tu ?", choices=["Thé", "Café"]),
+            action("whatsapp_poll", question="Que veux-tu ?", choices=["Thé", "Café"]),
             AIResponse(content="Un café !"),
         ]
     )
-    await source.receive(note(text="Propose-moi deux boissons"))
+    await source.receive(note(text="Propose-moi deux boissons dans un sondage"))
     source.send_self_poll.assert_awaited_once_with("Que veux-tu ?", ["Thé", "Café"])
+    source.send_rich.assert_not_awaited()
     source.send_text.assert_not_awaited()
     await source.receive(note("third-party", "Thé", sender=OTHER, poll_id="poll"))
     await source.receive(note("old", "Café", poll_id="old"))
@@ -452,7 +516,7 @@ async def test_new_text_supersedes_a_pending_choice(running):
     )
     await source.receive(note())
     await source.receive(note("next", "Finalement, rien."))
-    await source.receive(note("late", "Café", poll_id="poll"))
+    await source.receive(note("late", "Café", button_message_id="card", callback_data="1"))
     assert model.generate.await_count == 2
     source.send_text.assert_awaited_once_with("+" + ACCOUNT, "D’accord.")
 
@@ -463,6 +527,9 @@ async def test_new_text_supersedes_a_pending_choice(running):
         action("whatsapp_react", emoji="👍", message_id="old"),
         action("whatsapp_react", emoji="👎"),
         action("whatsapp_ask_choice", question="Q", choices=["yes", " yes "]),
+        action("whatsapp_ask_choice", question="Q", choices=["a", "b", "c", "d"]),
+        action("whatsapp_ask_choice", question="Q", choices=["a", "x" * 21]),
+        action("whatsapp_ask_choice", question="Q", choices=["a", "b"], callback_data="call"),
         action("whatsapp_ask_choice", question="Q", choices=["a", "b"], recipient=OTHER),
         action("send_message", phone_number=OTHER),
     ],
@@ -474,4 +541,5 @@ async def test_model_cannot_change_the_target_or_call_desktop_tools(running, att
     await source.receive(note())
     source.send_text.assert_not_awaited()
     source.react_to_self.assert_not_awaited()
+    source.send_rich.assert_not_awaited()
     source.send_self_poll.assert_not_awaited()

@@ -254,9 +254,11 @@ With the current provider, Assistant signals typing while preparing a reply.
 WhatsApp decides whether your phone displays it in Message yourself. The
 [WhatsApp skill](src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
 lets a model that supports tools react to your note when appropriate or
-ask a single-choice question. Try “Give me three lunch choices in a poll.”
-Tap one option to continue the conversation. The first valid vote on the
-pending question counts. A new text also ends the wait for that choice.
+ask a question with two or three native reply buttons. Try “Give me three
+lunch choices with buttons.” Ask explicitly for a poll to use voting instead.
+Button display in Message yourself is experimental. If a card is missing,
+you can type your answer or ask for a poll. The first valid selection on
+the pending question counts. A new text also ends the wait for that choice.
 
 ### Outbound calls from a personal conversation
 

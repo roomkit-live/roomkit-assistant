@@ -90,7 +90,7 @@ class _SelfChat:
         self.source = source
         self.history: deque[AIMessage] = deque(maxlen=12)
         self.seen: deque[str] = deque(maxlen=256)
-        self.poll_id: str | None = None
+        self.pending: tuple[str, Choice] | None = None
         self.problem = ""
         self.closed = False
 
@@ -107,7 +107,6 @@ class _SelfChat:
     async def receive(self, message: InboundMessage) -> InboundResult:
         meta = message.metadata
         mid = message.provider_message_id
-        poll_id = meta.get("poll_id")
         # The native provider checks both the sender and the destination against
         # the linked PN/LID and excludes messages originating on this device.
         if (
@@ -120,26 +119,35 @@ class _SelfChat:
             or not message.content.body.strip()
             or not mid
             or mid in self.seen
-            or ("poll_id" in meta and (not poll_id or poll_id != self.poll_id))
             or not self.allowed()
         ):
             return InboundResult()
+        selection = "poll_id" in meta or "button_message_id" in meta or "callback_data" in meta
+        if selection:
+            if self.pending is None:
+                return InboundResult()
+            sent_id, choice = self.pending
+            if not choice.accepts(sent_id, message.content.body, meta):
+                return InboundResult()
         self.seen.append(mid)
-        self.poll_id = None
+        self.pending = None
         try:
             settings = load_settings()
             if text_chat_unavailable(settings):
                 self.problem = "Configure a model in Conversation → Text chat."
                 return InboundResult()
             question = AIMessage(role="user", content=message.content.body)
-            turn = Turn(self.source, self.recipient, None if poll_id else mid, self.allowed)
+            turn = Turn(self.source, self.recipient, None if selection else mid, self.allowed)
             async with turn.typing():
                 answer = await _answer(settings, [*self.history, question], turn)
             if not self.allowed():
                 return InboundResult()
             if isinstance(answer, Choice):
                 body = answer.transcript
-                result = await self.source.send_self_poll(answer.question, answer.choices)
+                if answer.poll:
+                    result = await self.source.send_self_poll(answer.question, answer.choices)
+                else:
+                    result = await self.source.send_rich(self.recipient, answer.card())
             elif isinstance(answer, Reaction):
                 body = answer.emoji
                 result = answer.receipt
@@ -151,7 +159,7 @@ class _SelfChat:
                 return InboundResult()
             self.seen.append(result.provider_message_id)
             if isinstance(answer, Choice):
-                self.poll_id = result.provider_message_id
+                self.pending = (result.provider_message_id, answer)
             self.history.extend((question, AIMessage(role="assistant", content=body)))
             self.problem = ""
         except Exception:
