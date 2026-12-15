@@ -41,7 +41,8 @@ def permission_denied() -> bool:
     """Check a previous macOS decision without requesting access."""
     from roomkit_devices import audio_capture_permission
 
-    return audio_capture_permission() == "denied"
+    permission: str = audio_capture_permission()
+    return permission == "denied"
 
 
 def _open_capture(channels: int) -> AudioCapture:
