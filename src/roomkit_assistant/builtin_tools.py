@@ -45,17 +45,10 @@ BUILTIN_TOOLS: list[dict] = [
         "type": "function",
         "name": "end_conversation",
         "description": (
-            "End the voice session. Call this ONLY when the user explicitly "
-            "says goodbye or asks to end the call — 'bye', 'goodbye', 'that's "
-            "all, thanks', 'good night', 'stop the conversation', 'au revoir', "
-            "'à plus', 'raccroche', 'ciao'. Do NOT infer an ending from "
-            "context: a user mentioning they are about to leave, eat, or do "
-            "something else is NOT asking to hang up, and greetings that "
-            "double as hellos (French 'salut' at the start of a conversation) "
-            "are not goodbyes. Thanks, 'ok' or 'that's good' ('c'est bon') "
-            "followed by another request (lower the music, pause it) is that "
-            "request, not a goodbye. When unsure, keep the conversation open. "
-            "Say a brief goodbye first, then call this tool."
+            "End the current voice conversation with the assistant. "
+            "Call this tool immediately when the user asks to end the "
+            "conversation or clearly says goodbye. "
+            "A spoken acknowledgement alone leaves the session open."
         ),
         "parameters": {"type": "object", "properties": {}},
     },

@@ -47,7 +47,7 @@ def _toolset(*mcp: str, server: str = "Tabletop Games") -> ToolSet:
 def test_tools_are_described_by_what_they_serve_and_by_server():
     lines = describe_tools(_toolset("roll_dice", "create_character"))
 
-    assert lines[0] == "Call: end it. Nothing else ends it, not even a goodbye."
+    assert "delegate end_conversation" in lines[0]
     assert "gh: GitHub from the command line." in lines
     assert lines[-1] == "Tabletop Games: roll dice, create character."
 
@@ -59,6 +59,7 @@ def test_every_builtin_has_its_words():
         t["name"] for t in (*BUILTIN_TOOLS, RECALL_TOOL, GENERATE_IMAGE_TOOL, DESKTOP_CONTEXT_TOOL)
     }
     app_tools = {
+        "telephony_hangup",
         "manage_checklist",
         "manage_recipe",
         "get_home_status",
@@ -105,20 +106,16 @@ def test_a_server_name_opens_no_section_of_its_own():
     assert "\n" not in line
 
 
-def test_the_backend_hangs_up_without_asking():
-    assert "call end_conversation at once" in BACKEND_INSTRUCTIONS
+def test_session_and_outbound_hangup_are_independent():
+    def instructions(*names):
+        tools = ToolSet(builtin=[_tool(name) for name in names], cli=[], mcp=[])
+        return live_backend.delegation_policy(describe_tools(tools)).render()
 
-
-def test_thanks_before_a_request_is_not_a_goodbye():
-    """An acknowledgement can introduce a follow-up request."""
-    from roomkit_assistant.builtin_tools import BUILTIN_TOOLS
-    from roomkit_assistant.live_backend import _HANG_UP_WHEN
-
-    (end,) = (t for t in BUILTIN_TOOLS if t["name"] == "end_conversation")
-    for text in (BACKEND_INSTRUCTIONS, _HANG_UP_WHEN, end["description"]):
-        assert "followed by another request" in text
-        assert "is that request" in text
-    assert "is done" not in BACKEND_INSTRUCTIONS + _HANG_UP_WHEN
+    both = instructions("end_conversation", "telephony_hangup")
+    assert "delegate end_conversation immediately, before speaking" in both
+    assert "telephony_hangup only to stop an outbound phone call" in both
+    assert "end_conversation" not in instructions("telephony_hangup")
+    assert "telephony_hangup" not in instructions("end_conversation")
 
 
 @pytest.fixture
@@ -177,6 +174,52 @@ async def _open(engine, live_server, *, tools=None, **settings):
     return media_used.provider
 
 
+async def _delegate(live_server, turn, transcript, name, arguments):
+    send = live_server.socket.send
+    await send(json.dumps({"type": "session.input_transcript.delta", "delta": transcript}))
+    await send(
+        json.dumps(
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": turn, "target": "responses"},
+            }
+        )
+    )
+    await send(
+        json.dumps(
+            {
+                "type": "response.event",
+                "delegation_id": turn,
+                "event": {
+                    "type": "response.output_item.done",
+                    "item": {
+                        "type": "function_call",
+                        "name": name,
+                        "call_id": f"call-{turn}",
+                        "arguments": json.dumps(arguments),
+                    },
+                },
+            }
+        )
+    )
+
+
+async def test_delegated_hangup_ends_the_assistant_session(engine, live_server):
+    tools = _toolset()
+    tools.builtin.append(_tool("telephony_hangup"))
+    calls = []
+    engine.tool_started.connect(lambda call: calls.append(call.name))
+    try:
+        await _open(engine, live_server, tools=tools)
+        engine._set_state(EngineState.ACTIVE)
+        await _delegate(live_server, "end", "Parfait. Tu peux raccrocher.", "end_conversation", {})
+        await until(lambda: engine.state == EngineState.IDLE, timeout=10)
+        assert engine._session is None
+        assert calls == ["end_conversation"]
+    finally:
+        await engine.shutdown()
+
+
 @pytest.mark.parametrize("tool_search", ["off", "on"])
 async def test_the_session_opens_with_its_tools_described(engine, live_server, tool_search):
     """Tool Search keeps the MCP tools out of the session, not out of this."""
@@ -186,8 +229,8 @@ async def test_the_session_opens_with_its_tools_described(engine, live_server, t
     (session,) = live_server.opened
     told = session["instructions"]
     assert told.startswith("Be brief.")
-    assert "- Call: end it." in told
-    assert "- The user says goodbye or that's all, asks to hang up or will call back" in told
+    assert "delegate end_conversation immediately, before speaking" in told
+    assert "clearly says goodbye" in told
     assert "- Tabletop Games: spell 0, spell 1," in told
     assert "Delegate each follow-up" in told
     assert "delegate the addition after the first result" in told
@@ -209,7 +252,10 @@ async def test_the_session_opens_with_its_tools_described(engine, live_server, t
     actions = card["parameters"]["properties"]["action"]["enum"]
     assert set(actions) == {"show", "reopen", "status"}
     assert "manage_checklist" in {t.get("name") for t in backend["tools"]}
-    assert "end_conversation" in {t.get("name") for t in backend["tools"]}
+    end = next(t for t in backend["tools"] if t.get("name") == "end_conversation")
+    assert "Call this tool immediately" in end["description"]
+    assert "clearly says goodbye" in end["description"]
+    assert "goodbye first" not in end["description"]
 
 
 async def test_french_check_acknowledged_without_delegation_gets_one_private_reminder(
@@ -747,41 +793,13 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
         "mcp_servers": json.dumps([hub]),
     }
 
-    async def delegate(turn, transcript, name, arguments):
-        send = live_server.socket.send
-        await send(json.dumps({"type": "session.input_transcript.delta", "delta": transcript}))
-        await send(
-            json.dumps(
-                {
-                    "type": "session.delegation.created",
-                    "delegation": {"id": turn, "target": "responses"},
-                }
-            )
-        )
-        await send(
-            json.dumps(
-                {
-                    "type": "response.event",
-                    "delegation_id": turn,
-                    "event": {
-                        "type": "response.output_item.done",
-                        "item": {
-                            "type": "function_call",
-                            "name": name,
-                            "call_id": f"call-{turn}",
-                            "arguments": json.dumps(arguments),
-                        },
-                    },
-                }
-            )
-        )
-
     tools = await engine._setup_tools(settings)
     tools.mcp.extend(_tool(f"other_{i}") for i in range(120))
     try:
         await _open(engine, live_server, tools=tools, tool_search_mode="auto")
         engine._set_state(EngineState.ACTIVE)
-        await delegate(
+        await _delegate(
+            live_server,
             "read",
             "Quelles lumières sont allumées ?",
             "get_home_status",
@@ -802,7 +820,7 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
             saturation=100,
             kelvin=2000,
         )
-        await delegate("change", transcript, CONTROL, {**args, **command})
+        await _delegate(live_server, "change", transcript, CONTROL, {**args, **command})
         await until(lambda: len(results) == 2)
         assert results[-1].status == "completed"
         assert [name for name, _ in calls] == [

@@ -27,11 +27,7 @@ if TYPE_CHECKING:
 BACKEND_INSTRUCTIONS = (
     "You are helping an assistant during a live voice conversation. The request may "
     "contain transcription errors; use the most likely intent. Use the available tools "
-    "when they help. When the user says goodbye or that's all, asks to hang up or will call "
-    "back later, call end_conversation at once, without asking for confirmation: the "
-    'assistant says goodbye itself. Thanks, "ok" or "that\'s good" followed by another '
-    "request is that request: do it, and keep the call open. Never call end_conversation for "
-    "any other reason. Answer in the language the user speaks. "
+    "when they help. Answer in the language the user speaks. "
     "For outbound calls use telephony_call. Pass service='sip' or service='whatsapp' when "
     "explicitly requested. Otherwise omit service so the owner chooses when approving. "
     "If the requested service is unavailable, say so and stop. Never substitute another. "
@@ -115,7 +111,12 @@ _TIMER_ACTIONS = {
 _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
     (
         frozenset({"end_conversation"}),
-        "Call: end it. Nothing else ends it, not even a goodbye.",
+        "When the user asks to hang up or end this conversation, or clearly says goodbye, "
+        "delegate end_conversation immediately, before speaking.",
+    ),
+    (
+        frozenset({"telephony_hangup"}),
+        "Use telephony_hangup only to stop an outbound phone call. Keep this conversation open.",
     ),
     (
         frozenset({"get_current_date", "get_date_info"}),
@@ -247,13 +248,6 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
 
 _DESCRIBED = frozenset(_TIMER_ACTIONS).union(*(served for served, _ in _BUILTIN_LINES))
 
-# "Is done" sometimes ended the call when the speaker acknowledged a change
-# and immediately asked for another adjustment.
-_HANG_UP_WHEN = (
-    "The user says goodbye or that's all, asks to hang up or will call back later. Thanks or "
-    '"that\'s good" followed by another request is that request, not a goodbye.'
-)
-
 _PHONE_WHEN = (
     "When outbound calling is listed, delegate a request to call someone using the listed "
     "service. A name is enough to select the recipient. Ask what to say if needed. "
@@ -312,7 +306,7 @@ def delegation_policy(backend_tools: Sequence[str]) -> LiveDelegationPolicy:
 
     return LiveDelegationPolicy(
         backend_tools=backend_tools,
-        delegate_when=[_HANG_UP_WHEN, _PHONE_WHEN, _TICK_WHEN, _CARD_WHEN, _RECIPE_WHEN],
+        delegate_when=[_PHONE_WHEN, _TICK_WHEN, _CARD_WHEN, _RECIPE_WHEN],
         guidance=_CARD_GUIDANCE,
     )
 
