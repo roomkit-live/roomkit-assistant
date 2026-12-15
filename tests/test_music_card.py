@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -16,7 +17,7 @@ from roomkit_assistant.cards.tools import SHOW_CARD_TOOL
 from roomkit_assistant.conversation_tasks import ConversationTask
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.settings import save_settings
-from roomkit_assistant.toolset import SESSION_TOOLS
+from roomkit_assistant.toolset import SESSION_TOOLS, ToolSet
 from roomkit_assistant.widgets.main_window import MainWindow
 
 TRACK = MusicCard(title="So What", artist="Miles Davis", source="Radio", playing=True)
@@ -101,6 +102,83 @@ async def test_showing_a_music_card_does_not_report_or_start_playback(window):
     assert "display only" in result["instruction"].lower()
     assert "playing" not in result
     music_player.control.assert_not_awaited()
+
+
+async def test_reopen_music_before_first_show_and_after_swiping(window):
+    engine = window._engine
+    deck = window.assistant_mode.home.carousel
+
+    async def command(action):
+        result = await engine._handle_tool_call("show_card", {"type": "music", "action": action})
+        return json.loads(result)
+
+    assert (await command("status"))["display"] == "missing"
+    assert not deck.cards
+    result = await command("reopen")
+    assert result["display"] == "center" and result["playback_changed"] is False
+    player = deck.cards[MusicCard.id]
+    engine.card_requested.emit(TRACK)
+    await engine._handle_tool_call(
+        "show_card", {"type": "answer", "data": {"title": "15% of $80", "value": "$12"}}
+    )
+    assert (await command("status"))["display"] == "side"
+    assert deck.selected == "card:answer"
+    assert (await command("reopen"))["display"] == "center"
+    assert deck.cards[MusicCard.id] is player and player.track == TRACK
+    window.assistant_mode.home.clock.click()
+    hidden = await command("reopen")
+    assert hidden["display"] == "hidden" and "clock" in hidden["hint"]
+    assert not player.isVisible()
+    window.assistant_mode.home.clock.click()
+    player.action.click()
+    assert (await command("status"))["display"] == "dismissed"
+    assert (await command("reopen"))["visible"]
+    assert deck.selected == MusicCard.id
+    music_player.control.assert_not_awaited()
+
+
+@pytest.fixture
+def playback(window, monkeypatch):
+    engine = window._engine
+    mcp = [
+        {"name": "play", "parameters": {"properties": {"device_id": {"type": "string"}}}},
+        {"name": "get_devices", "parameters": {}},
+    ]
+    tools = ToolSet([SHOW_CARD_TOOL], [], mcp, servers={"play": "Radio", "get_devices": "Radio"})
+    engine._toolset = tools
+    dispatch = AsyncMock(return_value='{"result":"Playback started/resumed."}')
+    manager = SimpleNamespace(get_app_tool_info=lambda _: None, handle_tool_call=dispatch)
+    monkeypatch.setattr(engine._clients, "mcp", manager)
+    return dispatch
+
+
+async def test_mcp_play_displays_the_player_once_without_replaying(window, playback):
+    engine = window._engine
+    deck = window.assistant_mode.home.carousel
+    await engine._handle_tool_call("get_devices", {})
+    assert not deck.cards
+    playback.reset_mock()
+    await engine._handle_tool_call("play", {"device_id": "one"})
+    assert deck.selected == MusicCard.id
+    assert deck.cards[MusicCard.id].track == MusicCard(source="Radio")
+    await engine._handle_tool_call("show_card", {"type": "music", "action": "reopen"})
+    playback.assert_awaited_once_with("play", {"device_id": "one"})
+    music_player.control.assert_not_awaited()
+
+
+@pytest.mark.parametrize("case", ["error", "different_server", "disabled", "other_room"])
+async def test_mcp_play_skips_unrelated_or_failed_requests(window, playback, monkeypatch, case):
+    engine = window._engine
+    if case == "error":
+        playback.return_value = '{"error":"No device"}'
+    elif case == "different_server":
+        engine._toolset.servers["get_devices"] = "Other"
+    elif case == "disabled":
+        engine._disabled_tools = frozenset({"show_card"})
+    else:
+        monkeypatch.setattr("roomkit.tools.context.current_tool_room_id", lambda: "unrelated")
+    await engine._handle_tool_call("play", {})
+    assert not window.assistant_mode.home.carousel.cards
 
 
 async def test_model_card_survives_live_and_stays_separate_from_tasks(window, qtbot, monkeypatch):

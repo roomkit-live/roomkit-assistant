@@ -74,6 +74,17 @@ class CardCarousel(QWidget):
             self.selected = key
             self._arrange()
 
+    def display_state(self, key: str) -> str:
+        """Describe the actual view, including when the clock hides all cards."""
+        if key not in self.cards:
+            return "dismissed"
+        if not self.isVisible():
+            return "hidden"
+        card = self.cards[key]
+        if not card.isVisible():
+            return "offscreen"
+        return "center" if card.current else "side"
+
     def remove(self, key: str, *, keep: bool = False) -> None:
         button = self.cards.pop(key)
         button.hide()

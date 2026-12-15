@@ -224,7 +224,10 @@ class AssistantMode(QWidget):
     def _card_control(self, command: CardCommand) -> dict:
         if self._card_room != self._window._engine.room_id:
             raise ValueError("Card belongs to another conversation")
-        result = self.snapshots.control(command)
+        if command.kind == "music":
+            result = self.music.control(command.action, self._window._engine.disabled_tools)
+        else:
+            result = self.snapshots.control(command)
         if result["display"] == "hidden":
             if not self._window.isFullScreen():
                 result["hint"] = "Press F11 to open Assistant mode."

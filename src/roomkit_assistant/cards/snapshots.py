@@ -122,16 +122,11 @@ class Snapshots(QObject):
             self._reveal(key, center=True)
             self._renew(key)
 
-        if slot not in self._carousel.cards:
-            display = "dismissed"
-        elif not self._carousel.isVisible():
-            display = "hidden"
-        elif not view.isVisible():
-            display = "offscreen"
-        else:
-            display = "center" if view.current else "side"
         result.update(
-            display=display, visible=view.isVisible(), page=view.page + 1, pages=view.pages()
+            display=self._carousel.display_state(slot),
+            visible=view.isVisible(),
+            page=view.page + 1,
+            pages=view.pages(),
         )
         if isinstance(view, ChecklistButton):
             result.update(item_count=len(view.data.items), checked_count=len(view.checked))

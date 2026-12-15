@@ -9,6 +9,19 @@ from roomkit_assistant.cards.snapshots import VIEWS
 from roomkit_assistant.cards.tools import MODELS, SHOW_CARD_TOOL, parse_card
 
 
+def test_calculations_and_confirmations_request_a_card_before_answering():
+    from roomkit_assistant.session_prompt import base_prompt
+
+    def prompt(names, personal=True):
+        return base_prompt({}, names, voice_note="", personal=personal)
+
+    instructions = prompt({"show_card"})
+    assert "show_card" in instructions and "percentages" in instructions
+    assert "before giving or confirming" in instructions
+    assert "show_card" not in prompt(set())
+    assert "show_card" not in prompt({"show_card"}, personal=False)
+
+
 async def test_card_guidance_reaches_gemini_voice_channel_and_live_delegation():
     from roomkit.providers.gemini.realtime_config import build_live_config
 

@@ -73,8 +73,12 @@ _FIELDS = _data_fields()
 CONTROL_ACTIONS = ("status", "reopen")
 
 
+ANSWER_GUIDANCE = (
+    "For percentages, calculations and unit conversions, call show_card with type answer "
+    "before giving or confirming the result, even if the user suggests an answer."
+)
 CARD_GUIDANCE = (
-    "Show an answer card by default for percentages, calculations and unit conversions. "
+    f"{ANSWER_GUIDANCE} "
     "Show final web recommendations on a search card. "
     "The music card only displays a player. For playback requests use a playback tool first."
 )
@@ -101,10 +105,7 @@ SHOW_CARD_TOOL: dict[str, Any] = {
             "action": {
                 "type": "string",
                 "enum": ["show", *CONTROL_ACTIONS],
-                "description": (
-                    "Defaults to show. Temporary cards support status and reopen without data. "
-                    "Music uses show."
-                ),
+                "description": "Defaults to show. Use status or reopen without data.",
             },
             "id": {"type": "string", "enum": [music.MusicCard.id, *MODELS]},
             "data": {
@@ -139,7 +140,7 @@ def without_card(declaration: dict, kind: str) -> dict:
 
 @dataclass(frozen=True)
 class CardCommand:
-    """An operation on a temporary card in the current conversation."""
+    """An operation on a card in the current conversation."""
 
     kind: str
     action: str
@@ -170,26 +171,19 @@ def parse_card(arguments: dict[str, Any]) -> Snapshot | music.MusicCard | CardCo
     kind = arguments.get("type")
     action = arguments.get("action", "show")
     data = arguments.get("data")
-    if kind == "music":
-        if action != "show":
-            raise ValueError("Music uses show")
-        return music.parse_card(
-            {
-                "type": kind,
-                "id": arguments.get("id", music.MusicCard.id),
-                "data": _selected_fields(data, music.FIELDS),
-            }
-        )
-    if not isinstance(kind, str) or kind not in MODELS:
+    if not isinstance(kind, str) or (kind != "music" and kind not in MODELS):
         raise ValueError("Unknown card type")
-    if arguments.get("id", kind) != kind:
+    slot = music.MusicCard.id if kind == "music" else kind
+    if arguments.get("id", slot) != slot:
         raise ValueError("Omit id or match the card type")
-    if action in ("status", "reopen"):
+    if action in CONTROL_ACTIONS:
         # Providers can repeat stale display fields. Only the existing local
         # view is authoritative for these commands, even when it is missing.
         return CardCommand(kind, action)
     if action != "show":
         raise ValueError("Invalid action for this card type")
+    if kind == "music":
+        return music.parse_card({"type": kind, "data": _selected_fields(data, music.FIELDS)})
     model = MODELS[kind]
     try:
         return model.model_validate(_selected_fields(data, model.model_fields))

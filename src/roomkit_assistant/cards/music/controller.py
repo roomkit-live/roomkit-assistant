@@ -52,7 +52,25 @@ class MusicCards(QObject):
         if create:
             self._carousel.add(card.id, self._view, select=True)
         else:
+            self._carousel.reveal(card.id)
             self._tick()
+
+    def control(self, action: str, off: frozenset[str]) -> dict:
+        """Reveal the existing track or open the local player without sending a media key."""
+        if action == "reopen":
+            if self._view is None:
+                self.show(MusicCard(), off)
+            else:
+                self._carousel.reveal(MusicCard.id, center=True)
+        display = self._carousel.display_state(MusicCard.id)
+        if self._view is None and not self._hidden:
+            display = "missing"
+        return {
+            "id": MusicCard.id,
+            "display": display,
+            "visible": self._view is not None and self._view.isVisible(),
+            "playback_changed": False,
+        }
 
     def media_key(self, action: str) -> None:
         if self._view is not None:

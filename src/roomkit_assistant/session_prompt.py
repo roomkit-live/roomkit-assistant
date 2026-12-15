@@ -2,6 +2,7 @@
 
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agenda_tools import connection_hint
+from roomkit_assistant.cards.tools import ANSWER_GUIDANCE
 from roomkit_assistant.home_sources import home_connection_hint
 from roomkit_assistant.tool_catalog import disabled_tools
 
@@ -87,6 +88,8 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
         )
     off = disabled_tools(settings)
     if personal:
+        if "show_card" in names:
+            prompt += f"\n\n{ANSWER_GUIDANCE}"
         for hint in (connection_hint(settings, off), home_connection_hint(settings, off)):
             if hint:
                 prompt += f"\n\n{hint}"

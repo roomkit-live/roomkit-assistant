@@ -20,6 +20,7 @@ from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
 from roomkit_assistant.agenda_tools import AgendaService
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cards.gallery.model import Gallery
+from roomkit_assistant.cards.music.model import MusicCard
 from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.cards.search.model import Search
 from roomkit_assistant.cards.timer import tools as timer_tools
@@ -211,6 +212,16 @@ class ToolMixin:
             return output
         if name == "media_control" and result.status == "completed" and self._cards_allowed():
             self._safe_emit(self.media_key_sent, arguments["action"])  # type: ignore[attr-defined]
+        elif (
+            name == "play"
+            and result.status == "completed"
+            and self._toolset is not None
+            and self._toolset.has_device_playback
+            and self._cards_allowed()
+        ):
+            # The MCP server confirms the command, not the current track or playback state.
+            player = MusicCard(source=self._toolset.servers[name])
+            self._safe_emit(self.card_requested, player)  # type: ignore[attr-defined]
         self._show_tool_result(result)
         return output
 

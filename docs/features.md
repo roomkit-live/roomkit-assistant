@@ -966,7 +966,9 @@ playback. Ask for the card again to restore it.
 When one MCP server provides both `play` with a `device_id` and a
 `get_devices` lookup without required arguments, the assistant can refresh
 the device list on a retry. If the target is unclear, specify which
-device to use. Showing the card alone leaves playback unchanged.
+device to use. A successful `play` on that server brings up the music card
+automatically. Playback status comes from the player. Asking to see the
+card again brings it to the center without issuing another playback command.
 
 On macOS the visible card checks running Spotify and Music players. macOS may
 ask for Automation access. When a player supplies a track, the buttons target
@@ -1179,7 +1181,7 @@ off, Lists still works by voice and in Chat.
 | --- | --- | --- |
 | Weather | Ask about a place and a time. Page through hourly and daily forecasts when the source provides them. | 3 min |
 | World clock | Compare clocks in up to four cities, convert a specific time or inspect a calendar date. | 3 min |
-| Answer | Keep a conversion, calculation or short translation in view. | 2 min |
+| Answer | Ask for a calculation, percentage or unit conversion. If the model answers aloud without a card, ask it to display the result. Short translations also work. | 2 min |
 | Search | Tap a headline for the summary and again to return. | 3 min |
 | Agenda and reminders | Tap an event or reminder for details. | Up to 3 min |
 | Home | Tap a device for details and any authorized light or switch controls. | Up to 90 s |
