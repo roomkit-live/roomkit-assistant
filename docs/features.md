@@ -1067,9 +1067,20 @@ standalone status queries are off. For example, ask “Set Desk lamp to 50%”
 or “Turn off all lights in the Office”. Individual devices need an exact
 name. Only an explicit group request can operate all lights in one room.
 
-Tap a lamp or switch on the full-screen card for On and Off. Brightness
-presets appear for dimmable lights. Voice and chat accept any whole
-percentage from 0 to 100. Hubitat can take a moment to report a change.
+Tap a device on the full-screen card to see its controls. Switches have
+On and Off. Dimmable lights have a brightness slider from 0 to 100%.
+Choose **Color** for eight swatches or **White** to adjust warm to cool
+light from 2,000 to 6,500 K. Each control appears only on compatible
+devices. Dragging previews the value and releasing sends one command.
+Switching between Color and White does not operate the lamp.
+
+Voice and chat also accept requests such as “Turn the desk lamp blue
+at 40%” or “Set the reading lamp to warm white at 2700 kelvin”. Color
+and white commands turn the light on. If no brightness is requested,
+the assistant leaves the brightness field unset. For group changes,
+every target must support the requested settings.
+
+Hubitat can take a moment to report a change.
 The assistant checks immediately and up to three more times, sending the
 command only once. **Not confirmed** means the latest report is inconclusive.
 Ask for a fresh reading if needed.

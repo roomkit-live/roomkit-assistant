@@ -197,6 +197,11 @@ reads without repeating the command. The host checks session access before
 dispatch and each read. Only one change can run at a
 time. A touch command is tied to the latest trusted reading, and only its
 originating view accepts the update. Model-generated cards have no targets.
+The [lighting controls](../src/roomkit_assistant/cards/home/controls.py)
+use the backend's structured lighting capabilities. Sliders preview
+changes locally and send one absolute value on release. Color actions use
+hue in degrees and saturation in percent. The Hubitat adapter converts
+hue to its native scale and verifies the active mode and observed values.
 
 [RecipeTools](../src/roomkit_assistant/recipe_tools.py) reserves the recipe
 slot for `manage_recipe`. Its local backend reads the [recipe card](../src/roomkit_assistant/cards/recipe/view.py)

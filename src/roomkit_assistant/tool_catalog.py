@@ -157,7 +157,7 @@ CATALOG: tuple[ToolEntry, ...] = (
         "control_home_device",
         "Smart home",
         "Control lights and switches",
-        "Allow voice, chat and touch controls. Verify each change",
+        "Power, brightness, color and white temperature by voice, chat and touch",
     ),
     ToolEntry("get_agenda", "Calendar and reminders", "Daily agenda", "Read events for a day"),
     ToolEntry(

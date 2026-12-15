@@ -64,6 +64,18 @@ class HomeService:
             fields["level"]["description"] = (
                 "Brightness for set_level only. For on or off, omit this field or use 0."
             )
+            if "hue" in fields and "kelvin" in fields:
+                fields["action"]["enum"].extend(["set_color", "set_white"])
+                fields["level"]["description"] = (
+                    "Brightness for set_level, 0 to 100. For color or white use 1 to 100 "
+                    "only if requested. Otherwise omit or use 0 to keep brightness."
+                )
+                fields["saturation"]["description"] = (
+                    "Saturation for set_color, 1 to 100. Use 100 for vivid colors."
+                )
+                fields["kelvin"]["description"] = (
+                    "For set_white only. Warm 2700 K, neutral 4000 K, cool 6000 K."
+                )
             fields["device"]["description"] = (
                 "Copy the label from the reading, even when the name sounds like a room."
             )
@@ -119,8 +131,8 @@ class HomeService:
                     arguments.get("all_lights") is True,
                 )
                 return (
-                    '{"error":"No command sent. Check the exact device label and its assigned '
-                    'room. Ask for clarification. Do not retry automatically."}',
+                    '{"error":"No command sent. Check the exact device label, assigned room '
+                    'and supported controls. Ask for clarification. Do not retry automatically."}',
                     None,
                 )
             return (

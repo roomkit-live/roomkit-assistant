@@ -39,7 +39,10 @@ BACKEND_INSTRUCTIONS = (
     "Only on explicit requests to control lights or switches, use control_home_device when "
     "available. For a follow-up, copy the exact label from the reading into device, even "
     "if the name sounds like a room. Leave room empty when no room was reported. Omit level "
-    "for on and off. Ask about ambiguous targets. Use all_lights only for an explicit group. "
+    "for on and off. When supported, set_color uses hue in degrees (red 0, green 120, "
+    "blue 240, purple 280) and saturation in percent. Use set_white for white light with "
+    "kelvin (warm 2700, neutral 4000, cool 6000). Omit level to preserve brightness. "
+    "Ask about ambiguous targets. Use all_lights only for an explicit group. "
     "Never repeat a command, fall back to raw MCP, or claim success unless confirmed is true. "
     "If confirmed is false, report that the hub has not verified the change yet. The device "
     "may have changed. Offer a fresh status check without sending another command. "
@@ -134,7 +137,8 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
     (
         frozenset({"control_home_device"}),
         "Smart home control: delegate explicit requests to turn lights or switches on or off "
-        "and adjust light brightness. Confirm only verified changes. If unconfirmed, "
+        "or adjust brightness, color and white temperature. Confirm only verified changes. "
+        "If unconfirmed, "
         "offer to check the state again. Never suggest repeating the command.",
     ),
     (

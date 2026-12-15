@@ -29,11 +29,18 @@ _METHODS = frozenset(
 def model_command(arguments: dict) -> dict:
     """Voice providers can populate every field even for a simple on/off command."""
     command = arguments.copy()
-    # On/off has no brightness argument. Keep levels for set_level, including zero.
-    if command.get("action") in ("on", "off"):
-        level = command.get("level")
-        if level == "" or (type(level) is int and 0 <= level <= 100):
-            command.pop("level")
+    action = command.get("action")
+    # Color and white accept optional brightness. Only zero is a placeholder there.
+    # On/off ignores brightness, while set_level always needs it, including zero.
+    for key, owner, upper in (
+        ("level", "set_level", 0 if action in ("set_color", "set_white") else 100),
+        ("hue", "set_color", 360),
+        ("saturation", "set_color", 100),
+        ("kelvin", "set_white", 6500),
+    ):
+        value = command.get(key)
+        if owner != action and (value == "" or (type(value) is int and 0 <= value <= upper)):
+            command.pop(key)
     if command.get("category") == "":
         command.pop("category")
     # Leave scope, unknown fields and invalid values for the shared validator.

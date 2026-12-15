@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import pytest
+from PySide6.QtCore import QPoint, Qt
 
 from roomkit_assistant import home_sources
 from roomkit_assistant.engine import Engine
@@ -203,11 +204,13 @@ async def test_touch_updates_the_row_once_and_rejects_old_targets(qtbot, hub):
         await engine._handle_tool_call(NAME, {"category": "light"})
         card = window.assistant_mode.home.carousel.cards["card:home"]
         card.rows[0].click()
-        assert card.buttons[3].isVisible() and card.buttons[3].text() == "50%"
-        card.buttons[3].click()
+        slider = card.lighting.brightness
+        assert slider.isVisible() and slider.value() == 80
+        middle = QPoint(round(sum(slider._ends()) / 2), slider.height() // 2)
+        qtbot.mouseClick(slider, Qt.LeftButton, pos=middle)
         tap = card.pending
-        assert tap and not card.buttons[3].isEnabled()
-        card.buttons[3].click()
+        assert tap and not slider.isEnabled()
+        qtbot.mouseClick(slider, Qt.LeftButton, pos=middle)
         await asyncio.sleep(0.05)
         assert card.pending is None and card.notice == "Confirmed"
         assert len(hub.calls) == 4 and hub.level == 50

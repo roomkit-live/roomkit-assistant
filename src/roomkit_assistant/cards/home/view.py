@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QWidget
 
+from roomkit_assistant.cards.home.controls import LightControls, segment
 from roomkit_assistant.cards.home.reading import HomeReading, HomeTap, HomeTarget
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.rows import RowPanel
@@ -25,21 +26,12 @@ class HomeButton(RowPanel):
         self.pending: HomeTap | None = None
         self.notice = ""
         self._notice_index: int | None = None
-        self.buttons = []
-        for label in ("Off", "On", "25%", "50%", "75%", "100%"):
-            button = QPushButton(label, self)
-            button.setCursor(Qt.PointingHandCursor)
-            button.clicked.connect(lambda _=False, value=label: self._send(value))
-            button.setStyleSheet(
-                "QPushButton { color: white; background: #20ffffff; font-weight: 600;"
-                " border: 1px solid #35ffffff; border-radius: 10px; padding: 0; }"
-                "QPushButton:hover, QPushButton:focus { background: #42ffffff;"
-                "border-color: #9aefdc; }"
-                "QPushButton:pressed { background: #49857e; }"
-                "QPushButton:disabled { color: #80ffffff; }"
-            )
-            button.hide()
-            self.buttons.append(button)
+        self.buttons = [segment(self, "Off"), segment(self, "On")]
+        self.buttons[0].clicked.connect(lambda: self._send("off"))
+        self.buttons[1].clicked.connect(lambda: self._send("on"))
+        self.lighting = LightControls(self)
+        self.lighting.requested.connect(self._send)
+        self.lighting.interacted.connect(self.interacted)
 
     def display(self, data: Rows) -> None:
         self.pending = None
@@ -56,23 +48,24 @@ class HomeButton(RowPanel):
             self.expanded = 0
             self.present(self.current)
 
+    def activate(self) -> None:
+        if self.pending is None:
+            super().activate()
+
     def _target(self) -> HomeTarget | None:
         if isinstance(self.data, HomeReading) and self.data.targets and self.expanded is not None:
             return self.data.targets[self.expanded]
         return None
 
-    def _send(self, label: str) -> None:
+    def _send(self, action: str, value: int | None = None) -> None:
         if self.pending or not self.isVisible() or not self.current or not self.isEnabled():
             return
         target = self._target()
         if not target or self.expanded is None or not isinstance(self.data, HomeReading):
             return
-        level = int(label[:-1]) if label.endswith("%") else None
-        if level is not None and not target.dimmable:
+        if not target.allows(action):
             return
-        self.pending = HomeTap(
-            self.data, self.expanded, "set_level" if level else label.lower(), level
-        )
+        self.pending = HomeTap(self.data, self.expanded, action, value)
         self._notice_index = self.expanded
         self.notice = "Checking…"
         self.interacted.emit()
@@ -102,38 +95,47 @@ class HomeButton(RowPanel):
 
     def _layout(self) -> None:
         super()._layout()
-        if not hasattr(self, "buttons"):
+        if not hasattr(self, "lighting"):
             return
         target = self._target()
-        count = 6 if target and target.dimmable else 2
         w, h = self.width(), self.height()
+        visible = bool(self.current and target)
+        controls = bool(target and target.adjustable)
         if target:
-            self.rows[0].resize(round(w * 0.93), round(h * 0.38))
+            self.rows[0].resize(
+                round(w * (0.6 if controls else 0.93)), round(h * (0.24 if controls else 0.38))
+            )
         for index, button in enumerate(self.buttons):
-            visible = bool(self.current and target and index < count)
             button.setVisible(visible)
-            if visible and target:
+            if visible and target and self.expanded is not None:
                 button.setAccessibleName(f"{target.label} · {button.text()}")
+                button.setChecked(self.data.items[self.expanded].value == button.text().lower())
                 button.setEnabled(self.pending is None)
-                width = w * 0.9 / count
+                width = w * (0.15 if controls else 0.45)
                 button.setGeometry(
-                    round(w * 0.05 + index * width) + 2,
-                    round(h * 0.675),
+                    round(w * (0.65 if controls else 0.05) + index * width) + 2,
+                    round(h * (0.29 if controls else 0.675)),
                     round(width) - 4,
-                    round(h * 0.235),
+                    round(h * (0.19 if controls else 0.235)),
                 )
+        self.lighting.setGeometry(
+            round(w * 0.055), round(h * 0.5), round(w * 0.89), round(h * 0.45)
+        )
+        self.lighting.bind(target if self.current else None, busy=self.pending is not None)
 
     def draw(self, c: Canvas) -> None:
-        if not self._target() or self.expanded is None:
+        target = self._target()
+        if target is None or self.expanded is None:
             super().draw(c)
             return
         item = self.data.items[self.expanded]
         c.rule(0.25)
-        c.icon("chevron-left", 0.072, 0.36, 1, self.color)
-        c.text(item.label, 0.115, 0.36, 0.83, 1.11, bold=True)
-        c.text(
-            "  ·  ".join(filter(None, (item.value, item.detail))), 0.115, 0.535, 0.83, 0.96, MUTED
-        )
+        compact = target.adjustable
+        c.icon("chevron-left", 0.072, 0.37, 1, self.color)
+        width = 0.51 if compact else 0.83
+        c.text(item.label, 0.115, 0.325 if compact else 0.36, width, 1.05, bold=True)
+        detail = "  ·  ".join(filter(None, (item.value, target.room)))
+        c.text(detail, 0.115, 0.432 if compact else 0.535, width, 0.86 if compact else 0.96, MUTED)
 
     def draw_row(self, c: Canvas, item: Row, y: float, index: int) -> None:
         self.label(c, item, 0.06, y, 0.64)

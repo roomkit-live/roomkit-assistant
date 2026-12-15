@@ -466,8 +466,24 @@ async def test_live_home_permissions(engine, live_server, selected, control):
         await engine._kit.close()
 
 
+@pytest.mark.parametrize(
+    "transcript,command,expected",
+    [
+        ("Est-ce que tu peux l’éteindre ? La lumière Salon.", {"action": "off"}, {}),
+        (
+            "Mets la lumière Salon en bleu.",
+            {"action": "set_color", "hue": 240},
+            {"on": True, "hue": 67, "saturation": 100},
+        ),
+        (
+            "Passe la lampe Salon en blanc chaud.",
+            {"action": "set_white", "kelvin": 2700},
+            {"on": True, "colorTemperature": 2700},
+        ),
+    ],
+)
 async def test_live_french_light_follow_up_with_filled_optional_fields(
-    engine, live_server, monkeypatch
+    engine, live_server, monkeypatch, transcript, command, expected
 ):
     """Replay the delegated follow-up, including a light with a room-like name."""
     pytest.importorskip("roomkit_tools.home_control")
@@ -475,6 +491,7 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
     from roomkit_assistant.home_control import CONTROL, GRANT, grant
     from roomkit_assistant.home_sources import LIVE_CONTEXT, PROVIDER, SERVER
 
+    method = "hubitat_light_set" if expected else "hubitat_turn_off"
     calls = []
     cards = []
     results = []
@@ -489,11 +506,11 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
             pass
 
         def get_tool_server(self, name):
-            return "Hubitat" if name in {LIVE_CONTEXT, "hubitat_turn_off"} else None
+            return "Hubitat" if name in {LIVE_CONTEXT, method} else None
 
         async def handle_tool_call(self, name, arguments):
             calls.append((name, arguments))
-            if name == "hubitat_turn_off":
+            if name == method:
                 return json.dumps({"result": "ok"})
             # The first observation after the command still reports the old value.
             changed = len(calls) >= 5
@@ -501,10 +518,23 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
                 "id": 713,
                 "displayName": "Salon",
                 "roomName": None,
-                "capabilities": ["Light", "Switch", "SwitchLevel"],
+                "capabilities": [
+                    "Light",
+                    "Switch",
+                    "SwitchLevel",
+                    "ColorControl",
+                    "ColorTemperature",
+                ],
                 "attributes": [
-                    {"name": "switch", "value": "off" if changed else "on"},
+                    {"name": "switch", "value": "off" if changed and not expected else "on"},
                     {"name": "level", "value": 92},
+                    {
+                        "name": "colorMode",
+                        "value": "CT" if changed and "kelvin" in command else "RGB",
+                    },
+                    {"name": "hue", "value": 67 if changed else 0},
+                    {"name": "saturation", "value": 100},
+                    {"name": "colorTemperature", "value": 2700 if changed else 4000, "unit": "°K"},
                 ],
             }
             return json.dumps({"result": json.dumps({"devices": [lamp]})})
@@ -569,28 +599,35 @@ async def test_live_french_light_follow_up_with_filled_optional_fields(
         )
         await until(lambda: len(results) == 1)
         assert cards[0].items[0].label == "Salon"
-        await delegate(
-            "change",
-            "Est-ce que tu peux l’éteindre ? La lumière Salon.",
-            CONTROL,
-            dict(
-                action="off", category="light", device="Salon", room="", level=0, all_lights=False
-            ),
+        backend = live_server.opened[0]["delegation"]["responses"]
+        tool = next(t for t in backend["tools"] if t.get("name") == CONTROL)
+        assert command["action"] in tool["parameters"]["properties"]["action"]["enum"]
+        args = dict(
+            category="light",
+            device="Salon",
+            room="",
+            level=0,
+            all_lights=False,
+            hue=0,
+            saturation=100,
+            kelvin=2000,
         )
+        await delegate("change", transcript, CONTROL, {**args, **command})
         await until(lambda: len(results) == 2)
         assert results[-1].status == "completed"
         assert [name for name, _ in calls] == [
             LIVE_CONTEXT,
             LIVE_CONTEXT,
-            "hubitat_turn_off",
+            method,
             LIVE_CONTEXT,
             LIVE_CONTEXT,
         ]
         assert calls[1] == calls[3] == calls[4]
         assert len(cards) == 2
         assert calls[1][1]["query"] == "Salon" and "room" not in calls[1][1]
-        assert calls[2][1] == {"deviceId": 713}
-        assert cards[-1].confirmed and cards[-1].items[0].value == "off"
+        assert calls[2][1] == {"deviceId": 713, **expected}
+        assert cards[-1].confirmed
+        assert cards[-1].items[0].value == ("on" if expected else "off")
     finally:
         await engine._cleanup()
         await engine._kit.close()
