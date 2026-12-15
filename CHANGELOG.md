@@ -61,6 +61,11 @@ Each released section is the source for that version's GitHub release notes.
   about new devices and deliver one-time, interval or cron reminders to
   individual conversations. Neither source starts a voice session.
 
+### Changed
+- Voice sessions no longer send the model an automatic prompt when the microphone
+  picks up sound followed by silence. Automatic hang-up and provider disconnect
+  handling are unchanged.
+
 ### Fixed
 - **ACP agents** offers an update when a Codex or Claude Code npm adapter
   is older than the version tested with RoomKit. The updated Codex adapter

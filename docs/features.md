@@ -1250,11 +1250,11 @@ generation. Changing conversations, opening Settings, starting Live or closing t
 releases that text session and its embedded apps.
 The Live header contains only history and information actions. Startup progress appears
 within the conversation area, with a Cancel button. Other features include dark/light
-themes, synthesized start/stop sounds and a watchdog that nudges a model that left the
-user's speech unanswered. Settings is a resizable workspace with grouped navigation. General contains appearance
-and shortcuts; Conversation groups voice setup and personality; Audio & voice groups
-devices, processing and speaker recognition. Providers & keys is the single editor for
-provider credentials, shared by conversation and dictation. The footer explains that
+themes and synthesized start/stop sounds. Settings is a resizable workspace with grouped
+navigation. General contains appearance and shortcuts. Conversation groups voice setup
+and personality. Audio & voice groups devices, processing and speaker recognition.
+Providers & keys is the single editor for provider credentials, shared by conversation
+and dictation. The footer explains that
 Done, Escape and closing the window save pending edits. Light/dark theme changes apply
 and persist immediately across existing widgets and chat messages. Popup menus share
 the Settings palette, rounded corners and violet selection, including the image menu,

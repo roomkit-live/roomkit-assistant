@@ -2,8 +2,8 @@
 hooks and sources through a ``SessionKit`` and takes them off at its end.
 
 A second session in the same process (stop then start, text and voice in
-turn, another conversation, the watchdog's reconnect) must find the kit
-holding nothing of the first: no channel id taken, no hook firing twice.
+turn, another conversation) must find the kit free of the previous
+session's channels and hooks.
 These run real roomkit kits.
 """
 

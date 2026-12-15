@@ -216,9 +216,7 @@ async def test_an_earlier_sessions_end_is_not_this_ones(engine):
 
 
 async def test_the_next_realtime_session_runs_on_the_same_kit_and_ends_once(engine, monkeypatch):
-    """The watchdog's reconnect, another conversation: the voice channel is
-    the new session's, on the app's kit, and the kit's one handler ends it
-    once — the first session's end is not counted again."""
+    """The shared kit handles each voice session's end exactly once."""
     await _realtime(engine, monkeypatch)
     kit = engine._kit
     try:

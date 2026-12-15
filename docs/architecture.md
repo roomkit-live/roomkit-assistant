@@ -34,14 +34,12 @@ graph TB
 
     subgraph Core["Engine — same thread, asyncio via qasync"]
         E[Engine<br/>engine.py shell + 4 mixins]
-        WD[SessionWatchdog]
         STTE[STTEngine<br/>dictation]
         WW[WakeWordController<br/>wakeword/]
         MCP[MCPManager]
         SKM[skill_manager]
         MM[model_manager]
         MEM[memory<br/>SQLite store]
-        E --- WD
     end
 
     subgraph roomkit["roomkit framework"]
@@ -93,7 +91,6 @@ graph TB
 | **Tools** | `toolset.py`, `builtin_tools.py`, `cli_tools.py`, `cli_exec.py`, `cli_help.py` | Tool grouping by source, channel options, built-ins, CLI tools seeded from `--help` |
 | **Hooks** | `hooks.py` | roomkit hook registration: transcriptions, audio levels, per-utterance speaker (VC), primary-speaker gating (VC), turn and voice errors |
 | **VC agent** | `vc_agent.py`, `agent_hooks.py`, `widgets/settings/vc_agent_fields.py` | The Voice Channel agent's speak policy, thinker and background work, built from the Agent tab; their chat lines and the running-task count |
-| **Watchdog** | `watchdog.py` | Detects unanswered speech (8 s, 90 s when tools are pending) and nudges the model |
 | **Session standby** | `session_standby.py` | While the wake word is on, connects the next session's MCP servers ahead and loads the libraries it needs |
 | **Session ending** | `session_ending.py` | Idle hang-up waits for speech, tool calls and work owned by the voice session. Written tasks in Activity run independently. |
 | **Written tasks** | `voice_tasks.py`, `conversation_tasks.py`, `task_progress.py` | Personal voice requests, manual tasks and automations run on the app's kit. Activity and progress updates use the same task ID across sessions. |

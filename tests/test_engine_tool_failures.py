@@ -3,6 +3,7 @@ reads any returned body as a success, whatever its keys say."""
 
 import asyncio
 import json
+from unittest.mock import Mock
 
 import pytest
 from roomkit import ToolFailedError, ToolRefusedError
@@ -44,7 +45,6 @@ async def test_a_failed_mcp_app_tool_raises_and_still_reaches_its_widget(engine)
     assert shown[0].status == "failed"
     assert json.loads(shown[0].text) == {"error": "Tool call timed out after 60s"}
     assert calls[0].resource_uri == "ui://srv/main"
-    assert engine._pending_tool_calls == 0
 
 
 async def test_ordinary_tools_report_the_actual_result(engine):
@@ -81,7 +81,10 @@ async def test_same_tool_can_finish_out_of_order(engine, monkeypatch):
     assert [json.loads(r.text)["number"] for r in results] == [2, 1]
 
 
-async def test_cancelled_tool_reports_stopped_and_still_propagates_cancellation(engine):
+async def test_cancelled_mcp_tool_reports_stopped_and_cleans_up(engine, monkeypatch):
+    cleanup = Mock()
+    monkeypatch.setattr("roomkit_assistant.engine_tools.cleanup_stale_fds", cleanup)
+
     class WaitingMCP:
         def get_app_tool_info(self, _name):
             return None
@@ -99,7 +102,7 @@ async def test_cancelled_tool_reports_stopped_and_still_propagates_cancellation(
         await task
     assert len(results) == 1
     assert results[0].status == "cancelled"
-    assert engine._pending_tool_calls == 0
+    cleanup.assert_called_once_with(timers_only=True)
 
 
 async def test_unknown_tool_is_never_shown_as_successful(engine):
@@ -137,4 +140,3 @@ async def test_a_desktop_tool_that_fails_raises_and_shows_failed(
         await engine._handle_tool_call("clipboard_paste", {"text": ""})
 
     assert shown[0].status == "failed"
-    assert engine._pending_tool_calls == 0

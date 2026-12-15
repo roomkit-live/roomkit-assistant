@@ -236,7 +236,6 @@ async def test_a_drawing_is_shown_in_the_chat_and_the_model_told(qapp):
     assert seen.url.startswith("data:image/")
     # The chat's tool row shows the text, never the image's bytes.
     assert json.loads(finished[0].text) == told
-    assert engine._pending_tool_calls == 0
 
 
 async def test_a_priced_drawing_counts_in_the_session_cost(qapp):

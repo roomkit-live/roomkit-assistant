@@ -95,7 +95,6 @@ class RealtimeMixin:
     _kit: Any
     _channel: Any
     _session: Any
-    _pending_tool_calls: int
 
     async def _start_realtime(self, settings: dict) -> None:
         from roomkit_assistant.settings import take_model_notices
@@ -179,12 +178,6 @@ class RealtimeMixin:
 
             self._spk_rms_queue.clear()  # type: ignore[attr-defined]
             self._spk_timer.start()  # type: ignore[attr-defined]
-            self._pending_tool_calls = 0  # type: ignore[attr-defined]
-            # A full-duplex provider can choose to listen in silence. A mic-level
-            # timeout injected repeated "I’m listening" responses into real calls.
-            if not full_duplex:
-                self._watchdog.start()  # type: ignore[attr-defined]
-
             self._enter_active()  # type: ignore[attr-defined]
 
             self._emit_session_info(  # type: ignore[attr-defined]

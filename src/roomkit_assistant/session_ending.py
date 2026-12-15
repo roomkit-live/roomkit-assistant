@@ -8,9 +8,6 @@ and back to listening for the wake phrase.
 
 A session the user started (the button, a shortcut) is theirs to end: no silence
 ends it.  Either kind still ends when the assistant is asked to hang up.
-
-Distinct from :mod:`roomkit_assistant.watchdog`, which looks for *unanswered speech*
-(the user talked, the model didn't react) and nudges the provider.
 """
 
 from __future__ import annotations

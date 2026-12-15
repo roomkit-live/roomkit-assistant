@@ -69,7 +69,6 @@ from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_catalog import group_of as tool_group_of
 from roomkit_assistant.toolset import ToolSet, reachable_mcp_tools, tool_summaries
 from roomkit_assistant.voice_tasks import VOICE_TASK_TOOL, VoiceTaskTool
-from roomkit_assistant.watchdog import SessionWatchdog
 from roomkit_assistant.weather_tools import WeatherTools
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
 
@@ -313,14 +312,12 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # session cleanup.
         self._owned_tasks: set[asyncio.Task[Any]] = set()
 
-        self._pending_tool_calls: int = 0
         # Each call's intent by call id, from BEFORE_TOOL_USE until its
         # handler shows the call (register_tool_intents).
         self._tool_intents: dict[str, str] = {}
         # Background tasks the Voice Channel agent started and that have not
         # ended (agent_hooks): the idle hang-up waits for them.
         self._background_tasks: int = 0
-        self._watchdog = SessionWatchdog(self)
 
         # Shared microphone, when one is available: the session subscribes to
         # it instead of taking the device, so speech captured before the
@@ -1267,13 +1264,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
     async def _cleanup(self) -> None:
         """Tear the session down, in the order the fixes below depend on."""
-        self._watchdog.stop()
         self._skill_approvals.cancel_all()  # closes a question still open
         self._spk_timer.stop()
         self._spk_rms_queue.clear()
         await self._cancel_cleanup_monitor()
         await self._cancel_owned_tasks()
-        self._pending_tool_calls = 0
         self._background_tasks = 0
         await self._end_voice_session()
         gc.unfreeze()  # the audio is over: see spare_audio_from_gc

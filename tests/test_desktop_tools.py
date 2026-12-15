@@ -68,7 +68,6 @@ async def test_a_capture_reaches_the_model_with_its_image(engine, monkeypatch):
     assert isinstance(image, AIImagePart)
     assert shown[0].status == "completed"
     assert shown[0].text == text.text
-    assert engine._pending_tool_calls == 0
 
 
 class _Photo:

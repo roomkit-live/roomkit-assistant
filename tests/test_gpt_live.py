@@ -204,7 +204,11 @@ def test_the_builds_bundle_tiktokens_encoding_plugin():
 
 
 @pytest.mark.parametrize("full_duplex", [False, True])
-async def test_watchdog_respects_the_live_providers_turn_taking(qapp, monkeypatch, full_duplex):
+async def test_mic_activity_cannot_inject_a_turn(qapp, monkeypatch, full_duplex):
+    import asyncio
+    import time
+
+    from PySide6.QtCore import QTimer
     from roomkit.voice.realtime import MockRealtimeProvider
 
     from roomkit_assistant.engine import Engine
@@ -227,6 +231,17 @@ async def test_watchdog_respects_the_live_providers_turn_taking(qapp, monkeypatc
             {"provider": "openai_live", "aec_mode": "none", "conversation_memory": False}
         )
         assert engine.state == EngineState.ACTIVE
-        assert engine._watchdog._timer.isActive() is (not full_duplex)
+        engine.mic_audio_level.emit(0.8)
+        # Simulate a long wait with the session still active. Fire the engine's
+        # periodic timers without holding up the test or advancing asyncio.
+        later = time.monotonic() + 22
+        with monkeypatch.context() as clock:
+            clock.setattr(time, "monotonic", lambda: later)
+            for timer in engine.findChildren(QTimer):
+                if timer.isActive() and not timer.isSingleShot():
+                    timer.timeout.emit()
+        await asyncio.sleep(0)
+        assert media.provider.injected_texts == []
+        assert engine.state == EngineState.ACTIVE
     finally:
         await engine.shutdown()

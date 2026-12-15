@@ -98,7 +98,7 @@ def _output_text(output: list[Any]) -> str:
 class ToolMixin:
     """Tool / attitude / desktop handlers for ``Engine``.
 
-    All state (``_mcp``, ``_watchdog``, ``_images``, ``_attitude``,
+    All state (``_mcp``, ``_images``, ``_attitude``,
     ``_ai_channel``) lives on the concrete ``Engine`` class.  The type
     annotations below are declared on the mixin so mypy can resolve
     ``self._images`` etc. from within mixin methods without
@@ -108,8 +108,6 @@ class ToolMixin:
     # Type declarations (attributes are assigned on the concrete Engine)
     _mcp: MCPManager | None
     _cli: CliToolManager | None
-    _watchdog: Any
-    _pending_tool_calls: int
     _images: Any
     _attitude: str
     _attitude_name: str
@@ -121,7 +119,7 @@ class ToolMixin:
     _session_settings: dict
     _desktop_context: desktop_context.DesktopContext | None
     _network: dict[str, Any]
-    _phone: Any
+    _phone: phone_tools.PhoneTools | None
     _kit: Any
     _acp: ACPAgents | None
     _task_progress: TaskProgress
@@ -428,17 +426,8 @@ class ToolMixin:
         if builtin_result is not None:
             return builtin_result
 
-        # CLI tools before MCP. Both can take seconds, so both bracket the
-        # watchdog — but CLI needs no cleanup_stale_fds, which exists for
-        # anyio timers that only the MCP path leaks.
-        if self._cli is not None and self._cli.has_tool(name):  # type: ignore[attr-defined]
-            self._pending_tool_calls += 1  # type: ignore[attr-defined]
-            self._watchdog.tool_call_started()  # type: ignore[attr-defined]
-            try:
-                return await self._cli.handle_tool_call(name, arguments)  # type: ignore[attr-defined]
-            finally:
-                self._pending_tool_calls -= 1  # type: ignore[attr-defined]
-                self._watchdog.tool_call_ended()  # type: ignore[attr-defined]
+        if self._cli is not None and self._cli.has_tool(name):
+            return await self._cli.handle_tool_call(name, arguments)
 
         if self._mcp is None:  # type: ignore[attr-defined]
             # roomkit reads this envelope as "not served here", not a result.
@@ -606,12 +595,12 @@ class ToolMixin:
         if name == "manage_recipe":
             if self._recipe is None or not self._private_session_tool(name):
                 return '{"error":"Recipe unavailable in this conversation"}'
-            return await self._call_roomkit_tool(self._recipe.call, name, arguments)
+            return await self._recipe.call(name, arguments)
 
         if name == "manage_checklist":
             if self._checklist is None or not self._private_session_tool(name):
                 return '{"error":"Checklist unavailable in this conversation"}'
-            return await self._call_roomkit_tool(self._checklist.call, name, arguments)
+            return await self._checklist.call(name, arguments)
 
         if name in CLOCK_NAMES and self._clocks is not None:
             clocks = self._clocks
@@ -629,26 +618,23 @@ class ToolMixin:
             if service is None or not self._private_session_tool(name):
                 return '{"error":"Source unavailable in this conversation"}'
 
-            async def read(tool: str, args: dict) -> str:
-                text, card = await service.call(tool, args)
-                current = self._home if tool in HOME_TOOLS else self._agenda.get(tool)
-                if current is not service or not self._private_session_tool(tool):
-                    return '{"error":"Private source access ended"}'
-                if card is not None and self._cards_allowed():
-                    self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
-                return text
-
-            return await self._call_roomkit_tool(read, name, arguments)
+            text, snapshot = await service.call(name, arguments)
+            current = self._home if name in HOME_TOOLS else self._agenda.get(name)
+            if current is not service or not self._private_session_tool(name):
+                return '{"error":"Private source access ended"}'
+            if snapshot is not None and self._cards_allowed():
+                self._safe_emit(self.card_requested, snapshot)  # type: ignore[attr-defined]
+            return text
 
         if name == "get_route":
             if self._routes is None or not self._private_session_tool(name):
                 return '{"error":"Routes unavailable in this conversation"}'
-            return await self._call_roomkit_tool(self._routes.call, name, arguments)
+            return await self._routes.call(name, arguments)
 
         if name == "get_weather":
             if self._weather is None or not self._private_session_tool(name):
                 return '{"error":"Weather unavailable in this conversation"}'
-            return await self._call_roomkit_tool(self._weather.call, name, arguments)
+            return await self._weather.call(name, arguments)
 
         if name == "show_card":
             if not self._cards_allowed():
@@ -702,19 +688,19 @@ class ToolMixin:
         if name in timer_tools.NATIVE or name in timer_tools.ACTIONS:
             if not timer_tools.enabled(name, self._disabled_tools):
                 return '{"error": "Unknown tool"}'
-            return await self._call_roomkit_tool(self.timers.call, name, arguments)
+            return await self.timers.call(name, arguments)
         if serves(name):
             return await self._call_desktop_tool(name, arguments)
         if name in phone_tools.PHONE_TOOLS:
             if self._phone is None:
                 return '{"error": "Phone unavailable"}'
-            return await self._call_roomkit_tool(self._phone.call, name, arguments)
+            return await self._phone.call(name, arguments)
         if name in network_tools.NETWORK_TOOL_NAMES:
             return await self._call_network_tool(name, arguments)
         if self._files is not None and self._files.serves(name):
-            return await self._call_roomkit_tool(self._files.call, name, arguments)
+            return await self._files.call(name, arguments)
         if self._web is not None and self._web.serves(name):
-            return await self._call_roomkit_tool(self._call_web_tool, name, arguments)
+            return await self._call_web_tool(name, arguments)
         if name == "end_conversation":
             return await self._hang_up()
         if name == "set_attitude":
@@ -766,7 +752,7 @@ class ToolMixin:
 
         if not allowed():
             return '{"error": "Unknown tool"}'
-        result = await self._call_roomkit_tool(adapter.handler, name, arguments)
+        result: ToolOutput = await adapter.handler(name, arguments)
         # The adapter also supplies a structured inventory for host UIs. We only
         # need its model-facing text, never the extra device IDs on tool events.
         if call := current_tool_call():
@@ -802,8 +788,6 @@ class ToolMixin:
     async def _generate_image(self, arguments: dict[str, Any]) -> list[Any]:
         """Draw, show the image in the chat, and give the model what it drew:
         the text of it and a copy to look at (``drawing_result``).
-
-        A drawing takes seconds, so it brackets the watchdog as a CLI tool does.
         """
         from roomkit import ToolRefusedError
 
@@ -812,18 +796,12 @@ class ToolMixin:
         studio = self._images
         if studio is None:
             raise ToolRefusedError("Image generation is off in this session.")
-        self._pending_tool_calls += 1
-        self._watchdog.tool_call_started()
-        try:
-            drawing = await studio.draw(
-                str(arguments.get("prompt") or ""),
-                size=str(arguments.get("size") or "") or None,
-                edit=bool(arguments.get("edit")),
-                image_id=str(arguments.get("image_id") or "") or None,
-            )
-        finally:
-            self._pending_tool_calls -= 1
-            self._watchdog.tool_call_ended()
+        drawing = await studio.draw(
+            str(arguments.get("prompt") or ""),
+            size=str(arguments.get("size") or "") or None,
+            edit=bool(arguments.get("edit")),
+            image_id=str(arguments.get("image_id") or "") or None,
+        )
         self._add_image_cost(drawing.usage, studio.pricing())  # type: ignore[attr-defined]
         try:
             self.images_shown.emit(drawing.images)  # type: ignore[attr-defined]
@@ -855,13 +833,9 @@ class ToolMixin:
         arguments: dict[str, Any],
     ) -> str:
         """Run an MCP tool for the model; a failure raises ``ToolFailedError``."""
-        self._pending_tool_calls += 1
-        self._watchdog.tool_call_started()
         try:
             return await mcp.handle_tool_call(name, arguments)
         finally:
-            self._pending_tool_calls -= 1
-            self._watchdog.tool_call_ended()
             # MCP/anyio can leak orphaned timer callbacks under qasync when a
             # tool call fails or the server crashes.  Run a lightweight cleanup
             # after every MCP call to prevent 100% CPU spin loops.
@@ -960,14 +934,12 @@ class ToolMixin:
         chat, where the user sees what the model looks at; a screen capture is
         not, the user has the screen before them.
 
-        A capture or a paste can take seconds (GNOME asks the user first), so
-        it brackets the watchdog as a CLI tool does. A refusal or failure
-        raises ``ToolRefusedError`` / ``ToolFailedError``: Gemini reads any
-        returned body as a success.
+        Raise ``ToolRefusedError`` or ``ToolFailedError`` on failure. Gemini
+        treats any returned body as a success.
         """
         from roomkit_assistant.desktop_tools import call_desktop_tool
 
-        output = await self._call_roomkit_tool(call_desktop_tool, name, arguments)
+        output = await call_desktop_tool(name, arguments)
         if name == "camera_capture" and isinstance(output, list):
             self._show_photos(output)
         return output
@@ -1018,24 +990,6 @@ class ToolMixin:
             self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
         return output
 
-    async def _call_roomkit_tool(
-        self, call: Any, name: str, arguments: dict[str, Any]
-    ) -> ToolOutput:
-        """Run a roomkit-tools tool (desktop, files, web) through *call*.
-
-        A capture, a paste (GNOME asks the user first), a search or a long PDF
-        can take seconds, so it brackets the watchdog as a CLI tool does. A
-        refusal or failure raises ``ToolRefusedError`` / ``ToolFailedError``.
-        """
-        self._pending_tool_calls += 1
-        self._watchdog.tool_call_started()
-        try:
-            output: ToolOutput = await call(name, arguments)
-            return output
-        finally:
-            self._pending_tool_calls -= 1
-            self._watchdog.tool_call_ended()
-
     async def handle_app_tool_call(
         self,
         origin_server: str,
@@ -1050,13 +1004,9 @@ class ToolMixin:
         if self._mcp is None:
             return json.dumps({"error": "MCP not connected"})
         try:
-            self._pending_tool_calls += 1
-            self._watchdog.tool_call_started()
             try:
                 return await self._mcp.handle_app_tool_call(origin_server, tool_name, arguments)
             finally:
-                self._pending_tool_calls -= 1
-                self._watchdog.tool_call_ended()
                 cleanup_stale_fds(timers_only=True)
         except Exception as exc:
             logger.exception("MCP App tool call %r failed", tool_name)

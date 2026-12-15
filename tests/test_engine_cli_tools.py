@@ -58,19 +58,6 @@ async def test_handle_tool_call_still_prefers_builtins(engine):
     assert "time" in out
 
 
-async def test_handle_tool_call_brackets_the_watchdog_around_a_cli_call(engine):
-    # Without this, a slow CLI call looks like a stalled session.
-    await engine._setup_tools({"cli_tools": json.dumps([DECL])})
-    seen = []
-    engine._watchdog.tool_call_started = lambda: seen.append("start")
-    engine._watchdog.tool_call_ended = lambda: seen.append("end")
-
-    await engine._handle_tool_call("echoer", {"args": ["hi"]})
-
-    assert seen == ["start", "end"]
-    assert engine._pending_tool_calls == 0
-
-
 async def test_unknown_tool_is_still_reported_when_cli_tools_exist(engine):
     await engine._setup_tools({"cli_tools": json.dumps([DECL])})
 

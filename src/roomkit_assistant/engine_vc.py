@@ -115,7 +115,6 @@ class VoiceChannelMixin:
     _usage_cost: float
     _usage_in: int
     _usage_out: int
-    _pending_tool_calls: int
     _capture_source: Any
     _capture_since: Any
     _vc_agent: Any
@@ -269,8 +268,6 @@ class VoiceChannelMixin:
 
             self._spk_rms_queue.clear()  # type: ignore[attr-defined]
             self._spk_timer.start()  # type: ignore[attr-defined]
-            self._pending_tool_calls = 0  # type: ignore[attr-defined]
-            self._watchdog.start()  # type: ignore[attr-defined]
 
             self._enter_active()  # type: ignore[attr-defined]
 
