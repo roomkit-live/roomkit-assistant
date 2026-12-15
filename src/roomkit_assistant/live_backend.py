@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
+from roomkit_assistant.cards.timer.tools import RESULT_GUIDANCE as TIMER_RESULT_GUIDANCE
+
 if TYPE_CHECKING:
     from roomkit.providers.openai import LiveDelegationPolicy
 
@@ -95,6 +97,14 @@ BACKEND_INSTRUCTIONS = (
     "Return the verified result in concise, conversational plain text — no Markdown, no raw "
     "JSON — and never claim an action completed without a tool result confirming it."
 )
+
+_TIMER_ACTIONS = {
+    "timer_start": "start",
+    "timer_list": "list and check time left",
+    "timer_pause": "pause",
+    "timer_resume": "resume",
+    "timer_cancel": "cancel",
+}
 
 # What the built-ins do, for a model that cannot call them: a line is there
 # when the session has one of its tools.
@@ -189,10 +199,6 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "web results, world time and conversions.",
     ),
     (
-        frozenset({"timer_start", "timer_list", "timer_cancel", "timer_pause", "timer_resume"}),
-        "Timers: start, list, pause, resume or cancel a timer.",
-    ),
-    (
         frozenset({"app_list", "app_open"}),
         "Applications: list them, open one or a web page.",
     ),
@@ -234,6 +240,8 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "Read a web page at a known URL.",
     ),
 )
+
+_DESCRIBED = frozenset(_TIMER_ACTIONS).union(*(served for served, _ in _BUILTIN_LINES))
 
 # "Is done" sometimes ended the call when the speaker acknowledged a change
 # and immediately asked for another adjustment.
@@ -307,13 +315,19 @@ def describe_tools(tools: ToolSet) -> list[str]:
     a line per CLI tool, a line per MCP server."""
     names = {t["name"] for t in tools.builtin}
     lines = [line for served, line in _BUILTIN_LINES if served & names]
+    actions = [action for name, action in _TIMER_ACTIONS.items() if name in names]
+    if actions:
+        lines.append(
+            f"Timers ({', '.join(actions)}): delegate every timer request before speaking, "
+            "including short follow-ups about the same timer. Pass the action and any duration "
+            f"or label. {TIMER_RESULT_GUIDANCE}"
+        )
     if {"manage_recipe", "show_card"} <= names:
         lines.append(
             "Recipe cards: the backend can create, display and reopen a recipe on screen. "
             "A recipe suggestion automatically displays the card."
         )
-    described = frozenset().union(*(served for served, _ in _BUILTIN_LINES))
-    others = [t for t in tools.builtin if t["name"] not in described]
+    others = [t for t in tools.builtin if t["name"] not in _DESCRIBED]
     lines += [_tool_line(t) for t in (*others, *tools.cli)]
 
     servers: dict[str, list[str]] = {}

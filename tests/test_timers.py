@@ -11,7 +11,7 @@ from roomkit.tools.context import ToolCallContext, tool_turn_context
 from roomkit_assistant.cards.timer import service, tools
 from roomkit_assistant.cards.timer.model import clock
 from roomkit_assistant.cards.timer.service import TimerService
-from roomkit_assistant.toolset import SESSION_TOOLS
+from roomkit_assistant.toolset import SESSION_TOOLS, ToolSet
 
 
 @pytest.fixture
@@ -28,6 +28,22 @@ def alarm(key, seconds=120):
 def test_countdown_format_and_task_exclusion():
     assert [clock(n) for n in (0, 59, 3600, 86400)] == ["00:00", "00:59", "1:00:00", "24:00:00"]
     assert tools.NATIVE | tools.ACTIONS <= SESSION_TOOLS
+
+
+async def test_gemini_live_and_voice_channel_share_timer_controls():
+    from roomkit.providers.gemini.realtime_config import build_live_config
+
+    toolset = ToolSet(builtin=tools.TOOLS, cli=[], mcp=[])
+    gemini = build_live_config("gemini-3.8-live", tools=toolset.all)
+    voice = await toolset.turn_config()(None, None)
+    controls = {tool.name: tool.description for tool in voice.tools}
+    assert controls.keys() == tools.ACTIONS
+    assert controls == {
+        tool.name: tool.description
+        for group in gemini.tools
+        for tool in group.function_declarations
+    }
+    assert all(tools.RESULT_GUIDANCE in description for description in controls.values())
 
 
 async def test_structured_timer_bridge_works_outside_an_agent_turn(monkeypatch):

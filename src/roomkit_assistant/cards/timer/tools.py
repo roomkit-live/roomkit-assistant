@@ -8,11 +8,15 @@ from roomkit_assistant import desktop_tools
 
 NATIVE = frozenset({"timer_start", "timer_list", "timer_cancel"})
 ACTIONS = frozenset({"timer_pause", "timer_resume"})
+RESULT_GUIDANCE = "Confirm only after the tool succeeds. Include the remaining time if returned."
 TOOLS = [
     {
         "type": "function",
         "name": name,
-        "description": description + " Use timer_list for IDs. Omit id only for a single timer.",
+        "description": (
+            f"{description} Omit id for a single timer. For several, use timer_list to "
+            f"identify the requested timer. {RESULT_GUIDANCE}"
+        ),
         "parameters": {
             "type": "object",
             "properties": {"id": {"type": "integer"}},
@@ -20,8 +24,8 @@ TOOLS = [
         },
     }
     for name, description in (
-        ("timer_pause", "Pause a running timer and keep its remaining time."),
-        ("timer_resume", "Resume a paused timer for its remaining time."),
+        ("timer_pause", "Pause a running timer without resetting it."),
+        ("timer_resume", "Resume a paused timer from where it stopped."),
     )
 ]
 

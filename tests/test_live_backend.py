@@ -55,8 +55,6 @@ def test_tools_are_described_by_what_they_serve_and_by_server():
 def test_every_builtin_has_its_words():
     """A built-in added without a line would show its name and the start of a
     description written for a model that can call it."""
-    described = frozenset().union(*(served for served, _ in live_backend._BUILTIN_LINES))
-
     names = {
         t["name"] for t in (*BUILTIN_TOOLS, RECALL_TOOL, GENERATE_IMAGE_TOOL, DESKTOP_CONTEXT_TOOL)
     }
@@ -76,7 +74,7 @@ def test_every_builtin_has_its_words():
         *WEB_TOOL_NAMES,
         *NETWORK_TOOL_NAMES,
     }
-    assert names | app_tools == described
+    assert names | app_tools == live_backend._DESCRIBED
 
 
 def test_only_the_tools_the_session_has_are_described():
@@ -338,6 +336,73 @@ async def _delegate(live_server, turn, transcript, name, arguments):
             }
         )
     )
+
+
+def test_live_describes_only_available_timer_actions():
+    def instructions(*names):
+        tools = ToolSet(builtin=[_tool(name) for name in names], cli=[], mcp=[])
+        return live_backend.delegation_policy(describe_tools(tools)).render()
+
+    assert "Timers" not in instructions("show_card")
+    assert "Timers (list and check time left)" in instructions("timer_list")
+    assert "Timers (start, cancel)" in instructions("timer_start", "timer_cancel")
+
+
+async def test_live_timer_follow_ups_keep_the_same_countdown(engine, live_server, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from roomkit_assistant import desktop_tools
+    from roomkit_assistant.cards.timer import service, tools
+
+    monkeypatch.setattr(desktop_tools, "serves", lambda name: name in tools.NATIVE)
+    monkeypatch.setattr(service, "time", lambda: 100.0)
+    native = AsyncMock(
+        side_effect=[
+            ("started", {"runs_in": "host", "id": 1, "seconds": 600, "label": "pâtes"}),
+            ("cancelled", {"cancelled": {"remaining_seconds": 556}}),
+            ("started", {"runs_in": "host", "id": 2, "seconds": 556, "label": "pâtes"}),
+        ]
+    )
+    monkeypatch.setattr(tools, "native", native)
+    toolset = _toolset()
+    toolset.builtin.extend(_tool(name) for name in sorted(tools.NATIVE))
+    updates = []
+    engine.timers.updated.connect(updates.append)
+    try:
+        await _open(engine, live_server, tools=toolset)
+        engine._set_state(EngineState.ACTIVE)
+        session = live_server.opened[0]
+        told = session["instructions"]
+        assert "delegate every timer request before speaking" in told
+        assert "short follow-ups" in told
+        assert tools.RESULT_GUIDANCE in told
+        backend = session["delegation"]["responses"]
+        names = {t.get("name") for t in backend["tools"]}
+        assert names >= tools.NATIVE | tools.ACTIONS
+        for tool in backend["tools"]:
+            if tool.get("name") in tools.ACTIONS:
+                assert tools.RESULT_GUIDANCE in tool["description"]
+
+        await _delegate(
+            live_server,
+            "start",
+            "Mets-moi un minuteur de dix minutes pour les pâtes.",
+            "timer_start",
+            {"seconds": 600, "label": "pâtes"},
+        )
+        await until(lambda: len(updates) == 1)
+        await _delegate(live_server, "pause", "Tu peux mettre en pause ?", "timer_pause", {})
+        await until(lambda: len(updates) == 2)
+        await _delegate(live_server, "resume", "Tu peux le relancer ?", "timer_resume", {})
+        await until(lambda: len(updates) == 3)
+        assert [(t.id, t.paused, t.remaining(100)) for t in updates] == [
+            (1, False, 600),
+            (1, True, 556),
+            (1, False, 556),
+        ]
+        assert native.await_args.args == ("timer_start", {"seconds": 556, "label": "pâtes"})
+    finally:
+        await engine.shutdown()
 
 
 def test_live_only_offers_search_follow_ups_with_a_search_provider():
