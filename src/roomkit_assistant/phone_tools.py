@@ -146,19 +146,25 @@ class PhoneTools:
     """Bind the tools to the original engine session, including asynchronous reports."""
 
     def __init__(self, engine: Any, settings: dict, off: frozenset[str]) -> None:
-        from roomkit_tools import (
-            TelephonyBlindTransfer,
-            TelephonyBlindTransferTool,
-            TelephonyCall,
-            TelephonyCallTool,
-            TelephonyGetCallStatus,
-            TelephonyGetCallStatusTool,
-            TelephonyHangup,
-            TelephonyHangupTool,
-            TelephonySendDtmf,
-            TelephonySendDtmfTool,
-        )
-        from roomkit_tools.roomkit_telephony import RoomKitTelephonyBackend
+        try:
+            from roomkit_tools import (
+                TelephonyBlindTransfer,
+                TelephonyBlindTransferTool,
+                TelephonyCall,
+                TelephonyCallTool,
+                TelephonyGetCallStatus,
+                TelephonyGetCallStatusTool,
+                TelephonyHangup,
+                TelephonyHangupTool,
+                TelephonySendDtmf,
+                TelephonySendDtmfTool,
+            )
+            from roomkit_tools.roomkit_telephony import RoomKitTelephonyBackend
+        except ImportError as exc:
+            raise PhoneSetupError(
+                "Phone unavailable. Install roomkit-tools with telephony support and restart "
+                "Assistant. See the outbound calls setup in the README."
+            ) from exc
 
         self.max_duration = int(settings.get("phone_max_duration", DEFAULT_PHONE_DURATION))
         if not MIN_PHONE_DURATION <= self.max_duration <= MAX_PHONE_DURATION:

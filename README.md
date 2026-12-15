@@ -205,12 +205,13 @@ with a plaintext QSettings fallback when the keyring is unavailable.
 The trunk must accept outbound calls directly, with optional Digest
 authentication. The app uses RTP and does not register a line.
 
-To use **SIP and WhatsApp Personal together** with the local RoomKit and
-roomkit-providers checkouts, start Assistant from this directory with
-the SIP dependencies and the WhatsApp extension.
+To use **SIP and WhatsApp Personal together**, check out roomkit,
+roomkit-tools and roomkit-providers next to this repository. Both services
+need the telephony adapters from the roomkit-tools checkout. Start Assistant
+from this directory with the SIP dependencies and the WhatsApp extension.
 
 ```bash
-PYTHONPATH=../roomkit/src uv run --no-sync \
+PYTHONPATH=../roomkit/src uv run --no-sync --with ../roomkit-tools \
   --with ../roomkit-providers/bindings/whatsapp-personal \
   --with 'aiosipua[rtp]>=0.7.1' --with 'aiortp[g722]>=0.8.0' \
   python -m roomkit_assistant

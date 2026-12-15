@@ -899,10 +899,8 @@ def test_profile_cannot_override_line_or_secrets_and_does_not_mutate_conversatio
     ],
 )
 async def test_bad_quote_cannot_block_hangup_or_enter_report(bad):
-    from roomkit_tools import TelephonyScope
-
     phone = Mock(tools={}, endings={})
-    agent = phone_voice._Mission(phone, TelephonyScope("r", "a", "q"), "call")
+    agent = phone_voice._Mission(phone, object(), "call")
     agent.record("Pas vendredi. Seulement samedi matin.")
     await agent.serve("finish_phone_call", bad)
     assert agent.done.done()
@@ -972,10 +970,8 @@ def test_call_report_keeps_connection_separate_from_a_reply(status, connected):
 
 
 async def test_full_dialogue_is_independent_of_the_short_receipt():
-    from roomkit_tools import TelephonyScope
-
     phone = Mock(tools={}, endings={})
-    scope = TelephonyScope("r", "a", "q")
+    scope = object()
     mission = phone_voice._Mission(phone, scope, "call")
     expected = []
     mission.record("tool output", role="tool")
@@ -1000,10 +996,8 @@ async def test_full_dialogue_is_independent_of_the_short_receipt():
 
 
 async def test_full_dialogue_retains_verified_answer_before_a_goodbye():
-    from roomkit_tools import TelephonyScope
-
     phone = Mock(tools={}, endings={})
-    scope = TelephonyScope("r", "a", "q")
+    scope = object()
     mission = phone_voice._Mission(phone, scope, "call")
     question = "Êtes-vous libre pour le restaurant demain ?"
     mission.record(question, role="assistant")
@@ -1028,6 +1022,7 @@ async def test_sip_owner_selects_an_extension_in_one_click(engine, qapp, qtbot, 
     from PySide6.QtWidgets import QPushButton
 
     pytest.importorskip("aiosipua")
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
     from roomkit_tools import TelephonyScope
 
     settings = dict(
@@ -1062,6 +1057,7 @@ async def test_sip_owner_selects_an_extension_in_one_click(engine, qapp, qtbot, 
 async def test_one_conversation_can_call_on_both_services(qapp, qtbot, monkeypatch):
     """Run real SIP on loopback, then the WhatsApp line with a simulated linked device."""
     pytest.importorskip("aiosipua")
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
     pytest.importorskip("roomkit_providers_whatsapp_personal")
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton

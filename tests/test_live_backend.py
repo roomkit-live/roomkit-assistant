@@ -469,6 +469,7 @@ async def test_live_home_permissions(engine, live_server, selected, control):
 async def test_whatsapp_is_named_in_live_and_delegated_instructions(
     engine, live_server, monkeypatch
 ):
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
     from roomkit_assistant import phone_tools
 
     monkeypatch.setattr(

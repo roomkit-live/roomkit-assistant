@@ -5,10 +5,10 @@ import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+import roomkit_tools
 from PySide6.QtWidgets import QLabel
 from roomkit.tools.context import ToolCallContext, tool_turn_context
 from roomkit.voice.realtime import MockRealtimeProvider
-from roomkit_tools import AccessRefusedError, TelephonyScope
 
 from roomkit_assistant import phone_tools, phone_voice
 from roomkit_assistant.phone_contacts import Contact, PhoneChoice
@@ -73,6 +73,7 @@ def test_pairing_uses_local_qr_and_saves_no_secrets(qtbot, monkeypatch):
 
 @pytest.fixture
 def engine(qapp):
+    pytest.importorskip("roomkit_tools.roomkit_telephony")
     save_settings(SETTINGS)
     host = Mock(_room_id="room", _session_settings=SETTINGS, in_call=False, is_text=False)
     host._session_kit.kit.deliver = AsyncMock(return_value=Mock(status="sent"))
@@ -94,9 +95,9 @@ async def test_decline_extension_and_revoked_approval_never_open_a_line(engine, 
     }
 
     async def dial(contact, key):
-        with pytest.raises(AccessRefusedError):
+        with pytest.raises(roomkit_tools.AccessRefusedError):
             await phone.backend.dial(
-                TelephonyScope("room", "assistant", key),
+                roomkit_tools.TelephonyScope("room", "assistant", key),
                 contact=contact,
                 phone_number=None,
                 goal=GOAL,
@@ -269,7 +270,7 @@ async def test_whatsapp_with_separate_transcription_and_synthesis(engine, monkey
     )
     monkeypatch.setattr(phone_voice, "create_ai_provider", Mock(return_value=model))
     phone = engine._phone = phone_tools.PhoneTools(engine, settings, frozenset())
-    scope = TelephonyScope("room", "assistant", "call")
+    scope = roomkit_tools.TelephonyScope("room", "assistant", "call")
     try:
         receipt = await phone.backend.dial(scope, contact="Marie", phone_number=None, goal=GOAL)
         await wait_for(lambda: any(any(c.args[0]) for c in peer.write.call_args_list))
@@ -655,7 +656,7 @@ async def test_owner_can_cancel_without_dialing_or_loading_for_a_number(
     try:
         task = asyncio.create_task(
             phone.backend.dial(
-                TelephonyScope("room", "assistant", "one"),
+                roomkit_tools.TelephonyScope("room", "assistant", "one"),
                 contact=None,
                 phone_number=NUMBER,
                 goal=GOAL,
@@ -669,7 +670,7 @@ async def test_owner_can_cancel_without_dialing_or_loading_for_a_number(
             dialog.close()
         else:
             qtbot.keyClick(dialog, Qt.Key.Key_Escape if cancel == "escape" else Qt.Key.Key_Return)
-        with pytest.raises(AccessRefusedError):
+        with pytest.raises(roomkit_tools.AccessRefusedError):
             await asyncio.wait_for(task, 1)
         device.load_contacts.assert_not_called()
         device.connect.assert_not_called()
@@ -689,7 +690,7 @@ async def test_saved_contacts_and_manual_entry_work_without_device_contacts(
     off = frozenset({"whatsapp_find_contact"} if disabled else ())
     phone = engine._phone = phone_tools.PhoneTools(engine, SETTINGS, off)
     try:
-        scope = TelephonyScope("room", "assistant", "one")
+        scope = roomkit_tools.TelephonyScope("room", "assistant", "one")
         task = asyncio.create_task(phone.authorize(scope, "dial", "Marie", None, GOAL))
         await wait_for(lambda: qapp.activeModalWidget() is not None)
         dialog = qapp.activeModalWidget()
@@ -725,7 +726,7 @@ async def test_cancelling_during_contact_loading_stops_the_search(engine, monkey
     try:
         task = asyncio.create_task(
             phone.backend.dial(
-                TelephonyScope("room", "assistant", "one"),
+                roomkit_tools.TelephonyScope("room", "assistant", "one"),
                 contact="Chloé",
                 phone_number=None,
                 goal=GOAL,
@@ -733,7 +734,7 @@ async def test_cancelling_during_contact_loading_stops_the_search(engine, monkey
         )
         await asyncio.wait_for(loading.wait(), 1)
         qapp.activeModalWidget().reject()
-        with pytest.raises(AccessRefusedError):
+        with pytest.raises(roomkit_tools.AccessRefusedError):
             await asyncio.wait_for(task, 1)
         assert stopped.is_set()
         device.connect.assert_not_called()
@@ -751,7 +752,7 @@ async def test_contact_permission_revoked_before_click(engine, monkeypatch, qapp
     try:
         task = asyncio.create_task(
             phone.backend.dial(
-                TelephonyScope("room", "assistant", "one"),
+                roomkit_tools.TelephonyScope("room", "assistant", "one"),
                 contact="Chloé",
                 phone_number=None,
                 goal=GOAL,
@@ -762,7 +763,7 @@ async def test_contact_permission_revoked_before_click(engine, monkeypatch, qapp
         await wait_for(lambda: dialog.findChild(QPushButton, "phone_destination"))
         save_settings({"disabled_tools": '["whatsapp_find_contact"]'})
         dialog.findChild(QPushButton, "phone_destination").click()
-        with pytest.raises(AccessRefusedError):
+        with pytest.raises(roomkit_tools.AccessRefusedError):
             await asyncio.wait_for(task, 1)
         device.connect.assert_not_called()
     finally:
@@ -847,9 +848,16 @@ def test_editing_one_service_preserves_independent_switches(qapp, monkeypatch):
         assert saved["phone_whatsapp_enabled"] and not saved["phone_sip_enabled"]
         assert saved["phone_host"] == "pbx.test"
         phone.transport.setCurrentIndex(phone.transport.findData("sip"))
-        tools = phone_tools.PhoneTools(Mock(), phone.get_settings(), frozenset())
-        assert list(tools.lines) == ["whatsapp"]
-        assert "telephony_send_dtmf" not in tools.tools
-        assert "telephony_blind_transfer" not in tools.tools
+        assert phone.get_settings()["phone_sip_enabled"] is False
     finally:
         page.deleteLater()
+
+
+def test_disabled_sip_offers_only_whatsapp_tools(engine, monkeypatch):
+    device = Mock(label="WhatsApp · ••••2222")
+    monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
+    settings = {**SETTINGS, "phone_host": "pbx.test", "phone_sip_enabled": False}
+    tools = phone_tools.PhoneTools(engine, settings, frozenset())
+    assert list(tools.lines) == ["whatsapp"]
+    assert "telephony_send_dtmf" not in tools.tools
+    assert "telephony_blind_transfer" not in tools.tools

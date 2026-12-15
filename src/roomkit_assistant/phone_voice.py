@@ -167,7 +167,6 @@ class _Mission:
     async def serve(self, name: str, args: dict) -> str:
         from roomkit.core.exceptions import ToolRefusedError
         from roomkit.tools.context import current_tool_call
-        from roomkit_tools import TelephonyBlindTransferTool, TelephonyScope, TelephonySendDtmfTool
 
         if name in ("telephony_hangup", "finish_phone_call"):
             if name == "telephony_hangup" and (
@@ -178,6 +177,9 @@ class _Mission:
             return "Ending this phone call"
         if self.done.done():
             raise ToolRefusedError("Call ending")
+
+        from roomkit_tools import TelephonyBlindTransferTool, TelephonyScope, TelephonySendDtmfTool
+
         tools = {
             "telephony_send_dtmf": TelephonySendDtmfTool,
             "telephony_blind_transfer": TelephonyBlindTransferTool,
