@@ -137,7 +137,9 @@ wall times fixed. All modes use the same carousel slot. The model can
 still request a manual single clock with a validated time zone.
 [Clock context](../src/roomkit_assistant/clock_context.py) refreshes the
 current minute in the active room's turn notes for text and Voice Channel.
-Realtime voice uses the clock tools on demand.
+Private realtime sessions include the local date, minute, time zone and UTC
+offset at connection when both date and time tools are enabled. The model
+can request an updated reading during the session.
 
 [AgendaService](../src/roomkit_assistant/agenda_tools.py) binds each of
 `get_agenda` and `get_reminders` to its own configured provider. The session

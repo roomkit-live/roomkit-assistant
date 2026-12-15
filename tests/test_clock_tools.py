@@ -242,3 +242,44 @@ async def test_turn_clock_refreshes_only_the_current_room_without_a_card():
         assert disabled_session.callback is None
     engine._clocks = None
     assert await note("active") == "hello"
+
+
+async def test_realtime_starts_on_the_local_date_after_utc_midnight(qapp, monkeypatch):
+    from roomkit.voice.realtime import MockRealtimeProvider, MockRealtimeTransport
+
+    from roomkit_assistant.engine_realtime import _RealtimeMedia
+
+    engine = Engine()
+    clocks = ClockTools.create(backend=FixedClock())
+    monkeypatch.setattr(ClockTools, "create", staticmethod(lambda: clocks))
+    provider = MockRealtimeProvider()
+    media = _RealtimeMedia(provider, "test", "test", MockRealtimeTransport(), None, None, 24000)
+    monkeypatch.setattr(engine, "_build_realtime_media", lambda *_: media)
+    cards = []
+    engine.card_requested.connect(cards.append)
+    try:
+        await engine.start(
+            {"provider": "gemini", "aec_mode": "none", "conversation_memory": False}
+        )
+        assert engine.state == EngineState.ACTIVE
+        prompt = next(c.args["system_prompt"] for c in provider.calls if c.method == "connect")
+        assert prompt.count("2025-12-31 20:30 (America/Toronto, UTC-05:00)") == 1
+        assert "2025-12-31" in engine._session_prompt()
+        assert not cards and not provider.injected_texts
+    finally:
+        await engine.shutdown()
+
+
+@pytest.mark.parametrize("blocked", ["get_current_date", "get_current_time", "event", "call"])
+async def test_realtime_respects_clock_privacy(blocked):
+    from types import SimpleNamespace
+
+    from roomkit_assistant.clock_context import realtime_clock_note
+
+    engine = SimpleNamespace(
+        _clocks=ClockTools.create(backend=FixedClock()),
+        _disabled_tools=frozenset({blocked}),
+        in_call=blocked == "call",
+        _event_started=blocked == "event",
+    )
+    assert await realtime_clock_note(engine) == ""

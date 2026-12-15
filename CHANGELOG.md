@@ -67,6 +67,11 @@ Each released section is the source for that version's GitHub release notes.
   handling are unchanged.
 
 ### Fixed
+- Private realtime sessions receive the local date and time at startup when
+  both clock tools are enabled. Forecasts for a future day use the same
+  local date as the weather card, including after midnight UTC.
+- Compatible MCP players keep playback and device lookup available together
+  so the assistant can find a newly opened player on a retry.
 - **ACP agents** offers an update when a Codex or Claude Code npm adapter
   is older than the version tested with RoomKit. The updated Codex adapter
   recognizes GPT-6.3 Astra even when an older adapter is on your PATH.

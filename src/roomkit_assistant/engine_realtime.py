@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from roomkit_assistant.call_mode import build_call_backend, call_notice
+from roomkit_assistant.clock_context import realtime_clock_note
 from roomkit_assistant.engine_audio import (
     DSP_THREADS,
     build_audio_processing,
@@ -101,7 +102,6 @@ class RealtimeMixin:
 
         try:
             provider_name = settings.get("provider", "gemini")
-            system_prompt = self._compose_session_prompt(settings)  # type: ignore[attr-defined]
             # Half-duplex: the mic is muted while the
             # agent speaks, so there is no echo to cancel — no AEC, and its
             # absence arms the playback gate (see _build_realtime_media).
@@ -146,6 +146,9 @@ class RealtimeMixin:
             if has_enabled_mcp_servers(settings.get("mcp_servers", "[]")):
                 self.loading_status.emit("Connecting MCP servers…")  # type: ignore[attr-defined]
             toolset = await self._setup_tools(settings)  # type: ignore[attr-defined]
+            system_prompt = self._compose_session_prompt(  # type: ignore[attr-defined]
+                settings, voice_note=await realtime_clock_note(self)
+            )
 
             # Agent Skills — same registry the VC path loads.  The channel
             # resolves delivery per provider: reconfigurable sessions (Gemini,

@@ -334,6 +334,11 @@ def describe_tools(tools: ToolSet) -> list[str]:
             "Recipe cards: the backend can create, display and reopen a recipe on screen. "
             "A recipe suggestion automatically displays the card."
         )
+    if tools.has_device_playback:
+        lines.append(
+            "Delegate playback retries before speaking, even after a device error. "
+            "Wait for the new result."
+        )
     others = [t for t in tools.builtin if t["name"] not in _DESCRIBED]
     lines += [_tool_line(t) for t in (*others, *tools.cli)]
 

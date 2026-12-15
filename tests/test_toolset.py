@@ -170,3 +170,49 @@ async def test_the_tools_reach_a_room_whose_binding_carries_none():
     # The host's tool named like the skills' own is left out, where the
     # constructor's tools= would refuse the channel (no skill, none declared).
     assert "activate_skill" not in declared
+
+
+def _music_tools():
+    mcp = [_mcp(n) for n in ("play", "get_devices", "get_playback_state", "search_tracks")]
+    mcp[0]["description"] = "Start or resume playback."
+    mcp[0]["parameters"]["properties"]["device_id"] = {"type": "string"}
+    return ToolSet(builtin=BUILTIN, cli=[], mcp=mcp, servers={t["name"]: "Player" for t in mcp})
+
+
+async def test_device_playback_is_ready_without_a_second_tool_search():
+    from roomkit.providers.gemini.realtime_config import build_live_config
+
+    from roomkit_assistant.live_backend import describe_tools
+
+    tools = _music_tools()
+    assert set(tools.channel_options()["tool_search_pinned"]) == {
+        "get_current_time",
+        "play",
+        "get_devices",
+    }
+    config = build_live_config("gemini-4-live", tools=tools.all)
+    gemini = next(d for t in config.tools for d in t.function_declarations if d.name == "play")
+    voice = await tools.turn_config()(None, None)
+    play = next(t for t in voice.tools if t.name == "play")
+    assert gemini.description == play.description
+    assert play.description.startswith("Start or resume playback.")
+    assert "get_devices" in play.description and "device_id" in play.description
+    assert "retry" in play.description
+    assert "playback retries" in " ".join(describe_tools(tools))
+    assert tools.mcp[0]["description"] == "Start or resume playback."
+    assert tools.without_mcp.channel_options()["tool_search_pinned"] == ["get_current_time"]
+
+
+@pytest.mark.parametrize("case", ["different_server", "no_device_id", "missing_tool", "required"])
+def test_unrelated_mcp_tools_keep_normal_discovery(case):
+    tools = _music_tools()
+    if case == "different_server":
+        tools.servers["get_devices"] = "Lights"
+    elif case == "no_device_id":
+        tools.mcp[0]["parameters"]["properties"].clear()
+    elif case == "missing_tool":
+        tools.mcp.pop(1)
+    else:
+        tools.mcp[1]["parameters"]["required"] = ["room"]
+    assert tools.channel_options()["tool_search_pinned"] == ["get_current_time"]
+    assert tools.all[len(BUILTIN)] == tools.mcp[0]

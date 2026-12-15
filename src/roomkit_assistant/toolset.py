@@ -22,6 +22,13 @@ from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES
 from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 from roomkit_assistant.phone_tools import PHONE_TOOLS
 
+_PLAYBACK_HINT = (
+    "If no device is active, call get_devices. Refresh it on each requested retry. "
+    "Use play with the chosen device_id. Ask which device if unclear. "
+    "Wait for the play result before reporting an attempt or success."
+)
+
+
 # session_info truncates for display anyway; this just keeps a seeded --help
 # blob (tens of KB) from crossing the Qt signal once per tool.
 _SUMMARY_MAX = 200
@@ -98,8 +105,31 @@ class ToolSet:
     servers: dict[str, str] = field(default_factory=dict)
 
     @property
+    def has_device_playback(self) -> bool:
+        """Match a single player's API, regardless of its configured server label."""
+        owner = self.servers.get("play")
+        if not owner or self.servers.get("get_devices") != owner:
+            return False
+        schemas = {tool["name"]: tool.get("parameters") for tool in self.mcp}
+        play = schemas.get("play")
+        devices = schemas.get("get_devices")
+        return (
+            isinstance(play, dict)
+            and isinstance(devices, dict)
+            and not devices.get("required")
+            and isinstance(play.get("properties"), dict)
+            and "device_id" in play["properties"]
+        )
+
+    @property
     def all(self) -> list[dict]:
-        return [*self.builtin, *self.cli, *self.mcp]
+        tools = [*self.builtin, *self.cli, *self.mcp]
+        if self.has_device_playback:
+            for index, tool in enumerate(tools):
+                if tool["name"] == "play":
+                    description = tool.get("description", "")
+                    tools[index] = {**tool, "description": f"{description} {_PLAYBACK_HINT}"}
+        return tools
 
     @property
     def without_mcp(self) -> ToolSet:
@@ -150,7 +180,8 @@ class ToolSet:
         own timeout first: the app keeps its bounds, roomkit adds none.  Tool
         Search hides tools behind ``find_tools`` once the catalogue is large;
         the built-ins are what the model calls unprompted (end_conversation,
-        set_attitude), so they always stay declared.
+        set_attitude), so they always stay declared. A player's play and
+        device lookup stay together so a retry can target a newly opened device.
 
         With MCP tools come their servers' instructions: roomkit adds them to
         every system prompt the channel composes (after the app's own, before
@@ -161,6 +192,9 @@ class ToolSet:
             "tool_timeout_seconds": None,
             "tool_search_pinned": [t["name"] for t in self.builtin],
         }
+        if self.has_device_playback:
+            # A second search mid-command can require a Live reconnect.
+            options["tool_search_pinned"].extend(("play", "get_devices"))
         if self.mcp and self.instructions:
             options["server_instructions"] = dict(self.instructions)
         return options

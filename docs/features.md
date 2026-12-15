@@ -440,7 +440,8 @@ enrolled with this model) it answers no one, and the chat says why.
   tools' schemas pass 8000 tokens or 10 % of its context window (the tool count when the
   window is unknown). A local model (Ollama, vLLM, llama.cpp) gets every tool in its
   prompt: Automatic never searches for it. Always search and Never force it either way.
-  The built-ins always stay visible. (`toolset.tool_search_options`)
+  The built-ins always stay visible. If a player offers compatible playback and
+  device lookup tools together, both stay visible too. (`toolset.tool_search_options`)
 - **MCP Apps**: tools that declare a `ui://` resource render their HTML UI inline in
   the chat (QWebEngineView + JSON-RPC bridge) and can call tools back through the app;
   they cannot reach local or LAN services. (`mcp_app_bridge.py`, `widgets/mcp_app_widget.py`)
@@ -943,6 +944,11 @@ One card follows the track through changes and stays after Live ends. Select
 the card to reach previous, play/pause and next. **×** hides it without changing
 playback. Ask for the card again to restore it.
 
+When one MCP server provides both `play` with a `device_id` and a
+`get_devices` lookup without required arguments, the assistant can refresh
+the device list on a retry. If the target is unclear, specify which
+device to use. Showing the card alone leaves playback unchanged.
+
 On macOS the visible card checks running Spotify and Music players. macOS may
 ask for Automation access. When a player supplies a track, the buttons target
 that player directly. Otherwise they send system media keys to the active
@@ -998,7 +1004,9 @@ in the same secret store as your other integrations. Missing credentials
 leave OpenWeatherMap unavailable until you configure a key.
 
 A successful lookup supplies the card directly. Ask “What about tomorrow?”
-to reuse the city. The source, local time or forecast date, temperatures
+to reuse the city. For a future day, the model receives the forecast for
+that date in the city's local time. The card retains the full outlook.
+The source, local time or forecast date, temperatures
 in Celsius and available hourly and daily forecasts appear on the card.
 The tool caches each city and language for ten minutes within a session.
 Turning off **Assistant cards** still allows a spoken or written forecast.
@@ -1021,6 +1029,9 @@ the weekday, ISO week and quarter. **World clock** controls current time
 and **Convert time** controls conversions. When both Date and World clock
 are enabled, private text and Voice Channel turns include the current
 local date, minute, zone identifier and UTC offset in the model context.
+Private realtime voice sessions receive the same information at connection.
+For an updated reading during a long conversation, the model can use
+`get_current_time`.
 Turn off **Assistant cards** to receive answers without a card.
 
 ### Calendar and reminders

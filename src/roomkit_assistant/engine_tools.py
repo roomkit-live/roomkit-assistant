@@ -158,9 +158,8 @@ class ToolMixin:
         The user's base prompt is kept apart so set_attitude can rebuild the
         full prompt mid-session (AIChannel.set_system_prompt in the voice
         channel, reconfigure_session in realtime) without stripping the old
-        attitude out of it.  *voice_note* says what the session's voice can
-        do (the audio tags its TTS performs): it holds for the whole session,
-        so it joins the base.
+        attitude out of it. The voice note holds session context such as
+        TTS capabilities or the local time when a Live session opened.
         """
         from roomkit_assistant.engine_audio import resolve_attitude
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -28,6 +29,29 @@ def weather_backend(settings: dict[str, Any]) -> Any:
             raise ValueError("OpenWeatherMap needs an API key in Integrations → Tools → Weather.")
         return OpenWeatherMap(api_key=key)
     raise ValueError("Choose a weather provider in Integrations → Tools → Weather.")
+
+
+def _requested_forecast(text: str) -> str:
+    """Keep the selected local day and its hours in the spoken forecast.
+
+    The card still receives the full outlook through structured content.
+    """
+    try:
+        summary = json.loads(text)
+        target = summary["target_date"]
+        day = next(row for row in summary["daily"] if row["day"] == target)
+        result = {
+            "location": summary["location"],
+            "target_date": target,
+            "forecast": day,
+            "provider": summary["provider"],
+        }
+    except (ValueError, KeyError, TypeError, StopIteration):
+        return text
+    hours = "hourly_time_c_condition_precipitation_percent"
+    if hours in summary:
+        result[hours] = summary[hours]
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
 class WeatherTools:
@@ -64,7 +88,10 @@ class WeatherTools:
             if isinstance(kind, list):
                 kind = next(t for t in kind if t != "null")
             properties[key] = {**field, "type": kind}
-        instruction = " Use the user's language code. Reuse the city on follow-ups."
+        instruction = (
+            " Use the user's language code. Reuse the city on follow-ups. "
+            "For future days report the forecast for target_date in the city's local time."
+        )
         if cards:
             instruction += (
                 " The app displays the weather card automatically. Do not call show_card."
@@ -104,4 +131,4 @@ class WeatherTools:
                 logger.warning("Weather result could not be shown as a card")
             else:
                 self._display(card)
-        return str(text)
+        return _requested_forecast(str(text)) if args.get("day_offset") else str(text)

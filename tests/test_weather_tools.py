@@ -1,6 +1,7 @@
 """Weather is a host-configured session tool that drives one card directly."""
 
 import asyncio
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -153,3 +154,40 @@ async def test_a_slow_lookup_cannot_replace_a_newer_city():
     slow.set()
     assert await first == "Paris"
     assert [card.location for card in cards] == ["Lyon"]
+
+
+async def test_tomorrow_after_utc_midnight_matches_the_city_and_the_card(monkeypatch):
+    native = pytest.importorskip("roomkit_tools.weather")
+    data = reading("Québec, CA", target="2026-12-15")
+    data["observed_at"] = "2026-12-14T22:45"
+    data["daily"] = [
+        {
+            "day": "2026-12-15",
+            "condition": "rain",
+            "temperature_min_c": 5.6,
+            "temperature_max_c": 13.3,
+        },
+        {
+            "day": "2026-12-16",
+            "condition": "snow",
+            "temperature_min_c": -1.8,
+            "temperature_max_c": 5.6,
+        },
+    ]
+    hourly = "hourly_time_c_condition_precipitation_percent"
+    summary = {**data, hourly: [["11:00", 13.3, "cloudy", 16]]}
+    summary.pop("hourly")
+    lookup = AsyncMock(return_value={"data": data, "text": json.dumps(summary)})
+    monkeypatch.setattr(native.WeatherTool, "call", lookup)
+    cards = []
+    service = WeatherTools.create({}, cards.append)
+    args = {"day_offset": 1, "location": "Québec", "language": "fr"}
+    result = json.loads(await service.call("get_weather", args))
+    (card,) = cards
+    assert result["target_date"] == "2026-12-15" and card.period == "Mar 15 · Max"
+    assert result["forecast"]["condition"] == "rain" and card.icon == "rain"
+    assert result["forecast"]["temperature_max_c"] == card.temperature == 13.3
+    assert result[hourly] == summary[hourly]
+    assert "2026-12-16" not in json.dumps(result)
+    assert len(card.daily) == 2
+    assert json.loads(await service.call("get_weather", {"location": "Québec"})) == summary
