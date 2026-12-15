@@ -379,8 +379,9 @@ Settings dialog (destroyed on close) checks its widget still exists before touch
 - All user configuration is edited in the Settings dialog and persisted via QSettings —
   no config files, no required env vars. The dialog saves when it closes, however it is
   closed.
-- `app_logging.py` sends `activity` milestones and all warnings and errors to the
-  console. The file adds application INFO records and tracebacks. `DEBUG=1` enables
+- `app_logging.py` sends `activity` milestones, warnings and errors to the console
+  with [two audio timing exceptions](onboarding.md#logs). The file keeps all warnings,
+  application INFO records and tracebacks. `DEBUG=1` enables
   verbose logs and lets local MCP servers write directly to the terminal.
   `ROOMKIT_AEC_DUMP=<dir>` records what the realtime AEC sees for roomkit's offline bench.
 - Rendering overrides set *by* the app, before PySide6 is imported

@@ -73,7 +73,7 @@ def register_session_end(kit: Any, engine: Any) -> None:
         if session.id == last_ended:
             return
         last_ended = session.id
-        logger.info("roomkit ended the session: %s", reason)
+        logger.debug("roomkit ended the session: %s", reason)
         quiet = quiet_seconds(engine._session_settings)
         if reason == "silence" and quiet is not None:
             engine.session_timed_out.emit(f"Session closed after {quiet:.0f}s without activity.")

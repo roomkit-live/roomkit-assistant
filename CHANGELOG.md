@@ -63,7 +63,9 @@ Each released section is the source for that version's GitHub release notes.
 
 ### Changed
 - The terminal summarizes sessions and MCP connections, shows tool calls by name,
-  and keeps warnings and errors visible. Set `DEBUG=1` for SDK traffic, tool
+  and reports why a session ended automatically. The first speaker underrun and
+  a first slow microphone callback within its block duration stay in the log file.
+  Repeated warnings appear in the terminal. Set `DEBUG=1` for SDK traffic, tool
   inventories and raw output from local MCP servers.
 - Voice sessions no longer send the model an automatic prompt when the microphone
   picks up sound followed by silence. Automatic hang-up and provider disconnect

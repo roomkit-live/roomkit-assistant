@@ -60,8 +60,14 @@ and persists via QSettings.
 ### Logs
 
 The terminal shows startup, wake word and dictation activity, MCP connection counts,
-session models, tool calls, background tasks, warnings and errors. The log file adds
-application context and full tracebacks. Logs go to `roomkit-assistant.log`, rewritten at each launch, in
+session models, tool calls, background tasks and the reason for automatic hang-up.
+Warnings and errors appear immediately, with two exceptions. The first playback
+underrun and the first slow microphone callback shorter than its audio block go
+to the file only. Subsequent warnings from RoomKit and a callback at or over the
+block duration appear in the terminal too.
+
+The file includes application context, full warnings and tracebacks.
+Logs go to `roomkit-assistant.log`, rewritten at each launch, in
 `~/.local/share/roomkit-assistant/logs/` on Linux and Windows (`$XDG_DATA_HOME` if set)
 and `~/Library/Logs/roomkit assistant/` on macOS.
 

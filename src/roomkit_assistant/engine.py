@@ -1245,6 +1245,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # Guard re-entrancy immediately — before any await — so a second
         # call (e.g. a session that ends by itself + user click) is rejected.
         self._set_state(EngineState.STOPPING)
+        reason = getattr(self._session, "end_reason", None)
         try:
             # A start still connecting is stopped where it waits, and the
             # teardown runs once it has unwound, never alongside it.
@@ -1253,7 +1254,10 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         except Exception:
             logger.exception("Error during stop")
         else:
-            activity.info("Session ended")
+            if isinstance(reason, str) and reason:
+                activity.info("Session ended (%s)", reason.replace("_", " "))
+            else:
+                activity.info("Session ended")
         finally:
             self._attitude = ""
             self._attitude_name = ""

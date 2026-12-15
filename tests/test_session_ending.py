@@ -171,6 +171,7 @@ async def test_a_realtime_session_ends_the_same_way(engine, monkeypatch):
 
 @pytest.mark.parametrize("realtime", [True, False])
 async def test_the_engine_closes_what_roomkit_already_ended(qapp, monkeypatch, caplog, realtime):
+    caplog.set_level("INFO", logger="roomkit_assistant.activity")
     engine = Engine()
     engine._state = EngineState.ACTIVE
     if realtime:
@@ -181,6 +182,7 @@ async def test_the_engine_closes_what_roomkit_already_ended(qapp, monkeypatch, c
         vc.backend.stop_listening = AsyncMock()  # the local backend's, which the mock lacks
     await until(lambda: engine.state == EngineState.IDLE, timeout=10)
     assert engine._session is None
+    assert caplog.messages.count("Session ended (silence)") == 1
     assert [record.message for record in caplog.records if record.levelname == "ERROR"] == []
     if engine._cleanup_monitor_task is not None:
         engine._cleanup_monitor_task.cancel()

@@ -102,3 +102,44 @@ def test_verbose_diagnostics_require_explicit_opt_in(app_module, monkeypatch, lo
         for output in (capsys.readouterr().err, log_path.read_text(encoding="utf-8")):
             assert ("Voice trace" in output) is verbose
             assert ("MCP trace" in output) is verbose
+
+
+def test_console_reports_repeated_audio_warnings_and_missed_capture_deadlines(
+    app_module, monkeypatch, log_path, capsys
+):
+    from roomkit_assistant.app_logging import _SLOW_CAPTURE, _UNDERRUN
+
+    app_module._configure_logging()
+    speaker = logging.getLogger("roomkit.voice.local")
+    mic = logging.getLogger("roomkit.voice.capture")
+    speaker.warning(_UNDERRUN, 1)
+    mic.warning(_SLOW_CAPTURE, "session:first", 18.7, 20, 1)
+    assert capsys.readouterr().err == ""
+
+    speaker.warning(_UNDERRUN, 2)
+    mic.warning(_SLOW_CAPTURE, "session:first", 15.2, 20, 3)
+    mic.warning(_SLOW_CAPTURE, "session:second", 10.0, 10, 1)
+    mic.warning("Capture subscriber %s dropped a frame", "first")
+    speaker.error(_UNDERRUN, 1)
+    console = capsys.readouterr().err.splitlines()
+    assert len(console) == 5
+    assert "underrun #2" in console[0]
+    assert "15.2 ms for a 20 ms block" in console[1]
+    assert "10.0 ms for a 10 ms block" in console[2]
+    assert all("session:" not in line for line in console[:3])
+    assert "dropped a frame" in console[3]
+    assert "ERROR" in console[4] and "Speaker underrun #1" in console[4]
+
+    log = log_path.read_text(encoding="utf-8")
+    assert "WARNING Speaker underrun #1" in log and "WARNING Speaker underrun #2" in log
+    assert "subscriber session:first took 18.7ms" in log
+    assert "subscriber session:first took 15.2ms" in log
+    assert "subscriber session:second took 10.0ms" in log
+
+    monkeypatch.setenv("DEBUG", "1")
+    app_module._configure_logging()
+    speaker.warning(_UNDERRUN, 1)
+    mic.warning(_SLOW_CAPTURE, "session:first", 18.7, 20, 1)
+    verbose = capsys.readouterr().err
+    assert "Speaker underrun #1" in verbose
+    assert "subscriber session:first took 18.7ms" in verbose
