@@ -8,6 +8,8 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from roomkit_assistant.cards.agenda.view import AgendaButton
 from roomkit_assistant.cards.answer.view import AnswerButton
+from roomkit_assistant.cards.capture.model import Capture
+from roomkit_assistant.cards.capture.view import CaptureButton
 from roomkit_assistant.cards.carousel import CardCarousel
 from roomkit_assistant.cards.checklist.view import ChecklistButton
 from roomkit_assistant.cards.gallery.model import Gallery
@@ -38,12 +40,14 @@ VIEWS: dict[str, type[Panel]] = {
     "search": SearchButton,
     "answer": AnswerButton,
     Gallery.id: GalleryButton,
+    Capture.id: CaptureButton,
 }
 
 
 class Snapshots(QObject):
     checklist_toggled = Signal(str)
     home_tapped = Signal(object)
+    photo_requested = Signal(object)
 
     def __init__(self, carousel: CardCarousel) -> None:
         super().__init__(carousel)
@@ -68,6 +72,8 @@ class Snapshots(QObject):
             return
         if view is None:
             view = VIEWS[key](self._carousel)
+            if isinstance(view, CaptureButton):
+                view.requested.connect(self.photo_requested)
             if isinstance(view, ChecklistButton):
                 view.toggled.connect(self.checklist_toggled)
             if isinstance(view, HomeButton):
@@ -79,10 +85,14 @@ class Snapshots(QObject):
             self._carousel.add(f"card:{key}", view, select=True)
         else:
             view.display(data)
-            self._reveal(key, center=isinstance(data, WebSources))
+            self._reveal(key, center=isinstance(data, (WebSources, Capture)))
         self._renew(key)
         if not self._timer.isActive():
             self._timer.start()
+
+    def capture(self, previous: Capture) -> CaptureButton | None:
+        view = self._views.get(Capture.id)
+        return view if isinstance(view, CaptureButton) and view.data is previous else None
 
     def home_finished(self, tap: HomeTap, observed: HomeReading | None) -> None:
         view = self._views.get("home")
@@ -90,9 +100,8 @@ class Snapshots(QObject):
             view.finished(tap, observed)
 
     def _dismiss(self, key: str) -> None:
-        # Keep one temporary view per kind until its original deadline. The
-        # gallery is never accessible to the model and can be released at once.
-        if key == Gallery.id:
+        # Image previews cannot be reopened by the model. Release them immediately.
+        if key in (Gallery.id, Capture.id):
             self.remove(key)
         else:
             self._carousel.remove(f"card:{key}", keep=True)

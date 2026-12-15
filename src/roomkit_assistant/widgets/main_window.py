@@ -738,7 +738,10 @@ class MainWindow(QMainWindow):
         self._loading.set_status(message)
 
     def _on_images_shown(self, images: tuple) -> None:
-        if self._engine.state not in (EngineState.ACTIVE, EngineState.CONNECTING):
+        # A camera card can retake a photo between turns of an open text session.
+        if self._engine.state not in (EngineState.ACTIVE, EngineState.CONNECTING) and not (
+            self._engine.state == EngineState.READY and self._engine.text_session_open
+        ):
             return  # A late image must not alter a thread opened from history.
         self._chat.add_assistant_images(images)
         self._history.changed()

@@ -19,6 +19,7 @@ from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
 from roomkit_assistant.agenda_tools import AgendaService
 from roomkit_assistant.builtin_tools import handle_builtin_tool
+from roomkit_assistant.cards.capture.model import Capture
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.music.model import MusicCard
 from roomkit_assistant.cards.schema import Snapshot
@@ -780,47 +781,24 @@ class ToolMixin:
         )
 
     async def _call_desktop_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutput:
-        """Run a desktop tool (``desktop_tools``): its text, or its text and the
-        image a screen capture or a photo took. A photo is also shown in the
-        chat, where the user sees what the model looks at; a screen capture is
-        not, the user has the screen before them.
-
-        Raise ``ToolRefusedError`` or ``ToolFailedError`` on failure. Gemini
-        treats any returned body as a success.
-        """
+        """Pass the original tool output to the model, even if previewing fails."""
         from roomkit_assistant.desktop_tools import call_desktop_tool
 
         clients = self._clients
         output = await call_desktop_tool(name, arguments)
-        if name == "camera_capture" and clients is self._clients and isinstance(output, list):
-            self._show_photos(output)
+        if clients is self._clients and (capture := Capture.from_result(name, arguments, output)):
+            self.keep_photo(capture)
+            if self._cards_allowed():
+                self._safe_emit(self.card_requested, capture)  # type: ignore[attr-defined]
         return output
 
-    def _show_photos(self, parts: list[Any]) -> None:
-        """Show the photos the chat can hold and keep the latest for edits."""
-        from roomkit.providers.ai import AIImagePart
-
-        from roomkit_assistant.images import ImageAttachment
-
-        photos = []
-        for part in parts:
-            if not isinstance(part, AIImagePart):
-                continue
-            photo = ImageAttachment(name="Photo", data_url=part.url)
-            try:
-                photo.bytes()
-            except ValueError:
-                logger.warning("A photo the chat cannot show was left out of it")
-                continue
-            photos.append(photo)
-        if not photos:
+    def keep_photo(self, capture: Capture) -> None:
+        """Keep photos available for edits. Screenshots stay out of Chat and the studio."""
+        if not capture.photo:
             return
         if self._clients.images is not None:
-            self._clients.images.last = photos[-1]
-        try:
-            self.images_shown.emit(tuple(photos))  # type: ignore[attr-defined]
-        except RuntimeError:
-            pass  # Qt may already have destroyed the engine during teardown.
+            self._clients.images.last = capture.images[-1]
+        self._safe_emit(self.images_shown, capture.images)  # type: ignore[attr-defined]
 
     async def _call_web_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutput:
         web, results = self._services.web, self._search_results

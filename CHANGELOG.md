@@ -11,6 +11,11 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Capture** in Assistant mode previews the latest camera photo or screenshot
+  for one minute. Tap to enlarge or save, or retake a photo with the same
+  camera. Screenshots stay out of Chat and the image editor.
+
 ## [0.7.0] - 2026-12-15
 
 ### Try WhatsApp Personal

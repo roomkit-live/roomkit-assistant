@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from roomkit_assistant.cards.capture.model import Capture
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.snapshots import VIEWS
 from roomkit_assistant.cards.tools import MODELS, SHOW_CARD_TOOL, parse_card
@@ -42,7 +43,7 @@ async def test_card_guidance_reaches_gemini_voice_channel_and_live_delegation():
 def test_one_portable_declaration_covers_only_model_driven_cards():
     params = SHOW_CARD_TOOL["parameters"]["properties"]
     assert set(params["type"]["enum"]) == {"music", *MODELS}
-    assert set(VIEWS) == {Gallery.id, *MODELS}
+    assert set(VIEWS) == {Gallery.id, Capture.id, *MODELS}
     fields = params["data"]["properties"]
     for model in MODELS.values():
         assert model.model_fields.keys() <= fields.keys()
@@ -57,6 +58,7 @@ def test_one_portable_declaration_covers_only_model_driven_cards():
     "arguments",
     [
         {"type": "timer", "data": {"seconds": 10}},
+        {"type": "capture", "data": {"url": "https://example.org/image"}},
         {"type": "gallery", "data": {"url": "https://example.org/image"}},
         {"type": "task", "data": {}},
         {"type": "weather", "id": "now_playing"},

@@ -308,10 +308,12 @@ immediately. A new utterance or session state clears the failure marker.
 
 `show_card` is a session tool. The engine checks the active conversation, call
 mode and tool settings. The model cannot supply a widget, callback, carousel key
-or image path. The [gallery](../src/roomkit_assistant/cards/gallery/) accepts
-only the assistant's image generation result. Keeping it separate from
-`images_shown` excludes camera images. A card displays a snapshot and cannot
-create events, set alerts, or control a device.
+or image path. The [gallery](../src/roomkit_assistant/cards/gallery/) holds
+generated images. The [capture card](../src/roomkit_assistant/cards/capture/)
+uses a separate slot for the latest desktop tool image. Both use local
+attachments and bypass the model's card schema. Camera photos also reach Chat
+and the image editor. Screen previews stay out of both. A retake uses the
+same camera tool and only applies if the originating card is still current.
 
 **Adding a card with its own actions or lifetime**
 

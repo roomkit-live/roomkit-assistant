@@ -9,6 +9,8 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
 
+from roomkit_assistant.cards.capture.controller import retake
+from roomkit_assistant.cards.capture.model import Capture
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.music.controller import MusicCards
 from roomkit_assistant.cards.music.model import MusicCard
@@ -51,6 +53,9 @@ class AssistantMode(QWidget):
         self.snapshots = Snapshots(home.carousel)
         self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
         self.snapshots.home_tapped.connect(window._engine.control_home)
+        self.snapshots.photo_requested.connect(
+            lambda previous: retake(window._engine, self.snapshots, previous)
+        )
         window._engine.home_tap_finished.connect(self.snapshots.home_finished)
         self._card_room = window._engine.room_id
         window._engine.card_control = self._card_control
@@ -148,6 +153,7 @@ class AssistantMode(QWidget):
             if self.home.isHidden():
                 self.show_home()
         elif not self.home.isHidden():
+            self.snapshots.discard(Capture.id)
             self.home.hide()
             self._shade.hide()
             self._surface.show()
@@ -241,6 +247,8 @@ class AssistantMode(QWidget):
         engine = self._window._engine
         if engine.in_call or "show_card" in engine.disabled_tools:
             return
+        if isinstance(card, Capture) and not self._window.isFullScreen():
+            return
         if isinstance(card, PhoneCard):
             self.phone.show(card)
         elif isinstance(card, MusicCard):
@@ -259,6 +267,7 @@ class AssistantMode(QWidget):
         if "manage_recipe" in off:
             self.snapshots.discard("recipe")
         self.snapshots.discard("home")
+        self.snapshots.discard(Capture.id)
         if "show_card" in off or "media_control" in off:
             self.music.hide()
 

@@ -1188,15 +1188,19 @@ off, Lists still works by voice and in Chat.
 | Route | See the origin, destination and estimated travel time. | Up to 3 min |
 | Checklist | Check and uncheck items by touch or voice. A refresh of the same list preserves checks on matching items. | 30 min |
 | Recipe | Follow instructions by voice or touch and check ingredients without losing your place. | 30 min |
+| Capture | Preview the most recent camera photo or screenshot. Tap to enlarge or save. The circular arrow takes a new photo with the same camera. | 1 min |
 | Generated images | Browse the last drawing result. Tap to open the viewer and save an image. | Up to 3 min |
 
 Page changes, row taps and check marks restart the countdown. Personal cards
-for schedules, reminders, devices, routes and generated images also clear when
+for schedules, reminders, devices, routes, captures and generated images clear when
 the session ends. The clock hides the whole carousel. Expiration continues in
 compact mode. You can reopen temporary cards in the same conversation
 before they expire, except for dismissed image previews. Starting a session
 in a different conversation clears the temporary cards.
-Photos from the camera stay in Chat.
+Leaving full screen also clears the capture card. Camera photos stay in Chat
+and the latest photo can be edited. A retake updates Chat without starting
+another model turn. Screenshots reach the model that requested them and
+stay out of Chat and the image editor.
 
 Web results depend on the available search tools or connected services.
 For personal schedules, reminders and smart devices,

@@ -1,4 +1,4 @@
-"""Only images from the local drawing pipeline enter the carousel."""
+"""Private image previews backed by local attachments."""
 
 from dataclasses import dataclass
 from typing import ClassVar

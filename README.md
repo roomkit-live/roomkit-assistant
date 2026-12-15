@@ -500,8 +500,8 @@ a card browse its pages. Swipe to move between cards. Ask for a shopping list
 to check off items locally, or a recipe to follow one step at a time.
 
 [Other assistant cards](docs/features.md#temporary-assistant-cards) include
-world time, conversions, directions, search results, generated images and
-summaries from connected calendar, reminder and home services.
+world time, conversions, directions, search results, camera photos, screenshots,
+generated images and summaries from connected calendar, reminder and home services.
 
 Open **Chat**, **History** or **Activity** beside the clock. Click the landscape to return home.
 Press **Esc** on the home screen or **F11** to restore the compact window.
