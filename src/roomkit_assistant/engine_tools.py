@@ -22,6 +22,7 @@ from roomkit_assistant.agenda_tools import AgendaService, connection_hint
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.schema import Snapshot
+from roomkit_assistant.cards.search.model import Search
 from roomkit_assistant.cards.timer import tools as timer_tools
 from roomkit_assistant.cards.tools import (
     CONTROL_ACTIONS,
@@ -52,12 +53,15 @@ if TYPE_CHECKING:
 
     from roomkit_assistant.acp_agents import ACPAgents
     from roomkit_assistant.cards.home.reading import HomeTap
+    from roomkit_assistant.cards.search.results import SearchResults
     from roomkit_assistant.cards.timer.service import TimerService
     from roomkit_assistant.cli_tools import CliToolManager
+    from roomkit_assistant.file_tools import FileTools
     from roomkit_assistant.mcp_manager import MCPManager
     from roomkit_assistant.route_tools import RouteTools
     from roomkit_assistant.voice_tasks import VoiceTaskTool
     from roomkit_assistant.weather_tools import WeatherTools
+    from roomkit_assistant.web_tools import WebTools
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +128,7 @@ class ToolMixin:
     voice_task_tool: VoiceTaskTool
     timers: TimerService
     _failed_card: str | None
+    _search_results: SearchResults | None
     card_control: Callable[[CardCommand], dict] | None = None
     _event_started: bool
     _clocks: ClockTools | None = None
@@ -131,6 +136,8 @@ class ToolMixin:
     _agenda: dict[str, AgendaService]
     _routes: RouteTools | None
     _weather: WeatherTools | None
+    _files: FileTools | None
+    _web: WebTools | None
     _recipe: RecipeTools | None = None
     _checklist: ChecklistTools | None = None
     load_checklist: Callable[[str], dict | None] | None = None
@@ -652,6 +659,9 @@ class ToolMixin:
                         return skipped_card("Assistant display unavailable")
                     result = self.card_control(card)
                 else:
+                    if isinstance(card, Search):
+                        # A final selection takes precedence over any pending lookups.
+                        self._search_results = None
                     self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
                     result = card.result()
                     if isinstance(card, Snapshot) and self.card_control is not None:
@@ -688,9 +698,10 @@ class ToolMixin:
             return await self._call_roomkit_tool(self._phone.call, name, arguments)
         if name in network_tools.NETWORK_TOOL_NAMES:
             return await self._call_network_tool(name, arguments)
-        for tools in (self._files, self._web):  # type: ignore[attr-defined]
-            if tools is not None and tools.serves(name):
-                return await self._call_roomkit_tool(tools.call, name, arguments)
+        if self._files is not None and self._files.serves(name):
+            return await self._call_roomkit_tool(self._files.call, name, arguments)
+        if self._web is not None and self._web.serves(name):
+            return await self._call_roomkit_tool(self._call_web_tool, name, arguments)
         if name == "end_conversation":
             return await self._hang_up()
         if name == "set_attitude":
@@ -972,6 +983,27 @@ class ToolMixin:
             self.images_shown.emit(tuple(photos))  # type: ignore[attr-defined]
         except RuntimeError:
             pass  # Qt may already have destroyed the engine during teardown.
+
+    async def _call_web_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutput:
+        web, results = self._web, self._search_results
+        assert web is not None
+        if (
+            name != "web_search"
+            or results is None
+            or self._event_started
+            or not self._cards_allowed()
+        ):
+            return await web.call(name, arguments)
+
+        output, data = await web.search_with_sources(arguments)
+        if (
+            web is self._web
+            and results is self._search_results
+            and self._cards_allowed()
+            and (card := results.add(data))
+        ):
+            self._safe_emit(self.card_requested, card)  # type: ignore[attr-defined]
+        return output
 
     async def _call_roomkit_tool(
         self, call: Any, name: str, arguments: dict[str, Any]

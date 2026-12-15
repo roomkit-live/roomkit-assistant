@@ -34,6 +34,7 @@ from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.audio_focus import SETTING_KEYS as AUDIO_FOCUS_SETTINGS
 from roomkit_assistant.audio_focus import OtherApps
 from roomkit_assistant.builtin_tools import BUILTIN_TOOLS
+from roomkit_assistant.cards.search.results import SearchResults
 from roomkit_assistant.cards.timer import tools as timer_tools
 from roomkit_assistant.cards.timer.service import TimerService
 from roomkit_assistant.cleanup import cleanup_stale_fds, post_cleanup_monitor, registered_fds
@@ -217,7 +218,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self.conversation_tasks = ConversationTasks(self)
         self.timers = TimerService(self)
         self._failed_card: str | None = None
-        self.user_speaking.connect(self._reset_card_failure)
+        self._search_results: SearchResults | None = None
+        self.user_speaking.connect(self._reset_card_turn)
         self.voice_task_tool = VoiceTaskTool(self)
         self._task_progress = TaskProgress()
         self.conversation_tasks.updated.connect(self._task_progress.conversation)
@@ -346,7 +348,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._agenda = {}
         self._routes: RouteTools | None = None
         self._weather: WeatherTools | None = None
-        self._web: Any = None
+        self._web: WebTools | None = None
         self._network: dict[str, Any] = {}
         self._phone: Any = None
         self._disabled_tools: frozenset[str] = frozenset()
@@ -530,14 +532,15 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     def text_session_open(self) -> bool:
         return self.is_text and self._text_ready
 
-    def _reset_card_failure(self, speaking: bool) -> None:
+    def _reset_card_turn(self, speaking: bool) -> None:
         if speaking:
             self._failed_card = None
+            self._search_results = SearchResults() if self._state == EngineState.ACTIVE else None
 
     def _set_state(self, state: EngineState) -> None:
         """Assign the session state and notify the UI."""
         self._state = state
-        self._failed_card = None
+        self._reset_card_turn(True)
         if state == EngineState.STOPPING and not self._cancelling_text_response:
             self.stop_desktop_sharing()
         if state == EngineState.ACTIVE and (notice := self._other_apps.failure_notice()):
@@ -1147,7 +1150,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if missing:
             self.session_notice.emit(f"The assistant cannot search the web: {missing}")
         if self._web is not None:
-            declared += self._web.definitions
+            cards = "show_card" not in off and not self.in_call and not self._event_started
+            declared += self._web.session_definitions(cards=cards)
         return declared
 
     def _open_image_studio(self, settings: dict) -> bool:

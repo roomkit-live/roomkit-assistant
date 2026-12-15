@@ -88,9 +88,35 @@ class WebTools:
     def definitions(self) -> list[dict[str, Any]]:
         return [{"type": "function", **adapter.definition} for adapter in self._adapters.values()]
 
+    def session_definitions(self, *, cards: bool) -> list[dict[str, Any]]:
+        definitions = self.definitions
+        if cards:
+            for tool in definitions:
+                if tool["name"] == "web_search":
+                    tool["description"] += (
+                        " Sources appear automatically. For recommendations, use show_card"
+                        " with type search once for the final picks in the user's language."
+                    )
+        return definitions
+
     def serves(self, name: str) -> bool:
         return name in self._adapters
 
     async def call(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
         output: str | list[Any] = await self._adapters[name].handler(name, arguments)
         return output
+
+    async def search_with_sources(
+        self, arguments: dict[str, Any]
+    ) -> tuple[str | list[Any], object]:
+        """Read the adapter's structured result without changing the model's reply."""
+        from roomkit.tools.context import ToolCallContext, current_tool_call, tool_turn_context
+
+        call = current_tool_call()
+        if call is None:
+            call = ToolCallContext()
+            with tool_turn_context(call=call):
+                output = await self.call("web_search", arguments)
+        else:
+            output = await self.call("web_search", arguments)
+        return output, (call.structured_content or {}).get("data")

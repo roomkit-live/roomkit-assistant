@@ -164,6 +164,7 @@ async def _open(engine, live_server, *, tools=None, **settings):
         )
         provider._base_url = live_server.url
         transport = MockRealtimeTransport()
+        engine._register_callbacks(provider, transport)
         return _RealtimeMedia(provider, voice, model, transport, None, None, 24000, lines)
 
     media_used, _ = await engine._open_realtime_session(
@@ -307,6 +308,100 @@ async def test_spoken_french_ingredients_prompt_one_review_before_interruption(
     finally:
         await engine._cleanup()
         await engine._kit.close()
+
+
+async def _delegate(live_server, turn, transcript, name, arguments):
+    send = live_server.socket.send
+    await send(json.dumps({"type": "session.input_transcript.delta", "delta": transcript}))
+    await send(
+        json.dumps(
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": turn, "target": "responses"},
+            }
+        )
+    )
+    await send(
+        json.dumps(
+            {
+                "type": "response.event",
+                "delegation_id": turn,
+                "event": {
+                    "type": "response.output_item.done",
+                    "item": {
+                        "type": "function_call",
+                        "name": name,
+                        "call_id": f"call-{turn}",
+                        "arguments": json.dumps(arguments),
+                    },
+                },
+            }
+        )
+    )
+
+
+def test_live_only_offers_search_follow_ups_with_a_search_provider():
+    def instructions(name):
+        tools = ToolSet(builtin=[_tool(name)], cli=[], mcp=[])
+        return live_backend.delegation_policy(describe_tools(tools)).render()
+
+    search = instructions("web_search")
+    reader = instructions("web_fetch")
+    assert "delegate a new search" in search and "known URL" not in search
+    assert "known URL" in reader and "delegate a new search" not in reader
+    assert "delegate a new search" not in instructions("show_card")
+
+
+async def test_delegated_web_search_shows_sources_without_show_card(
+    engine, live_server, monkeypatch
+):
+    search = pytest.importorskip("roomkit_tools.search")
+    calls = []
+    cards = []
+    engine.card_requested.connect(cards.append)
+    engine.tool_started.connect(lambda call: calls.append(call.name))
+
+    async def lookup(self, args):
+        title = "Parc" if args["query"] == "Québec" else "Karaoké"
+        source = {"title": title, "url": f"https://example.org/{len(calls)}"}
+        payload = {"kind": "results", "results": [source]}
+        return {"text": "Search response", "data": {"payload": payload}}
+
+    monkeypatch.setattr(search.WebSearchTool, "call", lookup)
+    tools = await engine._setup_tools({})
+    try:
+        provider = await _open(engine, live_server, tools=tools)
+        speech_ended = asyncio.Event()
+        provider.on_speech_end(lambda session: speech_ended.set())
+        engine._set_state(EngineState.ACTIVE)
+        session = live_server.opened[0]
+        assert "original goal and updated constraints" in session["instructions"]
+        assert "Only report progress on an active request" in session["instructions"]
+        assert "confirmed running task" in session["instructions"]
+        backend = session["delegation"]["responses"]
+        assert "IANA time zone" in backend["instructions"]
+        assert "Exclude past starts" in backend["instructions"]
+        await _delegate(
+            live_server, "find", "Que faire à Québec ?", "web_search", {"query": "Québec"}
+        )
+        await until(lambda: bool(cards))
+        assert calls == ["web_search"]
+        assert cards[0].id == "search" and cards[0].items[0].label == "Parc"
+
+        # Replay a second delegation after the user rejects the first event's time.
+        await until(speech_ended.is_set)
+        await _delegate(
+            live_server,
+            "later",
+            "Il est déjà 21 h 39, c’est trop tard pour ça.",
+            "web_search",
+            {"query": "Québec après 21 h 39"},
+        )
+        await until(lambda: len(cards) == 2)
+        assert calls == ["web_search", "web_search"]
+        assert [item.label for item in cards[1].items] == ["Karaoké"]
+    finally:
+        await engine.shutdown()
 
 
 async def test_delegated_recipe_reaches_the_home_once(qtbot, live_server):

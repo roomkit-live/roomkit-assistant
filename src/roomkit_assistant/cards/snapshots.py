@@ -20,6 +20,7 @@ from roomkit_assistant.cards.recipe.view import RecipeButton
 from roomkit_assistant.cards.reminders.view import RemindersButton
 from roomkit_assistant.cards.route.view import RouteButton
 from roomkit_assistant.cards.schema import Snapshot
+from roomkit_assistant.cards.search.results import WebSources
 from roomkit_assistant.cards.search.view import SearchButton
 from roomkit_assistant.cards.tools import CardCommand
 from roomkit_assistant.cards.weather.view import WeatherButton
@@ -57,6 +58,14 @@ class Snapshots(QObject):
     def show(self, data: Snapshot | Gallery) -> None:
         key = data.id
         view = self._views.get(key)
+        if isinstance(data, WebSources) and data.continuation:
+            # Later batches leave the reader's page, selection and dismissal intact.
+            if isinstance(view, SearchButton) and isinstance(view.data, WebSources):
+                view.data = data
+                view.present(view.current)
+                if f"card:{key}" in self._carousel.cards:
+                    self._renew(key)
+            return
         if view is None:
             view = VIEWS[key](self._carousel)
             if isinstance(view, ChecklistButton):
@@ -70,7 +79,7 @@ class Snapshots(QObject):
             self._carousel.add(f"card:{key}", view, select=True)
         else:
             view.display(data)
-            self._reveal(key, center=False)
+            self._reveal(key, center=isinstance(data, WebSources))
         self._renew(key)
         if not self._timer.isActive():
             self._timer.start()

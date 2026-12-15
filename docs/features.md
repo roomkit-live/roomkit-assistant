@@ -1120,11 +1120,17 @@ The assistant can still guide you by voice or in Chat.
 
 ### Temporary assistant cards
 
-Ask for the information you want in Live or Chat. The model decides when to
-use `show_card`. You can also ask explicitly to see the card. A follow-up
-refreshes the same slot and restarts its lifetime. Tap **×** to dismiss it.
+Ask for the information you want in Live or Chat. Some tools display their
+results automatically. The assistant can also use `show_card` to show a
+summary or bring back a card on request. Tap **×** to dismiss a card.
 A swipe changes cards even when it starts on a button. The small arrows
 inside a card change pages. A tap on a side card brings it to the centre.
+
+With **Assistant cards** enabled, a web search shows the first available
+sources automatically. Further searches for the same request add sources to
+that card without changing your page or reopening a dismissed card. The
+assistant can replace the sources with its final recommendations. Background
+tasks leave the carousel alone.
 
 With **Lists** enabled under **Integrations → Tools → Conversation**, try
 “Make a shopping list with milk, coffee, eggs and chocolate”, then “Add

@@ -44,6 +44,8 @@ BACKEND_INSTRUCTIONS = (
     "Preserve corrections. A final goodbye does not replace a previous answer. "
     "Use telephony_hangup to stop an outbound call and keep this conversation open. "
     "Use get_current_time for the time now, with compare for multiple places. "
+    "For same-day plans, check the current time at the venue with get_current_time when "
+    "available. Use its IANA time zone. Exclude past starts unless late entry is confirmed. "
     "Use convert_time for a specific wall time and get_date_info for date questions "
     "when available. Clock tools calculate offsets and update the display automatically. "
     "For a personal schedule or open reminders, use get_agenda or get_reminders when "
@@ -220,8 +222,16 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "Review local devices’ advertised settings and suggest what to check.",
     ),
     (
-        frozenset({"web_search", "web_fetch"}),
-        "The web: search it, read a page.",
+        frozenset({"web_search"}),
+        "Web search: delegate before speaking. If the user needs a replacement for a web "
+        "result, delegate a new search with the original goal and updated constraints. "
+        "If you promised a search but never delegated it, do so now. "
+        "Only report progress on an active request. A background search requires a confirmed "
+        "running task.",
+    ),
+    (
+        frozenset({"web_fetch"}),
+        "Read a web page at a known URL.",
     ),
 )
 
