@@ -18,7 +18,6 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-from roomkit_assistant.builtin_tools import BUILTIN_TOOLS
 from roomkit_assistant.cli_exec import ProcessRegistry, resolve_command, run_sync, truncate
 from roomkit_assistant.cli_help import probe_help
 from roomkit_assistant.cli_tools_config import (
@@ -27,8 +26,7 @@ from roomkit_assistant.cli_tools_config import (
     tool_env,
     tool_timeout,
 )
-from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
-from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
+from roomkit_assistant.tool_catalog import APP_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -42,22 +40,8 @@ HELP_BYTE_CAP = 64_000
 # with --limit. Truncation says so explicitly rather than lying by omission.
 OUTPUT_CAP = 8_000
 
-_BUILTIN_NAMES = frozenset(t["name"] for t in BUILTIN_TOOLS) | frozenset(
-    (
-        *DESKTOP_TOOL_NAMES,
-        *NETWORK_TOOL_NAMES,
-        "get_date_info",
-        "convert_time",
-        "manage_recipe",
-        "get_home_status",
-        "control_home_device",
-    )
-)
-
-# Deliberately names no real command: this text goes into EVERY declared
-# tool's description, so a concrete example from one CLI would be nonsense in
-# another's. The seeded --help supplies the real inventory; this only has to
-# teach the argv shape.
+# The hint goes into every CLI description. Leave command-specific examples
+# to the program's own help output.
 _ARGS_HINT = (
     "Call it by passing `args` as an argv array, one element per argument: "
     '["<command>", "<subcommand>", "--flag", "value"]. Prefer a JSON output '
@@ -107,7 +91,7 @@ class CliToolManager:
         # Dispatch order is builtin → CLI → MCP, so a builtin name silently
         # shadows a CLI tool of the same name. Refuse rather than advertise
         # something that can never be reached.
-        if name in _BUILTIN_NAMES:
+        if name in APP_TOOL_NAMES:
             self._reject(declared, f"{name!r} collides with a built-in tool")
             return None
         if name in self._specs:

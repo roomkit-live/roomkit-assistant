@@ -9,9 +9,9 @@ from roomkit_tools.roomkit import NetworkCheck, NetworkDevices
 
 from roomkit_assistant import tool_catalog
 from roomkit_assistant.settings import load_setting
+from roomkit_assistant.tool_catalog import NETWORK_TOOL_NAMES as NETWORK_TOOL_NAMES
 
 SETTING = "network_tools_enabled"
-NETWORK_TOOL_NAMES = ("network_devices", "network_check")
 
 
 def adapters(off: frozenset[str]) -> dict[str, Any]:

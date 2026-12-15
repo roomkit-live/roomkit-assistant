@@ -14,13 +14,17 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from roomkit_assistant.mcp_manager import MCPManager
 
 from roomkit_assistant.cards.timer.tools import ACTIONS as TIMER_ACTIONS
 from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES
 from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 from roomkit_assistant.phone_tools import PHONE_TOOLS
+from roomkit_assistant.tool_catalog import APP_TOOL_NAMES
 
 _PLAYBACK_HINT = (
     "If no device is active, call get_devices. Refresh it on each requested retry. "
@@ -103,6 +107,35 @@ class ToolSet:
     mcp: list[dict]
     instructions: dict[str, str] = field(default_factory=dict)
     servers: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def resolve(
+        cls,
+        builtin: list[dict],
+        cli: list[dict],
+        mcp: list[dict],
+        *,
+        disabled: frozenset[str],
+        manager: MCPManager | None,
+    ) -> tuple[ToolSet, list[str]]:
+        """Resolve names before applying opt-outs, then attach only selected MCP origins."""
+        selected, dropped = reachable_mcp_tools(builtin, cli, mcp)
+        servers = {}
+        instructions = {}
+        if manager is not None:
+            instructions = manager.instructions()
+            servers = {t["name"]: manager.get_tool_server(t["name"]) or "" for t in selected}
+        return cls(
+            builtin=[t for t in builtin if t["name"] not in disabled],
+            cli=cli,
+            mcp=selected,
+            instructions=instructions,
+            servers=servers,
+        ), dropped
+
+    def offers_mcp(self, name: str) -> bool:
+        """Use the selected tools, including the retry without MCP, for app widgets."""
+        return any(tool["name"] == name for tool in self.mcp)
 
     @property
     def has_device_playback(self) -> bool:
@@ -246,21 +279,7 @@ def reachable_mcp_tools(
     one outside a provider's rule, when it builds a realtime channel — which
     used to drop every MCP tool through the no-MCP retry.
     """
-    taken = {t["name"] for t in (*builtin, *cli)}
-    taken.add("get_desktop_context")  # reserved even when sharing is off
-    taken.add("steer_task")
-    taken.add("manage_checklist")
-    taken.add("manage_recipe")
-    taken.add("show_card")
-    taken.update({"get_agenda", "get_reminders"})
-    taken.update({"get_current_date", "get_date_info", "convert_time"})
-    taken.update({"get_home_status", "control_home_device"})
-    taken.add("get_route")
-    taken.add("get_weather")
-    taken.update(TIMER_ACTIONS)
-    taken.add("start_conversation_task")
-    taken.update(NETWORK_TOOL_NAMES)
-    taken.update(PHONE_TOOLS)
+    taken = {t["name"] for t in (*builtin, *cli)} | APP_TOOL_NAMES
     kept: list[dict] = []
     dropped: list[str] = []
     for tool in mcp:
@@ -268,6 +287,7 @@ def reachable_mcp_tools(
         if name in taken or not _PROVIDER_TOOL_NAME.fullmatch(name):
             dropped.append(name)
         else:
+            taken.add(name)
             kept.append(tool)
     return kept, dropped
 

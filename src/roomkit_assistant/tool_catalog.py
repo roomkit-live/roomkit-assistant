@@ -185,6 +185,25 @@ CATALOG: tuple[ToolEntry, ...] = (
     ToolEntry("web_fetch", "Web", "Read web pages", "A page's text, from its address."),
 )
 
+# Reserve names even when the provider is absent or the tool is turned off.
+# get_date_info replaces the older get_current_date setting. The project
+# model picker is available only to sessions with a coding agent.
+APP_TOOL_NAMES = frozenset(entry.name for entry in CATALOG) | {
+    "get_date_info",
+    "coding_task_models",
+}
+
+NETWORK_TOOL_NAMES = ("network_devices", "network_check")
+PHONE_TOOLS = (
+    "whatsapp_find_contact",
+    "send_message",
+    "telephony_call",
+    "telephony_get_call_status",
+    "telephony_hangup",
+    "telephony_send_dtmf",
+    "telephony_blind_transfer",
+)
+
 COMMUNICATION_GROUPS = frozenset({"Calls", "Messages", "Contacts"})
 GROUPS: tuple[str, ...] = tuple(dict.fromkeys(entry.group for entry in CATALOG))
 
