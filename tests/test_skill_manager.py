@@ -275,3 +275,23 @@ async def test_install_well_known_rejects_unsafe_legacy_paths(skills_root):
             source="skills.example.com",
             transport=httpx.MockTransport(handler),
         )
+
+
+async def test_price_watch_is_opt_in_and_loadable_from_a_local_source(qapp):
+    import json
+    from pathlib import Path
+
+    from roomkit_assistant.engine import Engine
+    from roomkit_assistant.toolset import ToolSet
+
+    source = Path(__file__).resolve().parents[1] / "skills"
+    settings = {"skill_sources": json.dumps([{"type": "local", "path": str(source)}])}
+    engine = Engine()
+    tools = ToolSet(builtin=[], cli=[], mcp=[])
+    assert await engine._load_all_skills(settings, tools) is None
+    settings["enabled_skills"] = json.dumps(["price-watch"])
+    registry = await engine._load_all_skills(settings, tools)
+    assert registry.skill_names == ["price-watch"]
+    skill = await registry.load_skill("price-watch")
+    assert skill.instructions.strip()
+    assert tools.all == []

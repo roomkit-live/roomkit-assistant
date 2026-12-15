@@ -59,7 +59,14 @@ async def test_a_clone_finishing_after_the_dialog_closed_is_dropped(qapp, monkey
     monkeypatch.setattr(skill_git, "clone_repo", clone_repo)
     monkeypatch.setattr(skill_manager, "get_repos_dir", lambda: tmp_path)
 
-    await page._run_git_op("https://github.com/acme/skills")  # must not raise
+    page._add_source()
+    editor = page.editor
+    editor.kind.setCurrentIndex(editor.kind.findData("git"))
+    editor.url.setText("https://github.com/acme/skills")
+    before = asyncio.all_tasks()
+    editor.save.click()
+    await asyncio.gather(*(asyncio.all_tasks() - before))
+    assert not shiboken6.isValid(editor)
 
 
 async def test_a_voice_test_finishing_after_the_dialog_closed_is_dropped(qapp, monkeypatch):

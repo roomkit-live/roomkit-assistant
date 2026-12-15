@@ -43,7 +43,7 @@ async def test_card_guidance_reaches_gemini_voice_channel_and_live_delegation():
 def test_one_portable_declaration_covers_only_model_driven_cards():
     params = SHOW_CARD_TOOL["parameters"]["properties"]
     assert set(params["type"]["enum"]) == {"music", *MODELS}
-    assert set(VIEWS) == {Gallery.id, Capture.id, *MODELS}
+    assert set(VIEWS) == {"follow_up", Gallery.id, Capture.id, *MODELS}
     fields = params["data"]["properties"]
     for model in MODELS.values():
         assert model.model_fields.keys() <= fields.keys()

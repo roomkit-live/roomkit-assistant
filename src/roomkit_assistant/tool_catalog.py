@@ -44,6 +44,12 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Create, edit and check off shopping or packing lists in this conversation.",
     ),
     ToolEntry(
+        "manage_watches",
+        "Conversation",
+        "Follow-ups",
+        "Share saved checks with the model on request. Review changes on this device.",
+    ),
+    ToolEntry(
         "manage_recipe",
         "Conversation",
         "Recipes",

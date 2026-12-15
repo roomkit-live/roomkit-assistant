@@ -14,6 +14,7 @@ from typing import Any, Protocol
 from roomkit_assistant import network_tools, route_tools, weather_tools
 from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
 from roomkit_assistant.agenda_tools import AgendaService
+from roomkit_assistant.cards.follow_up.model import FollowUpCard
 from roomkit_assistant.checklist_tools import ChecklistTools
 from roomkit_assistant.clock_tools import ClockTools
 from roomkit_assistant.file_tools import FILE_TOOL_NAMES, FileTools
@@ -43,6 +44,7 @@ _LOOKUPS: dict[str, LookupFactory] = {
 
 @dataclass
 class SessionTools:
+    watch_review: FollowUpCard | None = None
     files: FileTools | None = None
     web: WebTools | None = None
     network: dict[str, Any] = field(default_factory=dict)

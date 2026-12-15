@@ -61,6 +61,7 @@ DEFAULT_TOOL_SEARCH_WINDOW_PCT = 10
 SESSION_TOOLS = frozenset(
     {
         "end_conversation",
+        "manage_watches",
         "manage_checklist",
         "manage_recipe",
         "show_card",

@@ -441,6 +441,7 @@ def main() -> None:
     _start_update_check(window)
     window.whatsapp_chat.start()
     window.event_sources.start()
+    window.follow_ups.start()
     sigint_timer = _quit_on_sigint(app)  # noqa: F841
 
     activity.info("RoomKit Assistant ready")

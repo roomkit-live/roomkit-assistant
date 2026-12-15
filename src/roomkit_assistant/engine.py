@@ -976,6 +976,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             builtin.append(dict(RECALL_TOOL))
         if "generate_image" not in off and self._open_image_studio(settings):
             builtin.append(dict(GENERATE_IMAGE_TOOL))
+        if self.follow_ups is not None and not self.in_call and not self._event_started:
+            from roomkit_assistant.follow_ups.tools import definition as watch_definition
+
+            if watch := watch_definition(settings, off):
+                builtin.append(watch)
         self._setup_checklist(builtin, off)
         self._setup_recipe(builtin, off)
         self._setup_clocks(builtin, off)

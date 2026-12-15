@@ -24,8 +24,11 @@ from PySide6.QtWidgets import (
 from roomkit_assistant import desktop_events, network_events, scheduled_events
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, TRIGGERS, Rule, rules
 from roomkit_assistant.event_sources import DESTINATION_MODES
+from roomkit_assistant.follow_ups.model import FollowUp
+from roomkit_assistant.follow_ups.service import FollowUps
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.theme_live import bind_theme
+from roomkit_assistant.widgets import follow_up_row
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel
 from roomkit_assistant.widgets.settings.event_delivery import Delivery, DeliverySource
@@ -46,6 +49,15 @@ def _button(text: str, name: str = "") -> KeyboardButton:
     button.setCursor(Qt.PointingHandCursor)
     button.setObjectName(name)
     return button
+
+
+def _confirmed(button: KeyboardButton) -> bool:
+    if button.property("confirm"):
+        return True
+    button.setProperty("confirm", True)
+    button.setText("Confirm removal")
+    button.setAccessibleName("Confirm removal")
+    return False
 
 
 def _available(trigger: str) -> bool:
@@ -213,9 +225,18 @@ class RuleForm(QWidget):
 class Automations(SlidingPanel):
     saved = Signal()
 
-    def __init__(self, parent: QWidget, rooms: Callable[[], dict[str, str]]) -> None:
+    def __init__(
+        self,
+        parent: QWidget,
+        rooms: Callable[[], dict[str, str]],
+        follow_ups: FollowUps | None = None,
+    ) -> None:
         super().__init__("Automations", parent, from_right=True)
         self._rooms = rooms
+        self._follow_ups = follow_ups
+        self._watch_rows: dict[str, follow_up_row.FollowUpRow] = {}
+        if follow_ups is not None:
+            follow_ups.changed.connect(self._refresh_follow_ups)
         self._destinations: dict[str, str] = {}
         self.form: RuleForm | None = None
         self._edit_buttons: dict[str, KeyboardButton] = {}
@@ -246,11 +267,23 @@ class Automations(SlidingPanel):
         bind_theme(self, self._render_theme)
 
     def open_rules(
-        self, channel: str = "", *, new: bool = False, origin: QWidget | None = None
+        self,
+        channel: str = "",
+        *,
+        new: bool = False,
+        origin: QWidget | None = None,
+        watch_id: str = "",
     ) -> None:
         self._overview()
         self.present(origin)
-        if channel:
+        if channel == "follow_up":
+            if row := self._watch_rows.get(watch_id):
+                row.more.setChecked(True)
+                row.more.setFocus()
+                self._scroll.verticalScrollBar().setValue(row.y() - 8)
+            else:
+                self.warning.setText("This follow-up is no longer available.")
+        elif channel:
             rule = next((rule for rule in rules() if rule.channel == channel), None)
             if rule and _available(rule.trigger):
                 self._edit(rule, direct=origin is not None)
@@ -300,10 +333,33 @@ class Automations(SlidingPanel):
         entries = rules()
         taken = {rule.trigger for rule in entries if rule.trigger != TIMER}
         self._triggers = [t for t in TRIGGERS if _available(t) and t not in taken]
-        layout.addWidget(
-            _label("Choose what happens when an event arrives. Rules run while the app is open.")
-        )
-        if not entries:
+        self._watch_rows.clear()
+        try:
+            watches = self._follow_ups.store.entries() if self._follow_ups else []
+        except (OSError, sqlite3.Error, ValueError):
+            watches = []
+            layout.addWidget(_label("Saved follow-ups are unavailable."))
+        if watches:
+            layout.addWidget(_label(f"Follow-ups ({len(watches)})", "ruleTitle"))
+            layout.addWidget(
+                _label(
+                    "Keep the app open. The first match stops the checks and sends one "
+                    "notification. See results in Activity → Events."
+                )
+            )
+            for item in watches:
+                row = follow_up_row.FollowUpRow(item)
+                row.change_requested.connect(self._change_follow_up)
+                self._watch_rows[item.watch_id] = row
+                layout.addWidget(row)
+            if entries:
+                layout.addSpacing(3)
+                layout.addWidget(_label("Event rules", "ruleTitle"))
+        else:
+            layout.addWidget(
+                _label("Choose what happens when an event arrives while the app is open.")
+            )
+        if not entries and not watches:
             sample = QFrame()
             sample.setObjectName("ruleCard")
             example = QVBoxLayout(sample)
@@ -323,6 +379,31 @@ class Automations(SlidingPanel):
             )
         layout.addStretch()
         self._page(page, False)
+
+    def _refresh_follow_ups(self, key: str) -> None:
+        if not self.isVisible() or self.form is not None or self._follow_ups is None:
+            return
+        try:
+            item = self._follow_ups.store.get(key)
+        except (OSError, sqlite3.Error, ValueError):
+            self.warning.setText("Saved follow-ups are unavailable.")
+            return
+        if item and key in self._watch_rows:
+            self._watch_rows[key].refresh(item)
+            return
+        offset = self._scroll.verticalScrollBar().value()
+        self._overview()
+        self._scroll.verticalScrollBar().setValue(offset)
+
+    def _change_follow_up(self, item: FollowUp, action: str, button: KeyboardButton) -> None:
+        if self._follow_ups is None:
+            return
+        if action == "remove" and not _confirmed(button):
+            return
+        try:
+            self._follow_ups.change(item, action)
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
+            self.warning.setText("Could not update the follow-up. Reopen Automations to retry.")
 
     def _card(self, rule: Rule) -> QFrame:
         card = QFrame()
@@ -373,33 +454,34 @@ class Automations(SlidingPanel):
         self.go_back()
 
     def _remove(self, rule: Rule, button: KeyboardButton) -> None:
-        if not button.property("confirm"):
-            button.setProperty("confirm", True)
-            button.setText("Confirm removal")
-            button.setAccessibleName("Confirm removal")
+        if not _confirmed(button):
             return
         rule.save(remove=True)
         self.saved.emit()
         self._overview()
 
     def _styles(self, c: dict[str, str]) -> str:
-        return super()._styles(c) + (
-            "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }"
-            "QWidget#taskOptions { background: transparent; }"
-            f"QFrame#ruleCard, QFrame#settingsCard {{ background: {c['surface']};"
-            f"border: 1px solid {c['border']}; border-radius: 10px; }}"
-            f"QLabel#hint, QLabel#settingsHint {{ color: {c['muted']}; }}"
-            f"QLabel#step, QLabel#ruleAction {{ color: {c['accent']}; font-weight: 600; }}"
-            f"QLabel#settingsFeedback {{ color: {c['warning']}; }}"
-            "QLabel#ruleTitle { font-size: 14px; font-weight: 600; }"
-            f"QPushButton#primaryAction, QPushButton#secondary {{ background: {c['selected']};"
-            f"color: {c['accent']}; text-align: center; min-height: 20px; }}"
-            f"QComboBox, QDateTimeEdit, QSpinBox {{ background: {c['surface']};"
-            f"border: 1px solid {c['outline']}; color: {c['text']}; border-radius: 7px;"
-            "padding: 7px 10px; min-height: 20px; }"
-            f"QCheckBox {{ background: transparent; color: {c['text']}; padding: 6px; }}"
-            f"QPlainTextEdit {{ background: {c['surface']}; border: 1px solid {c['outline']};"
-            f" color: {c['text']}; border-radius: 7px; padding: 6px; }}"
-            f"QFrame#settingsRow {{ background: transparent; border: none; }}"
-            f"QLabel#settingsFeedback[tone=neutral] {{ color: {c['muted']}; }}"
+        return (
+            super()._styles(c)
+            + follow_up_row.styles(c)
+            + (
+                "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }"
+                "QWidget#taskOptions { background: transparent; }"
+                f"QFrame#ruleCard, QFrame#settingsCard {{ background: {c['surface']};"
+                f"border: 1px solid {c['border']}; border-radius: 10px; }}"
+                f"QLabel#hint, QLabel#settingsHint {{ color: {c['muted']}; }}"
+                f"QLabel#step, QLabel#ruleAction {{ color: {c['accent']}; font-weight: 600; }}"
+                f"QLabel#settingsFeedback {{ color: {c['warning']}; }}"
+                "QLabel#ruleTitle { font-size: 14px; font-weight: 600; }"
+                f"QPushButton#primaryAction, QPushButton#secondary {{ background: {c['selected']};"
+                f"color: {c['accent']}; text-align: center; min-height: 20px; }}"
+                f"QComboBox, QDateTimeEdit, QSpinBox {{ background: {c['surface']};"
+                f"border: 1px solid {c['outline']}; color: {c['text']}; border-radius: 7px;"
+                "padding: 7px 10px; min-height: 20px; }"
+                f"QCheckBox {{ background: transparent; color: {c['text']}; padding: 6px; }}"
+                f"QPlainTextEdit {{ background: {c['surface']}; border: 1px solid {c['outline']};"
+                f" color: {c['text']}; border-radius: 7px; padding: 6px; }}"
+                f"QFrame#settingsRow {{ background: transparent; border: none; }}"
+                f"QLabel#settingsFeedback[tone=neutral] {{ color: {c['muted']}; }}"
+            )
         )

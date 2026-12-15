@@ -21,6 +21,10 @@ from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.event_sources import LIVE_ROOM, EventSources, Observation, SourceRule
 from roomkit_assistant.event_voice import result_opening, silent_reason
+from roomkit_assistant.follow_ups.model import FollowUp
+from roomkit_assistant.follow_ups.service import FollowUps
+from roomkit_assistant.follow_ups.store import SQLiteFollowUpStore
+from roomkit_assistant.paths import data_dir
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.stt_engine import STTEngine
@@ -141,7 +145,14 @@ class MainWindow(QMainWindow):
         self._agent_activity.new_task.clicked.connect(self._new_task)
         self._agent_activity.form.run.clicked.connect(self._run_task)
         self._agent_activity.cancel_requested.connect(tasks.cancel)
-        self._automations = Automations(central, self._saved_rooms)
+        self.follow_ups = FollowUps(SQLiteFollowUpStore(data_dir() / "follow-ups.sqlite3"))
+        self._engine.follow_ups = self.follow_ups
+        self.settings_saved.connect(self.follow_ups.pause_disabled)
+        self.follow_ups.matched.connect(self._follow_up_matched)
+        self.follow_ups.failed.connect(
+            lambda text: self.event_sources.notification.emit("Follow-ups", text)
+        )
+        self._automations = Automations(central, self._saved_rooms, self.follow_ups)
         self._automations.saved.connect(self.event_sources.apply)
         drawer = self._history.drawer
         activity = self._agent_activity
@@ -154,7 +165,9 @@ class MainWindow(QMainWindow):
         for target in (drawer, self._header._history, self._info_bar._history):
             activity.unread_changed.connect(target.set_unread)
         inbox.edit_requested.connect(
-            lambda channel: self._automations.open_rules(channel, origin=inbox.edit)
+            lambda event: self._automations.open_rules(
+                event.channel, origin=inbox.edit, watch_id=event.watch_id
+            )
         )
         inbox.draft_requested.connect(self._draft_event)
         activity.new_rule.clicked.connect(
@@ -338,6 +351,20 @@ class MainWindow(QMainWindow):
             return
         self._agent_activity.close_form(task_id)
 
+    def _follow_up_matched(self, item: FollowUp) -> None:
+        detail = f"{item.reading} · {item.proposal.host}"
+        self.event_sources.observed.emit(
+            Observation(
+                "follow_up",
+                item.proposal.title,
+                detail,
+                "",
+                note="Condition met. Scheduled checks stopped.",
+                watch_id=item.watch_id,
+            )
+        )
+        self.event_sources.notification.emit("Follow-up matched", "See Activity → Events.")
+
     def _draft_event(self, event: Observation) -> None:
         """The user reviews and sends the draft. Never send or start Live here."""
         hint = self._agent_activity.inbox.message
@@ -358,6 +385,9 @@ class MainWindow(QMainWindow):
         label = json.dumps(event.detail, ensure_ascii=False)
         if event.channel == DEVICE:
             text = "A new device appeared on my network. Can you help me set it up?"
+        elif event.channel == "follow_up":
+            title = json.dumps(event.title, ensure_ascii=False)
+            text = f"Can you help me check this result for {title} ({label})?"
         elif event.channel in (DOWNLOAD, FOLDER):
             text = f"Can you help me organize the file named {label}?"
         else:
@@ -767,6 +797,7 @@ class MainWindow(QMainWindow):
         ):
             self._request_task.cancel()
         await self.assistant_mode.shutdown()
+        await self.follow_ups.stop()
         await self.whatsapp_chat.stop()
         await self.event_sources.stop()
         await self._engine.shutdown()

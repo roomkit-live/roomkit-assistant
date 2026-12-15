@@ -65,6 +65,7 @@ class Observation:
     received: datetime = field(default_factory=datetime.now)
     device_summary: str = field(default="", repr=False)
     note: str = ""
+    watch_id: str = ""
 
     @property
     def display_detail(self) -> str:

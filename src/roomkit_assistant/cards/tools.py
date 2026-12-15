@@ -7,6 +7,7 @@ member. Advertise the combined vocabulary and validate the selected type locally
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
@@ -25,6 +26,8 @@ from roomkit_assistant.cards.schema import CorrectableCardError, Snapshot
 from roomkit_assistant.cards.search.model import Search
 from roomkit_assistant.cards.weather.model import Weather
 from roomkit_assistant.cards.world_clock.model import WorldClock
+
+logger = logging.getLogger(__name__)
 
 _MODELS: tuple[type[Snapshot], ...] = (
     Weather,
@@ -189,6 +192,14 @@ def parse_card(arguments: dict[str, Any]) -> Snapshot | music.MusicCard | CardCo
         return model.model_validate(_selected_fields(data, model.model_fields))
     except ValidationError as exc:
         issue = exc.errors(include_input=False, include_context=False)[0]
+        # Unknown keys and validation messages can contain private card data.
+        root = next(iter(issue["loc"]), "")
+        logger.info(
+            "Rejected %s card (field=%s, reason=%s)",
+            kind,
+            root if root in model.model_fields else "data",
+            issue["type"],
+        )
         field = ".".join(str(part) for part in issue["loc"])
         raise ValueError(f"Invalid {kind} data {field[:80]}: {issue['msg']}") from None
 

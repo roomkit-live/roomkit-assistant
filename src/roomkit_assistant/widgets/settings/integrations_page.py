@@ -63,7 +63,6 @@ class IntegrationsPage(QWidget):
         if current == 2:
             view = 1 if "_marketplace_tab" in control else 2 if "sources" in control else 0
             self.skills.show_view(view)
-            self.skills._show_overview()
             self.skills._my_skills_tab.search.clear()
             self.skills._my_skills_tab.availability.setCurrentIndex(0)
             self.skills.sources.search.clear()

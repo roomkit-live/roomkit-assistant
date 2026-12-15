@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -29,6 +31,7 @@ class MySkillsTab(QWidget):
         super().__init__(parent)
         self._cb_skill_toggled = on_skill_toggled
         self._cards: list[SkillCard] = []
+        self._has_sources = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
@@ -47,6 +50,8 @@ class MySkillsTab(QWidget):
         layout.addWidget(
             label("Reusable instructions for tasks your assistant performs.", "settingsHint")
         )
+        self._feedback = FeedbackLabel()
+        layout.addWidget(self._feedback)
         self._filters = QWidget()
         search_row = QHBoxLayout(self._filters)
         search_row.setContentsMargins(0, 0, 0, 0)
@@ -71,8 +76,6 @@ class MySkillsTab(QWidget):
         self.refresh_button.clicked.connect(on_refresh)
         summary_row.addWidget(self.refresh_button)
         layout.addWidget(self._summary_row)
-        self._feedback = FeedbackLabel()
-        layout.addWidget(self._feedback)
         self.empty = EmptyState(
             "No skills found",
             "Add a local source or a Git repository to discover skills.",
@@ -100,7 +103,10 @@ class MySkillsTab(QWidget):
         self.search.textChanged.connect(self._filter)
         self.availability.currentIndexChanged.connect(self._filter)
 
-    def refresh(self, sources: list[dict], enabled: set[str]) -> None:
+    def refresh(
+        self, sources: list[dict], enabled: set[str], *, added: dict | None = None
+    ) -> None:
+        self._has_sources = bool(sources)
         while self._flow.count():
             item = self._flow.takeAt(0)
             widget = item.widget() if item else None
@@ -112,7 +118,27 @@ class MySkillsTab(QWidget):
         try:
             from roomkit_assistant.skill_manager import discover_all_skills
 
-            skills = discover_all_skills(sources)
+            if added is None:
+                skills = discover_all_skills(sources)
+            else:
+                self.search.clear()
+                self.availability.setCurrentIndex(0)
+                skills = discover_all_skills([added])
+                count = len(skills)
+                message = f"Source “{added['label']}” added. "
+                if count == 1:
+                    name = skills[0][0].name
+                    message += (
+                        f"{name} is already enabled."
+                        if name in enabled
+                        else f"Turn on {name} below to use it in new conversations."
+                    )
+                elif count:
+                    message += f"Found {count} skills. Choose which to enable below."
+                else:
+                    message += "No skills found. Check the SKILL.md files and refresh."
+                self._feedback.set_status(message, "success" if count else "warning")
+                skills += discover_all_skills([s for s in sources if s is not added])
         except Exception as exc:
             skills = []
             self._feedback.set_status(f"Could not read skills: {exc}", "error")
@@ -130,8 +156,19 @@ class MySkillsTab(QWidget):
             self._flow.addWidget(card)
             self._cards.append(card)
         self._filter()
+        if added is not None:
+            # Wait for the dialog to close and the new rows to get their geometry.
+            QTimer.singleShot(0, self._reveal_added)
+
+    def _reveal_added(self) -> None:
+        parent = self.parentWidget()
+        while parent is not None and not isinstance(parent, QScrollArea):
+            parent = parent.parentWidget()
+        if parent is not None and self._feedback.isVisible():
+            parent.ensureWidgetVisible(self._feedback, 16, 24)
 
     def _toggled(self, name: str, enabled: bool) -> None:
+        self._feedback.set_status("")
         self._cb_skill_toggled(name, enabled)
         self._filter()
 
@@ -148,12 +185,19 @@ class MySkillsTab(QWidget):
             card.setVisible(matches)
             visible += matches
             enabled += checked
-        self.summary.setText(f"{visible} skills shown · {enabled} enabled")
+        self.summary.setText(
+            f"{visible} skill{'s' if visible != 1 else ''} shown · {enabled} enabled"
+        )
         populated = bool(self._cards)
+        self.empty.description.setText(
+            "Check that each skill has a SKILL.md file, then refresh skills."
+            if self._has_sources
+            else "Add a local source or a Git repository to discover skills."
+        )
         self.empty.setVisible(not populated)
         self.no_matches.setVisible(populated and visible == 0)
         self._container.setVisible(visible > 0)
         self._filters.setVisible(populated)
-        self._summary_row.setVisible(populated)
+        self._summary_row.setVisible(populated or self._has_sources)
         self.add_source.setVisible(populated)
         mark_dividers(self._cards)

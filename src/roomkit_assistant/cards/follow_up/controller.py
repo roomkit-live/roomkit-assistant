@@ -1,0 +1,90 @@
+"""Report a local decision once to the personal conversation that proposed it."""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+from roomkit_assistant.cards.follow_up.model import FollowUpCard
+from roomkit_assistant.engine_state import EngineState
+
+if TYPE_CHECKING:
+    from roomkit_assistant.engine import Engine
+
+logger = logging.getLogger(__name__)
+
+_SAVED = {
+    "create": "Follow-up started.",
+    "update": "Follow-up updated.",
+    "check_now": "Extra check requested.",
+    "pause": "Follow-up paused.",
+    "resume": "Follow-up resumed.",
+    "remove": "Follow-up removed.",
+}
+_UNSAVED = {
+    "cancelled": "Change cancelled.",
+    "failed": "Could not confirm the change. Check Automations.",
+    "stale": "Follow-up changed during review. Check Automations.",
+}
+
+
+def reviewed(engine: Engine, card: FollowUpCard, outcome: str) -> None:
+    services = engine._services
+    if services.watch_review is not card or card.action not in _SAVED:
+        return
+    services.watch_review = None
+    room = engine.room_id
+    session = engine._session
+
+    def current() -> bool:
+        return (
+            engine._services is services
+            and engine.room_id == room
+            and engine._session is session
+            and not engine.in_call
+            and not engine._event_started
+            and "manage_watches" not in engine.disabled_tools
+            and "show_card" not in engine.disabled_tools
+            and (
+                engine.state == EngineState.ACTIVE
+                or (engine.state == EngineState.READY and engine.text_session_open)
+            )
+        )
+
+    if not current():
+        return
+    message = _SAVED[card.action] if outcome == "approved" else _UNSAVED[outcome]
+    engine.session_notice.emit(message)
+    if not engine._kit or (not engine.is_text and not session):
+        return
+
+    # Only host-defined facts enter an instruction. Never include the label,
+    # URL, measurement, unit or any content returned by the website.
+    instruction = (
+        f"Local review of manage_watches ({card.action}, watch_id {card.key[:12]}): "
+        f"{outcome}. {message} Briefly acknowledge this decision in the user's language. "
+        "Do not repeat the request or infer a reading from approval."
+    )
+
+    async def deliver() -> None:
+        if not current():
+            return
+        realtime = not engine.is_text and engine._ai_channel is None
+        try:
+            result = await engine._kit.deliver(
+                room,
+                instruction,
+                channel_id="text" if engine.is_text else "voice",
+                addressed_to=None if realtime else ["ai"],
+                session_id=session.id if realtime else None,
+                strategy="immediate" if engine.is_text else "wait_for_idle",
+                instruction=True,
+            )
+            if result.status in ("sent", "queued", "unknown"):
+                return
+        except Exception as exc:
+            logger.debug("Follow-up decision delivery failed (%s)", type(exc).__name__)
+        if current():
+            engine.session_notice.emit("Could not notify the assistant. Check Automations.")
+
+    engine.create_session_task(deliver(), name="follow_up_review")

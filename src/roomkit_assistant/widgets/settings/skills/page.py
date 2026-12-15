@@ -2,37 +2,23 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
-    QComboBox,
-    QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 from shiboken6 import isValid
 
 from roomkit_assistant.skills_sh_client import SkillsShClient, SkillsShSkill
-from roomkit_assistant.widgets.settings.controls import (
-    FeedbackLabel,
-    SettingsForm,
-    SettingsSection,
-    label,
-    navigation_link,
-)
+from roomkit_assistant.widgets.dialogs import open_dialog
+from roomkit_assistant.widgets.settings.controls import navigation_link
 from roomkit_assistant.widgets.settings.integration_controls import (
     DetailStack,
     IntegrationCatalog,
 )
 from roomkit_assistant.widgets.settings.skills.marketplace import MarketplaceTab
 from roomkit_assistant.widgets.settings.skills.my_skills import MySkillsTab
+from roomkit_assistant.widgets.settings.skills.source_dialog import SourceDialog
 
 
 class _SkillsPage(QWidget):
@@ -56,12 +42,8 @@ class _SkillsPage(QWidget):
             if isinstance(raw_enabled, list)
             else set()
         )
-        self._editing_row = -1
-        self._git_states: dict[str, tuple[str, str, bool]] = {}
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self._stack = DetailStack()
-        layout.addWidget(self._stack)
+        self._downloads: set[str] = set()
+        self.editor: SourceDialog | None = None
         self._my_skills_tab = MySkillsTab(
             on_skill_toggled=self._on_skill_toggled,
             on_refresh=self._refresh_skills,
@@ -84,8 +66,7 @@ class _SkillsPage(QWidget):
         self.sources.add_requested.connect(self._add_source)
         self.sources.edit_requested.connect(self._show_edit)
         self.sources.remove_requested.connect(self._remove_source)
-        overview = QWidget()
-        overview_layout = QVBoxLayout(overview)
+        overview_layout = QVBoxLayout(self)
         overview_layout.setContentsMargins(0, 0, 0, 0)
         overview_layout.setSpacing(20)
         self.overview_back = navigation_link("← Back to skills")
@@ -99,73 +80,19 @@ class _SkillsPage(QWidget):
         self.sources_link = navigation_link("Manage sources →")
         self.sources_link.clicked.connect(lambda: self.show_view(2))
         overview_layout.addWidget(self.sources_link, 0, Qt.AlignLeft)
-        self._stack.addWidget(overview)
-
-        edit_page = QWidget()
-        edit_layout = QVBoxLayout(edit_page)
-        edit_layout.setContentsMargins(0, 0, 0, 0)
-        edit_layout.setSpacing(20)
-        self.back_button = navigation_link("← Back to sources")
-        self.back_button.clicked.connect(self._show_overview)
-        edit_layout.addWidget(self.back_button, 0, Qt.AlignLeft)
-        self._edit_title = label("", "settingsSectionTitle")
-        self._edit_title.setTextFormat(Qt.PlainText)
-        edit_layout.addWidget(self._edit_title)
-        section = SettingsSection("Skill source")
-        section.content.setContentsMargins(18, 16, 18, 16)
-        form = SettingsForm()
-        self._label_edit = QLineEdit()
-        self._label_edit.setPlaceholderText("e.g. My skills collection")
-        form.addRow("Name", self._label_edit)
-        self._type_combo = QComboBox()
-        self._type_combo.addItem("Git repository", "git")
-        self._type_combo.addItem("Local folder", "local")
-        form.addRow("Source type", self._type_combo)
-        self._url_edit = QLineEdit()
-        self._url_edit.setPlaceholderText("e.g. https://github.com/org/skills")
-        self._url_label = QLabel("Repository URL")
-        form.addRow(self._url_label, self._url_edit)
-        self._path_edit = QLineEdit()
-        self._path_edit.setPlaceholderText("/path/to/skills")
-        self._path_label = QLabel("Folder")
-        self._path_widget = QWidget()
-        path_row = QHBoxLayout(self._path_widget)
-        path_row.setContentsMargins(0, 0, 0, 0)
-        path_row.addWidget(self._path_edit, 1)
-        browse = QPushButton("Browse")
-        browse.setAutoDefault(False)
-        browse.clicked.connect(self._browse_path)
-        path_row.addWidget(browse)
-        form.addRow(self._path_label, self._path_widget)
-        section.content.addLayout(form)
-        edit_layout.addWidget(section)
-        self._action_row_widget = QWidget()
-        action = QVBoxLayout(self._action_row_widget)
-        action.setContentsMargins(0, 0, 0, 0)
-        self._action_status = FeedbackLabel()
-        action.addWidget(self._action_status)
-        self._clone_btn = QPushButton("Download source")
-        self._clone_btn.setAutoDefault(False)
-        self._clone_btn.clicked.connect(self._on_clone_update)
-        action.addWidget(self._clone_btn, 0, Qt.AlignLeft)
-        edit_layout.addWidget(self._action_row_widget)
-        self._stack.addWidget(edit_page)
         for source in self._sources:
             self._append_source(source)
-        self._type_combo.currentIndexChanged.connect(self._on_type_changed)
-        self._label_edit.textChanged.connect(self._sync_source_to_model)
-        self._url_edit.textChanged.connect(self._sync_source_to_model)
-        self._path_edit.textChanged.connect(self._sync_source_to_model)
         self._refresh_skills()
 
-    def show_view(self, index: int) -> None:
+    def show_view(self, index: int, *, added: dict | None = None) -> None:
         self.views.setCurrentIndex(index)
         self.overview_back.setVisible(index != 0)
         self.sources_link.setVisible(index == 0)
         if index == 1 and not self._marketplace_tab.loaded:
             self._marketplace_tab.load()
         if index == 0:
-            self._refresh_skills()
+            self._my_skills_tab.refresh(self._sources, self._enabled, added=added)
+            self._refresh_source_entries()
 
     def _browse_marketplace(self) -> None:
         self.show_view(1)
@@ -184,12 +111,6 @@ class _SkillsPage(QWidget):
         from roomkit_assistant.skill_manager import get_repos_dir, repo_dir_name
 
         url = source.get("url", "")
-        if state := self._git_states.get(url):
-            _text, tone, running = state
-            status = (
-                "Working…" if running else "Update failed" if tone == "error" else "Downloaded"
-            )
-            return name, "Git repository", status, tone
         exists = bool(url) and (get_repos_dir() / repo_dir_name(url)).is_dir()
         return (
             name,
@@ -205,56 +126,52 @@ class _SkillsPage(QWidget):
         for i, source in enumerate(self._sources):
             self.sources.update_entry(i, *self._source_entry(source))
 
-    # -- page navigation -----------------------------------------------------
-
-    def _show_overview(self) -> None:
-        self._editing_row = -1
-        self._stack.setCurrentIndex(0)
-        self._refresh_skills()
-
-    def _show_edit(self, row: int) -> None:
-        if row < 0 or row >= len(self._sources):
-            return
-        self._editing_row = row
-        src = self._sources[row]
-
-        self._edit_title.setText(src.get("label") or "New Source")
-
-        for w in (self._label_edit, self._url_edit, self._path_edit, self._type_combo):
-            w.blockSignals(True)
-
-        self._label_edit.setText(src.get("label", ""))
-        self._url_edit.setText(src.get("url", ""))
-        self._path_edit.setText(src.get("path", ""))
-
-        src_type = src.get("type", "git")
-        idx = self._type_combo.findData(src_type)
-        if idx >= 0:
-            self._type_combo.setCurrentIndex(idx)
-
-        for w in (self._label_edit, self._url_edit, self._path_edit, self._type_combo):
-            w.blockSignals(False)
-
-        self._update_type_visibility(src_type)
-        self._refresh_source_action()
-        self._stack.setCurrentIndex(1)
-
     # -- source management ---------------------------------------------------
 
     def _add_source(self) -> None:
-        src: dict = {"type": "git", "url": "", "path": "", "label": ""}
-        self._sources.append(src)
-        self._append_source(src)
-        self.show_view(2)
-        self._show_edit(len(self._sources) - 1)
-        self._label_edit.setFocus()
+        self._open_editor(None)
+
+    def _show_edit(self, row: int) -> None:
+        if 0 <= row < len(self._sources):
+            self._open_editor(row)
+
+    def _open_editor(self, row: int | None) -> None:
+        def duplicate(source: dict) -> bool:
+            other = (
+                self._matching_git_source_index(source["url"])
+                if source["type"] == "git"
+                else self._matching_local_source_index(source["path"])
+            )
+            return other >= 0 and other != row
+
+        original = self._sources[row] if row is not None else None
+        dialog = SourceDialog(self, original, duplicate, self._downloads)
+        self.editor = dialog
+
+        def commit() -> None:
+            source = dialog.result_source
+            if row is None:
+                self._sources.append(source)
+                self._append_source(source)
+                self.show_view(0, added=source)
+            else:
+                self._sources[row] = source
+                self.sources.search.clear()
+                self._refresh_skills()
+
+        dialog.accepted.connect(commit)
+        dialog.finished.connect(self._editor_closed)
+        open_dialog(dialog)
+
+    def _editor_closed(self) -> None:
+        self.editor = None
+        self._refresh_source_entries()
 
     def _remove_source(self, row: int) -> None:
         if row < 0 or row >= len(self._sources):
             return
         self._sources.pop(row)
         self.sources.remove(row)
-        self._editing_row = -1
         self._refresh_skills()
 
     def _matching_git_source_index(self, url: str) -> int:
@@ -271,8 +188,14 @@ class _SkillsPage(QWidget):
 
     def _matching_local_source_index(self, path: str) -> int:
         for idx, src in enumerate(self._sources):
-            if src.get("type") == "local" and src.get("path") == path:
-                return idx
+            if src.get("type") != "local" or not src.get("path"):
+                continue
+            try:
+                if Path(src["path"]).samefile(path):
+                    return idx
+            except OSError:
+                if src["path"] == path:
+                    return idx
         return -1
 
     def _is_marketplace_source_installed(self, skill: SkillsShSkill) -> bool:
@@ -361,87 +284,6 @@ class _SkillsPage(QWidget):
         if self._matching_local_source_index(src["path"]) < 0:
             self._sources.append(src)
             self._append_source(src)
-
-    # -- edit form -----------------------------------------------------------
-
-    def _on_type_changed(self, _index: int) -> None:
-        src_type = self._type_combo.currentData()
-        self._update_type_visibility(src_type)
-        self._sync_source_to_model()
-
-    def _update_type_visibility(self, src_type: str) -> None:
-        is_git = src_type == "git"
-        self._url_label.setVisible(is_git)
-        self._url_edit.setVisible(is_git)
-        self._path_label.setVisible(not is_git)
-        self._path_widget.setVisible(not is_git)
-        self._action_row_widget.setVisible(is_git)
-        self._refresh_source_action()
-
-    def _sync_source_to_model(self) -> None:
-        row = self._editing_row
-        if row < 0 or row >= len(self._sources):
-            return
-        src = self._sources[row]
-        src["label"] = self._label_edit.text().strip()
-        src["type"] = self._type_combo.currentData()
-        src["url"] = self._url_edit.text().strip()
-        src["path"] = self._path_edit.text().strip()
-        self.sources.update_entry(row, *self._source_entry(src))
-        self._refresh_source_action()
-        self._edit_title.setText(src["label"] or "New Source")
-
-    def _browse_path(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Select Skills Directory")
-        if path:
-            self._path_edit.setText(path)
-
-    def _refresh_source_action(self) -> None:
-        url = self._url_edit.text().strip()
-        if state := self._git_states.get(url):
-            text, tone, running = state
-            self._action_status.set_status(text, tone)
-            self._clone_btn.setEnabled(not running)
-        else:
-            self._action_status.set_status("")
-            self._clone_btn.setEnabled(True)
-        from roomkit_assistant.skill_manager import get_repos_dir, repo_dir_name
-
-        exists = bool(url) and (get_repos_dir() / repo_dir_name(url)).exists()
-        self._clone_btn.setText("Update source" if exists else "Download source")
-
-    def _on_clone_update(self) -> None:
-        url = self._url_edit.text().strip()
-        if not url:
-            self._action_status.set_status("Enter a repository URL first", "error")
-            return
-        if self._git_states.get(url, ("", "", False))[2]:
-            return
-        self._git_states[url] = ("Working…", "active", True)
-        self._refresh_source_action()
-        self._refresh_source_entries()
-        asyncio.ensure_future(self._run_git_op(url))
-
-    async def _run_git_op(self, url: str) -> None:
-        """An operation's result stays attached to its URL when another source is edited."""
-        try:
-            from roomkit_assistant.skill_git import clone_repo, pull_repo
-            from roomkit_assistant.skill_manager import get_repos_dir, repo_dir_name
-
-            dest = get_repos_dir() / repo_dir_name(url)
-            if dest.exists():
-                if not await pull_repo(dest):
-                    raise RuntimeError("Git update failed")
-                text = "Updated successfully"
-            else:
-                await clone_repo(url)
-                text = "Downloaded successfully"
-            self._git_states[url] = (text, "success", False)
-        except Exception as exc:
-            self._git_states[url] = (f"Error: {exc}", "error", False)
-        if isValid(self):
-            self._refresh_source_action()
-            self._refresh_skills()
 
     # -- My Skills: discovery & cards ----------------------------------------
 

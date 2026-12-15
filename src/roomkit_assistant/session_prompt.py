@@ -90,6 +90,17 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
     if personal:
         if "show_card" in names:
             prompt += f"\n\n{ANSWER_GUIDANCE}"
+        if "manage_watches" in names:
+            prompt += (
+                "\n\nFor ongoing monitoring and previously saved alerts use manage_watches. "
+                "Read list or status for fresh state across conversations. A request needs "
+                "local approval. A reference value is not a verified reading."
+            )
+            if "web_fetch" in names:
+                prompt += (
+                    " For web checks reuse the earlier subject and link, verify the exact "
+                    "offer with web_fetch and use changed for any change."
+                )
         for hint in (connection_hint(settings, off), home_connection_hint(settings, off)):
             if hint:
                 prompt += f"\n\n{hint}"

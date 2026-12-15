@@ -22,6 +22,7 @@ _PRIVATE = frozenset(
         "get_home_status",
         "control_home_device",
         "get_route",
+        "manage_watches",
         "manage_checklist",
         "manage_recipe",
         "show_card",
@@ -83,6 +84,12 @@ def _summary(name: str, body: dict, failed: bool, text: str) -> str:
         return '{"status":"Desktop context checked"}'
     if name in NETWORK_TOOL_NAMES:
         return '{"status":"Local network checked"}'
+    if name == "manage_watches":
+        return (
+            '{"status":"Approval requested"}'
+            if body.get("approval_required")
+            else '{"status":"Checked"}'
+        )
     if name == "task_progress":
         return '{"status":"Task progress checked"}'
     fields: tuple[str, ...]

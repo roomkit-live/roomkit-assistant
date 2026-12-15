@@ -12,6 +12,7 @@ from roomkit_assistant.cards.capture.model import Capture
 from roomkit_assistant.cards.capture.view import CaptureButton
 from roomkit_assistant.cards.carousel import CardCarousel
 from roomkit_assistant.cards.checklist.view import ChecklistButton
+from roomkit_assistant.cards.follow_up.view import FollowUpButton
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.gallery.view import GalleryButton
 from roomkit_assistant.cards.home.reading import HomeReading, HomeTap
@@ -27,8 +28,10 @@ from roomkit_assistant.cards.search.view import SearchButton
 from roomkit_assistant.cards.tools import CardCommand
 from roomkit_assistant.cards.weather.view import WeatherButton
 from roomkit_assistant.cards.world_clock.view import ClockButton
+from roomkit_assistant.follow_ups.service import FollowUps
 
 VIEWS: dict[str, type[Panel]] = {
+    "follow_up": FollowUpButton,
     "weather": WeatherButton,
     "world_clock": ClockButton,
     "agenda": AgendaButton,
@@ -48,10 +51,12 @@ class Snapshots(QObject):
     checklist_toggled = Signal(str)
     home_tapped = Signal(object)
     photo_requested = Signal(object)
+    follow_up_reviewed = Signal(object, str)
 
-    def __init__(self, carousel: CardCarousel) -> None:
+    def __init__(self, carousel: CardCarousel, follow_ups: FollowUps | None = None) -> None:
         super().__init__(carousel)
         self._carousel = carousel
+        self._follow_ups = follow_ups
         self._views: dict[str, Panel] = {}
         self._deadlines: dict[str, float] = {}
         # Home's clock stops in compact mode. Stale cards must still disappear.
@@ -72,6 +77,9 @@ class Snapshots(QObject):
             return
         if view is None:
             view = VIEWS[key](self._carousel)
+            if isinstance(view, FollowUpButton) and self._follow_ups is not None:
+                view.bind(self._follow_ups)
+                view.reviewed.connect(self.follow_up_reviewed)
             if isinstance(view, CaptureButton):
                 view.requested.connect(self.photo_requested)
             if isinstance(view, ChecklistButton):
@@ -89,6 +97,11 @@ class Snapshots(QObject):
         self._renew(key)
         if not self._timer.isActive():
             self._timer.start()
+
+    def review_follow_up(self) -> None:
+        view = self._views.get("follow_up")
+        if isinstance(view, FollowUpButton):
+            view.review(compact=True)
 
     def capture(self, previous: Capture) -> CaptureButton | None:
         view = self._views.get(Capture.id)
@@ -141,6 +154,8 @@ class Snapshots(QObject):
             result.update(item_count=len(view.data.items), checked_count=len(view.checked))
             if command.action == "status":
                 result["items"] = view.item_status()
+        if isinstance(view, FollowUpButton):
+            result["follow_up"] = view.state
         if command.action == "read" and isinstance(view.data, ManagedRecipe):
             result["recipe"] = view.data.model_dump(exclude={"source"})
         return result
@@ -154,6 +169,8 @@ class Snapshots(QObject):
 
     def remove(self, key: str) -> None:
         view = self._views.pop(key)
+        if isinstance(view, FollowUpButton):
+            view.close_review()
         del self._deadlines[key]
         if f"card:{key}" in self._carousel.cards:
             self._carousel.remove(f"card:{key}")

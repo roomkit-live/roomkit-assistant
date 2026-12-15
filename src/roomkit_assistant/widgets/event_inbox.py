@@ -24,7 +24,7 @@ from roomkit_assistant.widgets.settings.style import settings_colors
 
 _LIMIT = 100
 _RETENTION = f"The last {_LIMIT} events stay here until you quit."
-_ICONS = {DEVICE: "plug", DOWNLOAD: "arrow-down-tray", FOLDER: "layers"}
+_ICONS = {DEVICE: "plug", DOWNLOAD: "arrow-down-tray", FOLDER: "layers", "follow_up": "bell"}
 
 
 class _EventRow(QStyledItemDelegate):
@@ -49,7 +49,8 @@ class _EventRow(QStyledItemDelegate):
         font.setWeight(QFont.DemiBold)
         painter.setFont(font)
         painter.setPen(QColor(c["text"]))
-        painter.drawText(title, Qt.AlignLeft | Qt.AlignVCenter, event.title)
+        label = QFontMetrics(font).elidedText(event.title, Qt.ElideRight, title.width() - 50)
+        painter.drawText(title, Qt.AlignLeft | Qt.AlignVCenter, label)
         font.setWeight(QFont.Normal)
         font.setPixelSize(12)
         painter.setFont(font)
@@ -64,7 +65,7 @@ class _EventRow(QStyledItemDelegate):
 class EventInbox(QWidget):
     changed = Signal()
     draft_requested = Signal(object)
-    edit_requested = Signal(str)
+    edit_requested = Signal(object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -147,6 +148,7 @@ class EventInbox(QWidget):
     def _selection(self) -> None:
         if item := self.items.currentItem():
             event = item.data(Qt.UserRole)
+            self.edit.setText("View follow-up" if event.watch_id else "Edit rule")
             self.detail.setPlainText(
                 f"{event.received:%a, %b %d · %H:%M}  ·  {event.title}\n{event.display_detail}"
                 + (f"\n{event.note}" if event.note else "")
@@ -161,7 +163,7 @@ class EventInbox(QWidget):
 
     def _edit(self) -> None:
         if item := self.items.currentItem():
-            self.edit_requested.emit(item.data(Qt.UserRole).channel)
+            self.edit_requested.emit(item.data(Qt.UserRole))
 
     def _dismiss(self) -> None:
         if self.items.currentRow() >= 0:

@@ -181,7 +181,9 @@ def test_departure_search_keeps_network_access_opt_in(panel, qapp, monkeypatch):
         ("OpenWeatherMap", 3, None, "tools.weather.provider"),
     ],
 )
-def test_global_search_opens_each_integration_destination(panel, qapp, query, tab, subtab, path):
+def test_global_search_opens_each_integration_destination(
+    panel, qapp, query, tab, subtab, path, tmp_path
+):
     panel.show()
     panel.activateWindow()
     qapp.processEvents()
@@ -189,7 +191,11 @@ def test_global_search_opens_each_integration_destination(panel, qapp, query, ta
     group.mcp._add_server()
     group.mcp._name_edit.setText("Unsaved server")
     group.skills._add_source()
-    group.skills._label_edit.setText("Unsaved source")
+    group.skills.editor.name.setText("Unsaved source")
+    group.skills.editor.path.setText(str(tmp_path))
+    group.skills.editor.save.click()
+    panel.activateWindow()
+    qapp.processEvents()
     group.cli._add_tool()
     group.cli._name_edit.setText("Unsaved CLI")
     panel._search.setText(query)
@@ -206,7 +212,7 @@ def test_global_search_opens_each_integration_destination(panel, qapp, query, ta
     assert json.loads(load_settings()["cli_tools"]) == []
 
 
-def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
+def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp, tmp_path):
     group = panel.page("integrations")
     group.mcp._add_server()
     group.mcp._name_edit.setText("Hubitat")
@@ -219,8 +225,9 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
     group.cli._command_edit.setText("echo")
     group.cli._env_edit.setPlainText("TOKEN=test-cli-secret")
     group.skills._add_source()
-    group.skills._label_edit.setText("My sources")
-    group.skills._url_edit.setText("https://example.com/skills.git")
+    group.skills.editor.name.setText("My sources")
+    group.skills.editor.path.setText(str(tmp_path))
+    group.skills.editor.save.click()
     group.skills._on_skill_toggled("Notes", True)
     group.tool_search.threshold.setValue(12)
     group.tools.toggles["web_fetch"].setChecked(False)
@@ -272,28 +279,24 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp):
     assert saved["web_search_openai_model"] == "gpt-web"
 
 
-@pytest.mark.parametrize("kind", ["mcp", "cli", "sources"])
+@pytest.mark.parametrize("kind", ["mcp", "cli"])
 def test_filtering_keeps_original_indices_and_keyboard_manages_the_matching_entry(qapp, kind):
     group = IntegrationsPage({})
     try:
-        if kind == "sources":
-            page = group.skills
-            add, name, catalog = page._add_source, page._label_edit, page.sources
-        else:
-            page = getattr(group, kind)
-            add = page._add_server if kind == "mcp" else page._add_tool
-            name, catalog = page._name_edit, page.catalog
+        page = getattr(group, kind)
+        add = page._add_server if kind == "mcp" else page._add_tool
+        name, catalog = page._name_edit, page.catalog
         for text in ("First", "Second"):
             add()
             name.setText(text)
-        page._show_overview() if kind == "sources" else page._show_list()
+        page._show_list()
         catalog.search.setText("Second")
         assert catalog.rows[0].isHidden()
         assert not catalog.rows[1].isHidden()
         QTest.keyClick(catalog.rows[1].manage, Qt.Key_Space)
         assert page._editing_row == 1
         name.setText("Edited second")
-        page._show_overview() if kind == "sources" else page._show_list()
+        page._show_list()
         catalog.rows[1].remove_button.click()
         assert len(catalog.rows) == 1
         assert catalog.rows[0].title.text() == "First"
@@ -381,42 +384,6 @@ def test_skill_filters_keep_toggles_and_removing_a_source_keeps_its_files(
         shiboken6.delete(group)
 
 
-async def test_git_completion_updates_its_source_when_another_is_being_edited(
-    qapp, monkeypatch, tmp_path
-):
-    import roomkit_assistant.skill_git as git
-    import roomkit_assistant.skill_manager as manager
-
-    gate = asyncio.Event()
-    monkeypatch.setattr(manager, "get_repos_dir", lambda: tmp_path)
-
-    async def clone(url):
-        await gate.wait()
-        (tmp_path / manager.repo_dir_name(url)).mkdir()
-
-    monkeypatch.setattr(git, "clone_repo", clone)
-    group = IntegrationsPage({})
-    try:
-        page = group.skills
-        page._add_source()
-        page._url_edit.setText("https://example.com/first.git")
-        before = asyncio.all_tasks()
-        page._on_clone_update()
-        tasks = asyncio.all_tasks() - before
-        page._add_source()
-        page._url_edit.setText("https://example.com/second.git")
-        gate.set()
-        await asyncio.gather(*tasks)
-        assert page._action_status.text() == ""
-        assert page._clone_btn.isEnabled()
-        assert page._clone_btn.text() == "Download source"
-        page._show_edit(0)
-        assert page._action_status.text() == "Downloaded successfully"
-        assert page._clone_btn.text() == "Update source"
-    finally:
-        shiboken6.delete(group)
-
-
 def test_row_actions_follow_the_entry_after_removing_an_earlier_row(qapp):
     group = IntegrationsPage({})
     try:
@@ -453,10 +420,10 @@ def test_empty_integration_actions_open_the_matching_editor(panel, qapp):
         assert page._name_edit.hasFocus()
     group.tabs.bar.setCurrentIndex(2)
     group.skills._my_skills_tab.empty.button.click()
-    assert group.skills._type_combo.isVisible()
-    assert group.skills._editing_row == 0
-    group.skills._show_overview()
-    group.skills.show_view(0)
+    assert group.skills.editor.kind.isVisible()
+    assert group.skills.editor.save.text() == "Add source"
+    assert not group.skills._sources
+    group.skills.editor.cancel.click()
     group.skills.sources_link.click()
     assert group.skills.views.currentIndex() == 2
     group.skills.overview_back.click()

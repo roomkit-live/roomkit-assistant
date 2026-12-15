@@ -849,6 +849,77 @@ offers Save image…. The file is the image as the chat keeps it (PNG or JPEG).
   switchable mid-session by the user *or by the model itself* via the `set_attitude`
   tool. (`engine_tools.py`)
 
+#### Try a price alert with a local skill
+
+Follow-ups require a build of `roomkit-tools` that includes `WatchTool`.
+When developing with both repositories side by side, run
+`uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant`.
+
+1. In **Settings → Integrations → Skills**, select **+ Add skill source**.
+   Choose **Local folder**, browse to the [skills folder](../skills/) in a
+   source checkout and select **Add source**. The new skills appear first.
+   Turn on [price-watch](../skills/price-watch/SKILL.md) and choose **Done**.
+   Enable **Follow-ups**, **Assistant cards** and **Read web pages** under Tools.
+   Check the model in **Conversation → Tasks**.
+2. Start a new personal conversation in Assistant mode (**F11**). Share a public
+   product link and ask “Check this model every hour for seven days and alert me
+   once if it costs less than 200 CAD.” You can also ask for a price first,
+   then say “Let me know if it changes.” The earlier offer and source carry
+   over. The verified price becomes the reference for a rise or drop.
+   Use a direct HTTPS page without credentials or a fragment. The app strips
+   recognized tracking parameters such as `utm_source` before review and rejects
+   other query parameters that could select a different offer. The page must
+   show the price without signing in or running scripts. Scheduled checks refuse redirects, errors and truncated pages.
+3. Select **Review** on the card. In compact mode the review dialog opens
+   automatically. Verify the product, currency, threshold, URL,
+   frequency, duration and model. **Cancel** leaves the proposal unscheduled.
+   **Start follow-up** saves it locally and runs an immediate check.
+   The open conversation receives the review decision. In voice mode the
+   assistant waits for a break to acknowledge it. Approval confirms the
+   schedule only. A check can still return **No verified reading**.
+4. Hang up. Open **Automations** from the conversations drawer to review
+   the condition, last result and next check under **Follow-ups**. Select
+   **Details** for the source, dates, recent checks and removal action.
+   **Check now** runs one extra check. Pause or resume a follow-up here.
+   Resuming runs a check immediately. Turning off `web_fetch` pauses Web rules.
+5. To test the alert immediately, choose a limit above the current price.
+   The first verified match stops the checks. A system notification or local
+   banner keeps the product and price private. Open the bell in Assistant mode
+   and choose **Activity → Events** to see the result. **View follow-up** opens
+   its history. **Draft question** prepares a message for you to review.
+   The alert does not start a conversation. Events clear when you quit.
+   The result stays in **Automations** after restarting until you remove it.
+
+In another personal conversation, ask “What are you monitoring?”, “When
+was that price last verified?” or “Check it now.” The `manage_watches` tool
+reads saved rules independently of the previous card or conversation.
+The model can propose a change to the schedule, threshold or label. Review
+and approve each change locally. The source and measurement stay fixed.
+An active watch may have no verified price. A failed attempt leaves the
+condition unchanged.
+
+For current weather, try “Let me know if the temperature in Ottawa falls
+below zero Celsius. Check every hour for two days.” The app uses the weather
+provider selected in Tools. Switching providers or disabling Weather pauses
+affected checks. Current temperature, wind speed, precipitation and humidity
+come directly from that provider without a Tasks model call.
+
+The skill provides shopping instructions. Web checks use the same monitoring
+tool and a public HTTPS page. Each check
+sends the measure, unit and public page text to the configured Tasks model.
+Model charges may apply. The model receives no conversation history, tools,
+photos or threshold from the scheduler. The app requires the returned unit
+and a quoted number from the page before comparing it locally. The model can
+still misidentify a product or offer. Check the listing before buying.
+
+The app uses the scheduler and WatchTool from `roomkit-tools`. Checks
+run while the app is open. On restart an overdue rule still within its
+duration runs once and resumes its original interval. Pausing does not
+extend the deadline. The first storage backend keeps the approved rule,
+last 32 attempts, status and next check in `follow-ups.sqlite3` in the
+app data folder. It does not archive page content. Disabling the skill
+changes future conversations. Use **Automations** to stop existing rules.
+
 ### Local model management
 
 Settings → Models & components → Local models manages local models: STT (Whisper, Parakeet, Zipformer,

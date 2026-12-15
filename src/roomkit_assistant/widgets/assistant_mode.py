@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
 
 from roomkit_assistant.cards.capture.controller import retake
 from roomkit_assistant.cards.capture.model import Capture
+from roomkit_assistant.cards.follow_up.controller import reviewed
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.music.controller import MusicCards
 from roomkit_assistant.cards.music.model import MusicCard
@@ -50,9 +51,12 @@ class AssistantMode(QWidget):
         self.tasks.counts_changed.connect(home.set_task_counts)
         self.music = MusicCards(home.carousel)
         self.phone = PhoneCards(home.carousel, window._engine)
-        self.snapshots = Snapshots(home.carousel)
+        self.snapshots = Snapshots(home.carousel, window.follow_ups)
         self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
         self.snapshots.home_tapped.connect(window._engine.control_home)
+        self.snapshots.follow_up_reviewed.connect(
+            lambda card, outcome: reviewed(window._engine, card, outcome)
+        )
         self.snapshots.photo_requested.connect(
             lambda previous: retake(window._engine, self.snapshots, previous)
         )
@@ -255,6 +259,12 @@ class AssistantMode(QWidget):
             self.music.show(card, engine.disabled_tools)
         elif engine.state in (EngineState.ACTIVE, EngineState.READY):
             self.snapshots.show(card)
+            if (
+                isinstance(card, Snapshot)
+                and card.kind == "follow_up"
+                and not self._window.isFullScreen()
+            ):
+                self.snapshots.review_follow_up()
 
     def _card_settings(self) -> None:
         off = disabled_tools({"disabled_tools": load_setting("disabled_tools")})
@@ -266,6 +276,7 @@ class AssistantMode(QWidget):
             self.snapshots.discard("checklist")
         if "manage_recipe" in off:
             self.snapshots.discard("recipe")
+        self.snapshots.discard("follow_up")
         self.snapshots.discard("home")
         self.snapshots.discard(Capture.id)
         if "show_card" in off or "media_control" in off:
