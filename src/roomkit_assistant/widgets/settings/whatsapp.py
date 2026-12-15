@@ -37,6 +37,7 @@ class WhatsAppSelfChat(QWidget):
                 title,
                 "Automatically reply to every new text in Message yourself from your phone or "
                 "another linked device. Uses your Text chat model while Assistant is open. "
+                "If Search the web is enabled in Tools, queries go to your search service. "
                 "No desktop tools, contacts or groups.",
                 self.toggle,
             )

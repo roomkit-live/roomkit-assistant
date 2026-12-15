@@ -248,10 +248,18 @@ queue are excluded. A different linked number requires fresh approval.
 The chat uses your system prompt and attitude. It keeps up to six exchanges
 in memory, separate from desktop conversations. Turning it off or quitting
 clears this context. WhatsApp keeps the messages. The remote chat cannot
-start calls, search the web, access desktop files or message contacts.
+start calls, access desktop files or message contacts.
+
+With **Search the web** enabled in **Integrations → Tools**, a model with
+tool support can look up current information. Search queries go to the
+configured service (Exa or OpenAI). Try “Search for the latest Python release
+on python.org and summarize the changes.” Short replies can include up to
+three source buttons. The chat cannot open pages or run desktop tools.
 
 With the current provider, Assistant signals typing while preparing a reply.
-WhatsApp decides whether your phone displays it in Message yourself. The
+WhatsApp decides whether your phone displays it in Message yourself. If a
+reply takes over five seconds, Assistant adds 👀 to the note and removes it
+when the reply is sent. Reactions chosen by the model stay in place. The
 [WhatsApp skill](src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
 lets a model that supports tools react to your note when appropriate or
 ask a question with two or three native reply buttons. Try “Give me three

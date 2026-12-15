@@ -1,0 +1,132 @@
+"""Per-note typing and temporary attention signals in WhatsApp self-chat."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from typing import Any
+
+from roomkit.models import ProviderResult
+
+logger = logging.getLogger(__name__)
+_REFRESH_SECONDS = 4.0
+_EYES_SECONDS = 5.0
+
+
+def _rejected(receipt: ProviderResult | None) -> bool:
+    return receipt is not None and not receipt.success and receipt.error != "whatsapp_unconfirmed"
+
+
+@dataclass
+class Activity:
+    source: Any
+    recipient: str
+    note_id: str | None
+    allowed: Callable[[], bool]
+    ready: bool = field(default=False, init=False)
+    _chosen: bool = field(default=False, init=False)
+    _temporary: bool = field(default=False, init=False)
+
+    async def _typing(self, active: bool) -> str:
+        if not callable(getattr(self.source, "send_typing", None)):
+            return "unsupported"
+        try:
+            async with asyncio.timeout(0.75):
+                result = await self.source.send_typing(self.recipient, is_typing=active)
+            # Older providers return None. Never log a provider exception or payload.
+            if result in (
+                "sent",
+                "timeout",
+                "unavailable",
+                "stopping",
+                "send_failed",
+                "unconfirmed",
+            ):
+                return str(result)
+            return "unknown"
+        except TimeoutError:
+            return "timeout"
+        except Exception:
+            return "failed"
+
+    async def _react(self, emoji: str, timeout: float) -> ProviderResult | None:
+        if not self.note_id or not self.allowed():
+            return None
+        try:
+            async with asyncio.timeout(timeout):
+                receipt: ProviderResult = await self.source.react_to_self(self.note_id, emoji)
+                return receipt
+        except Exception:
+            return None
+
+    async def choose(self, emoji: str) -> ProviderResult | None:
+        """A deliberate reaction owns the slot, including a deliberate pair of eyes."""
+        self._chosen = True
+        if self._temporary and emoji == "👀":
+            self._temporary = False
+            return None
+        temporary, self._temporary = self._temporary, False
+        receipt = await self._react(emoji, 3)
+        # If the replacement was rejected, the temporary eyes still need
+        # cleanup. A lost ACK must never cause us to erase a deliberate choice.
+        if temporary and _rejected(receipt):
+            self._temporary = True
+        return receipt
+
+    async def _eyes(self) -> None:
+        await asyncio.sleep(_EYES_SECONDS)
+        if self.ready or self._chosen or not self.allowed():
+            return
+        # Mark before awaiting the ACK. Cancellation after the write can still
+        # leave a reaction on the phone, so cleanup must cover that case too.
+        self._temporary = True
+        receipt = await self._react("👀", 1.5)
+        if _rejected(receipt):
+            self._temporary = False
+
+    @asynccontextmanager
+    async def show(self) -> AsyncIterator[None]:
+        start = asyncio.get_running_loop().time()
+        initial = "cancelled"
+        refreshes = written = 0
+
+        async def refresh() -> None:
+            nonlocal refreshes, written
+            while True:
+                await asyncio.sleep(_REFRESH_SECONDS)
+                if self.ready or not self.allowed():
+                    return
+                refreshes += 1
+                if await self._typing(True) == "sent":
+                    written += 1
+
+        tasks = []
+        if self.note_id and callable(getattr(self.source, "react_to_self", None)):
+            tasks.append(asyncio.create_task(self._eyes()))
+        try:
+            initial = await self._typing(True)
+            tasks.append(asyncio.create_task(refresh()))
+            yield
+        finally:
+            self.ready = True
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            paused = await self._typing(False)
+            cleanup = "none"
+            if self._temporary:
+                receipt = await self._react("", 1.5)
+                cleanup = "removed" if receipt and receipt.success else "unconfirmed"
+            logger.info(
+                "WhatsApp self-chat typing (local write) start=%s renewals=%d/%d pause=%s "
+                "elapsed_ms=%d temporary_reaction=%s",
+                initial,
+                written,
+                refreshes,
+                paused,
+                (asyncio.get_running_loop().time() - start) * 1000,
+                cleanup,
+            )

@@ -231,7 +231,15 @@ polls. The host builds RoomKit `RichContent.buttons` with the same `text`
 and `callback_data` or `url` fields as Telegram. A link never creates a
 pending reply or opens a browser on the host. The host fixes the target and verifies the
 question ID, selection type and label before passing a choice to the model.
-Typing stops in a finally block.
+[Activity](../src/roomkit_assistant/whatsapp_activity.py) renews typing and
+adds a temporary 👀 to a note after five seconds. Cleanup preserves deliberate
+reactions. Typing logs report local write status and timing only.
+
+[Web search](../src/roomkit_assistant/whatsapp_search.py) follows the Tools
+settings. It sends up to two independent queries in one round through the
+selected search adapter. The model receives results with all tools removed.
+The host builds source links from structured results. Raw results and tool
+calls stay out of the history.
 No desktop tool registry or desktop history is exposed. Only acknowledged
 exchanges join the in-memory context. Closing a local conversation
 releases its contact snapshot. Turning off self-chat or quitting closes the

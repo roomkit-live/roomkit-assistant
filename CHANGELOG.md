@@ -24,6 +24,9 @@ Each released section is the source for that version's GitHub release notes.
   It signals typing and can react to your note or ask a question with
   two or three reply buttons through the bundled WhatsApp skill. Cards can
   also include web links. Ask explicitly for a poll to vote instead.
+  Assistant shows a temporary 👀 after five seconds on longer replies.
+  When **Search the web** is enabled in Integrations → Tools, it can look
+  up public information with Exa or OpenAI and include source links.
 - **Capture** in Assistant mode previews the latest camera photo or screenshot
   for one minute. Tap to enlarge or save, or retake a photo with the same
   camera. Screenshots stay out of Chat and the image editor.

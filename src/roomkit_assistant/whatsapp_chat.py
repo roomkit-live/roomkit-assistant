@@ -14,7 +14,7 @@ from roomkit.models import InboundMessage, InboundResult, TextContent
 from roomkit.providers.ai import AIContext, AIMessage
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import phone_tools
+from roomkit_assistant import phone_tools, whatsapp_search
 from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.text_chat import text_chat_unavailable
@@ -56,6 +56,7 @@ async def _answer(
     from roomkit_assistant.session_prompt import compose_attitude_prompt
 
     role = "text" if has_own_llm(settings, "text") else "conversation"
+    host_settings = settings
     settings = llm_settings(settings, "text")
     name = settings.get("vc_llm_provider", "anthropic")
     prompt = compose_attitude_prompt(settings.get("system_prompt", ""), resolve_attitude(settings))
@@ -64,7 +65,8 @@ async def _answer(
         + (
             "\n\nYou are RoomKit Assistant in the user's private WhatsApp self-chat. "
             "Reply briefly in the user's language. Only this text conversation is available. "
-            "You cannot access desktop conversations, files, the web or external tools."
+            "You cannot access desktop conversations, files, contacts or other chats. "
+            "Only use the tools explicitly offered in this conversation."
         ),
         messages=messages,
         **reasoning_options(settings, name),
@@ -74,7 +76,8 @@ async def _answer(
         async with asyncio.timeout(120):
             await start_local_llm(provider, lambda _: None)
             controls = name != "local" or settings.get("vc_local_tools", True)
-            return await turn.generate(provider, context, controls=controls)
+            web = whatsapp_search.configured(host_settings) if controls else None
+            return await turn.generate(provider, context, controls=controls, web=web)
     finally:
         async with asyncio.timeout(5):
             await provider.close()
@@ -138,22 +141,23 @@ class _SelfChat:
                 return InboundResult()
             question = AIMessage(role="user", content=message.content.body)
             turn = Turn(self.source, self.recipient, None if selection else mid, self.allowed)
-            async with turn.typing():
+            async with turn.activity.show():
                 answer = await _answer(settings, [*self.history, question], turn)
-            if not self.allowed():
-                return InboundResult()
-            if isinstance(answer, Choice):
-                body = answer.transcript
-                if answer.poll:
-                    result = await self.source.send_self_poll(answer.question, answer.choices)
+                turn.activity.ready = True
+                if not self.allowed():
+                    return InboundResult()
+                if isinstance(answer, Choice):
+                    body = answer.transcript
+                    if answer.poll:
+                        result = await self.source.send_self_poll(answer.question, answer.choices)
+                    else:
+                        result = await self.source.send_rich(self.recipient, answer.card())
+                elif isinstance(answer, Reaction):
+                    body = answer.emoji
+                    result = answer.receipt
                 else:
-                    result = await self.source.send_rich(self.recipient, answer.card())
-            elif isinstance(answer, Reaction):
-                body = answer.emoji
-                result = answer.receipt
-            else:
-                body = answer
-                result = await self.source.send_text(self.recipient, body)
+                    body = answer
+                    result = await self.source.send_text(self.recipient, body)
             if not result.success or not result.provider_message_id:
                 self.problem = "Reply unconfirmed. Check WhatsApp before trying again."
                 return InboundResult()

@@ -1,12 +1,10 @@
-"""Presentation controls scoped to a single verified WhatsApp self-chat turn."""
+"""Presentation and optional web search for a verified WhatsApp self-chat turn."""
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, cached_property
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -14,7 +12,10 @@ from urllib.parse import urlsplit
 from roomkit.models import ProviderResult, RichContent
 from roomkit.providers.ai import AIContext, AIResponse, AITool
 
-_REFRESH_SECONDS = 4.0
+from roomkit_assistant.web_tools import WebTools
+from roomkit_assistant.whatsapp_activity import Activity
+from roomkit_assistant.whatsapp_search import SEARCH, finish_search, search_prompt
+
 _REACTIONS = ("👀", "❤️", "👍")
 _REACT = AITool(
     name="whatsapp_react",
@@ -227,6 +228,29 @@ def _text(content: str) -> str:
     return body if len(body) <= 4096 else body[:4095] + "…"
 
 
+def _sourced(content: str, urls: list[str], *, buttons: bool) -> str | Choice:
+    """Use only web addresses returned by the configured search backend."""
+    body = _text(content)
+    links: list[tuple[str, str]] = []
+    for url in dict.fromkeys(urls):
+        try:
+            host = (urlsplit(url).hostname or "").removeprefix("www.")
+            label = f"{len(links) + 1} · {host}" if len(host) <= 16 else f"Source {len(links) + 1}"
+            links.append(_link({"text": label, "url": url}))
+        except ValueError:
+            continue
+        if len(links) == 3:
+            break
+    if not links:
+        return body
+    if buttons and len(body) <= 1024:
+        return Choice(body, [], False, tuple(links))
+    for _, url in links:
+        if url not in body and len(body) + len(url) + 1 <= 4096:
+            body += "\n" + url
+    return body
+
+
 @dataclass
 class Turn:
     source: Any
@@ -234,40 +258,17 @@ class Turn:
     note_id: str | None
     allowed: Callable[[], bool]
 
-    async def _typing(self, active: bool) -> None:
-        try:
-            async with asyncio.timeout(0.75):
-                await self.source.send_typing(self.recipient, is_typing=active)
-        except Exception:
-            # A chat state is best effort and carries no reply or receipt.
-            return
-
-    @asynccontextmanager
-    async def typing(self) -> AsyncIterator[None]:
-        if not callable(getattr(self.source, "send_typing", None)):
-            yield
-            return
-
-        async def refresh() -> None:
-            while True:
-                await asyncio.sleep(_REFRESH_SECONDS)
-                if not self.allowed():
-                    return
-                await self._typing(True)
-
-        timer = None
-        try:
-            await self._typing(True)
-            timer = asyncio.create_task(refresh())
-            yield
-        finally:
-            if timer:
-                timer.cancel()
-                await asyncio.gather(timer, return_exceptions=True)
-            await self._typing(False)
+    @cached_property
+    def activity(self) -> Activity:
+        return Activity(self.source, self.recipient, self.note_id, self.allowed)
 
     async def generate(
-        self, provider: Any, context: AIContext, *, controls: bool = True
+        self,
+        provider: Any,
+        context: AIContext,
+        *,
+        controls: bool = True,
+        web: WebTools | None = None,
     ) -> str | Choice | Reaction:
         # This channel has no access to Assistant's tool registry. The model
         # cannot choose an account, recipient, message ID or executable action.
@@ -278,6 +279,13 @@ class Turn:
             tools.extend((_ASK, _LINKS))
         if controls and callable(getattr(self.source, "send_self_poll", None)):
             tools.append(_POLL)
+        if controls and web is not None:
+            tools.append(SEARCH)
+            context.system_prompt = (context.system_prompt or "") + search_prompt()
+        else:
+            context.system_prompt = (
+                context.system_prompt or ""
+            ) + "\nWeb search is unavailable. Do not claim to have searched."
         if tools:
             context.system_prompt = f"{context.system_prompt}\n\n{instructions()}"
         context.tools = tools
@@ -287,6 +295,13 @@ class Turn:
             response: AIResponse = await provider.generate(context)
             if not response.tool_calls:
                 return _text(response.content)
+            if (
+                web is not None
+                and SEARCH in context.tools
+                and response.tool_calls[0].name == SEARCH.name
+            ):
+                body, urls = await finish_search(web, provider, context, response, self.allowed)
+                return _sourced(body, urls, buttons=_LINKS in context.tools)
             if len(response.tool_calls) != 1 or not self.allowed():
                 raise ValueError("Expected one channel action")
             action = response.tool_calls[0]
@@ -306,11 +321,7 @@ class Turn:
                 or not isinstance(reply, str)
             ):
                 raise ValueError("Invalid reaction")
-            try:
-                async with asyncio.timeout(3):
-                    receipt = await self.source.react_to_self(self.note_id, emoji)
-            except Exception:
-                receipt = None
+            receipt = await self.activity.choose(emoji)
             if reply.strip():
                 return _text(reply)
             if emoji != "👀" and receipt and receipt.success and receipt.provider_message_id:
