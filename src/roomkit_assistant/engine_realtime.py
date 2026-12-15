@@ -363,16 +363,6 @@ class RealtimeMixin:
 
         async def attempt(media: _RealtimeMedia, tools: ToolSet) -> None:
             media.backend_tools[:] = describe_tools(tools)
-            if settings.get("provider") == "openai_live":
-                names = {tool["name"] for tool in tools.builtin}
-                if "manage_checklist" in names:
-                    from roomkit_assistant.cards.checklist.live import ChecklistFollowUp
-
-                    ChecklistFollowUp(self, media.provider)
-                if {"manage_recipe", "show_card"} <= names:
-                    from roomkit_assistant.cards.recipe.live import RecipeFollowUp
-
-                    RecipeFollowUp(self, media.provider)
             self._session = await self._start_session(
                 RoomKit,
                 RealtimeVoiceChannel,

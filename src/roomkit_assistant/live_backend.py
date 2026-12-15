@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from roomkit_assistant.cards.timer.tools import RESULT_GUIDANCE as TIMER_RESULT_GUIDANCE
+from roomkit_assistant.cards.tools import CARD_GUIDANCE
 
 if TYPE_CHECKING:
     from roomkit.providers.openai import LiveDelegationPolicy
@@ -73,24 +74,9 @@ BACKEND_INSTRUCTIONS = (
     "Never invent traffic or locations. Do not use web search or show_card for these routes. "
     "When get_weather is available, use it directly for conditions and forecasts. "
     "Do not search the web or call show_card for those requests. "
-    "When manage_recipe is available, a request to suggest or give a recipe requires "
-    "calling it with action create before answering, even without a request for a card. "
-    "Compose the recipe in the user's language and supply title, servings, ingredients "
-    "with quantities and short steps. The tool handles display. Never use show_card for it. "
-    "For a missed recipe card, check status first. If missing, create the recipe just "
-    "discussed. Otherwise use show. For follow-ups navigate once per request, use status "
-    "after taps, ingredients for quantities and resume for the current step. "
-    "When manage_checklist is available, use it for every shopping list request. "
-    "Use create with title and labels for a new list. For changes use action add or remove "
-    "for entries, check or uncheck for ticks, and a top-level labels array with only the "
-    "affected names. For a named item, check or uncheck it directly. A request like "
-    "'Can you check off the flour?' requires a check action. Omit data for edits. "
-    "For questions about what is checked or left, "
-    "always call status for fresh labels and ticks across all pages. Users can tap items "
-    "at any time. Use status for exact labels when unsure. A capability question alone "
-    "does not authorize a change. To show an existing temporary card again use action reopen. "
-    "For lists use manage_checklist with action show to redisplay and status to read. "
-    "Do not call show_card for a managed list. "
+    "To redisplay a temporary card managed by show_card, use action reopen. "
+    "For music always use action show, including redisplay. Use confirmed title, artist "
+    "and source or omit data for the local player. Never restart playback to fix a card. "
     "Confirm changes only after a successful result. Report the page or hidden display hint "
     "when helpful. On a retryable card error, correct the arguments once. Otherwise stop "
     "for this turn and report the failure. A new user request to retry starts a fresh attempt. "
@@ -190,18 +176,21 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
     ),
     (
         frozenset({"manage_checklist"}),
-        "Lists: create and edit shopping lists, check or uncheck items by voice, "
-        "read current ticks and remaining items, inspect the display and reopen lists.",
+        "Lists: delegate every shopping or packing list request before speaking, including "
+        "follow-ups to add, remove, check or uncheck items, read current ticks or reopen the "
+        "list. Pass the action and item names. Confirm edits only after success.",
     ),
     (
         frozenset({"manage_recipe"}),
-        "Recipes: suggest a recipe for a serving count, guide cooking and read or change steps.",
+        "Recipes: delegate suggestions with the dish and serving count before giving a recipe. "
+        "Delegate follow-ups about ingredients, steps, progress and redisplay. "
+        "Use the returned step because the user can navigate by touch.",
     ),
     (
         frozenset({"show_card"}),
-        "Assistant cards: inspect or reopen a card. Display music, weather, calendars, "
-        "reminders, routes, "
-        "web results, world time and conversions.",
+        "Assistant cards: inspect or reopen a card. Display weather, calendars, reminders, "
+        "routes and world time. Delegate calculations and music requests before speaking. "
+        f"{CARD_GUIDANCE}",
     ),
     (
         frozenset({"app_list", "app_open"}),
@@ -258,38 +247,6 @@ _PHONE_WHEN = (
     "that call instead of ending this conversation."
 )
 
-_TICK_WHEN = (
-    "With Lists available, the user asks to check off, mark done, or uncheck "
-    "a list item. Delegate the action and item names immediately, before speaking. "
-    "This includes polite questions like 'Can you check off the flour?' in any language."
-)
-
-_CARD_WHEN = (
-    "With Lists available, the user creates or changes a list, asks to see it again, "
-    "asks what is checked or left, or asks whether a change is visible. Delegate each follow-up "
-    "even when you remember the list. If the user adds an item while creation is underway, "
-    "delegate the addition after the first result. This includes short requests like "
-    "'milk too' and 'show the list again' in any language. "
-    "Delegate an explicit request to try again even after a failed attempt. "
-    "Include the original action and item names."
-)
-
-_RECIPE_WHEN = (
-    "With Recipes available, ALWAYS delegate requests to suggest, give or follow a recipe. "
-    "For example, 'Can you suggest a pancake recipe for four?' requires immediate delegation "
-    "with the dish and serving count, even if the user never mentions a card. Delegate "
-    "follow-ups like 'next step', 'ingredients', 'where was I?' and 'where is the card?' "
-    "in any language. The user can change steps by touch."
-)
-
-_CARD_GUIDANCE = (
-    "For checklist edits, never respond with just a promise to change the list. "
-    "Wait for confirmation from the backend before saying the list changed. "
-    "When Recipes are available, wait for the backend before speaking any ingredient or "
-    "instruction, even for a familiar dish. If a recipe card is missing, delegate the "
-    "original dish and serving count again and check the result before claiming a limitation."
-)
-
 # The names of one server's tools, in characters: enough for about a hundred,
 # so a huge server does not fill the live model's instructions.
 _SERVER_LINE_MAX = 2000
@@ -306,8 +263,7 @@ def delegation_policy(backend_tools: Sequence[str]) -> LiveDelegationPolicy:
 
     return LiveDelegationPolicy(
         backend_tools=backend_tools,
-        delegate_when=[_PHONE_WHEN, _TICK_WHEN, _CARD_WHEN, _RECIPE_WHEN],
-        guidance=_CARD_GUIDANCE,
+        delegate_when=[_PHONE_WHEN],
     )
 
 

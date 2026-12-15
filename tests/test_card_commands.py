@@ -1,8 +1,6 @@
 """Follow-ups change the actual card in a private conversation."""
 
 import json
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 from roomkit import RealtimeVoiceChannel, RoomKit
@@ -10,7 +8,6 @@ from roomkit.voice.realtime import MockRealtimeProvider, MockRealtimeTransport
 from vc_harness import until
 
 from roomkit_assistant.cards import snapshots
-from roomkit_assistant.cards.checklist import live
 from roomkit_assistant.cards.tools import parse_card
 from roomkit_assistant.conversations import Conversation, ConversationStore
 from roomkit_assistant.engine_state import EngineState
@@ -97,46 +94,12 @@ async def test_live_add_cookies_and_reopen_the_same_page(window):
         assert "Coffee" not in str(logged)
         view.back.click()
         assert (await live(action="status"))["page"] == 1
+        result = await live(action="check", labels=["Milk"])
+        assert result["checked_count"] == 2 and view.checked == {0, 1}
+        result = await live(action="uncheck", labels=["Coffee"])
+        assert result["checked_count"] == 1 and view.checked == {0}
     finally:
         await engine._cleanup()
-
-
-@pytest.mark.parametrize(
-    "event",
-    ["none", "delegated", "next turn", "tap", "dismiss", "disabled", "new session", "unrelated"],
-)
-async def test_french_spoken_promise_only_prompts_while_still_pending(window, monkeypatch, event):
-    engine = window._engine
-    provider = MockRealtimeProvider()
-    session = object()
-    send = AsyncMock()
-    monkeypatch.setattr(engine, "_session", session)
-    monkeypatch.setattr(engine, "_channel", SimpleNamespace(inject_text=send))
-    monkeypatch.setattr(live, "_GRACE_SECONDS", 0.05)
-    live.ChecklistFollowUp(engine, provider)
-    await command(window, "create", title="Courses", labels=["Farine"])
-    view = window.assistant_mode.home.carousel.cards["card:checklist"]
-    await provider.simulate_speech_start(session)
-    await provider.simulate_transcription(session, "OK, et tu peux cocher la farine ?", "user")
-    reply = "D’accord, je coche la farine." if event != "unrelated" else "Le pain est farineux."
-    await provider.simulate_transcription(session, reply)
-    if event == "delegated":
-        await provider.simulate_delegation(session, "request", "hosted")
-    elif event == "next turn":
-        await provider.simulate_speech_start(session)
-    elif event == "tap":
-        view.rows[0].click()
-    elif event == "dismiss":
-        view.dismiss.click()
-    elif event == "disabled":
-        engine._disabled_tools = frozenset({"show_card"})
-    elif event == "new session":
-        engine._session = object()
-    await until(
-        lambda: not any(t.get_name() == "checklist_follow_up" for t in engine._owned_tasks)
-    )
-    assert send.await_count == (1 if event == "none" else 0)
-    assert view.checked == ({0} if event == "tap" else set())
 
 
 async def test_reopen_selects_a_side_card_but_respects_the_clock_and_compact_mode(window):

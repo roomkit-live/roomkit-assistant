@@ -73,21 +73,26 @@ _FIELDS = _data_fields()
 CONTROL_ACTIONS = ("status", "reopen")
 
 
+CARD_GUIDANCE = (
+    "Show an answer card by default for percentages, calculations and unit conversions. "
+    "Show final web recommendations on a search card. "
+    "The music card only displays a player. For playback requests use a playback tool first."
+)
+
 SHOW_CARD_TOOL: dict[str, Any] = {
     "type": "function",
     "name": "show_card",
     "description": (
-        "Show and manage Assistant cards. Call again for EVERY change or request to show "
-        "a card again. Use show with complete data to create or replace. Use reopen to bring "
-        "back a card. Use status for visibility and page. Use the user's language. "
-        "Display only: first use the appropriate tool for actions or live facts. Use confirmed "
-        "results or user-provided details only. Send only fields for the selected type. "
-        "Omit unknown fields. Include source if known. On failure follow the tool's retry "
-        "instructions for this turn. Always act on a new explicit retry request. "
-        "Never show private excerpts, photos or credentials. For music controls, now playing "
-        "or after starting music with any service, use music with title, artist and any "
-        "confirmed player metadata, or empty data to request the local player. Timers, tasks "
-        "and generated images have automatic cards."
+        f"Show and manage Assistant cards. {CARD_GUIDANCE} "
+        "For type answer, put the question in data.title and the result with units in data.value. "
+        "For music, use confirmed player metadata or omit data to display the local player. "
+        "If playback fails, report the error. Never repeat a playback command to fix a card. "
+        "Use show with complete data for every change, reopen to redisplay, status to check "
+        "visibility and page. Use the user's language. Use confirmed results or user-provided "
+        "details only. Send only fields for the selected type. Include source if known. "
+        "Follow retry instructions for this turn. Honor new explicit retry requests. "
+        "Never show private excerpts, photos or credentials. Timers, tasks and generated images "
+        "have automatic cards."
     ),
     "parameters": {
         "type": "object",
@@ -104,7 +109,8 @@ SHOW_CARD_TOOL: dict[str, Any] = {
             "id": {"type": "string", "enum": [music.MusicCard.id, *MODELS]},
             "data": {
                 "type": "object",
-                "description": "\n".join(f"{m.kind}: {m.usage}" for m in _MODELS),
+                "description": f"music: {music.MusicCard.usage}\n"
+                + "\n".join(f"{m.kind}: {m.usage}" for m in _MODELS),
                 "properties": _FIELDS,
             },
         },
@@ -171,7 +177,7 @@ def parse_card(arguments: dict[str, Any]) -> Snapshot | music.MusicCard | CardCo
             {
                 "type": kind,
                 "id": arguments.get("id", music.MusicCard.id),
-                "data": _selected_fields(arguments.get("data", {}), music.FIELDS),
+                "data": _selected_fields(data, music.FIELDS),
             }
         )
     if not isinstance(kind, str) or kind not in MODELS:

@@ -174,36 +174,6 @@ async def _open(engine, live_server, *, tools=None, **settings):
     return media_used.provider
 
 
-async def _delegate(live_server, turn, transcript, name, arguments):
-    send = live_server.socket.send
-    await send(json.dumps({"type": "session.input_transcript.delta", "delta": transcript}))
-    await send(
-        json.dumps(
-            {
-                "type": "session.delegation.created",
-                "delegation": {"id": turn, "target": "responses"},
-            }
-        )
-    )
-    await send(
-        json.dumps(
-            {
-                "type": "response.event",
-                "delegation_id": turn,
-                "event": {
-                    "type": "response.output_item.done",
-                    "item": {
-                        "type": "function_call",
-                        "name": name,
-                        "call_id": f"call-{turn}",
-                        "arguments": json.dumps(arguments),
-                    },
-                },
-            }
-        )
-    )
-
-
 async def test_delegated_hangup_ends_the_assistant_session(engine, live_server):
     tools = _toolset()
     tools.builtin.append(_tool("telephony_hangup"))
@@ -232,22 +202,14 @@ async def test_the_session_opens_with_its_tools_described(engine, live_server, t
     assert "delegate end_conversation immediately, before speaking" in told
     assert "clearly says goodbye" in told
     assert "- Tabletop Games: spell 0, spell 1," in told
-    assert "Delegate each follow-up" in told
-    assert "delegate the addition after the first result" in told
-    assert "check or uncheck items by voice" in told
-    assert "change steps by touch" in told and "guide cooking" in told
-    assert "suggest a pancake recipe for four" in told
+    assert "delegate every shopping or packing list request" in told
+    assert "check or uncheck items" in told
+    assert "delegate suggestions with the dish and serving count" in told
+    assert "the user can navigate by touch" in told
     assert "automatically displays the card" in told
-    assert "before speaking any ingredient" in told
-    assert "check off" in told and "before speaking" in told
-    assert "Delegate an explicit request to try again" in told
-    assert "Wait for confirmation from the backend" in told
     backend = session["delegation"]["responses"]
     assert backend["instructions"] == BACKEND_INSTRUCTIONS
-    assert "action add or remove" in backend["instructions"]
-    assert "top-level labels" in backend["instructions"]
     assert "action reopen" in backend["instructions"]
-    assert "always call status" in backend["instructions"]
     card = next(t for t in backend["tools"] if t.get("name") == "show_card")
     actions = card["parameters"]["properties"]["action"]["enum"]
     assert set(actions) == {"show", "reopen", "status"}
@@ -258,46 +220,40 @@ async def test_the_session_opens_with_its_tools_described(engine, live_server, t
     assert "goodbye first" not in end["description"]
 
 
-async def test_french_check_acknowledged_without_delegation_gets_one_private_reminder(
-    engine, live_server
+@pytest.mark.parametrize(
+    "request_text,reply",
+    [
+        ("Tu peux cocher la farine ?", "Je coche la farine."),
+        ("Une recette de crêpes ?", "250 g de farine, quatre œufs, du lait."),
+    ],
+)
+async def test_spoken_replies_do_not_probe_cards_or_inject_instructions(
+    engine, live_server, request_text, reply
 ):
     provider = await _open(engine, live_server)
     engine._set_state(EngineState.ACTIVE)
     commands = []
 
     def control(command):
-        commands.append(command.action)
-        return {"visible": True, "items": [{"label": "Jus d’orange", "checked": False}]}
+        commands.append(command)
+        if command.kind == "recipe":
+            return {"display": "missing", "visible": False}
+        return {"visible": True, "items": [{"label": "Farine", "checked": False}]}
 
     engine.card_control = control
-    replies = []
-    provider.on_response_end(lambda session: replies.append(session))
-
-    async def send(event, **fields):
-        await live_server.socket.send(json.dumps({"type": "session." + event, **fields}))
-
+    ended = asyncio.Event()
+    provider.on_response_end(lambda session: ended.set())
     try:
-        # Both turns can overlap. The full-duplex model can start talking
-        # while the user is still speaking.
-        await send("input_transcript.delta", delta="Tu peux cocher le jus d'orange ?")
-        await send("output_transcript.delta", delta="D’accord, je coche le jus d’orange.")
-        await until(lambda: bool(live_server.instructions))
-        (instruction,) = live_server.instructions
-        assert "delegate" in instruction and "stay silent" in instruction
-        assert "orange" not in instruction.lower()
-        assert commands and set(commands) == {"status"}
-        # A follow-up reply cannot rearm the same reminder.
-        await send("output_transcript.delta", delta="Le jus d’orange.")
-        await until(lambda: len(replies) == 2)
-        await send("input_transcript.delta", delta="Décoche le jus d'orange.")
-        await send("delegation.created", delegation={"id": "item1", "target": "responses"})
-        await send("output_transcript.delta", delta="Je décoche le jus d’orange.")
-        await until(lambda: len(replies) == 3)
+        for direction, text in (("input", request_text), ("output", reply)):
+            await live_server.socket.send(
+                json.dumps({"type": f"session.{direction}_transcript.delta", "delta": text})
+            )
+        await until(ended.is_set)
         await asyncio.sleep(1)
-        assert live_server.instructions == [instruction]
+        assert not live_server.instructions
+        assert not commands
     finally:
-        await engine._cleanup()
-        await engine._kit.close()
+        await engine.shutdown()
 
 
 def test_recipe_display_is_advertised_only_with_both_tools():
@@ -310,48 +266,50 @@ def test_recipe_display_is_advertised_only_with_both_tools():
     assert "Recipe cards" not in lines("show_card")
 
 
-async def test_spoken_french_ingredients_prompt_one_review_before_interruption(
-    engine, live_server, monkeypatch
+@pytest.mark.parametrize("name", ["manage_checklist", "manage_recipe"])
+def test_live_only_delegates_available_list_and_recipe_tools(name):
+    tools = ToolSet(builtin=[_tool(name)], cli=[], mcp=[])
+    told = live_backend.delegation_policy(describe_tools(tools)).render()
+    assert ("Lists:" in told) == (name == "manage_checklist")
+    assert ("Recipes:" in told) == (name == "manage_recipe")
+
+
+@pytest.mark.parametrize("cards", [True, False])
+async def test_list_and_recipe_tools_share_definitions_across_voice_modes(
+    engine, live_server, cards
 ):
-    from roomkit_assistant.cards.recipe import live
+    pytest.importorskip("roomkit_tools.checklist")
+    pytest.importorskip("roomkit_tools.recipe")
+    from roomkit.providers.gemini.realtime_config import build_live_config
 
-    monkeypatch.setattr(live, "_GRACE_SECONDS", 0.05)
-    provider = await _open(engine, live_server)
-    engine._set_state(EngineState.ACTIVE)
-    commands = []
-
-    def control(command):
-        if command.kind == "recipe":
-            commands.append(command.action)
-        return {"display": "missing", "visible": False}
-
-    engine.card_control = control
-    replies = []
-    provider.on_response_end(lambda session: replies.append(session))
-
-    async def delta(direction, text):
-        await live_server.socket.send(
-            json.dumps({"type": f"session.{direction}_transcript.delta", "delta": text})
-        )
-
+    engine.card_control = lambda command: {"display": "missing", "visible": False}
+    settings = {} if cards else {"disabled_tools": '["show_card"]'}
+    tools = await engine._setup_tools(settings)
+    names = {"manage_checklist", "manage_recipe"}
     try:
-        await delta("input", "Tu peux me proposer une recette de crêpes pour quatre personnes ?")
-        await delta("output", "Pour quatre personnes, comptez environ 2")
-        await delta("output", "50 gram")
-        await delta("output", "mes de farine, quatre oeufs, un demi-litre de lait")
-        await until(lambda: bool(live_server.instructions))
-        assert not replies
-        (instruction,) = live_server.instructions
-        assert "delegate" in instruction and "recipe card" in instruction
-        assert "farine" not in instruction and "250" not in instruction
-        assert commands == ["status"]
-        await delta("input", "Et la carte ?")
-        await delta("output", ", une pincée de sel, deux cuillères de sucre.")
-        await until(lambda: len(replies) == 1)
-        assert live_server.instructions == [instruction]
+        await _open(engine, live_server, tools=tools)
+        session = live_server.opened[0]
+        assert ("Recipe cards" in session["instructions"]) == cards
+        hosted = {
+            t["name"]: t["description"]
+            for t in session["delegation"]["responses"]["tools"]
+            if t.get("name") in names
+        }
+        assert hosted.keys() == names
+        assert "status" in hosted["manage_checklist"]
+        assert "call create before answering" in hosted["manage_recipe"]
+        assert all(("automatically" in text) == cards for text in hosted.values())
+
+        voice = await engine._conversation_turn_config(tools)(None, None)
+        assert {t.name: t.description for t in voice.tools if t.name in names} == hosted
+        gemini = build_live_config(
+            "gemini-3.8-live", tools=[t for t in tools.all if t["name"] in names]
+        )
+        assert {
+            t.name: t.description for group in gemini.tools for t in group.function_declarations
+        } == hosted
     finally:
-        await engine._cleanup()
-        await engine._kit.close()
+        await engine.shutdown()
 
 
 async def _delegate(live_server, turn, transcript, name, arguments):
@@ -533,24 +491,7 @@ async def test_delegated_recipe_reaches_the_home_once(qtbot, live_server):
         backend = live_server.opened[0]["delegation"]["responses"]
         recipe = next(t for t in backend["tools"] if t.get("name") == "manage_recipe")
         assert "create" in recipe["parameters"]["properties"]["action"]["enum"]
-        assert "suggest or give a recipe" in backend["instructions"]
-        send = live_server.socket.send
-        await send(
-            json.dumps(
-                {
-                    "type": "session.input_transcript.delta",
-                    "delta": "Une recette de crêpes pour quatre ?",
-                }
-            )
-        )
-        await send(
-            json.dumps(
-                {
-                    "type": "session.delegation.created",
-                    "delegation": {"id": "cook", "target": "responses"},
-                }
-            )
-        )
+        assert "call create before answering" in recipe["description"]
         args = dict(
             action="create",
             title="Crêpes",
@@ -558,79 +499,23 @@ async def test_delegated_recipe_reaches_the_home_once(qtbot, live_server):
             ingredients=["250 g de farine", "4 œufs", "500 ml de lait"],
             steps=["Mélanger les ingrédients.", "Faire cuire les crêpes."],
         )
-        await send(
-            json.dumps(
-                {
-                    "type": "response.event",
-                    "delegation_id": "cook",
-                    "event": {
-                        "type": "response.output_item.done",
-                        "item": {
-                            "type": "function_call",
-                            "name": "manage_recipe",
-                            "call_id": "c1",
-                            "arguments": json.dumps(args),
-                        },
-                    },
-                }
-            )
+        await _delegate(
+            live_server, "cook", "Une recette de crêpes pour quatre ?", "manage_recipe", args
         )
         deck = window.assistant_mode.home.carousel
         await until(lambda: "card:recipe" in deck.cards)
         card = deck.cards["card:recipe"]
         assert card.current and card.data.servings == 4 and card.data.title == args["title"]
         assert card.data.ingredients == args["ingredients"]
-        await send(
-            json.dumps(
-                {
-                    "type": "session.output_transcript.delta",
-                    "delta": "250 g de farine, quatre œufs, du lait.",
-                }
-            )
+        await _delegate(
+            live_server, "next", "Étape suivante.", "manage_recipe", {"action": "next"}
         )
-        await asyncio.sleep(0.8)
+        await until(lambda: card.data.step == 2)
+        assert deck.cards["card:recipe"] is card
         assert not live_server.instructions
     finally:
         await engine._cleanup()
         await engine._kit.close()
-
-
-@pytest.mark.parametrize(
-    "case", ["interruption", "late_delegation", "dismissed", "unit_only", "off"]
-)
-async def test_recipe_review_does_not_override_speech_or_existing_work(case, monkeypatch):
-    from unittest.mock import AsyncMock, Mock
-
-    from roomkit_assistant.cards.recipe import live
-
-    monkeypatch.setattr(live, "_GRACE_SECONDS", 0)
-    session = object()
-    inject = AsyncMock()
-    engine = SimpleNamespace(
-        _session=session,
-        _channel=SimpleNamespace(inject_text=inject),
-        _create_owned_task=asyncio.create_task,
-        _cards_allowed=lambda: True,
-        _private_session_tool=lambda _: case != "off",
-        card_control=lambda _: {"display": "dismissed" if case == "dismissed" else "missing"},
-    )
-    provider = Mock()
-    live.RecipeFollowUp(engine, provider)
-    start = provider.on_speech_start.call_args.args[0]
-    reply = provider.on_response_start.call_args.args[0]
-    transcript = provider.on_transcription.call_args.args[0]
-    delegated = provider.on_delegation.call_args.args[0]
-    start(session)
-    reply(session)
-    prefix = "250 g is 0.25 kg." if case == "unit_only" else "250 g flour, milk, eggs"
-    transcript(session, prefix, "assistant", False)
-    if case == "interruption":
-        start(session)
-    if case == "late_delegation":
-        delegated(session, "call", "hosted")
-    transcript(session, prefix, "assistant", True)
-    await asyncio.sleep(0.01)
-    inject.assert_not_awaited()
 
 
 @pytest.mark.parametrize("selected,control", [(False, False), (True, False), (True, True)])

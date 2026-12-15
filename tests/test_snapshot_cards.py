@@ -15,14 +15,14 @@ from roomkit_assistant.settings import save_settings
 from roomkit_assistant.widgets.main_window import MainWindow
 
 WEATHER = dict(
-    location="Montréal",
-    period="Aujourd’hui",
-    condition="Éclaircies",
+    location="Montreal",
+    period="Today",
+    condition="Partly cloudy",
     icon="partly_cloudy",
     temperature=0,
     feels_like=-3,
     unit="C",
-    hourly=[dict(label="16 h", temperature=3, icon="sun")],
+    hourly=[dict(label="16:00", temperature=3, icon="sun")],
     daily=[dict(label=f"Day {n}", temperature=n, low=-n, icon="snow") for n in range(7)],
 )
 ITEMS = [dict(label=label) for label in ("Milk", "Bread", "Fruit", "Tea")]
@@ -53,7 +53,16 @@ async def show(window, kind, **data):
     return view
 
 
-async def test_live_weather_with_a_title_reaches_one_card_and_refreshes(window):
+async def test_percentage_then_conversion_use_the_same_answer_card(window):
+    view = await show(window, "answer", title="15 % de 84 $", value="12,60 $")
+    deck = window.assistant_mode.home.carousel
+    assert deck.selected == "card:answer"
+    assert "12,60 $" in view.summary()
+    assert await show(window, "answer", title="375 °F", value="190,6 °C") is view
+    assert "190,6 °C" in view.summary()
+
+
+async def test_live_weather_preserves_french_labels_when_refreshing_the_card(window):
     # The shared tool advertises title and GPT-Live included it with weather.
     from roomkit import RealtimeVoiceChannel, RoomKit
     from roomkit.voice.realtime import MockRealtimeProvider, MockRealtimeTransport
@@ -77,7 +86,12 @@ async def test_live_weather_with_a_title_reaches_one_card_and_refreshes(window):
             engine._handle_tool_call,
             settings={"conversation_memory": False},
         )
-        data = {**WEATHER, "title": "Météo à Montréal"}
+        data = {
+            **WEATHER,
+            "location": "Montréal",
+            "title": "Météo à Montréal",
+            "period": "Aujourd’hui",
+        }
         tomorrow = {
             **data,
             "title": "Prévisions",
@@ -108,7 +122,7 @@ async def test_repeated_bad_weather_does_not_flood_chat_or_block_good_data(windo
     engine.tool_started.connect(calls.append)
     engine.tool_finished.connect(results.append)
     for i in range(11):
-        data = {**WEATHER, "title": "Météo", "temperature": f"{i} °C"}
+        data = {**WEATHER, "title": "Weather", "temperature": f"{i} °C"}
         result = json.loads(
             await engine._handle_tool_call("show_card", {"type": "weather", "data": data})
         )
@@ -118,7 +132,7 @@ async def test_repeated_bad_weather_does_not_flood_chat_or_block_good_data(windo
     assert len(calls) == len(results) == 1
     assert results[0].status == "failed" and results[0].call_id == calls[0].id
     assert not window.assistant_mode.home.carousel.cards
-    await show(window, "weather", title="Météo", **WEATHER)
+    await show(window, "weather", title="Weather", **WEATHER)
     assert results[-1].status == "completed"
     assert len(calls) == len(results) == 2
 
@@ -137,16 +151,16 @@ async def test_card_rejection_resets_when_user_speaks_or_session_changes(window)
 async def test_weather_pages_follow_up_and_failed_refresh(window):
     deck = window.assistant_mode.home.carousel
     view = await show(window, "weather", **WEATHER)
-    assert "0°C" in view.accessibleName() and "16 h" in view.accessibleName()
+    assert "0°C" in view.accessibleName() and "16:00" in view.accessibleName()
     view.forward.click()
     assert view.pages() == 3 and "Day 0" in view.accessibleName()
     view.forward.click()
     assert [point.label for point in view.forecast()] == ["Day 5", "Day 6"]
     view.back.click()
     assert view.page == 1
-    updated = await show(window, "weather", **{**WEATHER, "period": "Demain", "temperature": -8})
+    updated = await show(window, "weather", **{**WEATHER, "period": "Tomorrow", "temperature": -8})
     assert updated is view and len(deck.cards) == 1
-    assert view.page == 0 and "Demain" in view.accessibleName()
+    assert view.page == 0 and "Tomorrow" in view.accessibleName()
     bad = await window._engine._handle_tool_call("show_card", {"type": "weather", "data": {}})
     assert "error" in json.loads(bad)
     assert view.data.temperature == -8

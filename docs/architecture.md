@@ -229,14 +229,6 @@ visibility and show recenters the same card. Expiry removes the state.
 Without a display the session uses an in-memory backend. Activity rows retain
 only the action, step counts and display state. Older packages can display static recipes.
 
-GPT-Live delegates recipe suggestions before reading ingredients aloud.
-If the voice response starts listing measured quantities without a delegation,
-the [recipe observer](../src/roomkit_assistant/cards/recipe/live.py) can ask the
-model once to check the user's intent. It watches partial replies because the
-user can interrupt before a final transcript arrives. A delegation, new speech
-or an existing card suppresses the reminder. The reminder contains no transcript
-or ingredients. Only the normal validated tool can create a recipe.
-
 With a checklist-capable version of `roomkit-tools`, the session reserves
 the checklist slot for [manage_checklist](../src/roomkit_assistant/checklist_tools.py).
 The host binds one tool to the current conversation. Voice and taps share
@@ -253,13 +245,11 @@ contains counts and display information without item names or the title.
 Older installations can still display a temporary checklist via `show_card`.
 Disabling Lists blocks both paths.
 
-The [checklist observer](../src/roomkit_assistant/cards/checklist/live.py)
-handles a missed handoff in GPT-Live. When a short reply repeats a checklist
-item the user named while the card is visible, the observer waits briefly for
-a delegation. If none arrives, it asks the model once to review whether it
-promised to check or uncheck the item. The reminder contains no transcript
-or item names. New speech, a delegation, a changed tick or a hidden card
-suppresses it. Only a validated tool call can change a check mark by voice.
+Gemini Live, the Voice Channel and GPT-Live’s delegated model receive the same
+list and recipe tool definitions. GPT-Live’s speaking model gets a summary of
+the available actions at session startup. A spoken reply alone never triggers
+a card lookup, an edit or a second request to the model. After a tap, the
+next explicit tool call reads the current state.
 
 **Adding a temporary card**
 

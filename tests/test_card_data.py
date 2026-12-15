@@ -9,6 +9,23 @@ from roomkit_assistant.cards.snapshots import VIEWS
 from roomkit_assistant.cards.tools import MODELS, SHOW_CARD_TOOL, parse_card
 
 
+async def test_card_guidance_reaches_gemini_voice_channel_and_live_delegation():
+    from roomkit.providers.gemini.realtime_config import build_live_config
+
+    from roomkit_assistant.live_backend import describe_tools
+    from roomkit_assistant.toolset import ToolSet
+
+    toolset = ToolSet(builtin=[SHOW_CARD_TOOL], cli=[], mcp=[])
+    gemini = build_live_config("gemini-4-live", tools=toolset.all)
+    voice = await toolset.turn_config()(None, None)
+    (card,) = gemini.tools[0].function_declarations
+    assert card.description == voice.tools[0].description == SHOW_CARD_TOOL["description"]
+    for text in (card.description, " ".join(describe_tools(toolset))):
+        assert "percentages" in text
+        assert "playback" in text
+    assert "percentages" not in " ".join(describe_tools(ToolSet(builtin=[], cli=[], mcp=[])))
+
+
 def test_one_portable_declaration_covers_only_model_driven_cards():
     params = SHOW_CARD_TOOL["parameters"]["properties"]
     assert set(params["type"]["enum"]) == {"music", *MODELS}

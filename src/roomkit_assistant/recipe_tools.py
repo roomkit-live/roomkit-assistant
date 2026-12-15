@@ -78,7 +78,8 @@ class RecipeTools:
         fields["servings"]["maximum"] = 1000
         fields["servings"]["description"] = "Servings for create only. Omit or use 0 if unknown."
         hint = (
-            " The card updates automatically. Never use show_card for a recipe."
+            " The card updates automatically. For a missing card, check status first."
+            " Never use show_card for a recipe."
             if self._card
             else " No display. Answer with the requested content."
         )
@@ -86,7 +87,8 @@ class RecipeTools:
             "type": "function",
             "name": NAME,
             "description": (
-                "Use for every recipe request, including suggestions for a group. "
+                "Use for every recipe request. For a suggestion, call create before answering "
+                "even when the user did not ask for a card. Follow the returned step. "
                 + definition["description"]
                 + hint
             ),

@@ -12,6 +12,7 @@ from roomkit_assistant import desktop_tools
 from roomkit_assistant.cards.music import player as music_player
 from roomkit_assistant.cards.music.model import MusicCard, parse_card
 from roomkit_assistant.cards.music.view import _cover
+from roomkit_assistant.cards.tools import SHOW_CARD_TOOL
 from roomkit_assistant.conversation_tasks import ConversationTask
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.settings import save_settings
@@ -36,6 +37,70 @@ def window(qtbot, monkeypatch):
     yield widget
     widget._engine._set_state(EngineState.IDLE)
     widget.assistant_mode.music.hide()
+
+
+async def test_music_ignores_other_card_fields_on_playback_and_redisplay(window):
+    engine = window._engine
+    deck = window.assistant_mode.home.carousel
+    track = dict(
+        title="Fix You",
+        artist="Coldplay",
+        album="X&Y",
+        source="Radio",
+        playing=True,
+        position=52,
+        duration=295,
+    )
+    data = {**track, "artwork": None, "value": "0:52 / 4:55", "detail": "", "items": []}
+    for attempt in ({"type": "music"}, {"type": "music", "action": "show", "labels": []}):
+        result = await engine._handle_tool_call("show_card", {**attempt, "data": data})
+        assert json.loads(result)["id"] == MusicCard.id
+        assert list(deck.cards) == [MusicCard.id]
+        assert deck.cards[MusicCard.id].track == MusicCard(**track)
+        deck.cards[MusicCard.id].action.click()
+    assert data["items"] == [] and data["artwork"] is None
+    assert "music:" in SHOW_CARD_TOOL["parameters"]["properties"]["data"]["description"]
+    music_player.control.assert_not_called()
+
+
+@pytest.mark.parametrize("data", [None, {"duration": None, "position": "", "playing": None}])
+async def test_missing_optional_music_metadata_requests_the_local_player(
+    window, monkeypatch, data
+):
+    monkeypatch.setattr(music_player, "can_follow", lambda _: True)
+    music_player.snapshot.return_value = TRACK
+    result = await window._engine._handle_tool_call("show_card", {"type": "music", "data": data})
+    assert json.loads(result)["id"] == MusicCard.id
+    await window.assistant_mode.music._read
+    assert window.assistant_mode.music.track == TRACK
+    music_player.control.assert_not_called()
+
+
+@pytest.mark.parametrize("invalid", [{"command": "play"}, ["bad"], {"artist": 1}])
+async def test_unsupported_music_data_allows_one_display_only_correction(window, invalid):
+    engine = window._engine
+    data = {"title": "Private", **invalid} if isinstance(invalid, dict) else invalid
+    args = {"type": "music", "data": data}
+    result = json.loads(await engine._handle_tool_call("show_card", args))
+    assert result["retryable"] and "playback" in result["instruction"]
+    assert "Private" not in str(result)
+    assert not json.loads(await engine._handle_tool_call("show_card", args))["retryable"]
+    assert not window.assistant_mode.home.carousel.cards
+    result = await engine._handle_tool_call(
+        "show_card", {"type": "music", "data": {"title": "One"}}
+    )
+    assert json.loads(result)["id"] == MusicCard.id
+    music_player.control.assert_not_called()
+
+
+async def test_showing_a_music_card_does_not_report_or_start_playback(window):
+    args = {"type": "music", "data": {"artist": "Coldplay", "playing": True}}
+    result = json.loads(await window._engine._handle_tool_call("show_card", args))
+    assert result["id"] == MusicCard.id
+    assert result["playback_changed"] is False
+    assert "display only" in result["instruction"].lower()
+    assert "playing" not in result
+    music_player.control.assert_not_awaited()
 
 
 async def test_model_card_survives_live_and_stays_separate_from_tasks(window, qtbot, monkeypatch):

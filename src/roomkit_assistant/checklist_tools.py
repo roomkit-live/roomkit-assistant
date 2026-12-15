@@ -92,7 +92,12 @@ class ChecklistTools:
         return {
             "type": "function",
             "name": NAME,
-            "description": definition["description"] + hint,
+            "description": (
+                definition["description"]
+                + " For follow-ups, act on named items directly. Use status for current "
+                "checks after taps or to resolve uncertain labels. Questions about capabilities "
+                "alone do not authorize edits." + hint
+            ),
             "parameters": schema,
         }
 
