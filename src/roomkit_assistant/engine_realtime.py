@@ -114,7 +114,7 @@ class RealtimeMixin:
                 aec_mode = "none"
             denoise_mode = settings.get("denoise", "none")
             if denoise_mode != "none":
-                logger.info("Denoiser (%s) not applied in realtime mode", denoise_mode)
+                logger.info("Realtime session uses its own processing instead of %s", denoise_mode)
             provider_config = build_provider_config(provider_name, settings)
 
             if settings.get("diarization_enabled"):

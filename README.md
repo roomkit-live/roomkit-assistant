@@ -179,6 +179,9 @@ Building the local extension requires Rust.
 uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
 ```
 
+For **weather and SIP together**, use the [outbound calls launch command](#outbound-calls-from-a-personal-conversation)
+below. The weather command alone does not add the local RoomKit SIP backend or its codecs.
+
 In **Settings → Integrations → Tools → Weather**, select **Open-Meteo**
 without a key or **OpenWeatherMap** with your key. You can also set a default
 city. Press **F11**, start Live and ask about the weather. The forecast card
@@ -735,6 +738,19 @@ permissions for the app or terminal that launched it.
 
 The wake word stands down during a session, during dictation and while Settings
 is open.
+
+On supported Macs, enable **Cancel Mac playback echo** in **Settings > Wake Word**
+to use the left and right speaker signals separately. This requires System Audio
+Recording permission and includes other apps, including calls. The reference stays
+in memory on this Mac. The original microphone still listens in parallel.
+
+To compare detection in quiet, with an external player and with the Mac speakers,
+close the assistant and run the [wake word lab](docs/wake-word-lab.md) from a checkout.
+It shows silent prompts and compares mono and stereo echo cancellation locally.
+
+```bash
+uv run --no-sync python -m roomkit_assistant.wakeword.lab --visual
+```
 
 ## Documentation
 

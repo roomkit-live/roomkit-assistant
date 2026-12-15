@@ -93,7 +93,7 @@ if [ -f "$APP_PLIST" ]; then
         "Add :NSMicrophoneUsageDescription string 'roomkit assistant needs microphone access for voice conversations.'" \
         "$APP_PLIST" 2>/dev/null || true
     /usr/bin/plutil -replace NSAudioCaptureUsageDescription -string \
-        "roomkit assistant captures audio from your call application when you start Live with Join a call enabled." "$APP_PLIST"
+        "When enabled, roomkit assistant uses audio from other apps to reduce speaker echo during wake word detection, lower playback during Live, or hear a call you join." "$APP_PLIST"
     /usr/libexec/PlistBuddy -c \
         "Add :NSCameraUsageDescription string 'roomkit assistant uses your camera to take a photo you attach to a message, or one you ask the assistant to take.'" \
         "$APP_PLIST" 2>/dev/null || true

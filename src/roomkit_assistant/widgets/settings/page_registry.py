@@ -358,6 +358,7 @@ PAGE_SPECS = (
                 fallback="_phrases",
                 unavailable="Type a phrase and download its model to listen for it.",
             ),
+            SearchTarget("Cancel Mac playback echo", "music browser wake word AEC", "_playback"),
             SearchTarget("Wake word sensitivity", "mot réveil sensibilité phrase", "_sensitivity"),
             SearchTarget(
                 "Automatic hangup", "idle session timeout raccrocher silence", "_hangup_enabled"

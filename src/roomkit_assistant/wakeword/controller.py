@@ -205,11 +205,10 @@ def build_capture_source(settings: dict) -> Any:
     conflicting one, so it runs at the rate a session in the configured
     mode asks for.
     """
-    from roomkit.voice.capture import LocalMicSource
-
     from roomkit_assistant.engine_audio import session_input_rate
+    from roomkit_assistant.wakeword.replay import WakeMicSource
 
-    return LocalMicSource(
+    return WakeMicSource(
         input_device=settings.get("input_device"),
         sample_rate=session_input_rate(settings),
         backlog_seconds=10,
@@ -228,4 +227,8 @@ def build_listener(settings: dict, source: Any) -> Any:
     if reason := not_ready_reason(typed):
         raise WakeWordNotReadyError(reason)
     sensitivity = str(settings.get("wakeword_sensitivity", "balanced"))
-    return WakeWordListener(source, lambda: load_detector(typed, sensitivity))
+    denoise = str(settings.get("denoise", "none"))
+    playback = settings.get("wakeword_cancel_playback") is True
+    return WakeWordListener(
+        source, lambda: load_detector(typed, sensitivity, denoise, cancel_playback=playback)
+    )

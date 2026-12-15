@@ -139,9 +139,11 @@ class AudioSettings(QWidget):
             if val == current_denoise:
                 self.denoise.setCurrentIndex(i)
                 break
-        # Denoisers only apply to Voice Channel mode — in realtime they
-        # suppress the user's barge-in speech during doubletalk.
-        proc_form.addRow("Denoise (Voice Channel)", self.denoise)
+        self.denoise.setToolTip(
+            "Filters a second copy of the microphone for wake words and processes "
+            "Voice Channel audio. Realtime conversations use their own processing."
+        )
+        proc_form.addRow("Noise reduction", self.denoise)
 
         self.vad_model = QComboBox()
         proc_form.addRow("Voice detection", self.vad_model)

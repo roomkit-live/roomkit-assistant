@@ -46,13 +46,18 @@ def not_ready_reason(typed: str) -> str | None:
     return None
 
 
-def load_detector(typed: str, sensitivity: str) -> WakeWordDetector:
+def load_detector(
+    typed: str, sensitivity: str, denoise: str = "none", *, cancel_playback: bool = False
+) -> WakeWordDetector:
     """The recognizer of the phrases in *typed*. Blocking: it loads the model."""
     from roomkit.voice import SherpaOnnxWakeWordConfig, SherpaOnnxWakeWordDetector
+
+    from roomkit_assistant.wakeword.audio import with_noise_suppression
 
     config = SherpaOnnxWakeWordConfig(
         max_distance=MAX_DISTANCE.get(sensitivity, MAX_DISTANCE["balanced"])
     )
-    return SherpaOnnxWakeWordDetector.kroko_fr(
+    detector = SherpaOnnxWakeWordDetector.kroko_fr(
         split_phrases(typed), config, directory=wakeword_model_path()
     )
+    return with_noise_suppression(detector, denoise, cancel_playback=cancel_playback)

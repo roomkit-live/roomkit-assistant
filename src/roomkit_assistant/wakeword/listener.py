@@ -77,10 +77,19 @@ class WakeWordListener(QObject):
     async def _listen(self) -> None:
         from roomkit.voice import WakeWordListener as PhraseListener
 
+        from roomkit_assistant.wakeword.audio import EnhancedDetector
+        from roomkit_assistant.wakeword.replay import WakeMicSource
+
         try:
             detector = await self._detector()
+            if isinstance(self._source, WakeMicSource):
+                self._source.discard_replay()
+            if isinstance(detector, EnhancedDetector):
+                detector.take_replay()
             logger.info("Wake word listening")
             wake = await PhraseListener(self._source, detector).listen()
+            if isinstance(self._source, WakeMicSource) and isinstance(detector, EnhancedDetector):
+                self._source.prepare_replay(wake.mark, detector.take_replay())
         except Exception as exc:
             logger.exception("The wake word stopped listening")
             self._task = None

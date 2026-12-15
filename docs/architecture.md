@@ -251,6 +251,11 @@ the available actions at session startup. A spoken reply alone never triggers
 a card lookup, an edit or a second request to the model. After a tap, the
 next explicit tool call reads the current state.
 
+Music uses `show` for both display and redisplay. The shared tool discards
+fields declared only for other cards before validating player metadata.
+Blank or null optional fields are omitted. Unknown fields and invalid values
+allow one corrected display request without repeating the playback command.
+
 **Adding a temporary card**
 
 1. Create a package in [cards/](../src/roomkit_assistant/cards/). Put the data
@@ -405,7 +410,60 @@ closes the retained provider as well as any capture still in progress.
 
 ### Wake word
 
-While enabled, `WakeWordController` keeps a shared roomkit `LocalMicSource` running at the rate the next session needs. roomkit's `WakeWordListener` feeds it to `SherpaOnnxWakeWordDetector` on a thread of its own: Kroko's French streaming model transcribes, and the sound of the words is compared with the typed phrase. A match starts a session with a replay mark, so the request said right after the phrase reaches the provider. `wakeword/listener.py` decides when that runs: never during sessions, dictation or while Settings is open. When the wake word is off, the source stops and sessions open the device themselves. While it is on, `Engine.keep_ready` has the next session's MCP servers connected between sessions (`SessionStandby`): a session checks them, takes them over and closes them as its own.
+While enabled, `WakeWordController` keeps a shared roomkit `LocalMicSource` running
+at the rate the next session needs. On its own thread, roomkit's `WakeWordListener`
+feeds the microphone to `SherpaOnnxWakeWordDetector`. Kroko's French streaming
+model transcribes speech and compares the sounds with the typed phrase.
+
+[wakeword/audio.py](../src/roomkit_assistant/wakeword/audio.py) keeps the original
+microphone path and resamples a copy to 16 kHz for optional filters. Noise reduction
+and playback cancellation each have their own decoder state and share the recognizer
+weights. The first match opens a session. The replay mark accounts for the matching
+filter's delay and includes the request immediately following the phrase.
+
+With **Cancel Mac playback echo** enabled, [wakeword/playback.py](../src/roomkit_assistant/wakeword/playback.py)
+opens one stereo system tap on the listening worker. Unsupported stereo falls back
+to mono. Permission errors stop the attempt. The tap covers other processes and
+excludes this process. A 60 ms microphone queue pairs 20 ms blocks by monotonic
+timestamp without blocking on the tap. [wakeword/echo.py](../src/roomkit_assistant/wakeword/echo.py)
+estimates a shared playback delay and separate acoustic responses for the left and
+right speakers. It accounts for correlation between channels and subtracts the predicted echo
+when that lowers the block's energy. The reference stays local to the worker and
+never enters the microphone backlog. A match, suspension or shutdown resets the
+stream and releases the tap. A failed tap leaves the other detectors running.
+A missing, malformed or discontinuous block drops the playback filter, its replay
+and the two associated decoder histories. Silent playback keeps a 1.5 s tail so a
+phrase already in progress can finish.
+
+This is a capture-side operation before the session. A stereo reference and mono
+microphone cannot be passed directly into the RoomKit pipeline AEC, which requires
+matching channel counts under RFC §§12.3.1 and 12.3.4. The [lab](wake-word-lab.md)
+and the wake listener run the same paired signal filter.
+
+Once the microphone contains measurable speaker echo, the detector can also apply the
+selected noise reduction to the echo-reduced signal. This stream has separate denoiser
+and recognizer state. Its replay compensates for both delays, including DPDFNet's
+50 ms delay across 20 ms blocks. The last blocks retain echo-reduced audio while
+the denoiser is still processing them.
+
+On stereo playback, [wakeword/residual.py](../src/roomkit_assistant/wakeword/residual.py)
+estimates the remaining music in each frequency band from the component already
+removed. The result goes to a separate decoder. Its 40 ms windows overlap by
+20 ms. The replay uses the previous microphone timestamp, compensates for the
+extra 20 ms in the wake mark and keeps the last echo-reduced block. A fault in
+this additional filter or decoder leaves the other paths available.
+
+When a playback filter recognizes the phrase, [wakeword/replay.py](../src/roomkit_assistant/wakeword/replay.py)
+uses up to four seconds of echo-reduced microphone audio for that mark's first replay.
+The worker restores the input sample rate. Replay replaces only blocks with matching
+capture timestamps and sizes. The original backlog, subsequent live input and matches
+from the other detectors keep the original microphone signal.
+
+`wakeword/listener.py` pauses detection during sessions, dictation and Settings.
+With the wake word off, the source stops and sessions open the device themselves.
+While it is on, `Engine.keep_ready` connects the next session's MCP servers ahead
+of time through `SessionStandby`. Each session checks them, takes them over and
+closes them as its own.
 
 ### Conversation memory
 

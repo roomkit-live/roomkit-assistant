@@ -21,7 +21,7 @@ system context in [architecture.md](architecture.md).
 
 Both modes share: echo cancellation (WebRTC/Speex), barge-in interruption, optional WAV
 recording, MCP + CLI + built-in tools, skills, attitudes, conversation memory, and the
-wake word. Voice Channel only: noise suppression (RNNoise/GTCRN/DPDFNet), VAD (TEN/Silero),
+wake word. Voice Channel sessions support the selected noise reduction, VAD (TEN/Silero),
 speaker diarization, the Smart Turn detector, barge-in modes and TTS filtering. A
 realtime session started with diarization enabled runs without it and says so in the chat.
 
@@ -223,11 +223,31 @@ locally and continuously; nothing leaves the machine until the phrase is heard.
   with the library; closing Settings does not interrupt it.
 - **Sensitivity** — Cautious, Balanced or Responsive: how far from the phrase speech may
   sound.
+- **Music and background noise** — in Audio & voice → Processing, choose
+  **Noise reduction** to listen to both the original microphone and a filtered
+  copy. This works before a session starts in either mode and uses more CPU.
+  DPDFNet and GTCRN need their local models. If the filter is unavailable,
+  the original microphone still works. Select **None** to disable noise reduction.
+- **Cancel Mac playback echo** is off by default. On Apple silicon with macOS 14.2 or later,
+  enable it in Wake Word and allow System Audio Recording if prompted. While waiting
+  for the phrase, the assistant uses the sound of all other apps, including browser
+  videos, music and calls, to reduce speaker echo in a copy of the microphone signal.
+  The filter models the left and right speakers separately. If the device rejects
+  stereo capture, the assistant tries mono. On stereo playback a separate decoder
+  also checks for the phrase after reducing the remaining music. The original
+  microphone stays active. Loud music can still mask a distant voice.
+  This reference stays in memory on the Mac and is never saved or sent to a provider.
+  Listening pauses during Settings, dictation and Live sessions. If access is denied,
+  the regular wake word detection continues. When **Noise reduction** is also on
+  and the microphone picks up speaker echo, the assistant also checks a copy with
+  both filters applied. Sound from an external player can still reach the microphone.
+  **Lower other apps** reduces volume once the phrase is heard.
 - When the wake word is on and cannot listen (no phrase, no model), a notification says
   what is missing.
 - **Replay** — the request said right after the phrase reaches the provider: sessions
   subscribe to the shared microphone and replay from the wake mark (both modes, when the
-  microphone's rate fits the session).
+  microphone's rate fits the session). When playback cancellation recognizes the
+  phrase, the replay keeps the echo reduction on the corresponding microphone audio.
 - **Ready sessions** — while the wake word is on, the MCP servers of the next session are
   connected ahead and stay so between sessions; one that stopped answering is connected
   again when a session starts. The voice provider opens, and bills, with the session.

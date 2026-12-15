@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTime, Signal, Slot
 from PySide6.QtWidgets import QComboBox, QLineEdit, QSpinBox, QTimeEdit, QWidget
 
+from roomkit_assistant.wakeword import playback
 from roomkit_assistant.wakeword.phrase import not_ready_reason, phrase_error, split_phrases
 from roomkit_assistant.widgets.install_offer import InstallOffer
 from roomkit_assistant.widgets.settings.controls import (
@@ -76,9 +77,31 @@ class _WakeWordPage(QWidget):
         activation.add_row(
             "Listen for the wake word",
             "Listening resumes after Settings closes. "
-            "It pauses during conversations and dictation.",
+            "It pauses during conversations and dictation. "
+            "For music or background noise, choose Noise reduction in Audio & voice.",
             self._enabled,
         )
+        playback_label = "Cancel Mac playback echo"
+        self._playback = SettingsToggle(
+            playback_label, bool(settings.get("wakeword_cancel_playback", False))
+        )
+        available = playback.available()
+        activation.add_row(
+            playback_label,
+            (
+                "Use stereo audio from all other apps, including browsers and calls, while "
+                "listening for the wake word. The reference stays in memory on this Mac. "
+                "Requires System Audio Recording permission."
+                if available
+                else "Requires roomkit-devices on an Apple silicon Mac with macOS 14.2 or later."
+            ),
+            self._playback,
+        )
+        self._playback_status = FeedbackLabel()
+        self._playback_status.setContentsMargins(18, 0, 18, 16)
+        activation.content.addWidget(self._playback_status)
+        self._playback.toggled.connect(self._update_playback)
+        self._update_playback()
         self._sensitivity = QComboBox()
         for title, value, _description in _SENSITIVITY:
             self._sensitivity.addItem(title, value)
@@ -171,9 +194,24 @@ class _WakeWordPage(QWidget):
     def _update_sensitivity(self) -> None:
         self._sensitivity_hint.setText(_SENSITIVITY[self._sensitivity.currentIndex()][2])
 
+    def _update_playback(self) -> None:
+        enabled = self._playback.isChecked()
+        available = playback.available()
+        self._playback.setEnabled(available or enabled)
+        if enabled and available and playback.permission_denied():
+            self._playback_status.set_status(
+                "Echo cancellation is unavailable. Allow this app in System Settings → "
+                "Privacy & Security → Screen & System Audio Recording, then restart it.",
+                "error",
+            )
+        else:
+            self._playback_status.clear()
+            self._playback_status.hide()
+
     def get_settings(self) -> dict:
         return {
             "wakeword_enabled": self._enabled.isChecked(),
+            "wakeword_cancel_playback": self._playback.isChecked(),
             "wakeword_phrases": ", ".join(split_phrases(self._phrases.text())),
             "wakeword_sensitivity": self._sensitivity.currentData(),
             "idle_hangup_enabled": self._hangup_enabled.isChecked(),

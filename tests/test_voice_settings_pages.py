@@ -105,6 +105,7 @@ def test_wakeword_refresh_preserves_intent_when_a_prerequisite_is_missing(world,
         world.backend = "Install the wakeword component"
     settings = {
         "wakeword_enabled": True,
+        "wakeword_cancel_playback": True,
         "wakeword_phrases": "" if blocked == "phrase" else "salut marcel",
         "wakeword_sensitivity": "responsive",
         "idle_hangup_enabled": False,
@@ -124,6 +125,28 @@ def test_wakeword_refresh_preserves_intent_when_a_prerequisite_is_missing(world,
     page._hangup_enabled.setChecked(True)
     assert page._hangup_seconds.isEnabled()
     assert page._hangup_seconds.value() == 35
+
+
+def test_wakeword_playback_is_opt_in_and_survives_refresh(world, monkeypatch):
+    monkeypatch.setattr(wakeword_page.playback, "available", lambda: True)
+    monkeypatch.setattr(wakeword_page.playback, "permission_denied", lambda: True)
+    page = world.open(wakeword_page._WakeWordPage, {})
+    assert page.get_settings()["wakeword_cancel_playback"] is False
+    assert page._playback.isEnabled()
+    assert page._playback_status.isHidden()
+    page._playback.setChecked(True)
+    page.refresh()
+    assert "Screen & System Audio Recording" in page._playback_status.text()
+    saved = page.get_settings()
+    assert saved["wakeword_cancel_playback"] is True
+    page._playback.setChecked(False)
+    assert page._playback_status.isHidden()
+    monkeypatch.setattr(wakeword_page.playback, "available", lambda: False)
+    assert not world.open(wakeword_page._WakeWordPage, {})._playback.isEnabled()
+    restored = world.open(wakeword_page._WakeWordPage, saved)
+    assert restored._playback.isEnabled()
+    restored._playback.setChecked(False)
+    assert restored.get_settings()["wakeword_cancel_playback"] is False
 
 
 def test_a_phrase_is_checked_as_it_is_typed(world):
