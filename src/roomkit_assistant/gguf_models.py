@@ -407,6 +407,10 @@ def _snapshots(root: Path) -> list[Path]:
 
 def _scan_repo(root: Path) -> list[CachedModel]:
     repo = root.name.removeprefix("models--").replace("--", "/", 1)
+    # Phonon also stores GGUF files in this cache. Only Speech & voices
+    # should offer to load or delete those checkpoints.
+    if repo.casefold().startswith("gradium/phonon-"):
+        return []
     found: dict[str, CachedModel] = {}
     for snapshot in _snapshots(root):
         groups: dict[str, list[tuple[int, int, Path]]] = {}

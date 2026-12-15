@@ -45,7 +45,7 @@ PROVIDERS = (
     (
         "huggingface_token",
         "Hugging Face",
-        "Downloads of llama.cpp models, gated ones included",
+        "Downloads of llama.cpp and Phonon models, gated ones included",
     ),
     (
         "vc_local_api_key",
@@ -81,7 +81,7 @@ _COMPONENTS = {
     "azure_speech_api_key": ("azure-stt", "azure-tts"),
     "meta_api_key": ("meta-stt",),
     "typesafe_api_key": ("typesafe",),
-    "huggingface_token": ("llamacpp",),
+    "huggingface_token": ("llamacpp", "phonon"),
     "vc_local_api_key": ("openai",),
 }
 

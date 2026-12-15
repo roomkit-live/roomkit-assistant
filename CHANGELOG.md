@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Phonon** gives Voice Channel a local CPU voice in French or English.
+  Choose a model and preview its voice in Conversation → Speak · TTS.
+  Manage the downloads and review their licenses in Models & components.
 - **Chat with Assistant on WhatsApp** replies to new texts in Message
   yourself on one approved account. Enable it under Integrations →
   Communications → Messages with a self-chat capable provider. The chat uses

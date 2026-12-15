@@ -144,7 +144,7 @@ PAGE_SPECS = (
             ),
             SearchTarget(
                 "Speak · TTS",
-                "speech synthesis voix synthèse",
+                "speech synthesis voix synthèse phonon",
                 "voice.vc_tts_provider",
                 (("tabs", 0), ("voice.pipeline_tabs", 2)),
                 fallback="voice.mode_picker",
@@ -403,7 +403,7 @@ PAGE_SPECS = (
         search=(
             SearchTarget(
                 "Download local models",
-                "AI Models modèles télécharger whisper pocket vui VAD TTS STT smart turn",
+                "AI Models modèles télécharger whisper pocket phonon vui VAD TTS STT smart turn",
                 "models.search",
                 (("tabs", 0),),
             ),

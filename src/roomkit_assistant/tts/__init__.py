@@ -12,6 +12,7 @@ _REGISTRY: dict[str, str] = {
     "gradium": "roomkit_assistant.tts.gradium",
     "elevenlabs": "roomkit_assistant.tts.elevenlabs",
     "pocket": "roomkit_assistant.tts.pocket",
+    "phonon": "roomkit_assistant.tts.phonon",
     "vui": "roomkit_assistant.tts.vui",
     "azure": "roomkit_assistant.tts.azure",
     "gemini": "roomkit_assistant.tts.gemini",
@@ -20,7 +21,16 @@ _REGISTRY: dict[str, str] = {
 # Local models, expensive to load: the engine keeps the last one built for
 # the next session while nothing it was built from changes.  Cloud TTS is a
 # connection, closed with its session.
-_CACHED: frozenset[str] = frozenset({"qwen3", "pocket", "vui"})
+_CACHED: frozenset[str] = frozenset({"qwen3", "pocket", "phonon", "vui"})
+
+
+async def prepare_tts(name: str, settings: dict) -> None:
+    """Let a local factory fetch missing files before it builds a provider."""
+    module_path = _REGISTRY.get(name)
+    if module_path is not None:
+        prepare = getattr(importlib.import_module(module_path), "prepare", None)
+        if prepare is not None:
+            await prepare(settings)
 
 
 def create_tts_provider(name: str, settings: dict) -> tuple[Any, int]:

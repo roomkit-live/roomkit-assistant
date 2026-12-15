@@ -62,7 +62,8 @@ class _ModelsPage(QWidget):
         self.reset.clicked.connect(self.clear_filters)
         summary.addWidget(self.reset)
         layout.addLayout(summary)
-        self._groups = model_groups()
+        self.token = lambda: str(settings.get("huggingface_token") or "")
+        self._groups = model_groups(lambda: self.token())
         self._sections: dict[str, SettingsSection] = {}
         self.rows: dict[str, _ModelRow] = {}
         for group in self._groups:

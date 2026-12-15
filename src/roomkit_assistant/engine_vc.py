@@ -71,6 +71,7 @@ from roomkit_assistant.toolset import ToolSet, tool_search_options
 from roomkit_assistant.tts import (
     create_tts_provider,
     is_cached_tts,
+    prepare_tts,
     tts_cache_fields,
     tts_prompt_note,
 )
@@ -555,6 +556,7 @@ class VoiceChannelMixin:
                 # The model it replaces goes first: two on one GPU may not fit.
                 await self._model_cache.evict("tts")
             self.loading_status.emit("Loading TTS model…")  # type: ignore[attr-defined]
+            await prepare_tts(tts_provider_name, settings)
             tts, output_sample_rate = create_tts_provider(tts_provider_name, settings)
             if hasattr(tts, "warmup"):
                 self.loading_status.emit("Warming up TTS model…")  # type: ignore[attr-defined]

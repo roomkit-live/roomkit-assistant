@@ -43,6 +43,7 @@ VC_TTS_PROVIDERS: list[tuple[str, str]] = [
     ("Gradium", "gradium"),
     ("ElevenLabs", "elevenlabs"),
     ("Pocket TTS (local, voice clone)", "pocket"),
+    ("Phonon (local, CPU)", "phonon"),
     ("Vui (local, English, NVIDIA GPU)", "vui"),
     ("Azure MAI-Voice", "azure"),
     ("Google Gemini", "gemini"),
@@ -274,6 +275,7 @@ class VoiceSetup(QWidget):
         tts = {
             "qwen3": "Qwen3-TTS",
             "pocket": "Pocket TTS",
+            "phonon": "Phonon",
             "vui": "Vui",
             "azure": "Azure MAI",
             "gemini": "Gemini",

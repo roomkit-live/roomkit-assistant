@@ -304,6 +304,8 @@ _DEFAULTS = {
     "huggingface_token": "",  # nosec B105 — secret: keyring, never QSettings
     "vc_llamacpp_context": "",  # context window in tokens (empty = 32768)
     "vc_llamacpp_thinking": False,  # off: the reply does not wait on hidden reasoning
+    "vc_phonon_model": "",  # first choice follows French STT, else public English
+    "vc_phonon_voice": "",  # checkpoint default, voice name or Studio .safetensors
     # Pocket TTS (roomkit 0.90+, Kyutai): one language per model, voice by name or clip
     # "" = the STT language's model (English when Pocket has none) | english | french_24l…
     "vc_pocket_language": "",

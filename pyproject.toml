@@ -92,6 +92,10 @@ qwen3-tts = ["roomkit[qwen-tts]>=0.123.0"]
 # to it over the OpenAI API.  The extra itself is light (openai).
 llamacpp = ["roomkit[llamacpp]>=0.123.0"]
 
+# Phonon runs on the CPU. 0.9 adds the compact English models and their named voices.
+# The Hub client shares downloads with the Models & components library.
+phonon = ["roomkit[phonon]>=0.123.0", "ptts>=0.9.0", "huggingface-hub>=0.34"]
+
 # Kyutai's Pocket TTS: local, CPU-friendly, voice cloning from a clip.  Outside
 # `all` like qwen3-tts: pocket-tts pulls torch (the CUDA build on Linux).
 pocket-tts = ["roomkit[pocket-tts]>=0.123.0"]
@@ -143,6 +147,7 @@ all = [
     "roomkit-providers==0.1.0a1 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
     "roomkit-assistant[cloud]",
     "roomkit-assistant[local-voice]",
+    "roomkit-assistant[phonon]",
     "roomkit-assistant[dictation]",
     "roomkit-assistant[mcp-apps]",
     "roomkit-assistant[camera]",
@@ -231,7 +236,7 @@ ignore_missing_imports = true
 module = ["AppKit"]
 ignore_missing_imports = true
 
-# Only the vui and pocket-tts extras bring it (tts_weights fetches their weights).
+# Optional local voice extras bring the Hub client for tts_weights.
 [[tool.mypy.overrides]]
 module = ["huggingface_hub", "huggingface_hub.*"]
 ignore_missing_imports = true

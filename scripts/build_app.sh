@@ -60,6 +60,8 @@ uv run --no-sync pyinstaller \
     --hidden-import=deepgram \
     --hidden-import=elevenlabs \
     --hidden-import=gradium \
+    --hidden-import=ptts \
+    --hidden-import=ptts._ptts \
     --hidden-import=websockets \
     --hidden-import=tiktoken_ext \
     --hidden-import=tiktoken_ext.openai_public \

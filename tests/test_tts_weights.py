@@ -227,5 +227,14 @@ def test_the_library_offers_them_and_names_pockets_language(pocket_package, monk
 
     rows = {row.id: row for row in model_library.tts_weight_models()}
 
-    assert set(rows) == {"tts-weights-vui", "tts-weights-vui-cloning", "tts-weights-pocket"}
+    assert set(rows) == {
+        "tts-weights-vui",
+        "tts-weights-vui-cloning",
+        "tts-weights-pocket",
+        "tts-weights-phonon-40m-fr",
+        "tts-weights-phonon-31m-en",
+        "tts-weights-phonon-4-5m-en-9voices",
+        "tts-weights-phonon-6-8m-en",
+        "tts-weights-phonon-13-3m-en",
+    }
     assert "French" in rows["tts-weights-pocket"].detail

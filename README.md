@@ -113,9 +113,9 @@ Grant microphone permission when prompted.
 - **Dictate a message** — speak into the input, edit the transcript, then send when ready
 - **Two conversation modes** — Speech-to-Speech (realtime) or Voice Channel (STT → LLM → TTS)
 - **Realtime providers** — Gemini Live (Gemini 3.8 Live options follow the selected model), OpenAI Realtime, OpenAI GPT-Live (full-duplex), Deepgram Voice Agent, ElevenLabs Conversational AI, xAI Grok
-- **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, or llama.cpp; STT: local sherpa-onnx, Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
+- **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, or llama.cpp; STT: local sherpa-onnx, Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Phonon, Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
 - **Local LLM with nothing to install** — llama.cpp: roomkit downloads a pinned `llama-server` and the GGUF model at first use
-- **Local TTS** — offline text-to-speech with Pocket TTS (seven languages, voice clone), Vui (English, NVIDIA GPU, replies inside the conversation, voice clone), and Qwen3-TTS (voice clone)
+- **Local TTS** — offline text-to-speech with Phonon (French and English, CPU), Pocket TTS (seven languages, voice clone), Vui (English, NVIDIA GPU, replies inside the conversation, voice clone), and Qwen3-TTS (voice clone)
 - **Who is speaking** — with Meta Muse as the STT, the voices are told apart live, no enrolment: click a speaker in the chat to name them, the assistant names those who introduce themselves, and "Listen only to primary speaker" follows your name. With local STT, enrolled voices are recognised offline
 - **Wake word** — type a phrase in French, say it to open a session; detection runs locally and nothing leaves the machine until it fires. Optional hang-up once the conversation goes quiet
 - **Conversation history** — separate threads with automatic titles, 30 recent conversations, title search, rename and delete; reopen a thread with its own context, images and saved tool results
@@ -413,6 +413,7 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `camera` | Camera capture and review for image attachments |
 | `telemetry` | OpenTelemetry / OTLP trace export |
 | `qwen3-tts` | Qwen3-TTS voice cloning — see the note below |
+| `phonon` | Gradium Phonon, local French and English speech on the CPU, included in `all` |
 | `pocket-tts` | Kyutai's Pocket TTS: local, CPU-friendly, seven languages, voice cloning from a clip |
 | `vui` | Vui Nano (fluxions.ai): local, English, an NVIDIA GPU, Python 3.12 only; replies generated inside the conversation, your voice included |
 | `smart-turn` | Smart Turn detector for the Voice Channel (end-of-turn from the audio) |
@@ -738,6 +739,28 @@ asks you to confirm the displayed files; files outside the selection remain unto
 Capture and trace-export changes apply to the next session. **About** includes the
 installed version, a copy-version-info action, the full MIT license, the licenses of the
 local models and the third-party notices.
+
+### Phonon local speech
+
+Open **Settings → Conversation → Voice setup → Voice Channel → Speak · TTS**.
+Select **Phonon (local, CPU)**, choose **40M · French** or an English model
+and click **Preview voice**. The preview uses the selected output device and
+needs no microphone, transcription service, LLM or Gradium API key. Close
+Settings to save. A conversation also needs **Listen · STT** and **Think · LLM**.
+
+- **31M English** is public under Apache 2.0.
+- **40M French**, **13M English**, **6.8M English** and **4.5M English** are
+  [CC BY-NC 4.0](https://github.com/gradium-ai/xn-ptts#model-setup) for
+  noncommercial use. Follow the license link under the model to accept its
+  terms on Hugging Face. Add a read token in **Providers & keys → Hugging Face**
+  or run `hf auth login`.
+- **4.5M** includes nine voices. With the other models you can use the default,
+  enter a catalog voice name or ID, or open a `.safetensors` voice exported by
+  [Gradium Studio](https://studio.gradium.ai/).
+
+Preview or Live fetches the selected weights on first use. To download them
+ahead of time, open **Models & components → Local models → Speech & voices**.
+Preview a catalog voice once online to cache its voice file too.
 
 ### Local STT dictation
 

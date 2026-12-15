@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from roomkit_assistant.tts.phonon import MODELS as PHONON_MODELS
+
 
 @dataclass(frozen=True)
 class ModelLicense:
@@ -38,6 +40,17 @@ MODEL_LICENSES: dict[str, ModelLicense] = {
         "Shaojie Li",
         f"{_HF}/shaojieli/sherpa-onnx-streaming-zipformer-fr-2023-04-14",
     ),
+    **{
+        model.library_id: ModelLicense(
+            "CC-BY-NC-4.0" if model.gated else "Apache-2.0",
+            "Gradium",
+            f"{_HF}/{model.repo}",
+            "Noncommercial use only. Accept the terms on Hugging Face before downloading."
+            if model.gated
+            else "",
+        )
+        for model in PHONON_MODELS.values()
+    },
     "tts-weights-vui": ModelLicense("Apache-2.0", "Fluxions, Qwen", f"{_HF}/fluxions/vui"),
     "tts-weights-vui-cloning": ModelLicense(
         "Apache-2.0", "Qwen", f"{_HF}/Qwen/Qwen3-TTS-12Hz-0.6B-Base"

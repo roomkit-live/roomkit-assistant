@@ -1,10 +1,8 @@
 """Weights a local TTS loads from Hugging Face at its first warmup, fetched ahead.
 
-Vui and Pocket TTS download their models the first time a session warms them
-up: gigabytes, at the moment the user wants to talk.  Models & components
-fetches them before, into the Hugging Face cache the libraries read, through
-huggingface_hub (both depend on it): the layout it writes is the one they
-look up, so a session after a fetch makes no download.
+Models & components can fetch Phonon, Vui and Pocket TTS before a session
+starts. All three use the Hugging Face cache. Phonon loads the exact local
+snapshot that the library checks and downloads.
 
 TODO(RMK-745): which files a session loads is the libraries' knowledge.  roomkit
 will expose ``prefetch(config)`` / ``is_prefetched(config)`` on its local TTS
@@ -29,7 +27,7 @@ from pathlib import Path
 from roomkit_assistant.download_flight import single_flight
 from roomkit_assistant.features import is_available, require
 from roomkit_assistant.gguf_models import hub_cache, repo_dir
-from roomkit_assistant.tts import pocket
+from roomkit_assistant.tts import phonon, pocket
 from roomkit_assistant.tts.vui import PRESETS
 
 logger = logging.getLogger(__name__)
@@ -78,7 +76,9 @@ _CONFIG_LINE = re.compile(
 
 
 def weights_for(key: str, settings: dict | None = None) -> tuple[HubWeights, ...]:
-    """The weights of *key* ("vui", "vui-cloning", "pocket"); Pocket's follow *settings*."""
+    """The files needed by a local voice. Pocket's depend on its settings."""
+    if model := phonon.MODELS.get(key):
+        return (HubWeights(model.repo, model.files, model.revision),)
     if key == "vui":
         return VUI_WEIGHTS
     if key == "vui-cloning":
@@ -89,6 +89,8 @@ def weights_for(key: str, settings: dict | None = None) -> tuple[HubWeights, ...
 
 
 def feature_of(key: str) -> str:
+    if key in phonon.MODELS:
+        return "phonon"
     return "pocket-tts" if key == "pocket" else "vui"
 
 
@@ -156,7 +158,9 @@ def is_downloaded(key: str) -> bool:
     )
 
 
-async def download(key: str, progress: Progress | None = None) -> None:
+async def download(
+    key: str, progress: Progress | None = None, *, token: str | None = None
+) -> None:
     """Fetch what *key* loads, in a worker thread.
 
     The settings are read here, on the caller's: they go through QSettings and
@@ -164,7 +168,19 @@ async def download(key: str, progress: Progress | None = None) -> None:
     """
     require(feature_of(key))
     weights = weights_for(key, pocket_settings() if key == "pocket" else None)
-    await asyncio.to_thread(_download_sync, weights, _huggingface_token(), progress)
+    auth = _huggingface_token() if token is None else token.strip() or None
+    from huggingface_hub.errors import HfHubHTTPError
+
+    try:
+        await asyncio.to_thread(_download_sync, weights, auth, progress)
+    except HfHubHTTPError as exc:
+        model = phonon.MODELS.get(key)
+        if model and getattr(exc.response, "status_code", None) in (401, 403):
+            raise ValueError(
+                f"Check access at https://huggingface.co/{model.repo} and enter a read "
+                "token in Providers & keys → Hugging Face, or run hf auth login."
+            ) from None
+        raise
 
 
 @single_flight

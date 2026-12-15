@@ -120,6 +120,7 @@ FEATURES: dict[str, Feature] = {
     # downloads the pinned build with httpx2; the binary itself is fetched at
     # first use, not installed.
     "llamacpp": Feature("llamacpp", "llama.cpp local LLM (GGUF)", ("openai", "httpx2")),
+    "phonon": Feature("phonon", "Phonon (local, CPU)", ("ptts", "huggingface_hub")),
     # roomkit loads the model through both, at warmup.
     "pocket-tts": Feature(
         "pocket-tts", "Pocket TTS (local, voice cloning)", ("pocket_tts", "torch")
@@ -175,6 +176,7 @@ TTS_PROVIDER_FEATURES: dict[str, str] = {
     "gradium": "gradium",
     "elevenlabs": "elevenlabs",
     "pocket": "pocket-tts",
+    "phonon": "phonon",
     "vui": "vui",
     "azure": "azure-tts",
     "gemini": "gemini",

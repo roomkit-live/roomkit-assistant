@@ -42,7 +42,9 @@ def library(qapp, monkeypatch, tmp_path):
         monkeypatch.setattr(
             models_page,
             "model_groups",
-            lambda: (ModelGroup("speech", "Speech & voices", "Local voices", (model,)),),
+            lambda token=None: (
+                ModelGroup("speech", "Speech & voices", "Local voices", (model,)),
+            ),
         )
         page = models_page._ModelsPage({})
         opened.append(page)

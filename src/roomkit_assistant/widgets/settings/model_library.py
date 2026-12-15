@@ -46,22 +46,36 @@ def wakeword_model() -> LibraryModel:
     )
 
 
-def tts_weight_models() -> tuple[LibraryModel, ...]:
-    """Vui's and Pocket's weights, fetched before a session would (``tts_weights``)."""
+def tts_weight_models(token: Callable[[], str] | None = None) -> tuple[LibraryModel, ...]:
+    """Voice models that can be downloaded before the first session."""
     from roomkit_assistant import tts_weights
+    from roomkit_assistant.tts.phonon import MODELS
 
     def row(key: str, name: str, detail: str, size: str) -> LibraryModel:
+        async def download(progress: Progress) -> None:
+            await tts_weights.download(key, progress, token=token() if token else None)
+
         return LibraryModel(
-            f"tts-weights-{key}",
+            MODELS[key].library_id if key in MODELS else f"tts-weights-{key}",
             name,
             detail,
             size,
             partial(tts_weights.is_downloaded, key),
-            partial(tts_weights.download, key),
+            download,
             partial(tts_weights.delete, key),
         )
 
     return (
+        *(
+            row(
+                m.key,
+                f"Phonon {m.name}",
+                "Text to speech · CPU · "
+                + ("Nine built-in voices" if m.built_in_only else "Catalog or Studio voice"),
+                m.size,
+            )
+            for m in MODELS.values()
+        ),
         row(
             "vui",
             "Vui",
@@ -92,7 +106,7 @@ def _pocket_language() -> str:
     return next((label for label, value in pocket.LANGUAGES if value == language), language)
 
 
-def model_groups() -> tuple[ModelGroup, ...]:
+def model_groups(token: Callable[[], str] | None = None) -> tuple[ModelGroup, ...]:
     return (
         ModelGroup(
             "transcription",
@@ -115,7 +129,7 @@ def model_groups() -> tuple[ModelGroup, ...]:
             "speech",
             "Speech & voices",
             "Turn replies into speech on this computer for Voice Channel conversations.",
-            tts_weight_models(),
+            tts_weight_models(token),
         ),
         ModelGroup(
             "audio",

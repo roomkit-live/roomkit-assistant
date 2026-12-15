@@ -1,4 +1,4 @@
-"""Voice Channel local provider fields: local STT, voice clone, Pocket, Vui.
+"""Voice Channel local provider fields: local STT, voice clone, Pocket, Phonon, Vui.
 
 A local LLM's fields are ``llm_fields.LLMFields``, as in every place a model is
 chosen."""
@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QWidget,
 )
+
+from roomkit_assistant.widgets.settings.phonon_fields import PhononFields
 
 _MODEL_MISSING_ROLE = Qt.UserRole + 1
 
@@ -67,6 +69,8 @@ class VCLocalFields:
         form.addRow(self._vc_ref_text_label, self.vc_tts_ref_text)
 
         self._add_pocket_fields(form)
+        self.phonon = PhononFields(s)
+        form.addRow(self.phonon)
         self._add_vui_fields(form)
 
     def _add_pocket_fields(self, form: QFormLayout) -> None:
@@ -149,6 +153,7 @@ class VCLocalFields:
         self._vc_ref_audio_browse.setVisible(is_voice_clone)
         self._vc_ref_text_label.setVisible(is_voice_clone)
         self.vc_tts_ref_text.setVisible(is_voice_clone)
+        self.phonon.setVisible(provider == "phonon")
         is_pocket = provider == "pocket"
         for widget in (
             self._vc_pocket_language_label,
@@ -204,6 +209,7 @@ class VCLocalFields:
             "vc_stt_model": self.vc_stt_model.currentData() or "",
             "vc_tts_ref_audio": self.vc_tts_ref_audio.text().strip(),
             "vc_tts_ref_text": self.vc_tts_ref_text.text().strip(),
+            **self.phonon.get_settings(),
             "vc_pocket_language": self.vc_pocket_language.currentData() or "",
             "vc_pocket_voice": self.vc_pocket_voice.text().strip(),
             "vc_vui_voice": self.vc_vui_voice.currentData() or "",
