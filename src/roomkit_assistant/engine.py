@@ -699,6 +699,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._text_request = text
         self._text_images = images
         self._session_generation += 1
+        if self._cleanup_monitor_task is not None:
+            self._cleanup_monitor_task.cancel()  # A new session is no longer idle.
         self._room_id = conversation_id or f"conversation-{uuid4().hex}"
         if not reuse:
             self._desktop_context = desktop_context.DesktopContext.for_session(
@@ -1458,7 +1460,6 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                 self.keep_ready(self._standby_settings)
 
         asyncio.get_running_loop().call_later(0.1, finish_cleanup)
-        # Monitor CPU after cleanup to verify the fix worked
         self._cleanup_monitor_task = self._create_owned_task(
             post_cleanup_monitor(),
             name="post_cleanup_monitor",

@@ -134,8 +134,10 @@ async def test_previous_cleanup_cannot_remove_a_new_turns_sockets(qapp, monkeypa
     await eng.start({})
     await eng.stop()
     # Another socket and a complete new turn appear before the delayed pass.
+    monitor = eng._cleanup_monitor_task
     fds.add(20)
     await eng.start({})
+    assert monitor.cancelled()
     await eng.stop()
     await asyncio.sleep(0.15)
     eng._cleanup_monitor_task.cancel()

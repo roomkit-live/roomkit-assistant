@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 from collections.abc import AsyncIterator, Collection
+from time import monotonic
 
 logger = logging.getLogger(__name__)
 
@@ -223,9 +224,11 @@ def cleanup_stale_fds(*, timers_only: bool = False, keep: Collection[int] = ()) 
             removed += dropped
 
     # --- Summary -----------------------------------------------------
+    if not logger.isEnabledFor(logging.DEBUG):
+        return
     r_count = len(getattr(loop, "_read_notifiers", {}) or {})
     w_count = len(getattr(loop, "_write_notifiers", {}) or {})
-    tasks = [t for t in asyncio.all_tasks(loop) if not t.done()]
+    tasks = asyncio.all_tasks(loop)
     # The end-of-session pass is routine: its detail is for debugging; the
     # CPU monitor below still warns when something keeps spinning after it.
     logger.debug(
@@ -242,75 +245,32 @@ def cleanup_stale_fds(*, timers_only: bool = False, keep: Collection[int] = ()) 
 
 
 async def post_cleanup_monitor() -> None:
-    """Log CPU usage after cleanup to verify the fix worked.
-
-    ``resource`` is imported here, not at module scope, because it is
-    Unix-only: at module scope it costs every importer of this module the
-    whole app on Windows, for a diagnostic none of them call.
-    """
+    """Warn once if the process exceeds a third of a core in all three samples."""
     try:
         import resource
     except ImportError:
-        logger.debug("cpu-monitor: skipped, resource is Unix-only")
-        return
+        return  # Unix-only diagnostic.
 
-    loop = asyncio.get_running_loop()
-    t0 = resource.getrusage(resource.RUSAGE_SELF)
-    for i in range(3):
+    def sample() -> tuple[float, float]:
+        usage = resource.getrusage(resource.RUSAGE_SELF)
+        return monotonic(), usage.ru_utime + usage.ru_stime
+
+    start, initial_cpu = sample()
+    previous, previous_cpu = start, initial_cpu
+    for _ in range(3):
         await asyncio.sleep(3)
-        t1 = resource.getrusage(resource.RUSAGE_SELF)
-        cpu = (t1.ru_utime - t0.ru_utime) + (t1.ru_stime - t0.ru_stime)
-        logger.debug(
-            "cpu-monitor[%d]: %.2fs CPU in 3s",
-            i,
-            cpu,
-        )
-        if cpu > 1.0:
-            # Dump everything that could be spinning
-            timer = getattr(loop, "_timer", None)
-            if timer is not None:
-                cbs = getattr(timer, "_SimpleTimer__callbacks", {})
-                logger.warning("cpu-monitor: %d timer callbacks", len(cbs))
-                for tid_k, handle in list(cbs.items())[:5]:
-                    logger.warning(
-                        "  timer %s → %s (cancelled=%s)", tid_k, handle, handle._cancelled
-                    )
+        now, cpu = sample()
+        # Account for delayed wakeups and ignore bursts as standby resumes.
+        if cpu - previous_cpu <= (now - previous) / 3:
+            return
+        previous, previous_cpu = now, cpu
 
-            ready = getattr(loop, "_ready", None)
-            if ready is not None:
-                logger.warning("cpu-monitor: %d _ready items", len(ready))
-                for h in list(ready)[:5]:
-                    logger.warning("  ready → %s (cancelled=%s)", h, h._cancelled)
-
-            # Layer 1 notifiers
-            for attr in ("_read_notifiers", "_write_notifiers"):
-                notifiers = getattr(loop, attr, {})
-                for fd, notifier in list(notifiers.items()):
-                    logger.warning(
-                        "  L1 %s FD %d enabled=%s",
-                        attr,
-                        fd,
-                        notifier.isEnabled(),
-                    )
-
-            # Layer 2 notifiers (Selector)
-            selector = getattr(loop, "_selector", None)
-            if selector:
-                for mangled in ("_Selector__read_notifiers", "_Selector__write_notifiers"):
-                    sel_n = getattr(selector, mangled, {})
-                    for fd, notifier in list(sel_n.items()):
-                        logger.warning(
-                            "  L2 %s FD %d enabled=%s",
-                            mangled,
-                            fd,
-                            notifier.isEnabled(),
-                        )
-                fd_to_key = getattr(selector, "_fd_to_key", {})
-                if fd_to_key:
-                    logger.warning("  L2 _fd_to_key: %s", list(fd_to_key.keys()))
-
-            tasks = [t for t in asyncio.all_tasks(loop) if not t.done()]
-            logger.warning("cpu-monitor: %d live tasks", len(tasks))
-            for t in tasks:
-                logger.warning("  task: %s", t)
-        t0 = t1
+    elapsed = now - start
+    logger.warning(
+        "cpu-monitor: sustained CPU use after cleanup averaged %.0f%% of one core over %.1fs",
+        100 * (cpu - initial_cpu) / elapsed,
+        elapsed,
+    )
+    if logger.isEnabledFor(logging.DEBUG):
+        for task in asyncio.all_tasks():
+            logger.debug("cpu-monitor: %s", task)
