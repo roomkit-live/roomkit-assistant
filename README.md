@@ -247,8 +247,16 @@ queue are excluded. A different linked number requires fresh approval.
 
 The chat uses your system prompt and attitude. It keeps up to six exchanges
 in memory, separate from desktop conversations. Turning it off or quitting
-clears this context. WhatsApp keeps the messages. The remote chat has no
-tools and cannot start calls, access desktop files or message contacts.
+clears this context. WhatsApp keeps the messages. The remote chat cannot
+start calls, search the web, access desktop files or message contacts.
+
+With the current provider, Assistant signals typing while preparing a reply.
+WhatsApp decides whether your phone displays it in Message yourself. The
+[WhatsApp skill](src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
+lets a model that supports tools react to your note when appropriate or
+ask a single-choice question. Try “Give me three lunch choices in a poll.”
+Tap one option to continue the conversation. The first valid vote on the
+pending question counts. A new text also ends the wait for that choice.
 
 ### Outbound calls from a personal conversation
 

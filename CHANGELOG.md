@@ -15,7 +15,9 @@ Each released section is the source for that version's GitHub release notes.
 - **Chat with Assistant on WhatsApp** replies to new texts in Message
   yourself on one approved account. Enable it under Integrations →
   Communications → Messages with a self-chat capable provider. The chat uses
-  your Text chat model with separate in-memory history and no tools.
+  your Text chat model with separate in-memory history and no desktop tools.
+  It signals typing and can react to your note or ask a question with
+  tappable choices through the bundled WhatsApp skill.
 - **Capture** in Assistant mode previews the latest camera photo or screenshot
   for one minute. Tap to enlarge or save, or retake a photo with the same
   camera. Screenshots stay out of Chat and the image editor.

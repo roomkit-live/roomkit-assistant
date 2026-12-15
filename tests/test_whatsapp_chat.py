@@ -3,10 +3,11 @@
 import asyncio
 from collections import deque
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 from roomkit.models import InboundMessage, ProviderResult, TextContent
+from roomkit.providers.ai import AIResponse, AIToolCall
 from roomkit.providers.ai.mock import MockAIProvider
 from roomkit.sources import SourceStatus
 
@@ -43,6 +44,7 @@ class Source:
         assert not groups and live_only and self_chat
         self.status = SourceStatus.STOPPED
         self.done = asyncio.Event()
+        self.send_typing = AsyncMock()
         self.send_text = AsyncMock(
             return_value=ProviderResult(success=True, provider_message_id="out")
         )
@@ -166,6 +168,7 @@ async def test_contacts_groups_old_messages_and_missing_proof_never_reach_the_mo
     factory.assert_not_called()
     assert not model.calls
     source.send_text.assert_not_awaited()
+    source.send_typing.assert_not_awaited()
 
 
 async def test_only_self_receives_replies_with_private_context_and_no_tools(running):
@@ -257,6 +260,7 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
     pending.poll.return_value = ("acknowledged", "sent")
     peer = Mock(state="ready", finished=True, account=ACCOUNT)
     peer.send_text.return_value = pending
+    peer.send_typing.return_value = pending
     inbox = deque(
         SimpleNamespace(
             sender_id="+" + sender,
@@ -266,6 +270,7 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
             is_from_me=own,
             is_offline=False,
             message_id=mid,
+            poll_id=None,
             timestamp=123,
             push_name="Owner",
             body=body,
@@ -292,6 +297,11 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
         )
         assert len(model.calls) == 1 and model.calls[0].messages[0].content == "note"
         peer.send_text.assert_called_once_with(f"+{ACCOUNT}", "reply")
+        if hasattr(service._session.source, "send_typing"):
+            assert peer.send_typing.call_args_list == [
+                call(f"+{ACCOUNT}", True),
+                call(f"+{ACCOUNT}", False),
+            ]
         assert phone_tools.whatsapp_device().connect() is peer.open_line.return_value
         factory.assert_called_once()
         phone = phone_tools.PhoneTools(Mock(), {WHATSAPP_MESSAGES: True}, frozenset())
@@ -312,3 +322,156 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
         assert not service.connected
     finally:
         await service.stop()
+
+
+def action(name, **args):
+    return AIResponse(content="", tool_calls=[AIToolCall(id="act", name=name, arguments=args)])
+
+
+def interactions(source):
+    source.react_to_self = AsyncMock(
+        return_value=ProviderResult(success=True, provider_message_id="reaction")
+    )
+    source.send_self_poll = AsyncMock(
+        return_value=ProviderResult(success=True, provider_message_id="poll")
+    )
+
+
+async def test_typing_renews_then_stops_on_cancellation_and_failure(running, monkeypatch):
+    _, source, model, _ = running
+    monkeypatch.setattr("roomkit_assistant.whatsapp_interactions._REFRESH_SECONDS", 0.01)
+    blocked = asyncio.Event()
+
+    async def pending(_):
+        await blocked.wait()
+
+    model.generate = AsyncMock(side_effect=pending)
+    task = asyncio.create_task(source.receive(note()))
+    await until(lambda: source.send_typing.await_count >= 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    updates = source.send_typing.await_args_list
+    assert all(item == call("+" + ACCOUNT, is_typing=True) for item in updates[:-1])
+    assert updates[-1] == call("+" + ACCOUNT, is_typing=False)
+    count = len(updates)
+    await asyncio.sleep(0.04)
+    assert source.send_typing.await_count == count
+    model.generate.side_effect = RuntimeError("network")
+    await source.receive(note("again"))
+    source.send_typing.assert_awaited_with("+" + ACCOUNT, is_typing=False)
+    source.send_text.assert_not_awaited()
+
+
+async def test_typing_errors_never_prevent_a_normal_reply(running):
+    _, source, _, _ = running
+    interactions(source)
+    source.send_typing.side_effect = RuntimeError("disconnected")
+    await source.receive(note())
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "Bonjour")
+    source.react_to_self.assert_not_awaited()
+    source.send_self_poll.assert_not_awaited()
+
+
+@pytest.mark.parametrize("emoji", ["❤️", "👍"])
+async def test_contextual_reaction_can_stand_alone_on_the_latest_note(running, emoji):
+    service, source, model, _ = running
+    interactions(source)
+    model.generate = AsyncMock(return_value=action("whatsapp_react", emoji=emoji))
+    await source.receive(note(text="Super, merci"))
+    source.react_to_self.assert_awaited_once_with("in", emoji)
+    source.send_text.assert_not_awaited()
+    assert service._session.history[-1].content == emoji
+    context = model.generate.await_args.args[0]
+    assert {tool.name for tool in context.tools} == {"whatsapp_ask_choice", "whatsapp_react"}
+    assert "👀" in context.system_prompt and "👍" in context.system_prompt
+
+
+async def test_failed_reaction_falls_back_to_a_text_reply(running):
+    _, source, model, _ = running
+    interactions(source)
+    source.react_to_self.side_effect = RuntimeError("rejected")
+    model.generate = AsyncMock(
+        side_effect=[action("whatsapp_react", emoji="❤️"), AIResponse(content="Merci !")]
+    )
+    await source.receive(note())
+    source.react_to_self.assert_awaited_once_with("in", "❤️")
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "Merci !")
+
+
+async def test_eyes_are_followed_by_an_answer(running):
+    _, source, model, _ = running
+    interactions(source)
+    model.generate = AsyncMock(
+        side_effect=[
+            action("whatsapp_react", emoji="👀"),
+            AIResponse(content="J’ai comparé les deux."),
+        ]
+    )
+    await source.receive(note(text="Compare ces deux idées"))
+    source.react_to_self.assert_awaited_once_with("in", "👀")
+    assert model.generate.await_count == 2
+    assert [tool.name for tool in model.generate.await_args.args[0].tools] == [
+        "whatsapp_ask_choice"
+    ]
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "J’ai comparé les deux.")
+
+
+async def test_only_the_first_matching_vote_enters_the_conversation(running):
+    _, source, model, _ = running
+    interactions(source)
+    model.generate = AsyncMock(
+        side_effect=[
+            action("whatsapp_ask_choice", question="Que veux-tu ?", choices=["Thé", "Café"]),
+            AIResponse(content="Un café !"),
+        ]
+    )
+    await source.receive(note(text="Propose-moi deux boissons"))
+    source.send_self_poll.assert_awaited_once_with("Que veux-tu ?", ["Thé", "Café"])
+    source.send_text.assert_not_awaited()
+    await source.receive(note("third-party", "Thé", sender=OTHER, poll_id="poll"))
+    await source.receive(note("old", "Café", poll_id="old"))
+    await source.receive(note("vote", "Café", poll_id="poll"))
+    await source.receive(note("vote-again", "Thé", poll_id="poll"))
+    assert model.generate.await_count == 2
+    context = model.generate.await_args.args[0]
+    assert context.messages[-2].content == "Que veux-tu ?\n• Thé\n• Café"
+    assert context.messages[-1].content == "Café"
+    assert all(tool.name != "whatsapp_react" for tool in context.tools)
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "Un café !")
+
+
+async def test_new_text_supersedes_a_pending_choice(running):
+    _, source, model, _ = running
+    interactions(source)
+    model.generate = AsyncMock(
+        side_effect=[
+            action("whatsapp_ask_choice", question="Que veux-tu ?", choices=["Thé", "Café"]),
+            AIResponse(content="D’accord."),
+        ]
+    )
+    await source.receive(note())
+    await source.receive(note("next", "Finalement, rien."))
+    await source.receive(note("late", "Café", poll_id="poll"))
+    assert model.generate.await_count == 2
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "D’accord.")
+
+
+@pytest.mark.parametrize(
+    "attempt",
+    [
+        action("whatsapp_react", emoji="👍", message_id="old"),
+        action("whatsapp_react", emoji="👎"),
+        action("whatsapp_ask_choice", question="Q", choices=["yes", " yes "]),
+        action("whatsapp_ask_choice", question="Q", choices=["a", "b"], recipient=OTHER),
+        action("send_message", phone_number=OTHER),
+    ],
+)
+async def test_model_cannot_change_the_target_or_call_desktop_tools(running, attempt):
+    _, source, model, _ = running
+    interactions(source)
+    model.generate = AsyncMock(return_value=attempt)
+    await source.receive(note())
+    source.send_text.assert_not_awaited()
+    source.react_to_self.assert_not_awaited()
+    source.send_self_poll.assert_not_awaited()

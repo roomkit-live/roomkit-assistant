@@ -225,8 +225,12 @@ and message ID before passing any text to a model. It rechecks the saved
 account grant and link before sending to the fixed account number.
 
 The serial callback uses RoomKit's text AI provider with a separate bounded
-`AIContext`. It has no tool handler or desktop conversation history. Only
-acknowledged exchanges join the in-memory context. Closing a local conversation
+`AIContext`. A [channel skill](../src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
+guides two presentation controls, a reaction to the current note and a
+single-choice poll. The host fixes the target and verifies the question ID
+before a selection reaches the model. Typing stops in a finally block.
+No desktop tool registry or desktop history is exposed. Only acknowledged
+exchanges join the in-memory context. Closing a local conversation
 releases its contact snapshot. Turning off self-chat or quitting closes the
 source and releases the private chat context.
 
