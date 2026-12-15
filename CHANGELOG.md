@@ -22,6 +22,11 @@ Each released section is the source for that version's GitHub release notes.
   for one minute. Tap to enlarge or save, or retake a photo with the same
   camera. Screenshots stay out of Chat and the image editor.
 
+### Fixed
+- **Claude** can answer in text and voice with phone calls enabled. Anthropic
+  rejected the call and transfer tools before the assistant could reply, even
+  to a greeting.
+
 ## [0.7.0] - 2026-12-15
 
 ### Try WhatsApp Personal
