@@ -94,7 +94,9 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
             prompt += (
                 "\n\nFor ongoing monitoring and previously saved alerts use manage_watches. "
                 "Read list or status for fresh state across conversations. A request needs "
-                "local approval. A reference value is not a verified reading."
+                "local approval. A reference value is not a verified reading. "
+                "For share price alerts use the stock source only. If unavailable, "
+                "direct the user to Stock follow-ups in Settings → Integrations → Tools."
             )
             if "web_fetch" in names:
                 prompt += (

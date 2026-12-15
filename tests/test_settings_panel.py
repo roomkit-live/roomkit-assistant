@@ -521,6 +521,8 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "weather_provider",
         "weather_location",
         "openweathermap_api_key",
+        "stock_provider",
+        "twelve_data_api_key",
         "web_search_provider",
         "web_search_openai_model",
     }

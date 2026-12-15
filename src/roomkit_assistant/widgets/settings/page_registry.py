@@ -626,6 +626,14 @@ PAGE_SPECS = (
                 unavailable="Turn on Travel estimates to select a provider.",
             ),
             SearchTarget(
+                "Stock follow-ups",
+                "stocks alerts shares symbol ticker exchange price Twelve Data API key",
+                "tools.stocks.provider",
+                (("tabs", 3),),
+                fallback="tools.toggles.manage_watches",
+                unavailable="Turn on Follow-ups and install roomkit-tools with stock support.",
+            ),
+            SearchTarget(
                 "Weather provider",
                 "get_weather météo prévisions ville city forecast Open-Meteo OpenWeatherMap",
                 "tools.weather.provider",

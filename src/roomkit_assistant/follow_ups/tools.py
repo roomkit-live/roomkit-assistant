@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from roomkit_assistant.cards.follow_up.model import ACTIONS, FollowUpCard
+from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import COMPARISONS, FollowUp, Proposal
 from roomkit_assistant.follow_ups.reading import blocked
 from roomkit_assistant.follow_ups.service import FollowUps, available
@@ -24,6 +25,8 @@ def _sources(settings: dict, off: frozenset[str]) -> dict[str, str]:
     provider = f"weather:{settings.get('weather_provider') or 'open-meteo'}"
     if "get_weather" not in off and not blocked(provider, settings):
         allowed["weather"] = provider
+    if not stock.blocked(settings):
+        allowed["stock"] = stock.BACKEND
     return allowed
 
 
@@ -60,6 +63,14 @@ def definition(settings: dict, off: frozenset[str]) -> dict | None:
             " For weather use a city as resource and current temperature_c (°C), "
             "humidity_percent (%), wind_kph (km/h) or precipitation_mm (mm)."
         )
+    if "stock" in sources:
+        description += (
+            " For stock price alerts use source stock, resource SYMBOL:EXCHANGE "
+            "(AAPL:NASDAQ), measure price and reading_unit USD or the exact listing currency. "
+            "Clarify ambiguous listings. Regular sessions only. Default interval 15 minutes."
+        )
+    else:
+        description += " Stock alerts require a Twelve Data key in Tools. Never use web instead."
     if not sources:
         fields["action"]["enum"] = ["list", "status", "history", "pause", "remove"]
     return {
@@ -142,7 +153,13 @@ async def call(
         before = None
         if action == "create":
             sources = _sources(settings, off)
-            backend = sources.get(args.pop("source", "web"))
+            source = args.pop("source", "web")
+            backend = sources.get(source)
+            if source == "stock":
+                if not backend:
+                    return '{"error":"Set up Stock follow-ups in Integrations → Tools."}'
+                args.setdefault("measure", "price")
+                args.setdefault("every_minutes", 15)
             if not backend:
                 return '{"error":"Watch source unavailable"}'
         else:
@@ -198,6 +215,15 @@ async def call(
         if before:
             return json.dumps(_summary(before, history=action == "history"))
     except (ToolError, ValueError, TypeError):
+        if action == "create" and arguments.get("source") == "stock":
+            return json.dumps(
+                {
+                    "error": (
+                        "Use one SYMBOL:EXCHANGE such as AAPL:NASDAQ, measure price, the exact "
+                        "three-letter currency, a positive threshold and valid timing."
+                    )
+                }
+            )
         return '{"error":"Invalid follow-up. Check status and the requested settings."}'
     except (OSError, sqlite3.Error):
         return '{"error":"Follow-up storage unavailable"}'

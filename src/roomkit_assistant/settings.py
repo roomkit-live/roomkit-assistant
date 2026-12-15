@@ -47,7 +47,12 @@ _PROVIDER_KEYS = frozenset(
     }
 )
 
-_SECRET_KEYS = _PROVIDER_KEYS | {"phone_password", "openweathermap_api_key", "graphhopper_api_key"}
+_SECRET_KEYS = _PROVIDER_KEYS | {
+    "phone_password",
+    "openweathermap_api_key",
+    "graphhopper_api_key",
+    "twelve_data_api_key",
+}
 
 _DEFAULTS = {
     "phone_enabled": False,
@@ -183,6 +188,8 @@ _DEFAULTS = {
     "weather_provider": "open-meteo",
     "weather_location": "",
     "openweathermap_api_key": "",
+    "stock_provider": "twelve-data",
+    "twelve_data_api_key": "",
     # The web search's service (web_tools.py): "exa" | "openai"; OpenAI's model,
     # empty for the conversation's OpenAI model.
     "web_search_provider": "exa",

@@ -255,6 +255,8 @@ def test_all_integration_edits_survive_tabs_live_theme_and_close(panel, qapp, tm
             "web_search",
             "weather_",
             "openweathermap_api_key",
+            "stock_provider",
+            "twelve_data_api_key",
             "home_provider",
             "home_mcp_server_id",
             "home_control_grant",

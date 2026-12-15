@@ -920,6 +920,32 @@ last 32 attempts, status and next check in `follow-ups.sqlite3` in the
 app data folder. It does not archive page content. Disabling the skill
 changes future conversations. Use **Automations** to stop existing rules.
 
+#### Try a stock alert
+
+1. Use a build of `roomkit-tools` with `TwelveDataWatch`. Under **Settings →
+   Integrations → Tools**, enable **Follow-ups** and **Assistant cards**.
+   Under **Stock follow-ups**, select **Twelve Data** and enter your personal
+   API key in the password field. Keep the key out of conversations.
+   For a quick test with Apple, you can use Twelve Data's
+   [trial key](https://support.twelvedata.com/en/articles/5335783-trial)
+   (`demo`). For ongoing use, check [plan limits and display access](https://twelvedata.com/pricing)
+   and [exchange coverage](https://twelvedata.com/exchanges) for your listing.
+2. For guided setup, enable [stock-watch](../skills/stock-watch/SKILL.md)
+   from the local skills folder described above. In a new personal conversation,
+   try “Check Apple on Nasdaq every 15 minutes for seven days and alert me
+   if the share price is below 200 USD.” Review the listing (`AAPL:NASDAQ`),
+   currency, threshold and schedule before selecting **Start follow-up**.
+3. Keep the app open. Checks send the ticker and exchange to Twelve Data
+   and use API credits even outside trading hours. At the default 15-minute
+   interval, one watch runs 96 scheduled checks per full day. Only a regular
+   session quote up to 20 minutes old can trigger the alert. **No recent
+   session quote** can appear when the market is closed. End-of-day feeds
+   alone cannot trigger this watch. Brief moves between checks can be missed.
+4. The first match sends one notification and stops the checks. Open
+   **Automations → Follow-ups** or ask “Did my Apple alert trigger? When
+   was it checked and at what price?” The saved result remains available
+   after restart. It describes the earlier check, even if the price has changed.
+
 ### Local model management
 
 Settings → Models & components → Local models manages local models: STT (Whisper, Parakeet, Zipformer,

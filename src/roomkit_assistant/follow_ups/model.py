@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address
@@ -14,6 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 from pydantic import AliasChoices, AwareDatetime, Field, HttpUrl, field_validator, model_validator
 
 from roomkit_assistant.cards.schema import Data, Detail, Label
+from roomkit_assistant.follow_ups import stock
 
 # Search providers can append attribution to otherwise direct links. Only
 # discard known trackers. Any other parameter could select a different offer.
@@ -68,7 +70,9 @@ class Proposal(Data):
     every_minutes: int = Field(default=1440, ge=1, le=10080)
     duration_days: int = Field(default=7, ge=1, le=90)
 
-    backend: Literal["web", "weather:open-meteo", "weather:openweathermap"] = "web"
+    backend: Literal[
+        "web", "weather:open-meteo", "weather:openweathermap", "stock:twelve-data"
+    ] = "web"
 
     @field_validator("title", "measure", "reading_unit", "resource")
     @classmethod
@@ -81,6 +85,15 @@ class Proposal(Data):
     def validate_source(self) -> Self:
         if self.backend == "web":
             object.__setattr__(self, "resource", self.public_page(self.resource))
+        elif self.backend == stock.BACKEND:
+            part = r"[A-Z0-9][A-Z0-9.-]{0,23}"
+            if (
+                not re.fullmatch(f"{part}:{part}", self.resource)
+                or self.measure != "price"
+                or not re.fullmatch("[A-Z]{3}", self.reading_unit)
+                or self.threshold <= 0
+            ):
+                raise ValueError("Use SYMBOL:EXCHANGE, price and the listing currency.")
         elif (
             WEATHER_UNITS.get(self.measure) != self.reading_unit
             or len(self.resource) > 96
@@ -127,6 +140,7 @@ class Proposal(Data):
     @property
     def provider(self) -> str:
         return {
+            stock.BACKEND: stock.LABEL,
             "weather:open-meteo": "Open-Meteo",
             "weather:openweathermap": "OpenWeatherMap",
         }.get(self.backend, "Web")
@@ -135,6 +149,8 @@ class Proposal(Data):
     def measurement(self) -> str:
         if self.backend == "web":
             return self.measure
+        if self.backend == stock.BACKEND:
+            return "Share price"
         return {
             "temperature_c": "Temperature",
             "humidity_percent": "Humidity",

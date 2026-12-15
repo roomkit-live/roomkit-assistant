@@ -34,6 +34,7 @@ from roomkit_assistant.widgets.settings.controls import (
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
 from roomkit_assistant.widgets.settings.home_section import HomeSettings
 from roomkit_assistant.widgets.settings.maps_section import MapsSettings
+from roomkit_assistant.widgets.settings.stock_section import StockSettings
 from roomkit_assistant.widgets.settings.weather_section import WeatherSettings
 
 _GROUP_HINTS = {
@@ -106,6 +107,8 @@ class ToolsPage(QWidget):
                 self.first_toggle = self.first_toggle or toggle
                 description = f"{entry.description} · {entry.name}"
                 section.add_row(entry.label, description, toggle)
+                if entry.name == "manage_watches":
+                    self.stocks = StockSettings(section, settings, toggle)
             layout.addWidget(section)
             if group == "Desktop":
                 self.desktop_context = DesktopContextSection(settings)
@@ -226,6 +229,7 @@ class ToolsPage(QWidget):
             **self.home.get_settings(),
             **self.maps.get_settings(),
             **self.weather.get_settings(),
+            **self.stocks.get_settings(),
             network_tools.SETTING: self.network_access.isChecked(),
             web_tools.PROVIDER_SETTING: self.search_provider.currentData() or "exa",
             web_tools.MODEL_SETTING: self.search_model.text().strip(),

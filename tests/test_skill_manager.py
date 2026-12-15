@@ -277,7 +277,8 @@ async def test_install_well_known_rejects_unsafe_legacy_paths(skills_root):
         )
 
 
-async def test_price_watch_is_opt_in_and_loadable_from_a_local_source(qapp):
+@pytest.mark.parametrize("name", ["price-watch", "stock-watch"])
+async def test_watch_skill_is_opt_in_and_loadable_from_a_local_source(qapp, name):
     import json
     from pathlib import Path
 
@@ -289,9 +290,9 @@ async def test_price_watch_is_opt_in_and_loadable_from_a_local_source(qapp):
     engine = Engine()
     tools = ToolSet(builtin=[], cli=[], mcp=[])
     assert await engine._load_all_skills(settings, tools) is None
-    settings["enabled_skills"] = json.dumps(["price-watch"])
+    settings["enabled_skills"] = json.dumps([name])
     registry = await engine._load_all_skills(settings, tools)
-    assert registry.skill_names == ["price-watch"]
-    skill = await registry.load_skill("price-watch")
+    assert registry.skill_names == [name]
+    skill = await registry.load_skill(name)
     assert skill.instructions.strip()
     assert tools.all == []

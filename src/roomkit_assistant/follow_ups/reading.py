@@ -10,6 +10,7 @@ from pydantic import Field
 
 from roomkit_assistant.cards.schema import Data
 from roomkit_assistant.cleanup import app_sockets
+from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import Proposal
 from roomkit_assistant.providers import create_ai_provider, llm_settings
 from roomkit_assistant.settings import load_settings
@@ -79,6 +80,8 @@ def blocked(backend: str, settings: dict) -> str:
         return "Follow-ups disabled"
     if backend == "web":
         return "Web fetch disabled" if "web_fetch" in off else ""
+    if backend == stock.BACKEND:
+        return stock.blocked(settings)
     if "get_weather" in off:
         return "Weather disabled"
     if backend != f"weather:{settings.get('weather_provider') or 'open-meteo'}":
@@ -97,6 +100,8 @@ async def read_measurement(request: Proposal) -> float | None:
     async with app_sockets():
         if request.backend == "web":
             source: watches.WatchBackend = watches.WebWatch(extractor=PageExtractor())
+        elif request.backend == stock.BACKEND:
+            source = stock.source(settings)
         else:
             source = watches.WeatherWatch(backend=weather_backend(settings))
         if source.name() != request.backend:

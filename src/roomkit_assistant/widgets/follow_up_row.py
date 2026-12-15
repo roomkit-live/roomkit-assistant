@@ -7,6 +7,7 @@ from datetime import datetime
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import now
 from roomkit_assistant.widgets.buttons import KeyboardButton
@@ -136,6 +137,8 @@ class FollowUpRow(QFrame):
             state.capitalize(), "success" if state in ("active", "matched") else "neutral"
         )
         measure = "" if rule.backend == "web" else f"{rule.measurement} "
+        if rule.backend == stock.BACKEND:
+            measure = f"{rule.resource} "
         self.condition.setText(f"Alert  ·  {measure}{rule.target}")
         self.interval.setText(rule.interval)
         self.interval.setVisible(state in ("active", "paused"))

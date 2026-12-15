@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QMessageBox
 from roomkit_assistant.cards.follow_up.model import ACTIONS, FollowUpCard
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.panel import Panel
+from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import FollowUps
 from roomkit_assistant.task_model import model_label
@@ -22,12 +23,19 @@ def review_text(data: FollowUpCard) -> str:
         return "Delete this follow-up and its saved check history from this device?"
     if data.action == "pause":
         return "Stop checking until you resume. The original end date stays the same."
-    sharing = (
-        f"Each check sends the measurement and public page text to the Tasks model "
-        f"({model_label()}). Usage charges may apply."
-        if rule.backend == "web"
-        else f"Checks send the city to {rule.provider} for current conditions."
-    )
+    if rule.backend == stock.BACKEND:
+        sharing = (
+            f"Checks send the ticker and exchange to {rule.provider} and use API credits "
+            "even when closed. Alerts use regular-session prices up to 20 minutes old. "
+            "Price moves between checks can be missed."
+        )
+    elif rule.backend == "web":
+        sharing = (
+            "Each check sends the measurement and public page text to the Tasks model "
+            f"({model_label()}). Usage charges may apply."
+        )
+    else:
+        sharing = f"Checks send the city to {rule.provider} for current conditions."
     if data.action == "check_now":
         timing = (
             "Run one extra check now. Keep the existing schedule unless the condition matches."

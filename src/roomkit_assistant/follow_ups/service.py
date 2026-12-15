@@ -11,6 +11,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import FollowUp, Proposal
 from roomkit_assistant.follow_ups.reading import blocked, read_measurement
 from roomkit_assistant.follow_ups.store import FollowUpStore, WatchStorage
@@ -200,12 +201,11 @@ class FollowUps(QObject):
                     try:
                         snapshot = await self.tool(source.backend, source).check(item.snapshot())
                     except (PermissionError, AccessRefusedError):
-                        self._suspend(
-                            item,
-                            "Web fetch disabled"
-                            if source.backend == "web"
-                            else "Weather unavailable",
-                        )
+                        reason = {
+                            "web": "Web fetch disabled",
+                            stock.BACKEND: "Check Twelve Data key and exchange access",
+                        }.get(source.backend, "Weather unavailable")
+                        self._suspend(item, reason)
                         return
                     if not self._running or snapshot is None:
                         return
