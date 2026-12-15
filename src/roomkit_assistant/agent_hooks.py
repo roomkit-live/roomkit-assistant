@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from roomkit_assistant.app_logging import activity
 from roomkit_assistant.conversation_tasks import app_worker
 from roomkit_assistant.engine_state import EngineState
 
@@ -59,7 +60,7 @@ def _register_speaking_hooks(kit: Any) -> None:
     @kit.hook(HookTrigger.ON_SPEAK_DECISION, HookExecution.ASYNC)
     async def _on_speak_decision(event, context):
         decision = event.decision
-        log = logger.warning if decision.reason == "fallback" else logger.info
+        log = logger.warning if decision.reason == "fallback" else logger.debug
         # A late decision (roomkit 0.108) came after its turn: none runs on it.
         log(
             "Speak decision: %s (%s, %d ms%s%s)",
@@ -74,7 +75,7 @@ def _register_speaking_hooks(kit: Any) -> None:
     async def _on_thought(event, context):
         thought = event.thought
         took = f"{event.duration_ms} ms" if event.duration_ms is not None else "emptied"
-        logger.info(
+        logger.debug(
             "Thought (%s): %s | wants to say: %s", took, thought.text, list(thought.want_to_say)
         )
 
@@ -87,14 +88,7 @@ def _register_task_hooks(kit: Any, engine: Any) -> None:
         if app_worker(str((event.metadata or {}).get("agent_id", ""))):
             return  # The application reports these to their originating conversation.
         engine._background_tasks += 1
-        meta = event.metadata or {}
-        # agent_id: the channel doing it, "background" on a model of its own.
-        logger.info(
-            "Background task %s started on %s: %s",
-            meta.get("task_id"),
-            meta.get("agent_id"),
-            _task_label(meta),
-        )
+        activity.info("Background task started")
         _notify(engine, task_started_notice(event))
 
     @kit.hook(HookTrigger.ON_TASK_COMPLETED, HookExecution.ASYNC)
@@ -106,9 +100,8 @@ def _register_task_hooks(kit: Any, engine: Any) -> None:
         if meta.get("error"):
             logger.warning("Background task %s failed: %s", meta.get("task_id"), meta["error"])
         else:
-            logger.info(
-                "Background task %s %s in %.1f s",
-                meta.get("task_id"),
+            activity.info(
+                "Background task %s in %.1f s",
                 meta.get("task_status"),
                 (meta.get("duration_ms") or 0) / 1000,
             )

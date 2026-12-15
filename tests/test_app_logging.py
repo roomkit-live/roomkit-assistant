@@ -45,3 +45,60 @@ def test_the_log_file_takes_characters_outside_the_locale(
 
     log = tmp_path / "roomkit-assistant" / "logs" / "roomkit-assistant.log"
     assert "Settings → Components" in log.read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def log_path(monkeypatch, tmp_path, root_logging):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    monkeypatch.delenv("DEBUG", raising=False)
+    return tmp_path / "roomkit-assistant" / "logs" / "roomkit-assistant.log"
+
+
+def test_console_reports_milestones_and_problems_without_sdk_traffic(app_module, log_path, capsys):
+    from roomkit_assistant.app_logging import activity
+
+    app_module._configure_logging()
+    activity.info("Listening for the wake word")
+    logging.getLogger("roomkit_assistant.test").info("Application context")
+    logging.getLogger("roomkit_assistant.test").debug("Tool inventory")
+    logging.getLogger("roomkit.voice.pipeline.aec").info("AEC stats")
+    logging.getLogger("httpx2").info("POST https://example.invalid/?key=secret")
+    logging.getLogger("mcp").warning("Server disconnected")
+    try:
+        raise RuntimeError("low-level details")
+    except RuntimeError:
+        logging.getLogger("roomkit_assistant.engine").exception("Session failed")
+
+    console = capsys.readouterr().err.splitlines()
+    assert len(console) == 3
+    assert console[0].endswith("Listening for the wake word")
+    assert "WARNING" in console[1] and "Server disconnected" in console[1]
+    assert "ERROR" in console[2] and "Session failed" in console[2]
+    assert "RuntimeError" in console[2] and "roomkit-assistant.log" in console[2]
+    log = log_path.read_text(encoding="utf-8")
+    assert "Application context" in log and "RuntimeError: low-level details" in log
+    assert "Server disconnected" in log
+    assert all(x not in log for x in ("secret", "AEC stats", "Tool inventory"))
+
+
+def test_long_warnings_fit_on_one_line_with_the_full_message_in_the_file(
+    app_module, log_path, capsys
+):
+    app_module._configure_logging()
+    message = "Server warning " + "x" * 500 + "\nMore details"
+    logging.getLogger("mcp").warning(message)
+    (line,) = capsys.readouterr().err.splitlines()
+    assert len(line) < 300 and "Server warning" in line and "roomkit-assistant.log" in line
+    assert message in log_path.read_text(encoding="utf-8")
+
+
+def test_verbose_diagnostics_require_explicit_opt_in(app_module, monkeypatch, log_path, capsys):
+    for value, verbose in (("1", True), ("0", False)):
+        monkeypatch.setenv("DEBUG", value)
+        app_module._configure_logging()
+        logging.getLogger("roomkit.channels.realtime_voice").debug("Voice trace")
+        logging.getLogger("mcp").debug("MCP trace")
+        for output in (capsys.readouterr().err, log_path.read_text(encoding="utf-8")):
+            assert ("Voice trace" in output) is verbose
+            assert ("MCP trace" in output) is verbose

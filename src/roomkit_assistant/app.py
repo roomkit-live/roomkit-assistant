@@ -78,11 +78,11 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 from qasync import QEventLoop  # noqa: E402
 
 from roomkit_assistant import ca_bundle, former_name  # noqa: E402
+from roomkit_assistant.app_logging import activity  # noqa: E402
+from roomkit_assistant.app_logging import configure_logging as _configure_logging  # noqa: E402
 from roomkit_assistant.component_installer import relaunch_if_asked  # noqa: E402
 from roomkit_assistant.hotkey import HotkeyListener  # noqa: E402
 from roomkit_assistant.paths import (  # noqa: E402
-    DIR_NAME,
-    MAC_DIR_NAME,
     SETTINGS_APPLICATION,
     SETTINGS_ORGANIZATION,
     migrate_legacy_mac_data,
@@ -95,52 +95,6 @@ from roomkit_assistant.tray import TrayService  # noqa: E402
 from roomkit_assistant.widgets.dictation_log import DictationLog  # noqa: E402
 from roomkit_assistant.widgets.main_window import MainWindow  # noqa: E402
 from roomkit_assistant.widgets.menus import install_menu_style  # noqa: E402
-
-
-def _configure_logging() -> None:
-    """Log to the console and to a file, so a launch without a console can be diagnosed.
-
-    The file starts fresh on every launch (mode="w").  That is why this runs
-    from main() and not at import: ``--doctor`` imports this module too, and
-    would wipe the log of the app it runs beside.
-    """
-    if sys.platform == "darwin":
-        log_dir = os.path.join(os.path.expanduser("~"), "Library", "Logs", MAC_DIR_NAME)
-    else:
-        xdg = os.environ.get(
-            "XDG_DATA_HOME", os.path.join(os.path.expanduser("~"), ".local", "share")
-        )
-        log_dir = os.path.join(xdg, DIR_NAME, "logs")
-    os.makedirs(log_dir, exist_ok=True)
-
-    logging.basicConfig(
-        level=logging.DEBUG if os.environ.get("DEBUG") else logging.INFO,
-        format="%(asctime)s %(name)s %(levelname)s %(message)s",
-        handlers=[
-            logging.StreamHandler(),
-            # UTF-8, not the locale's: cp1252 on Windows cannot write "→".
-            logging.FileHandler(
-                os.path.join(log_dir, f"{DIR_NAME}.log"), mode="w", encoding="utf-8"
-            ),
-        ],
-        force=True,
-    )
-
-    # Enable verbose logging for key subsystems only when DEBUG is set.
-    # The MCP library logs full message bodies (including HTML resources)
-    # at DEBUG level, so keep it at INFO unless explicitly debugging.
-    if os.environ.get("DEBUG"):
-        logging.getLogger("mcp").setLevel(logging.DEBUG)
-        logging.getLogger("roomkit").setLevel(logging.DEBUG)
-        logging.getLogger("roomkit.channels.realtime_voice").setLevel(logging.DEBUG)
-    else:
-        logging.getLogger("mcp").setLevel(logging.INFO)
-        logging.getLogger("roomkit").setLevel(logging.INFO)
-        logging.getLogger("roomkit.channels.realtime_voice").setLevel(logging.INFO)
-
-    # OpenTelemetry SDK is very chatty at INFO (batch exports, connection status,
-    # retries).  Keep it at WARNING so only actual problems reach the console.
-    logging.getLogger("opentelemetry").setLevel(logging.WARNING)
 
 
 def build_wake_word(window):
@@ -248,7 +202,7 @@ def _check_macos_permissions(tray: TrayService) -> None:
 
             ax = AXIsProcessTrusted()
 
-        logger.info(
+        logger.debug(
             "macOS permissions: AXTrusted=%s pid=%d exe=%s", ax, os.getpid(), sys.executable
         )
         if not ax:
@@ -488,9 +442,11 @@ def main() -> None:
     window.event_sources.start()
     sigint_timer = _quit_on_sigint(app)  # noqa: F841
 
+    activity.info("RoomKit Assistant ready")
     with loop:
         try:
             loop.run_forever()
         finally:
             _close(app, loop, window, stt)
+    activity.info("RoomKit Assistant stopped")
     relaunch_if_asked()

@@ -154,7 +154,7 @@ class CliToolManager:
             self._schema(spec, help_text) for spec, help_text in zip(specs, helps, strict=True)
         ]
         if self._tools:
-            logger.info("CLI tools: %s", ", ".join(t["name"] for t in self._tools))
+            logger.debug("CLI tools: %s", ", ".join(t["name"] for t in self._tools))
 
     def _schema(self, spec: _Spec, help_text: str) -> dict:
         """Build the tool schema handed to the provider.

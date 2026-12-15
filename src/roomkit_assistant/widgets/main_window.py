@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout
 
+from roomkit_assistant.app_logging import activity, debug_enabled
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
@@ -742,13 +743,13 @@ class MainWindow(QMainWindow):
         self._chat.add_info(message)
 
     def _on_loading_status(self, message: str) -> None:
-        logger.info("Session startup: %s", message)
+        logger.debug("Session startup: %s", message)
         self._loading.set_status(message)
 
     def _on_tool_started(self, call: ToolCall) -> None:
         if self._engine.state not in (EngineState.ACTIVE, EngineState.CONNECTING):
             return
-        logger.info("Tool call: %s (%d arg chars)", call.name, len(call.arguments_json))
+        activity.info("Calling tool %s", call.name)
         self._chat.add_tool_call(call)
         self._history.changed()
         if call.resource_uri:
@@ -774,7 +775,7 @@ class MainWindow(QMainWindow):
         row = self._chat.tool_call(call.id)
         if row is None:
             return
-        if html and os.environ.get("DEBUG"):
+        if html and debug_enabled():
             # Cache for offline debugging
             import tempfile
 
@@ -873,6 +874,10 @@ class MainWindow(QMainWindow):
         row = self._chat.tool_call(result.call_id)
         if row is None or row.result is not None:
             return  # A late result belongs to a cleared session, or is a duplicate.
+        if result.status == "failed":
+            activity.warning("Tool %s failed", row.call.name)
+        elif result.status == "cancelled":
+            activity.info("Tool %s cancelled", row.call.name)
         self._chat.finish_tool_call(result)
         self._history.changed()
         widget = self._active_app_widgets.get(result.call_id)

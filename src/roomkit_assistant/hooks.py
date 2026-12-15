@@ -480,7 +480,7 @@ def register_realtime_hooks(
 
         nonlocal cut
         text, role = str(event.text), str(event.role)
-        _log.info("TRANSCRIPTION: role=%s final=%s chars=%d", role, event.is_final, len(text))
+        _log.debug("TRANSCRIPTION: role=%s final=%s chars=%d", role, event.is_final, len(text))
         _log.debug("TRANSCRIPTION text: role=%s final=%s text=%r", role, event.is_final, text)
         if role == "assistant" and cut:
             if event.is_final:

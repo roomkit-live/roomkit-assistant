@@ -31,6 +31,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from roomkit_assistant import desktop_context, network_tools
 from roomkit_assistant.acp_model import MODEL_TOOL
 from roomkit_assistant.acp_projects import acp_projects
+from roomkit_assistant.app_logging import activity
 from roomkit_assistant.audio_focus import SETTING_KEYS as AUDIO_FOCUS_SETTINGS
 from roomkit_assistant.audio_focus import OtherApps
 from roomkit_assistant.builtin_tools import BUILTIN_TOOLS
@@ -467,7 +468,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if not tasks:
             return
         for task in tasks:
-            logger.info("cleanup: cancelling owned task: %s", task.get_name() or task)
+            logger.debug("cleanup: cancelling owned task: %s", task.get_name() or task)
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -714,6 +715,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._set_state(EngineState.CONNECTING)
         self._session_settings = dict(settings)
         if not reuse:
+            activity.info("Connecting %s session", "text" if text is not None else "voice")
             self._fds_before_session = registered_fds()
         self._capture_since = capture_since
         self._mic_muted = False
@@ -843,6 +845,14 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             info["agent"] = list(agent)
         if self._mcp and self._mcp.failed_servers:
             info["failed_servers"] = list(self._mcp.failed_servers)
+        activity.info(
+            "Session ready (%s) · %s / %s · tools %d · skills %d",
+            mode,
+            provider,
+            model,
+            len(info["tools"]),
+            len(skill_info),
+        )
         self.session_info.emit(info)
         if self._attitude_name:
             self.attitude_changed.emit(self._attitude_name)
@@ -959,9 +969,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if kit is None:
             return
         try:
-            logger.info("Closing roomkit …")
+            logger.debug("Closing roomkit …")
             await kit.close()
-            logger.info("roomkit closed")
+            logger.debug("roomkit closed")
         except Exception:
             logger.exception("kit.close() failed")
         finally:
@@ -1171,7 +1181,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             logger.warning("Image generation unavailable: %s", exc)
             self.session_notice.emit(f"The assistant cannot draw images: {exc}")
             return False
-        logger.info("Image generation: %s (%s)", self._images.provider_name, self._images.model)
+        logger.debug("Image generation: %s (%s)", self._images.provider_name, self._images.model)
         return True
 
     async def _setup_cli_tools(self, settings: dict) -> list[dict]:
@@ -1204,9 +1214,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if self._mcp.failed_servers:
             self.mcp_status.emit(f"MCP failed: {self._mcp.describe_failures()}")
 
-        if discovered:
+        if discovered and logger.isEnabledFor(logging.DEBUG):
             names = ", ".join(t["name"] for t in discovered)
-            logger.info("MCP tools: %s", names)
+            logger.debug("MCP tools: %s", names)
 
         # MCP connection failures (especially aborts) leak anyio
         # CancelScope timers that spin at 0ms → 100% CPU.
@@ -1242,6 +1252,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             await self._cleanup()
         except Exception:
             logger.exception("Error during stop")
+        else:
+            activity.info("Session ended")
         finally:
             self._attitude = ""
             self._attitude_name = ""
@@ -1307,17 +1319,17 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         mode, the channel in realtime mode."""
         if self._backend and self._session:
             try:
-                logger.info("cleanup: disconnecting voice channel backend …")
+                logger.debug("cleanup: disconnecting voice channel backend …")
                 await self._backend.stop_listening(self._session)
                 await self._backend.disconnect(self._session)
-                logger.info("cleanup: backend disconnected")
+                logger.debug("cleanup: backend disconnected")
             except Exception:
                 logger.exception("cleanup: backend disconnect failed")
         elif self._channel and self._session and not self._backend:
             try:
-                logger.info("cleanup: ending voice session …")
+                logger.debug("cleanup: ending voice session …")
                 await self._channel.end_session(self._session)
-                logger.info("cleanup: voice session ended")
+                logger.debug("cleanup: voice session ended")
             except Exception:
                 logger.exception("cleanup: end_session failed")
 
@@ -1335,9 +1347,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if session is None or not session.owns("voice"):
             await self._close_unowned_backends()
         if session is not None:
-            logger.info("cleanup: taking the session off roomkit …")
+            logger.debug("cleanup: taking the session off roomkit …")
             await session.detach()
-            logger.info("cleanup: session taken off roomkit")
+            logger.debug("cleanup: session taken off roomkit")
 
     async def _close_vc_agent(self) -> None:
         """Close the speak policy's classifier: roomkit leaves it open, and
@@ -1368,9 +1380,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """Disconnect the MCP servers and kill any CLI tool still running."""
         if self._mcp:
             try:
-                logger.info("cleanup: closing MCP …")
+                logger.debug("cleanup: closing MCP …")
                 await self._mcp.close_all()
-                logger.info("cleanup: MCP closed")
+                logger.debug("cleanup: MCP closed")
             except Exception:
                 logger.exception("cleanup: mcp.close_all() failed")
         if self._cli:

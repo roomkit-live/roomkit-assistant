@@ -197,7 +197,7 @@ def test_with_both_installs_present_the_new_one_is_kept(linux):
     level, _message = former_name.move_data_folder()
     former_name.migrate(keyring_backend=keyring)
 
-    assert level == logging.WARNING
+    assert level == logging.DEBUG
     assert (paths.data_dir() / "conversations.db").read_bytes() == b"new"
     assert (paths.former_data_dir() / "conversations.db").read_bytes() == b"sqlite"
     assert _new().value("room/theme") == "dark"  # never overwritten

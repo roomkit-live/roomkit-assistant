@@ -114,7 +114,6 @@ class SessionStandby:
 async def _connect(mcp: MCPManager) -> None:
     await mcp.connect_all()
     cleanup_stale_fds(timers_only=True)  # what a failed connection leaves spinning
-    logger.info("MCP servers connected ahead of the next session")
 
 
 async def _load_audio_processing() -> None:

@@ -12,6 +12,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from roomkit_assistant.app_logging import activity
 from roomkit_assistant.dictation_stream import DictationStream
 from roomkit_assistant.front_app import activate_bundle, frontmost_bundle
 from roomkit_assistant.settings import load_settings
@@ -217,7 +218,7 @@ class STTEngine(DictationSessionMixin, QObject):
     async def _start_recording(self) -> None:
         self.recording_changed.emit(True)
         self._prev_app = None if self._to_input else frontmost_bundle()
-        logger.info("Saved frontmost app: %s", self._prev_app)
+        logger.debug("Saved frontmost app: %s", self._prev_app)
 
         started = False
         try:
@@ -228,6 +229,7 @@ class STTEngine(DictationSessionMixin, QObject):
             self._fail_start(str(exc))
         finally:
             if started and not self._discard:
+                activity.info("Dictation started")
                 self._settle(DictationState.RECORDING)
             else:
                 # Nothing is left to stop: a press made while connecting
@@ -267,7 +269,7 @@ class STTEngine(DictationSessionMixin, QObject):
 
     async def _stop_recording(self) -> None:
         self.recording_changed.emit(False)
-        logger.info("STT recording stopped")
+        activity.info("Dictation recording stopped")
         # This stop owns these objects from here on: whatever runs while it
         # waits for the last words, its teardown reaches them and only them.
         objects = self._take_session()
@@ -490,7 +492,7 @@ class STTEngine(DictationSessionMixin, QObject):
             from roomkit_assistant.desktop_tools import paste
 
             front = frontmost_bundle()
-            logger.info("Pasting text to %s: %d chars", front or "(self)", len(text))
+            logger.debug("Pasting text to %s: %d chars", front or "(self)", len(text))
             logger.debug("Paste text payload: %s", text)
             try:
                 await paste(text)

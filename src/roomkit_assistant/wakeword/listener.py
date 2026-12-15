@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, Signal
 
+from roomkit_assistant.app_logging import activity
+
 if TYPE_CHECKING:
     from roomkit.voice import WakeWordDetector
 
@@ -70,7 +72,7 @@ class WakeWordListener(QObject):
         elif not should_listen and self._task is not None:
             self._task.cancel()
             self._task = None
-            logger.info(
+            logger.debug(
                 "Wake word stood down (%s)", ", ".join(sorted(self._suspended_by)) or "disabled"
             )
 
@@ -86,7 +88,7 @@ class WakeWordListener(QObject):
                 self._source.discard_replay()
             if isinstance(detector, EnhancedDetector):
                 detector.take_replay()
-            logger.info("Wake word listening")
+            activity.info("Listening for the wake word")
             wake = await PhraseListener(self._source, detector).listen()
             if isinstance(self._source, WakeMicSource) and isinstance(detector, EnhancedDetector):
                 self._source.prepare_replay(wake.mark, detector.take_replay())
@@ -95,7 +97,8 @@ class WakeWordListener(QObject):
             self._task = None
             self.error.emit(f"The wake word stopped listening: {exc}")
             return
-        logger.info("Wake word detected (confidence %.2f)", wake.confidence or 0.0)
+        activity.info("Wake word detected")
+        logger.debug("Wake word confidence %.2f", wake.confidence or 0.0)
         # Stand down before the session opens: from here the microphone is
         # the session's business, and the assistant is about to speak.
         self._task = None

@@ -113,7 +113,7 @@ def test_the_session_prompt_without_an_attitude_is_the_users(qapp):
     assert engine._compose_session_prompt({"system_prompt": "Be brief."}) == "Be brief."
 
 
-def test_session_info_reports_tools_skills_and_failed_servers(qapp):
+def test_session_info_reports_tools_skills_and_failed_servers(qapp, caplog):
     from types import SimpleNamespace
 
     from roomkit_assistant.engine import Engine
@@ -137,6 +137,7 @@ def test_session_info_reports_tools_skills_and_failed_servers(qapp):
     engine.session_info.connect(infos.append)
     engine.attitude_changed.connect(attitudes.append)
 
+    caplog.set_level("INFO", logger="roomkit_assistant.activity")
     engine._emit_session_info(
         provider="gemini",
         model="gemini-2.5",
@@ -154,6 +155,9 @@ def test_session_info_reports_tools_skills_and_failed_servers(qapp):
     )
     engine._mcp = None
 
+    assert caplog.messages == [
+        "Session ready (realtime) · gemini / gemini-2.5 · tools 1 · skills 2"
+    ]
     assert infos == [
         {
             "provider": "gemini",

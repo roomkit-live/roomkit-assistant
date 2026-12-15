@@ -313,9 +313,10 @@ Think · LLM, the Agent tab and the Text chat tab build one widget for a model,
 `widgets/settings/llm_fields.LLMFields`: the provider, its model, its reasoning (Claude's
 thinking and effort, Gemini's thinking level, with the model's catalog caveats) and a
 local server's or a GGUF's fields, the same everywhere.
-`agent_hooks.py` logs `ON_SPEAK_DECISION` and `ON_THOUGHT`; those diagnostics stay out
-of the transcript. `ON_TASK_DELEGATED` and `ON_TASK_COMPLETED` produce chat notices
-and update `Engine._background_tasks`, which the idle hang-up waits on.
+`agent_hooks.py` logs `ON_SPEAK_DECISION` and `ON_THOUGHT` at DEBUG. A fallback
+decision raises a warning. These diagnostics stay out of the transcript.
+`ON_TASK_DELEGATED` and `ON_TASK_COMPLETED` produce chat notices and update
+`Engine._background_tasks`, which the idle hang-up waits on.
 
 ### No private-API reaches
 
@@ -378,9 +379,10 @@ Settings dialog (destroyed on close) checks its widget still exists before touch
 - All user configuration is edited in the Settings dialog and persisted via QSettings —
   no config files, no required env vars. The dialog saves when it closes, however it is
   closed.
-- Env vars honored at startup: `DEBUG=1` (verbose logging for mcp/roomkit),
-  `ROOMKIT_AEC_DUMP=<dir>` (record what the realtime AEC sees, for roomkit's offline
-  bench).
+- `app_logging.py` sends `activity` milestones and all warnings and errors to the
+  console. The file adds application INFO records and tracebacks. `DEBUG=1` enables
+  verbose logs and lets local MCP servers write directly to the terminal.
+  `ROOMKIT_AEC_DUMP=<dir>` records what the realtime AEC sees for roomkit's offline bench.
 - Rendering overrides set *by* the app, before PySide6 is imported
   (`app._graphics_env()`): `QTWEBENGINE_CHROMIUM_FLAGS` always; `QT_QUICK_BACKEND=software`
   and `LIBGL_ALWAYS_SOFTWARE=1` only when the Linux-only OpenGL probe fails. Values

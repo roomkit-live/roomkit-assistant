@@ -110,11 +110,13 @@ class RealtimeMixin:
                 # The call backend handles its own microphone and local monitor.
                 aec_mode = "none"
             elif pause_listening_during_playback(provider_name, settings):
-                logger.info("%s: listening paused during playback", provider_name)
+                logger.debug("%s: listening paused during playback", provider_name)
                 aec_mode = "none"
             denoise_mode = settings.get("denoise", "none")
             if denoise_mode != "none":
-                logger.info("Realtime session uses its own processing instead of %s", denoise_mode)
+                logger.debug(
+                    "Realtime session uses its own processing instead of %s", denoise_mode
+                )
             provider_config = build_provider_config(provider_name, settings)
 
             if settings.get("diarization_enabled"):
@@ -157,7 +159,8 @@ class RealtimeMixin:
             # an MCP server serves is then unavailable: it loads on demand).
             skills_registry = await self._load_all_skills(settings, toolset)  # type: ignore[attr-defined]
 
-            logger.info("Tools: %s", ", ".join(t["name"] for t in toolset.all))
+            if logger.isEnabledFor(logging.DEBUG):
+                logger.debug("Tools: %s", ", ".join(t["name"] for t in toolset.all))
             self.loading_status.emit("Connecting to provider…")  # type: ignore[attr-defined]
             if provider_config:
                 logger.debug("provider_config: %s", provider_config)
@@ -245,7 +248,7 @@ class RealtimeMixin:
             provider_name, aec, sample_rate
         )
         if transport_aec is not None or rt_denoiser is not None:
-            logger.info(
+            logger.debug(
                 "Transport-level AEC=%s (%s) + webrtc NS, prebuffer=%dms",
                 transport_aec is not None,
                 provider_name,
@@ -322,7 +325,7 @@ class RealtimeMixin:
         # capture is live; the channel creates the session in start_session.
         transport.on_session_ready(self._apply_mic_mute)  # type: ignore[attr-defined]
 
-        logger.info(
+        logger.debug(
             "Audio pipeline: aec=%s (%s), rate=%dHz, block=%dms",
             aec_name,
             "transport" if transport_aec is not None else "pipeline stage, kept on",

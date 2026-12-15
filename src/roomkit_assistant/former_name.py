@@ -72,7 +72,7 @@ def move_data_folder() -> tuple[int, str] | None:
         shutil.rmtree(new, ignore_errors=True)
     if new.exists():
         return (
-            logging.WARNING,
+            logging.DEBUG,
             f"Kept {new}: {old}, from before the app was renamed, stays where it is",
         )
     try:

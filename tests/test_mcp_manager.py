@@ -347,12 +347,19 @@ async def test_app_tool_call_gets_a_failure_as_the_envelope_the_bridge_reads():
     assert "timed out" in out["error"]
 
 
-async def test_close_all_shuts_a_real_stdio_server_down_promptly(tmp_path):
+@pytest.mark.parametrize("debug", [False, True])
+async def test_stdio_server_output_and_prompt_shutdown(
+    tmp_path, monkeypatch, capfd, caplog, debug
+):
+    monkeypatch.setenv("DEBUG", "1" if debug else "0")
+    caplog.set_level("INFO", logger="roomkit_assistant.activity")
     # The server's stack used to be closed from a second task: anyio then
     # cancelled the owning task instead, close_all waited its 15 s timeout
     # and hung for good (plain asyncio and qasync alike), the child alive.
     server = tmp_path / "server.py"
     server.write_text(
+        "import sys\n"
+        "print('private-server-link', file=sys.stderr, flush=True)\n"
         "from mcp.server.mcpserver import MCPServer\n"
         "app = MCPServer('t')\n"
         "@app.tool()\n"
@@ -369,6 +376,24 @@ async def test_close_all_shuts_a_real_stdio_server_down_promptly(tmp_path):
     await asyncio.wait_for(manager.close_all(), timeout=5)
 
     assert manager._tasks == []
+    assert ("private-server-link" in capfd.readouterr().err) is debug
+    assert "private-server-link" not in caplog.text
+    assert "MCP · servers connected 1/1 · tools 1" in caplog.text
+
+
+async def test_a_crashed_server_still_reports_the_failure(monkeypatch, tmp_path, caplog, capfd):
+    monkeypatch.delenv("DEBUG", raising=False)
+    server = tmp_path / "broken.py"
+    server.write_text("import sys\nsys.exit('private-server-diagnostics')\n")
+    manager = MCPManager([{"name": "broken", "command": sys.executable, "args": str(server)}])
+    try:
+        await manager.connect_all()
+        assert manager.failed_servers == ["broken"]
+        assert "Failed to connect to MCP server 'broken'" in caplog.text
+        assert "DEBUG=1" in caplog.text
+        assert "private-server-diagnostics" not in capfd.readouterr().err + caplog.text
+    finally:
+        await manager.close_all()
 
 
 async def test_read_resource_fetches_an_app_page_from_a_real_server(tmp_path):
@@ -415,11 +440,12 @@ def test_a_blank_entry_is_no_server_and_an_incomplete_one_says_why():
 async def test_a_server_without_a_command_is_reported_not_launched(caplog):
     mgr = MCPManager([{"name": "files", "transport": "stdio", "command": ""}])
 
-    with caplog.at_level("INFO", logger="roomkit_assistant.mcp_manager"):
+    with caplog.at_level("INFO", logger="roomkit_assistant"):
         await mgr.connect_all()
         await mgr.close_all()
 
     assert mgr.failed_servers == ["files"]
+    assert "MCP · servers connected 0/1 · tools 0" in caplog.text
     errors = [r for r in caplog.records if r.levelname == "ERROR"]
     said = [r.getMessage() for r in errors]
     assert said == ["MCP server 'files' not started: it has no command"]

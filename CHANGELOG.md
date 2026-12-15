@@ -62,6 +62,9 @@ Each released section is the source for that version's GitHub release notes.
   individual conversations. Neither source starts a voice session.
 
 ### Changed
+- The terminal summarizes sessions and MCP connections, shows tool calls by name,
+  and keeps warnings and errors visible. Set `DEBUG=1` for SDK traffic, tool
+  inventories and raw output from local MCP servers.
 - Voice sessions no longer send the model an automatic prompt when the microphone
   picks up sound followed by silence. Automatic hang-up and provider disconnect
   handling are unchanged.

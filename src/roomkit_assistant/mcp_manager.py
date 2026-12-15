@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import shlex
 import sys
 import webbrowser
@@ -22,6 +23,7 @@ from collections.abc import Callable
 from contextlib import AsyncExitStack
 from typing import Any
 
+from roomkit_assistant.app_logging import activity, debug_enabled
 from roomkit_assistant.cli_exec import resolve_command, search_path
 from roomkit_assistant.env_config import parse_env_block
 from roomkit_assistant.mcp_config import (
@@ -280,6 +282,12 @@ class MCPManager:
             self._tasks.append(asyncio.create_task(self._run_server(cfg, name, ready)))
         # Wait for every server to finish connecting (success or failure)
         await asyncio.gather(*(e.wait() for e in ready_events))
+        activity.info(
+            "MCP · servers connected %d/%d · tools %d",
+            len(self._connected),
+            len(self._configs),
+            len(self._tools),
+        )
 
     async def leave_standby(self, *, check: bool) -> bool:
         """Hand servers connected ahead to the session that starts now.
@@ -304,7 +312,7 @@ class MCPManager:
                     *(_list_all_tools(session, name) for name, session in servers)
                 )
         except Exception as exc:
-            logger.info("MCP servers connected ahead no longer answer (%s)", type(exc).__name__)
+            logger.debug("MCP servers connected ahead no longer answer (%s)", type(exc).__name__)
             return False
         self._forget_tools()
         for (name, session), tools in zip(servers, listings, strict=True):
@@ -338,7 +346,7 @@ class MCPManager:
         timeout = 90 if (cfg.get("bundle") or {}).get("type") == "uv" else _CONNECT_TIMEOUT
         try:
             await stack.__aenter__()
-            logger.info("Connecting to MCP server %r ...", name)
+            logger.debug("Connecting to MCP server %r ...", name)
             session = await asyncio.wait_for(
                 self._connect_one(cfg, name, stack),
                 timeout=timeout,
@@ -353,13 +361,13 @@ class MCPManager:
                 self._skill_sessions.append((name, session))
             self._keep_instructions(cfg, session, name)
             self._connected[name] = session
-            logger.info("MCP server %r: %d tools", name, len(tools))
+            logger.debug("MCP server %r: %d tools", name, len(tools))
             ready.set()
 
             # Keep context managers alive until close is requested
             if self._close_event is not None:
                 await self._close_event.wait()
-                logger.info("MCP server %r shutting down", name)
+                logger.debug("MCP server %r shutting down", name)
 
         except TimeoutError:
             logger.error("MCP server %r: timed out after %ds", name, timeout)
@@ -371,7 +379,10 @@ class MCPManager:
             logger.error("MCP server %r could not be started: %s", name, exc)
             self.failed_servers.append(name)
         except Exception:
-            logger.exception("Failed to connect to MCP server %r", name)
+            hint = ""
+            if cfg.get("transport", "stdio") == "stdio" and not debug_enabled():
+                hint = ". Use DEBUG=1 for server output"
+            logger.exception("Failed to connect to MCP server %r%s", name, hint)
             self.failed_servers.append(name)
         finally:
             if not aborted:
@@ -383,7 +394,7 @@ class MCPManager:
             if aborted:
                 self._report_aborted(name, error)
                 ready.set()
-            logger.info("MCP server %r: stack closed", name)
+            logger.debug("MCP server %r: stack closed", name)
 
     def _report_aborted(self, name: str, error: BaseException | None) -> None:
         """Say why *name* was cancelled while connecting.
@@ -460,11 +471,11 @@ class MCPManager:
             self._instructions.pop(key, None)
             return
         if not uses_instructions(cfg):
-            logger.info("MCP server %r: its instructions are not passed on (turned off)", name)
+            logger.debug("MCP server %r: its instructions are not passed on (turned off)", name)
             self._instructions.pop(key, None)
             return
         self._instructions[key] = (name, text)
-        logger.info("MCP server %r: %d characters of instructions", name, len(text))
+        logger.debug("MCP server %r: %d characters of instructions", name, len(text))
 
     @staticmethod
     async def _safe_close_stack(stack: AsyncExitStack, name: str) -> BaseException | None:
@@ -548,9 +559,12 @@ class MCPManager:
                 env=env,
                 cwd=cwd,
             )
-            streams = await stack.enter_async_context(
-                stdio_client(params),
-            )
+            # Child stderr bypasses Python logging and can contain private links.
+            # Keep stdin/stdout for MCP. Protocol failures are reported by _run_server.
+            errlog = sys.stderr
+            if not debug_enabled() or errlog is None:
+                errlog = stack.enter_context(open(os.devnull, "w"))  # noqa: SIM115
+            streams = await stack.enter_async_context(stdio_client(params, errlog=errlog))
             read_stream, write_stream = streams
 
         elif transport == "sse":
@@ -595,7 +609,7 @@ class MCPManager:
 
     async def close_all(self) -> None:
         """Signal the server tasks to exit and wait for cleanup."""
-        logger.info("close_all: signalling shutdown")
+        logger.debug("close_all: signalling shutdown")
         if self._close_event:
             self._close_event.set()
         else:
@@ -604,7 +618,7 @@ class MCPManager:
             for task in self._tasks:
                 task.cancel()
         if self._tasks:
-            logger.info(
+            logger.debug(
                 "close_all: waiting for %d server task(s) (timeout=15s) …", len(self._tasks)
             )
             try:
@@ -613,7 +627,7 @@ class MCPManager:
                 # properly terminate MCP subprocesses.
                 done, pending = await asyncio.wait(self._tasks, timeout=15)
                 if not pending:
-                    logger.info("close_all: all server tasks finished normally")
+                    logger.debug("close_all: all server tasks finished normally")
                 else:
                     logger.warning("close_all: %d task(s) timed out, cancelling", len(pending))
                     for task in pending:
@@ -633,7 +647,7 @@ class MCPManager:
         if self._hook_installed:
             _uninstall_unraisable_hook()
             self._hook_installed = False
-        logger.info("close_all: done")
+        logger.debug("close_all: done")
 
     # -- tools ---------------------------------------------------------------
 

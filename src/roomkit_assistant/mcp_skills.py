@@ -149,7 +149,7 @@ async def add_served_skills(
             logger.exception("MCP server %r: skills not read", served.name)
             notice(f"Skills from {served.name} unavailable: they could not be listed.")
             continue
-        logger.info("MCP server %r: %d skills, as %s:*", served.name, available, served.label)
+        logger.debug("MCP server %r: %d skills, as %s:*", served.name, available, served.label)
         _say_unavailable(registry, served, notice)
     return registry if registry.skill_count else None
 

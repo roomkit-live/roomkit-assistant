@@ -86,7 +86,7 @@ def test_the_assistant_is_called_assistant_unless_named():
 async def test_an_unfinished_turn_gets_no_answer_or_technical_chat_line(qapp, caplog):
     # The real policy on scripted judgments: the classifier hears an
     # unfinished sentence: the assistant stays quiet without a technical chat row.
-    caplog.set_level(logging.INFO, logger="roomkit_assistant.agent_hooks")
+    caplog.set_level(logging.DEBUG, logger="roomkit_assistant.agent_hooks")
     classifier = MockClassifier({"unfinished": 0.9})
     vc = await open_session(
         tts=StreamingInputTTS(),
@@ -258,7 +258,7 @@ async def test_a_quiet_turn_is_thought_about_and_logged(qapp, caplog):
         },
     )
     register_agent_hooks(vc.kit, vc.engine)
-    caplog.set_level("INFO", logger="roomkit_assistant.agent_hooks")
+    caplog.set_level("DEBUG", logger="roomkit_assistant.agent_hooks")
 
     await vc.speak()
     await until(lambda: "Thought (" in caplog.text)

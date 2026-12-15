@@ -51,13 +51,25 @@ None are required. Useful ones:
 
 | Var | Effect |
 |---|---|
-| `DEBUG=1` | DEBUG-level logs for `mcp`, `roomkit`, realtime voice |
+| `DEBUG=1` | Verbose application and SDK logs, plus raw MCP server stderr in the terminal |
 | `ROOMKIT_AEC_DUMP=<dir>` | Record what the realtime AEC sees, for roomkit's offline AEC bench |
 
 All real configuration (keys, models, devices, hotkeys) lives in the Settings dialog
-and persists via QSettings. Logs go to `roomkit-assistant.log`, rewritten at each launch, in
+and persists via QSettings.
+
+### Logs
+
+The terminal shows startup, wake word and dictation activity, MCP connection counts,
+session models, tool calls, background tasks, warnings and errors. The log file adds
+application context and full tracebacks. Logs go to `roomkit-assistant.log`, rewritten at each launch, in
 `~/.local/share/roomkit-assistant/logs/` on Linux and Windows (`$XDG_DATA_HOME` if set)
 and `~/Library/Logs/roomkit assistant/` on macOS.
+
+For diagnostics, prefix your usual launch command with `DEBUG=1`. This also shows
+the stderr of local MCP servers, including startup messages from package installers
+and protocol negotiation. Debug output can contain private URLs, requests and
+conversation content. Review it before sharing. Native audio libraries can write
+directly to the terminal at either level.
 
 ## Interface captures
 

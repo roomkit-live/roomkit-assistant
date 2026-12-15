@@ -191,6 +191,15 @@ async def test_an_app_loaded_while_the_session_runs_is_shown(window, inserted_ap
     assert window._active_app_widgets["one"] is inserted_apps[0]
 
 
+async def test_tool_activity_reports_failure_without_the_payload(window, caplog):
+    caplog.set_level("INFO", logger="roomkit_assistant.activity")
+    window._engine._state = EngineState.ACTIVE
+    call = ToolCall("one", "get_weather", '{"city":"private address"}')
+    window._on_tool_started(call)
+    window._on_tool_finished(ToolResult(call.id, "failed", '{"error":"private result"}'))
+    assert caplog.messages == ["Calling tool get_weather", "Tool get_weather failed"]
+
+
 async def test_result_before_app_load_reaches_only_its_own_invocation(window, inserted_apps):
     calls = [ToolCall(str(i), "chart", "{}", "ui://chart", "viz") for i in range(2)]
     for call in calls:
