@@ -389,6 +389,7 @@ async def test_contextual_reaction_can_stand_alone_on_the_latest_note(running, e
     context = model.generate.await_args.args[0]
     assert {tool.name for tool in context.tools} == {
         "whatsapp_ask_choice",
+        "whatsapp_share_links",
         "whatsapp_poll",
         "whatsapp_react",
     }
@@ -421,9 +422,61 @@ async def test_eyes_are_followed_by_an_answer(running):
     assert model.generate.await_count == 2
     assert [tool.name for tool in model.generate.await_args.args[0].tools] == [
         "whatsapp_ask_choice",
+        "whatsapp_share_links",
         "whatsapp_poll",
     ]
     source.send_text.assert_awaited_once_with("+" + ACCOUNT, "J’ai comparé les deux.")
+
+
+async def test_link_card_has_no_pending_callback_and_preserves_the_address(running):
+    service, source, model, _ = running
+    interactions(source)
+    link = {"text": "Voir la carte", "url": "https://example.org/map?q=Montr%C3%A9al&lang=fr#top"}
+    model.generate = AsyncMock(
+        return_value=action("whatsapp_share_links", body="Voici le plan.", links=[link])
+    )
+    await source.receive(note(text="Donne-moi le lien"))
+    source.send_rich.assert_awaited_once_with(
+        "+" + ACCOUNT, RichContent(body="Voici le plan.", buttons=[link])
+    )
+    assert service._session.pending is None
+    assert link["url"] in service._session.history[-1].content
+    await source.receive(
+        note("fake", "Voir la carte", button_message_id="card", callback_data="0")
+    )
+    assert model.generate.await_count == 1
+    source.send_text.assert_not_awaited()
+    source.send_self_poll.assert_not_awaited()
+
+
+async def test_link_and_reply_share_a_card_and_only_the_reply_advances_the_chat(running):
+    _, source, model, _ = running
+    interactions(source)
+    link = {"text": "Voir le menu", "url": "https://example.org/menu"}
+    model.generate = AsyncMock(
+        side_effect=[
+            action(
+                "whatsapp_share_links",
+                body="Le restaurant te plaît ?",
+                links=[link],
+                choices=["Ça me va"],
+            ),
+            AIResponse(content="Parfait."),
+        ]
+    )
+    await source.receive(note())
+    source.send_rich.assert_awaited_once_with(
+        "+" + ACCOUNT,
+        RichContent(
+            body="Le restaurant te plaît ?",
+            buttons=[{"text": "Ça me va", "callback_data": "0"}, link],
+        ),
+    )
+    await source.receive(note("link", "Voir le menu", button_message_id="card", callback_data="1"))
+    assert model.generate.await_count == 1
+    await source.receive(note("yes", "Ça me va", button_message_id="card", callback_data="0"))
+    assert model.generate.await_args.args[0].messages[-1].content == "Ça me va"
+    source.send_text.assert_awaited_once_with("+" + ACCOUNT, "Parfait.")
 
 
 async def test_reply_buttons_use_roomkit_rich_content_and_accept_only_one_matching_tap(running):
@@ -531,6 +584,34 @@ async def test_new_text_supersedes_a_pending_choice(running):
         action("whatsapp_ask_choice", question="Q", choices=["a", "x" * 21]),
         action("whatsapp_ask_choice", question="Q", choices=["a", "b"], callback_data="call"),
         action("whatsapp_ask_choice", question="Q", choices=["a", "b"], recipient=OTHER),
+        action(
+            "whatsapp_share_links",
+            body="Q",
+            links=[{"text": "Site", "url": "https://example.org"}],
+            recipient=OTHER,
+        ),
+        action(
+            "whatsapp_share_links",
+            body="Q",
+            links=[{"text": "Site", "url": "https://example.org", "callback_data": "call"}],
+        ),
+        action(
+            "whatsapp_share_links",
+            body="Q",
+            links=[{"text": "Site", "url": "https://example.org"}],
+            choices=["A", "B", "C"],
+        ),
+        *[
+            action("whatsapp_share_links", body="Q", links=[{"text": "Site", "url": url}])
+            for url in (
+                "javascript:alert(1)",
+                "https://user:pw@example.org",
+                "file:///test",
+                "https:///host",
+                "https://example.org:invalid",
+                "//example.org",
+            )
+        ],
         action("send_message", phone_number=OTHER),
     ],
 )

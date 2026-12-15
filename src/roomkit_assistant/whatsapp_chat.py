@@ -158,7 +158,7 @@ class _SelfChat:
                 self.problem = "Reply unconfirmed. Check WhatsApp before trying again."
                 return InboundResult()
             self.seen.append(result.provider_message_id)
-            if isinstance(answer, Choice):
+            if isinstance(answer, Choice) and answer.choices:
                 self.pending = (result.provider_message_id, answer)
             self.history.extend((question, AIMessage(role="assistant", content=body)))
             self.problem = ""

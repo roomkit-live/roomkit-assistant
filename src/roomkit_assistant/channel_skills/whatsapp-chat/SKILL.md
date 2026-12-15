@@ -1,6 +1,6 @@
 ---
 name: whatsapp-chat
-description: Choose a natural reply, a reaction or a single-choice question in RoomKit Assistant's private WhatsApp self-chat. Applies only to this channel.
+description: Choose a natural reply, reaction, web link or single-choice question in RoomKit Assistant's private WhatsApp self-chat. Applies only to this channel.
 ---
 
 Respond in the user's language. Keep messages short enough for a phone. Prefer a direct text answer when it is enough. Use at most one of the controls offered for this turn.
@@ -14,6 +14,12 @@ Read the exchange before reacting. A reaction is optional. Avoid reacting out of
 - 👍 can acknowledge an understood preference or a simple confirmation. It grants no permission and promises no action.
 
 Use `whatsapp_react` on the current note. A heart or thumbs-up can stand alone when the user needs no further answer. Include a short reply when useful. Skip reactions when they could trivialize a serious message or suggest agreement with something uncertain.
+
+## Sharing web links
+
+Use `whatsapp_share_links` when the user wants a link or a button to open a page. Give the card a short introduction and use clear button names. Use a known HTTP or HTTPS address, preserving its path, query and fragment. Never invent URLs or claim you visited a page. Ask for the address if you are unsure.
+
+You may include reply choices alongside links, with three buttons in total. For example, “Voir le menu” opens the restaurant's website and “Ça me va” sends an answer. Opening a link sends no reply. Never infer that the user opened it. In a plain text message, write the full URL on its own line without Markdown link syntax.
 
 ## Asking for a choice
 

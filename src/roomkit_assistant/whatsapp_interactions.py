@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from roomkit.models import ProviderResult, RichContent
 from roomkit.providers.ai import AIContext, AIResponse, AITool
@@ -60,6 +61,40 @@ _ASK = _question_tool(
 _POLL = _question_tool(
     "whatsapp_poll", "Send a single-choice poll only when the user requests a poll.", 6, 100
 )
+_LINKS = AITool(
+    name="whatsapp_share_links",
+    description=(
+        "Share web links as buttons on a WhatsApp card. Optionally add short reply choices. "
+        "Use at most three buttons total. Only the user can open a link."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "body": {"type": "string", "maxLength": 1024},
+            "links": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string", "maxLength": 20},
+                        "url": {"type": "string", "maxLength": 2048},
+                    },
+                    "required": ["text", "url"],
+                    "additionalProperties": False,
+                },
+            },
+            "choices": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {"type": "string", "maxLength": 20},
+            },
+        },
+        "required": ["body", "links"],
+        "additionalProperties": False,
+    },
+)
 
 
 @cache
@@ -69,24 +104,79 @@ def instructions() -> str:
     return parse_skill(Path(__file__).parent / "channel_skills" / "whatsapp-chat").instructions
 
 
+def _label(value: Any) -> str:
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value.strip()) <= 20
+        or len(value.strip().splitlines()) != 1
+    ):
+        raise ValueError("Invalid button label")
+    return value.strip()
+
+
+def _link(item: Any) -> tuple[str, str]:
+    if not isinstance(item, dict) or set(item) != {"text", "url"}:
+        raise ValueError("Invalid link button")
+    url = item["url"]
+    if (
+        not isinstance(url, str)
+        or len(url.encode()) > 2048
+        or any(c.isspace() or not c.isprintable() or c == "\\" for c in url)
+    ):
+        raise ValueError("Invalid URL")
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in ("https", "http")
+        or not parsed.hostname
+        or parsed.username is not None
+    ):
+        raise ValueError("Expected a web address without credentials")
+    _ = parsed.port  # Raises ValueError for invalid ports.
+    return _label(item["text"]), url
+
+
 @dataclass(frozen=True)
 class Choice:
     question: str
     choices: list[str]
     poll: bool
+    links: tuple[tuple[str, str], ...] = ()
 
     @property
     def transcript(self) -> str:
-        return "\n".join([self.question, *(f"• {label}" for label in self.choices)])
+        lines = [self.question, *(f"• {label}" for label in self.choices)]
+        lines.extend(f"• {label} — {url}" for label, url in self.links)
+        return "\n".join(lines)
 
     def card(self) -> RichContent:
-        return RichContent(
-            body=self.question,
-            buttons=[
-                {"text": label, "callback_data": str(index)}
-                for index, label in enumerate(self.choices)
-            ],
-        )
+        buttons = [
+            {"text": label, "callback_data": str(index)}
+            for index, label in enumerate(self.choices)
+        ]
+        buttons.extend({"text": label, "url": url} for label, url in self.links)
+        return RichContent(body=self.question, buttons=buttons)
+
+    @classmethod
+    def with_links(cls, args: dict) -> Choice:
+        body, links, labels = args.get("body"), args.get("links"), args.get("choices", [])
+        if (
+            set(args) - {"body", "links", "choices"}
+            or not isinstance(body, str)
+            or not 1 <= len(body.strip()) <= 1024
+            or not isinstance(links, list)
+            or not links
+            or not isinstance(labels, list)
+            or len(links) + len(labels) > 3
+        ):
+            raise ValueError("Invalid link card")
+        choices = [_label(label) for label in labels]
+        targets = tuple(_link(item) for item in links)
+        titles = choices + [text for text, _ in targets]
+        if len({title.casefold() for title in titles}) != len(titles) or len(
+            {url for _, url in targets}
+        ) != len(targets):
+            raise ValueError("Duplicate button")
+        return cls(body.strip(), choices, False, targets)
 
     def accepts(self, sent_id: str, label: str, metadata: dict) -> bool:
         if label not in self.choices:
@@ -118,9 +208,7 @@ class Choice:
             )
         ):
             raise ValueError("Invalid question")
-        choices = [label.strip() for label in labels]
-        if not poll and any("\n" in label or "\r" in label for label in choices):
-            raise ValueError("Invalid button label")
+        choices = [label.strip() if poll else _label(label) for label in labels]
         if len({label.casefold() for label in choices}) != len(choices):
             raise ValueError("Duplicate choices")
         return cls(question.strip(), choices, poll)
@@ -187,7 +275,7 @@ class Turn:
         if controls and self.note_id and callable(getattr(self.source, "react_to_self", None)):
             tools.append(_REACT)
         if controls and callable(getattr(self.source, "send_rich", None)):
-            tools.append(_ASK)
+            tools.extend((_ASK, _LINKS))
         if controls and callable(getattr(self.source, "send_self_poll", None)):
             tools.append(_POLL)
         if tools:
@@ -205,6 +293,8 @@ class Turn:
             args = action.arguments
             if action.name == _ASK.name and _ASK in context.tools:
                 return Choice.parse(args, poll=False)
+            if action.name == _LINKS.name and _LINKS in context.tools:
+                return Choice.with_links(args)
             if action.name == _POLL.name and _POLL in context.tools:
                 return Choice.parse(args, poll=True)
             if action.name != _REACT.name or _REACT not in context.tools:

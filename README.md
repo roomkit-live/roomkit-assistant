@@ -256,6 +256,11 @@ WhatsApp decides whether your phone displays it in Message yourself. The
 lets a model that supports tools react to your note when appropriate or
 ask a question with two or three native reply buttons. Try “Give me three
 lunch choices with buttons.” Ask explicitly for a poll to use voting instead.
+You can also ask for a link button, for example “Make a button to open
+https://github.com/roomkit-live/roomkit-providers”. A card can combine
+links and replies, with up to three buttons in total. Opening a link sends
+no response to Assistant. Assistant cannot tell whether you opened it.
+
 Button display in Message yourself is experimental. If a card is missing,
 you can type your answer or ask for a poll. The first valid selection on
 the pending question counts. A new text also ends the wait for that choice.
