@@ -1,13 +1,19 @@
-"""Gradium Phonon on the CPU, using RoomKit's local TTS provider."""
+"""Gradium Phonon on the CPU, using the shared Rust provider where available."""
 
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+import re
+import unicodedata
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from roomkit_assistant.gguf_models import repo_dir
+from roomkit_assistant.features import native_phonon
+from roomkit_assistant.gguf_models import hub_cache, repo_dir
 from roomkit_assistant.session_models import built_with
 
 # Names and embedded IDs from the pinned gradium/phonon-4.5m-en-9voices
@@ -143,6 +149,50 @@ def prompt_note(settings: dict) -> str:
     return f"Your voice speaks {language} only. Always answer in {language}."
 
 
+# Match ptts 0.9.0. The Rust runtime only opens local files.
+_CATALOG = "gradium/phonon-voices"
+_REVISION = "48cc4f312168a83651a71485b58640f09ad4bc36"
+
+
+def _fold(name: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", name.casefold()) if not unicodedata.combining(c)
+    )
+
+
+def _prepare_voice(voice: str, token: str) -> None:
+    """Cache the pinned index and only the chosen voice, outside the UI thread."""
+    from huggingface_hub import hf_hub_download
+
+    def fetch(filename: str) -> Path:
+        local = repo_dir(_CATALOG) / "snapshots" / _REVISION / filename
+        if local.is_file():
+            return local
+        return Path(
+            hf_hub_download(
+                _CATALOG,
+                filename,
+                revision=_REVISION,
+                cache_dir=hub_cache(),
+                token=token.strip() or None,
+            )
+        )
+
+    query = _fold(voice)
+    with fetch("voices.jsonl").open(encoding="utf-8") as catalog:
+        for line in catalog:
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            if entry.get("voice_id") == voice or _fold(entry["name"]) == query:
+                filename = entry["filename"]
+                if not re.fullmatch(r"voices/[A-Za-z0-9_-]+[.]safetensors", filename):
+                    raise ValueError("Invalid Phonon catalog filename.")
+                fetch(filename)
+                return
+    raise ValueError(f"Unknown Phonon voice {voice!r}. Choose a catalog voice or a Studio file.")
+
+
 async def prepare(settings: dict) -> None:
     """Fetch missing weights with the app's token, never putting it in the environment."""
     from roomkit_assistant import tts_weights
@@ -150,23 +200,29 @@ async def prepare(settings: dict) -> None:
 
     require("phonon")
     model = selected(settings)
-    _voice(settings)
+    voice, path = _voice(settings)
+    token = settings.get("huggingface_token") or ""
     if not tts_weights.is_downloaded(model.key):
-        await tts_weights.download(model.key, token=settings.get("huggingface_token") or "")
+        await tts_weights.download(model.key, token=token)
+    if voice and not path and not model.built_in_only and native_phonon():
+        await asyncio.to_thread(_prepare_voice, voice, token)
 
 
 @cache
 def _configure_cpu() -> None:
     # ptts sizes one process-wide pool before the first load. Leave cores
     # for recognition and the LLM instead of claiming the entire machine.
-    import ptts
+    if native_phonon():
+        os.environ.setdefault("RAYON_NUM_THREADS", "2")
+    else:
+        import ptts
 
-    ptts.set_num_threads(2)
+        ptts.set_num_threads(2)
 
 
 def create(settings: dict) -> tuple[Any, int]:
     """Load the local snapshot prepared by the library or the first session."""
-    from roomkit.voice.tts import PhononTTSConfig, PhononTTSProvider
+    from roomkit.voice.tts import PhononTTSConfig
     from roomkit.voice.tts.phonon import SAMPLE_RATE
 
     model = selected(settings)
@@ -178,4 +234,10 @@ def create(settings: dict) -> tuple[Any, int]:
         voice=voice,
         voices={"custom": str(path)} if path else {},
     )
+    if native_phonon():
+        from roomkit_providers.tts.phonon import PhononTTSProvider as NativePhonon
+
+        return built_with(NativePhonon(config), config), SAMPLE_RATE
+    from roomkit.voice.tts import PhononTTSProvider
+
     return built_with(PhononTTSProvider(config), config), SAMPLE_RATE

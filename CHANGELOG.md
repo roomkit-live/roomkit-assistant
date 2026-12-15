@@ -15,6 +15,8 @@ Each released section is the source for that version's GitHub release notes.
 - **Phonon** gives Voice Channel a local CPU voice in French or English.
   Choose a model and preview its voice in Conversation → Speak · TTS.
   Manage the downloads and review their licenses in Models & components.
+  On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
+  `roomkit-providers` 0.1.0a2 reuses downloaded models and saved voices.
 - **Chat with Assistant on WhatsApp** replies to new texts in Message
   yourself on one approved account. Enable it under Integrations →
   Communications → Messages with a self-chat capable provider. The chat uses

@@ -187,7 +187,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the experimental
-[roomkit-providers 0.1.0a1](https://pypi.org/project/roomkit-providers/0.1.0a1/)
+[roomkit-providers 0.1.0a2](https://pypi.org/project/roomkit-providers/0.1.0a2/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -222,10 +222,10 @@ Joined calls and background tasks cannot send messages.
 
 ### Chat privately from WhatsApp
 
-This feature requires self-chat support from `roomkit-providers`. The published
-`0.1.0a1` does not have it. With the two current checkouts side by side and
-Assistant's dependencies installed, stop the standalone WhatsApp listener
-and run this from `roomkit-assistant`.
+Self-chat is included in `roomkit-providers` 0.1.0a2. Stop the standalone
+WhatsApp listener before starting Assistant with the `all` extra. This release
+supports typing, reactions and polls. To try experimental reply and link
+buttons, run Assistant with the latest provider checkout alongside it.
 
 ```bash
 uv run --no-sync --with ../roomkit-providers python -m roomkit_assistant
@@ -748,6 +748,11 @@ installed version, a copy-version-info action, the full MIT license, the license
 local models and the third-party notices.
 
 ### Phonon local speech
+
+On macOS 26 or later with Apple silicon and on Linux x86-64, Phonon runs
+through the Rust extension in `roomkit-providers`. Other platforms use
+RoomKit's `ptts` backend. Both keep your selected model and voice and reuse
+the Hugging Face cache.
 
 Open **Settings → Conversation → Voice setup → Voice Channel → Speak · TTS**.
 Select **Phonon (local, CPU)**, choose **40M · French** or an English model

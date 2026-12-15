@@ -164,6 +164,7 @@ jobs:
             --hidden-import=elevenlabs \
             --hidden-import=gradium \
             --hidden-import=ptts \
+            --hidden-import=roomkit_providers.tts.phonon \
             --hidden-import=ptts._ptts \
             --hidden-import=websockets \
             --hidden-import=tiktoken_ext \
@@ -287,6 +288,7 @@ jobs:
             "--hidden-import=elevenlabs",
             "--hidden-import=gradium",
             "--hidden-import=ptts",
+            "--hidden-import=roomkit_providers.tts.phonon",
             "--hidden-import=ptts._ptts",
             "--hidden-import=websockets",
             "--hidden-import=tiktoken_ext",

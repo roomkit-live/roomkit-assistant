@@ -92,9 +92,14 @@ qwen3-tts = ["roomkit[qwen-tts]>=0.123.0"]
 # to it over the OpenAI API.  The extra itself is light (openai).
 llamacpp = ["roomkit[llamacpp]>=0.123.0"]
 
-# Phonon runs on the CPU. 0.9 adds the compact English models and their named voices.
-# The Hub client shares downloads with the Models & components library.
-phonon = ["roomkit[phonon]>=0.123.0", "ptts>=0.9.0", "huggingface-hub>=0.34"]
+# Phonon and WhatsApp Personal share the native wheels on macOS 26+
+# (Darwin 25+) Apple silicon and Linux x86-64. Elsewhere keep RoomKit's
+# original Phonon runtime. Both reuse the Hub cache.
+phonon = [
+    "huggingface-hub>=0.34",
+    "roomkit-providers==0.1.0a2 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
+    "ptts>=0.9.0 ; implementation_name != 'cpython' or ((sys_platform != 'darwin' or platform_machine != 'arm64' or platform_release < '25.0') and (sys_platform != 'linux' or platform_machine != 'x86_64'))",
+]
 
 # Kyutai's Pocket TTS: local, CPU-friendly, voice cloning from a clip.  Outside
 # `all` like qwen3-tts: pocket-tts pulls torch (the CUDA build on Linux).
@@ -142,9 +147,6 @@ cloud = [
 ]
 all = [
     "roomkit-assistant[sip]",
-    # WhatsApp Personal ships native wheels for CPython on Apple silicon
-    # (macOS 26 starts at Darwin 25) and Linux x86-64 (glibc 2.34+).
-    "roomkit-providers==0.1.0a1 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
     "roomkit-assistant[cloud]",
     "roomkit-assistant[local-voice]",
     "roomkit-assistant[phonon]",
@@ -275,12 +277,14 @@ module = [
 ]
 enable_error_code = ["attr-defined"]
 
-# SIP and WhatsApp Personal are optional in desktop installs.
+# SIP and local speech and messaging backends vary by platform.
 [[tool.mypy.overrides]]
 module = [
     "aiosipua",
     "aiortp.codecs",
     "roomkit_providers.whatsapp.personal",
+    "roomkit_providers.tts.phonon",
+    "ptts",
 ]
 ignore_missing_imports = true
 

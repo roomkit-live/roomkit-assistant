@@ -85,14 +85,15 @@ def test_catalog_and_studio_voices_and_the_nine_voice_limit(tmp_path):
 
 
 async def test_first_session_uses_the_app_token_then_reuses_the_local_provider(qapp, monkeypatch):
-    from roomkit.voice.tts import PhononTTSProvider
+    monkeypatch.setattr(phonon, "_prepare_voice", lambda *args: None)
+    provider = type(phonon.create(_settings())[0])
 
     assert is_cached_tts("phonon")
     monkeypatch.setattr("roomkit_assistant.features.require", lambda _: None)
     monkeypatch.setattr(tts_weights, "is_downloaded", lambda _: False)
     fetch = AsyncMock()
     monkeypatch.setattr(tts_weights, "download", fetch)
-    monkeypatch.setattr(PhononTTSProvider, "warmup", AsyncMock())
+    monkeypatch.setattr(provider, "warmup", AsyncMock())
     before = os.getenv("HF_TOKEN")
     engine = Engine()
     try:
@@ -237,3 +238,68 @@ def test_stale_model_does_not_prevent_repair_in_settings(qapp):
         assert fields.get_settings()["vc_phonon_voice"] == ""
     finally:
         shiboken6.delete(fields)
+
+
+async def test_native_phonon_caches_only_the_chosen_voice(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    monkeypatch.setattr(phonon, "native_phonon", lambda: True)
+    monkeypatch.setattr("roomkit_assistant.features.require", lambda _: None)
+    monkeypatch.setattr(tts_weights, "is_downloaded", lambda _: True)
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    fetched = []
+
+    def download(repo, name, *, revision, token, cache_dir):
+        assert token == "hf_pending"
+        assert cache_dir == tmp_path
+        fetched.append(name)
+        target = gguf_models.repo_dir(repo) / "snapshots" / revision / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if name == "voices.jsonl":
+            target.write_text(
+                '{"name":"Noémie","voice_id":"id1","filename":"voices/id1.safetensors"}\n'
+                '{"name":"Test","voice_id":"id2","filename":"voices/id2.safetensors"}\n',
+                encoding="utf-8",
+            )
+        else:
+            target.write_bytes(b"voice")
+        return str(target)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    await phonon.prepare(_settings())
+    await phonon.prepare(_settings(_SMALL, "Harper"))
+    studio = tmp_path / "export.safetensors"
+    studio.write_bytes(b"private")
+    await phonon.prepare(_settings(_FR, str(studio)))
+    assert not fetched
+    for voice in ("Noemie", "Noémie", "id1"):
+        await phonon.prepare({**_settings(_FR, voice), "huggingface_token": " hf_pending "})
+    with pytest.raises(ValueError, match="Unknown Phonon voice"):
+        await phonon.prepare(_settings(_FR, "Unknown"))
+    assert fetched == ["voices.jsonl", "voices/id1.safetensors"]
+
+
+def test_phonon_uses_the_shared_extension_when_installed():
+    if phonon.native_phonon():
+        from roomkit_providers.tts.phonon import PhononTTSProvider as Expected
+    else:
+        from roomkit.voice.tts import PhononTTSProvider as Expected
+    provider, rate = phonon.create(_settings())
+    assert isinstance(provider, Expected)
+    assert rate == 24000
+
+
+@pytest.mark.parametrize("runtime", ["roomkit_providers.tts.phonon", "ptts", None])
+def test_phonon_requires_one_runtime_and_the_hub(monkeypatch, runtime):
+    from roomkit_assistant import features
+
+    available = {"huggingface_hub", runtime}
+    monkeypatch.setattr(features, "_module_present", available.__contains__)
+    features.missing_modules.cache_clear()
+    try:
+        assert features.is_available("phonon") == bool(runtime)
+        available.remove("huggingface_hub")
+        features.missing_modules.cache_clear()
+        assert not features.is_available("phonon")
+    finally:
+        features.missing_modules.cache_clear()

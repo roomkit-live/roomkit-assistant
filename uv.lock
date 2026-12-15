@@ -4164,9 +4164,6 @@ meta-stt = [
 openai = [
     { name = "openai" },
 ]
-phonon = [
-    { name = "ptts" },
-]
 pocket-tts = [
     { name = "pocket-tts" },
 ]
@@ -4237,11 +4234,11 @@ all = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-sdk" },
-    { name = "ptts" },
+    { name = "ptts", marker = "(implementation_name != 'cpython' and sys_platform == 'darwin') or (implementation_name != 'cpython' and sys_platform == 'linux') or (platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_release < '25' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'linux') or (sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
     { name = "pynput" },
     { name = "pyside6" },
     { name = "pyside6-addons" },
-    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "phonon", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "sip", "typesafe"] },
+    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "sip", "typesafe"] },
     { name = "roomkit-auth" },
     { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux') or (implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
     { name = "sherpa-onnx" },
@@ -4274,7 +4271,7 @@ dev = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-sdk" },
-    { name = "ptts" },
+    { name = "ptts", marker = "(implementation_name != 'cpython' and sys_platform == 'darwin') or (implementation_name != 'cpython' and sys_platform == 'linux') or (platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_release < '25' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'linux') or (sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
     { name = "pyinstaller" },
     { name = "pynput" },
     { name = "pyside6" },
@@ -4282,7 +4279,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-qt" },
-    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "phonon", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "sip", "typesafe"] },
+    { name = "roomkit", extra = ["anthropic", "azure-speech", "deepgram", "elevenlabs", "gemini", "gradium", "llamacpp", "meta-stt", "openai", "realtime-deepgram", "realtime-elevenlabs", "realtime-gemini", "realtime-openai", "sherpa-onnx", "sip", "typesafe"] },
     { name = "roomkit-auth" },
     { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux') or (implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
     { name = "ruff" },
@@ -4325,8 +4322,8 @@ openai = [
 phonon = [
     { name = "huggingface-hub", version = "0.36.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-17-roomkit-assistant-qwen3-tts'" },
     { name = "huggingface-hub", version = "2.7.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-17-roomkit-assistant-smart-turn' or extra == 'group-17-roomkit-assistant-desktop-build' or extra != 'extra-17-roomkit-assistant-qwen3-tts'" },
-    { name = "ptts" },
-    { name = "roomkit", extra = ["phonon"] },
+    { name = "ptts", marker = "(implementation_name != 'cpython' and sys_platform == 'darwin') or (implementation_name != 'cpython' and sys_platform == 'linux') or (platform_machine != 'arm64' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and sys_platform == 'linux') or (platform_release < '25' and sys_platform == 'darwin') or (sys_platform != 'darwin' and sys_platform != 'linux') or (sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
+    { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux') or (implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
 ]
 pocket-tts = [
     { name = "roomkit", extra = ["pocket-tts"] },
@@ -4382,7 +4379,7 @@ requires-dist = [
     { name = "opentelemetry-api", marker = "extra == 'telemetry'", specifier = ">=1.20" },
     { name = "opentelemetry-exporter-otlp", marker = "extra == 'telemetry'", specifier = ">=1.20" },
     { name = "opentelemetry-sdk", marker = "extra == 'telemetry'", specifier = ">=1.20" },
-    { name = "ptts", marker = "extra == 'phonon'", specifier = ">=0.9.0" },
+    { name = "ptts", marker = "(implementation_name != 'cpython' and sys_platform == 'darwin' and extra == 'phonon') or (implementation_name != 'cpython' and sys_platform == 'linux' and extra == 'phonon') or (platform_machine != 'arm64' and sys_platform == 'darwin' and extra == 'phonon') or (platform_machine != 'x86_64' and sys_platform == 'linux' and extra == 'phonon') or (platform_release < '25' and sys_platform == 'darwin' and extra == 'phonon') or (sys_platform != 'darwin' and sys_platform != 'linux' and extra == 'phonon')", specifier = ">=0.9.0" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pyinstaller", marker = "extra == 'dev'", specifier = ">=6.0" },
     { name = "pynput", marker = "extra == 'dictation'", specifier = ">=1.7" },
@@ -4403,7 +4400,6 @@ requires-dist = [
     { name = "roomkit", extras = ["llamacpp"], marker = "extra == 'llamacpp'", specifier = ">=0.123.0" },
     { name = "roomkit", extras = ["meta-stt"], marker = "extra == 'meta-stt'", specifier = ">=0.123.0" },
     { name = "roomkit", extras = ["openai", "realtime-openai"], marker = "extra == 'openai'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["phonon"], marker = "extra == 'phonon'", specifier = ">=0.123.0" },
     { name = "roomkit", extras = ["pocket-tts"], marker = "extra == 'pocket-tts'", specifier = ">=0.123.0" },
     { name = "roomkit", extras = ["qwen-tts"], marker = "extra == 'qwen3-tts'", specifier = ">=0.123.0" },
     { name = "roomkit", extras = ["sherpa-onnx"], marker = "extra == 'local-voice'", specifier = ">=0.123.0" },
@@ -4435,7 +4431,7 @@ requires-dist = [
     { name = "roomkit-assistant", extras = ["wakeword"], marker = "extra == 'all'" },
     { name = "roomkit-auth", marker = "extra == 'openai'", specifier = ">=0.2.0" },
     { name = "roomkit-devices", extras = ["call", "focus"], marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = "==0.3.0" },
-    { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'all') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'all')", specifier = "==0.1.0a1" },
+    { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'phonon') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'phonon')", specifier = "==0.1.0a2" },
     { name = "roomkit-tools", specifier = ">=0.5.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "sherpa-onnx", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
@@ -4480,16 +4476,16 @@ focus = [
 
 [[package]]
 name = "roomkit-providers"
-version = "0.1.0a1"
+version = "0.1.0a2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "roomkit", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32') or (sys_platform == 'emscripten' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'emscripten' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'emscripten' and extra != 'extra-17-roomkit-assistant-qwen3-tts') or (sys_platform == 'win32' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'win32' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'win32' and extra != 'extra-17-roomkit-assistant-qwen3-tts')" },
     { name = "segno", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32') or (sys_platform == 'emscripten' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'emscripten' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'emscripten' and extra != 'extra-17-roomkit-assistant-qwen3-tts') or (sys_platform == 'win32' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'win32' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'win32' and extra != 'extra-17-roomkit-assistant-qwen3-tts')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0a/69/048f34c5ef3a08c257a7bb0d88cc810d3817ab5c0f7c3f2e031250d42611/roomkit_providers-0.1.0a1.tar.gz", hash = "sha256:a5ee095b8b0262fb74a1268b34dd9b58e528e1ff7a9f0be9825c2e339a06a593", size = 3348053, upload-time = "2026-12-15T15:24:28.259Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/5c/4f78058cd1a9763a807ad14dbfaa06660a74f299b5747b36c61b80ab55ad/roomkit_providers-0.1.0a2.tar.gz", hash = "sha256:92ab652e4fd5d6fc9276c6d2a87284d1ca28c7efd3981ff4e7c091c70981b48e", size = 3388250, upload-time = "2026-12-15T21:51:24.86Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e7/1c/20c24abfbc2a1805a0a9d38cdc0e06edb1888c66779edd0530eacbd3e33a/roomkit_providers-0.1.0a1-cp312-abi3-macosx_26_0_arm64.whl", hash = "sha256:67273fda27b4db085377923f3e2357f96afd1c67a825a901dafee7196758bf32", size = 45864662, upload-time = "2026-12-15T15:24:25.678Z" },
-    { url = "https://files.pythonhosted.org/packages/49/65/ae62e88e4dd169fb3c78d2a567f73bea76cc8813baf05c1d0fd83d02d78d/roomkit_providers-0.1.0a1-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:2a27900f60e6062ac8aa75f39c1240ee30103267951f87c3901a21f2b01e5ba6", size = 23429474, upload-time = "2026-12-15T16:02:10.042Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/7c/7834489c04bb1a3374adf1c75181a66450545cfb1551f0e9434fdab88ab0/roomkit_providers-0.1.0a2-cp312-abi3-macosx_26_0_arm64.whl", hash = "sha256:45648ca6d62dd0b07998052ec8288e00d1bfe87316887c0cac8c09c6a655f54e", size = 48808395, upload-time = "2026-12-15T21:51:14.677Z" },
+    { url = "https://files.pythonhosted.org/packages/25/3b/7aafc0bb289ba3ea45aca45911104f1d24828f979d295e53c8b9f3d53563/roomkit_providers-0.1.0a2-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:756883b1861c445183184085358eae0602b25e57a534e3b7162856f941f0cb2f", size = 27163433, upload-time = "2026-12-15T21:51:22.417Z" },
 ]
 
 [[package]]

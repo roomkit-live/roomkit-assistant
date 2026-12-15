@@ -215,10 +215,18 @@ def _module_present(name: str) -> bool:
         return False
 
 
+def native_phonon() -> bool:
+    """The Rust extension includes Phonon from roomkit-providers 0.1.0a2."""
+    return _module_present("roomkit_providers.tts.phonon")
+
+
 @cache
 def missing_modules(key: str) -> tuple[str, ...]:
     """Modules the feature needs that this install does not have."""
-    return tuple(m for m in FEATURES[key].probes if not _module_present(m))
+    probes = FEATURES[key].probes
+    if key == "phonon" and native_phonon():
+        probes = ("huggingface_hub",)
+    return tuple(m for m in probes if not _module_present(m))
 
 
 def refresh() -> None:

@@ -61,6 +61,7 @@ uv run --no-sync pyinstaller \
     --hidden-import=elevenlabs \
     --hidden-import=gradium \
     --hidden-import=ptts \
+    --hidden-import=roomkit_providers.tts.phonon \
     --hidden-import=ptts._ptts \
     --hidden-import=websockets \
     --hidden-import=tiktoken_ext \

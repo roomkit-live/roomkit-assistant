@@ -22,7 +22,7 @@ from roomkit_assistant.tts import phonon
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, label, navigation_link
 
 # Suggestions work without fetching the catalog on the UI thread. The editable
-# field also takes any name or ID recognized by the installed ptts release.
+# field also accepts any voice name or ID in the Gradium catalog.
 _SUGGESTIONS = {
     "fr": (
         "Noémie",
