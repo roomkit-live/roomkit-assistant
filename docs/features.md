@@ -810,9 +810,8 @@ Settings so you can change its date or remove it. Labels can appear on the
 lock screen if you choose notifications.
 
 Network arrivals and reminders offer **Keep in Activity**, **Notify me**, **Save silently**,
-**Save and notify** and **Run a task**. Only an audio format can open Live. Each
-requires its corresponding event source in `roomkit-tools`. With version
-0.4.0 the controls stay disabled and existing rules are preserved.
+**Save and notify** and **Run a task**. Only an audio format can open Live. These
+event sources are included in `roomkit-tools` 0.5.0.
 
 ### Images the assistant draws (Settings → Conversation → Images)
 
@@ -1013,8 +1012,7 @@ exits full screen from home. **F11** exits directly.
 ### Direct weather forecasts
 
 Open **Settings → Integrations → Tools → Weather**. Select Open-Meteo
-(the default, no key) or OpenWeatherMap (API key required). With the
-[weather-enabled build](../README.md#direct-weather-forecasts), the assistant
+(the default, no key) or OpenWeatherMap (API key required). The assistant
 uses `get_weather` independently of web search in personal Live and Chat
 sessions. It is unavailable in joined calls and background tasks.
 
@@ -1033,7 +1031,7 @@ Turning off **Assistant cards** still allows a spoken or written forecast.
 
 ### World clock and date information
 
-With a clock-enabled build of `roomkit-tools`, ask for the current time in
+Ask for the current time in
 up to four cities at once. Each row shows the city's local date and UTC
 offset. A day change is relative to the first city, or to this computer
 when looking up one city. Live clocks keep running while the card is visible.
@@ -1057,8 +1055,7 @@ Turn off **Assistant cards** to receive answers without a card.
 ### Calendar and reminders
 
 In **Integrations → Tools → Calendar and reminders**, choose a source for
-each tool you want to use. Both start disconnected. A build of
-`roomkit-tools` with agenda support is required.
+each tool you want to use. Both start disconnected.
 
 - **Apple Calendar** reads events overlapping one local day from the
   calendar accounts configured on this Mac.
@@ -1077,7 +1074,7 @@ Disconnecting one source leaves the other unchanged.
 ### Travel estimates
 
 Under **Integrations → Tools → Maps**, enable **Travel estimates** and choose
-a route provider. This requires a build of `roomkit-tools` with `get_route`.
+a route provider.
 
 - **OSRM (Photon)** works without a key for occasional queries. Photon
   receives the place names and the OSRM service receives their coordinates.
@@ -1176,9 +1173,7 @@ If the clock hid the cards, tap it again to reveal them.
 Each conversation has one list of up to 18 items. A saved conversation
 keeps its list locally with its history. A private one keeps it in memory.
 Deleting the conversation removes the saved list. With **Assistant cards**
-off, Lists still works by voice and in Chat. These operations require a
-version of `roomkit-tools` that includes `manage_checklist`. Older versions
-can only show a temporary list with local check marks.
+off, Lists still works by voice and in Chat.
 
 | Card | How to use it | Lifetime |
 | --- | --- | --- |

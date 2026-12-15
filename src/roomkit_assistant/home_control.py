@@ -6,7 +6,10 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from roomkit_tools.home_control import HomeChange
 
 from roomkit_assistant import home_sources
 
@@ -93,7 +96,18 @@ class _ControlSession:
     def name(self) -> str:
         return "hubitat"
 
-    async def apply(self, **command: Any) -> Any:
+    async def apply(
+        self,
+        action: str,
+        device: str | None = None,
+        room: str | None = None,
+        category: str | None = None,
+        level: int | None = None,
+        all_lights: bool | None = None,
+        hue: int | None = None,
+        saturation: int | None = None,
+        kelvin: int | None = None,
+    ) -> HomeChange:
         from roomkit_tools.home_control import HubitatControlBackend
 
         if not self.active():
@@ -103,7 +117,17 @@ class _ControlSession:
         try:
             await manager.connect_all()
             backend = HubitatControlBackend(client)
-            result = await backend.apply(**command)
+            result = await backend.apply(
+                action,
+                device=device,
+                room=room,
+                category=category,
+                level=level,
+                all_lights=all_lights,
+                hue=hue,
+                saturation=saturation,
+                kelvin=kelvin,
+            )
             logger.info(
                 "Home control verification: reads=%d confirmed=%s",
                 client.verifications,

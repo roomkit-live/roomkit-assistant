@@ -169,18 +169,13 @@ the dialog links to **System Settings → Privacy & Security → Camera**.
 
 ### Direct weather forecasts
 
-The dedicated weather tool needs a build of
-[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) that includes
-`roomkit_tools.weather`. With the two checkouts side by side and your normal
-assistant dependencies installed, launch from the assistant directory.
-Building the local extension requires Rust.
+Assistant includes the weather adapters from
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.5.0.
+From a source checkout, launch with the locked dependencies and voice backends.
 
 ```bash
-uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
+uv run --locked --extra all python -m roomkit_assistant
 ```
-
-For **weather and SIP together**, use the [outbound calls launch command](#outbound-calls-from-a-personal-conversation)
-below. The weather command alone does not add the local RoomKit SIP backend or its codecs.
 
 In **Settings → Integrations → Tools → Weather**, select **Open-Meteo**
 without a key or **OpenWeatherMap** with your key. You can also set a default
@@ -195,7 +190,7 @@ the [optional provider](https://github.com/roomkit-live/roomkit-providers/tree/m
 checked out alongside Assistant, run this from your development environment.
 
 ```bash
-uv run --no-sync --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
+uv run --locked --extra all --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
 ```
 
 1. Open **Settings → Integrations → Communications**. Under **Accounts**,
@@ -218,15 +213,12 @@ Joined calls and background tasks cannot send messages.
 
 ### Outbound calls from a personal conversation
 
-This preview needs the local changes to RoomKit and roomkit-tools. With those
-two repositories next to this checkout and your voice dependencies installed,
-run the loopback tests or launch the app from this directory.
+The `sip` extra includes the SIP backend and audio codecs. It is part of
+`all` and `dev`. From the Assistant checkout, run the tests or start the app.
 
 ```bash
-uv run --no-sync --with-editable '../roomkit[sip]' --with ../roomkit-tools \
-  --with 'aiortp[g722]>=0.8.0' python -m pytest -q tests/test_phone_tools.py
-uv run --no-sync --with-editable '../roomkit[sip]' --with ../roomkit-tools \
-  --with 'aiortp[g722]>=0.8.0' python -m roomkit_assistant
+uv run --locked --extra dev python -m pytest -q tests/test_phone_tools.py
+uv run --locked --extra all python -m roomkit_assistant
 ```
 
 The tests use scripted models and loopback SIP peers. In **Settings →
@@ -238,16 +230,11 @@ with a plaintext QSettings fallback when the keyring is unavailable.
 The trunk must accept outbound calls directly, with optional Digest
 authentication. The app uses RTP and does not register a line.
 
-To use **SIP and WhatsApp Personal together**, check out roomkit,
-roomkit-tools and roomkit-providers next to this repository. Both services
-need the telephony adapters from the roomkit-tools checkout. Start Assistant
-from this directory with the SIP dependencies and the WhatsApp extension.
+To use **SIP and WhatsApp Personal together**, add the optional WhatsApp
+extension from a neighboring checkout of roomkit-providers.
 
 ```bash
-PYTHONPATH=../roomkit/src uv run --no-sync --with ../roomkit-tools \
-  --with ../roomkit-providers/bindings/whatsapp-personal \
-  --with 'aiosipua[rtp]>=0.7.1' --with 'aiortp[g722]>=0.8.0' \
-  python -m roomkit_assistant
+uv run --locked --extra all --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
 ```
 
 In **Accounts**, set up SIP and link WhatsApp. In **Calls**, enable
@@ -367,7 +354,7 @@ the call. Joined calls and background tasks cannot initiate calls.
 | Extra | What it adds |
 | --- | --- |
 | `anthropic` | Claude, as the Voice Channel LLM |
-| `sip` | Outbound calls via SIP, with the local RoomKit and roomkit-tools changes described above |
+| `sip` | Outbound calls via SIP with G.722 and G.711 audio |
 | `openai` | OpenAI Realtime, OpenAI GPT-Live, xAI Grok, the OpenAI LLM, and local vLLM / Ollama |
 | `gemini` | Gemini Live and the Gemini LLM |
 | `deepgram` | Deepgram Voice Agent, transcription and dictation |
@@ -585,8 +572,7 @@ a folder. For example, turn on **Watch downloads** and **PDFs only**, select
 the tray, a new PDF gets a desktop notification and a silent entry in that
 conversation. The file stays where it is. [Delivery options](docs/features.md#event-sources-settings--integrations--event-sources)
 
-With a build of `roomkit-tools` that includes network and schedule events,
-the same tab lets you opt in to new device notices and set reminders.
+The same tab lets you opt in to new device notices and set reminders.
 Enable **Include returning devices** to run the same automation when a
 device comes back after a detected departure. Under **Local network**,
 **Check for departures after** sets how much silence starts the checks
