@@ -69,6 +69,8 @@ class _ConsoleFormatter(logging.Formatter):
 
 def configure_logging() -> None:
     """Start a fresh UTF-8 file only on app launch. Importing for --doctor must preserve it."""
+    from PySide6.QtCore import QLoggingCategory
+
     if sys.platform == "darwin":
         directory = Path.home() / "Library" / "Logs" / MAC_DIR_NAME
     else:
@@ -77,6 +79,9 @@ def configure_logging() -> None:
     directory.mkdir(parents=True, exist_ok=True)
 
     debug = debug_enabled()
+    # Qt reports non-fatal PNG profile diagnostics as image I/O info, outside
+    # Python logging. Leave Qt warnings, errors and the image reader untouched.
+    QLoggingCategory.setFilterRules("" if debug else "qt.gui.imageio.info=false")
     console = logging.StreamHandler()
     log = logging.FileHandler(directory / f"{DIR_NAME}.log", mode="w", encoding="utf-8")
     if not debug:

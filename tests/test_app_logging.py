@@ -4,6 +4,7 @@ import logging
 import sys
 
 import pytest
+from PySide6.QtCore import QLoggingCategory
 
 _GRAPHICS_KEYS = ("QTWEBENGINE_CHROMIUM_FLAGS", "QT_QUICK_BACKEND", "LIBGL_ALWAYS_SOFTWARE")
 
@@ -25,6 +26,7 @@ def root_logging():
     root = logging.getLogger()
     handlers, level = root.handlers[:], root.level
     yield
+    QLoggingCategory.setFilterRules("")
     for handler in root.handlers:
         handler.close()
     root.handlers[:] = handlers
@@ -102,6 +104,16 @@ def test_verbose_diagnostics_require_explicit_opt_in(app_module, monkeypatch, lo
         for output in (capsys.readouterr().err, log_path.read_text(encoding="utf-8")):
             assert ("Voice trace" in output) is verbose
             assert ("MCP trace" in output) is verbose
+
+
+def test_qt_image_info_follows_debug_without_muting_warnings(app_module, monkeypatch, log_path):
+    image_io = QLoggingCategory("qt.gui.imageio")
+    for value, verbose in (("0", False), ("1", True)):
+        monkeypatch.setenv("DEBUG", value)
+        app_module._configure_logging()
+        assert image_io.isInfoEnabled() is verbose
+        assert image_io.isWarningEnabled()
+        assert image_io.isCriticalEnabled()
 
 
 def test_console_reports_repeated_audio_warnings_and_missed_capture_deadlines(

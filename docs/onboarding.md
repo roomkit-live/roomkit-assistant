@@ -72,7 +72,8 @@ Logs go to `roomkit-assistant.log`, rewritten at each launch, in
 and `~/Library/Logs/roomkit assistant/` on macOS.
 
 For diagnostics, prefix your usual launch command with `DEBUG=1`. This also shows
-the stderr of local MCP servers, including startup messages from package installers
+Qt image reader information such as PNG color profile diagnostics and the
+stderr of local MCP servers, including startup messages from package installers
 and protocol negotiation. Debug output can contain private URLs, requests and
 conversation content. Review it before sharing. Native audio libraries can write
 directly to the terminal at either level.
