@@ -60,11 +60,10 @@ def whatsapp_device() -> Any:
     from roomkit_assistant.paths import data_dir
 
     try:
-        from roomkit_providers_whatsapp_personal import WhatsAppDevice
+        from roomkit_providers.whatsapp.personal import WhatsAppDevice
     except (ImportError, OSError) as exc:
         raise PhoneSetupError(
-            "Install roomkit-providers-whatsapp-personal from "
-            "roomkit-providers/bindings/whatsapp-personal and restart Assistant."
+            "Install roomkit-providers and restart Assistant to use WhatsApp Personal."
         ) from exc
     try:
         return WhatsAppDevice(data_dir() / "whatsapp-personal", device_name="RoomKit Assistant")
@@ -325,7 +324,7 @@ class PhoneTools:
 
     def _whatsapp_line(self, device: Any) -> PhoneLine:
         async def create_line() -> tuple[Any, dict[str, Any]]:
-            from roomkit_providers_whatsapp_personal import WhatsAppVoiceBackend
+            from roomkit_providers.whatsapp.personal import WhatsAppVoiceBackend
 
             line = WhatsAppVoiceBackend(
                 device,

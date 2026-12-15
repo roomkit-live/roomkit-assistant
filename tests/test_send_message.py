@@ -346,7 +346,7 @@ async def test_shutdown_cancels_an_outstanding_send(phone, device, monkeypatch):
 
 
 async def test_linked_provider_opens_only_one_outgoing_session(qapp, tmp_path, monkeypatch):
-    storage = pytest.importorskip("roomkit_providers_whatsapp_personal.device")
+    storage = pytest.importorskip("roomkit_providers.whatsapp.personal.device")
     account = "15550002222"
     (tmp_path / "account").write_text(account)
     (tmp_path / "device.db").touch()

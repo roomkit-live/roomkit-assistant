@@ -272,7 +272,7 @@ enable_error_code = ["attr-defined"]
 module = [
     "aiosipua",
     "aiortp.codecs",
-    "roomkit_providers_whatsapp_personal",
+    "roomkit_providers.whatsapp.personal",
 ]
 ignore_missing_imports = true
 

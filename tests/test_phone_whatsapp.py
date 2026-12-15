@@ -50,7 +50,7 @@ def test_open_accounts_and_preserve_sip_without_module(qapp, monkeypatch):
 
 
 def test_pairing_uses_local_qr_and_saves_no_secrets(qtbot, monkeypatch):
-    storage = pytest.importorskip("roomkit_providers_whatsapp_personal.device")
+    storage = pytest.importorskip("roomkit_providers.whatsapp.personal.device")
     client = Mock(state="qr", qr="SYNTHETIC-QR", finished=False)
     factory = Mock(return_value=client)
     monkeypatch.setattr(storage, "Session", factory)
@@ -138,7 +138,7 @@ async def wait_for(predicate):
     ["agent", "owner", "touch", "recipient", "local_only", "ack_timeout", "ack_error", "sent"],
 )
 async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
-    provider = pytest.importorskip("roomkit_providers_whatsapp_personal")
+    provider = pytest.importorskip("roomkit_providers.whatsapp.personal")
     account = provider.WhatsAppDevice(phone_tools.whatsapp_device().directory)
     account.account = "15550002222"
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: account)
@@ -245,7 +245,7 @@ async def test_whatsapp_with_separate_transcription_and_synthesis(engine, monkey
     from roomkit.voice.stt.mock import MockSTTProvider
     from roomkit.voice.tts.mock import MockTTSProvider
 
-    pytest.importorskip("roomkit_providers_whatsapp_personal")
+    pytest.importorskip("roomkit_providers.whatsapp.personal")
     settings = {
         **SETTINGS,
         "conversation_mode": "voice_channel",
@@ -316,7 +316,7 @@ async def test_search_only_returns_private_reference_and_never_approves_a_call(
     from PySide6.QtWidgets import QPushButton
     from roomkit.core.exceptions import ToolRefusedError
 
-    provider = pytest.importorskip("roomkit_providers_whatsapp_personal")
+    provider = pytest.importorskip("roomkit_providers.whatsapp.personal")
     device = provider.WhatsAppDevice(tmp_path)
     device.account = "15550002222"
     peer = Mock(
@@ -370,7 +370,7 @@ async def test_call_by_name_is_one_click_with_automatic_contacts(
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
 
-    provider = pytest.importorskip("roomkit_providers_whatsapp_personal")
+    provider = pytest.importorskip("roomkit_providers.whatsapp.personal")
     device = provider.WhatsAppDevice(tmp_path)
     device.account = "15550002222"
     contacts = [("Chloé", NUMBER), ("Chloé alias", NUMBER)]
@@ -427,7 +427,7 @@ async def test_approved_call_in_live_session(engine, monkeypatch, caplog, ending
 
     from roomkit_assistant.engine_tools import ToolMixin
 
-    pytest.importorskip("roomkit_providers_whatsapp_personal")
+    pytest.importorskip("roomkit_providers.whatsapp.personal")
     caplog.set_level("INFO")
     engine._clients.mcp = None
     engine._tool_intents = {}

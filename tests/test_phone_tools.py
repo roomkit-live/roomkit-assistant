@@ -1073,7 +1073,7 @@ async def test_one_conversation_can_call_on_both_services(qapp, qtbot, monkeypat
     """Run real SIP on loopback, then the WhatsApp line with a simulated linked device."""
     pytest.importorskip("aiosipua")
     pytest.importorskip("roomkit_tools.roomkit_telephony")
-    pytest.importorskip("roomkit_providers_whatsapp_personal")
+    pytest.importorskip("roomkit_providers.whatsapp.personal")
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton
     from roomkit.core.exceptions import ToolRefusedError

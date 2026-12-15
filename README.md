@@ -186,11 +186,11 @@ appears as soon as the tool returns. [Weather settings and data](docs/features.m
 
 The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service. To try it with
-the [optional provider](https://github.com/roomkit-live/roomkit-providers/tree/main/bindings/whatsapp-personal)
+the [shared provider package](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md)
 checked out alongside Assistant, run this from your development environment.
 
 ```bash
-uv run --locked --extra all --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
+uv run --locked --extra all --with ../roomkit-providers python -m roomkit_assistant
 ```
 
 1. Open **Settings → Integrations → Communications**. Under **Accounts**,
@@ -230,11 +230,11 @@ with a plaintext QSettings fallback when the keyring is unavailable.
 The trunk must accept outbound calls directly, with optional Digest
 authentication. The app uses RTP and does not register a line.
 
-To use **SIP and WhatsApp Personal together**, add the optional WhatsApp
-extension from a neighboring checkout of roomkit-providers.
+To use **SIP and WhatsApp Personal together**, load the same `roomkit-providers`
+package used for messaging from a neighboring checkout.
 
 ```bash
-uv run --locked --extra all --with ../roomkit-providers/bindings/whatsapp-personal python -m roomkit_assistant
+uv run --locked --extra all --with ../roomkit-providers python -m roomkit_assistant
 ```
 
 In **Accounts**, set up SIP and link WhatsApp. In **Calls**, enable
