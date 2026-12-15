@@ -1,6 +1,7 @@
 """Every model and library the app offers or carries is shown with its terms."""
 
 import json
+from importlib.metadata import Distribution
 from pathlib import Path
 
 import shiboken6
@@ -38,6 +39,18 @@ def test_every_installed_package_has_a_notice():
     assert all(n.license and n.text for n in notices.values())
     assert "GNU LESSER GENERAL PUBLIC LICENSE" in notices["PySide6_Essentials"].text
     assert "roomkit-assistant" not in notices
+
+
+def test_wheel_includes_native_notices_with_nonstandard_names(tmp_path):
+    info = tmp_path / "provider-1.dist-info"
+    license_file = info / "licenses" / "provider" / "native_dependencies.txt"
+    license_file.parent.mkdir(parents=True)
+    license_file.write_text("Native notices", encoding="utf-8")
+    (info / "RECORD").write_text(
+        f"{license_file.relative_to(tmp_path).as_posix()},,\nprovider/unrelated.txt,,\n",
+        encoding="utf-8",
+    )
+    assert third_party._published_text(Distribution.at(info)) == "Native notices"
 
 
 def test_a_built_app_reads_the_notices_written_for_it(tmp_path, monkeypatch):

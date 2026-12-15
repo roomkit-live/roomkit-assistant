@@ -11,18 +11,35 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+### Try WhatsApp Personal
+
+WhatsApp Personal is available to everyone using a supported desktop build
+or the `all` extra. Open **Settings → Integrations → Communications → Accounts**,
+link a test account by QR code, then choose calls, messages or both. You
+approve each outgoing call and message. This alpha uses an unofficial client
+and WhatsApp may suspend the account. Only contact consenting recipients.
+
+[Share feedback on GitHub](https://github.com/roomkit-live/roomkit-assistant/issues/new).
+Include your operating system, what you tried and what happened. Leave out
+phone numbers, QR codes, private messages and account details.
+
 ### Added
+- **Assistant mode** opens with F11. Swipe between 15 cards for tasks, timers,
+  music, calls, weather, world clocks, calculations, calendars, reminders,
+  smart home devices, shopping lists, recipes, routes, web sources and
+  generated images. Tap the clock to hide cards and Live captions on a
+  shared screen.
 - **Integrations → Communications** brings together SIP and WhatsApp accounts,
   calls, outgoing messages and shared contacts. Existing permissions carry over.
 - **Send messages** lets you preview a private text and choose one recipient
   in the phone dialog. WhatsApp Personal is the first supported service.
   Enable messages separately from calls. Replies stay in WhatsApp.
-- **Assistant mode** opens with F11. Swipe between tasks and result cards,
-  follow Live captions, control music and timers, or open Chat beside the clock.
-  Tap the clock to hide personal information on a shared screen.
-- **Weather** in Integrations → Tools selects Open-Meteo or OpenWeatherMap
-  and an optional default city. Direct forecasts and automatic weather cards
-  require the roomkit-tools build described in the README.
+- **Integrations → Tools** lets you choose Open-Meteo or OpenWeatherMap for
+  forecasts, OSRM or GraphHopper for routes and Apple Calendar or Reminders
+  for your schedule. Hubitat device readings and control of lights and
+  switches have separate permissions.
 - In text or Live, ask the assistant to send an extra instruction to a
   running task in the same conversation. **Update a running task** works
   with RoomKit tasks and coding agents whose ACP connector supports steering.
@@ -34,14 +51,12 @@ Each released section is the source for that version's GitHub release notes.
   in text or Live without interrupting the worker.
 - **Phone** lets you approve outgoing SIP and WhatsApp calls in personal
   conversations. Ask for a specific service or choose one when you click
-  a matching number. The experimental WhatsApp Personal provider requires
-  a separate installation and QR pairing. It uses an unofficial client.
+  a matching number.
   Pick an agent profile at confirmation or use your Conversation voice.
   GPT-Live can prepare the greeting while the phone rings and hang up after
   a clear goodbye. The original conversation gets the full transcript for
   summaries and follow-up questions. Set a call time limit for either service.
   SIP also supports menu keys and separately approved blind transfers.
-  See the README for the required checkouts.
 - **Automations → Run a task** runs written instructions when a download
   finishes, a file arrives, a device appears or a reminder is due. Choose
   a saved conversation or start a new one for each event. File reading
@@ -63,8 +78,10 @@ Each released section is the source for that version's GitHub release notes.
 
 ### Changed
 - Assistant now requires RoomKit 0.123.0 and roomkit-tools 0.5.0 or later.
-  The weather, map, calendar, home, list and recipe tools and SIP support
-  can use published packages. SIP still needs its extra.
+  The `all` extra includes SIP with G.722 and G.711 audio.
+- The `all` and `dev` extras include the experimental WhatsApp Personal
+  provider on Apple silicon with macOS 26 or later and on Linux x86-64
+  (prebuilt for glibc 2.34 or later). Calls and messages remain opt-in.
 - The terminal summarizes sessions and MCP connections, shows tool calls by name,
   and reports why a session ended automatically. The first speaker underrun and
   a first slow microphone callback within its block duration stay in the log file.
@@ -88,7 +105,10 @@ Each released section is the source for that version's GitHub release notes.
   both clock tools are enabled. Forecasts for a future day use the same
   local date as the weather card, including after midnight UTC.
 - Compatible MCP players keep playback and device lookup available together
-  so the assistant can find a newly opened player on a retry.
+  so the assistant can find a newly opened player on a retry. Successful
+  playback opens the music card. Reopening it leaves playback unchanged.
+- The assistant is prompted to show calculations and percentages before
+  giving or confirming the result.
 - **ACP agents** offers an update when a Codex or Claude Code npm adapter
   is older than the version tested with RoomKit. The updated Codex adapter
   recognizes GPT-6.3 Astra even when an older adapter is on your PATH.
@@ -1322,7 +1342,8 @@ Each released section is the source for that version's GitHub release notes.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/roomkit-live/roomkit-ui/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/roomkit-live/roomkit-ui/compare/v0.3.1...v0.4.0

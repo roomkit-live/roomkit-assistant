@@ -8,7 +8,7 @@ exclude = ["/artifacts", "/.claude"]
 
 [project]
 name = "roomkit-assistant"
-version = "0.6.0"
+version = "0.7.0"
 description = "Voice Assistant — PySide6 desktop app wrapping roomkit"
 license = "MIT"
 readme = { content-type = "text/markdown", text = """
@@ -138,6 +138,9 @@ cloud = [
 ]
 all = [
     "roomkit-assistant[sip]",
+    # WhatsApp Personal ships native wheels for CPython on Apple silicon
+    # (macOS 26 starts at Darwin 25) and Linux x86-64 (glibc 2.34+).
+    "roomkit-providers==0.1.0a1 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
     "roomkit-assistant[cloud]",
     "roomkit-assistant[local-voice]",
     "roomkit-assistant[dictation]",

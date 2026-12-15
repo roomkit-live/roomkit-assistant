@@ -152,8 +152,7 @@ Grant microphone permission when prompted.
 ```bash
 git clone https://github.com/roomkit-live/roomkit-assistant.git
 cd roomkit-assistant
-uv sync --extra all
-uv run python -m roomkit_assistant
+uv run --locked --extra all python -m roomkit_assistant
 ```
 
 A bare `uv sync` installs the core only — the window, the microphone pipeline
@@ -185,12 +184,22 @@ appears as soon as the tool returns. [Weather settings and data](docs/features.m
 ### Send a private text from a personal conversation
 
 The `send_message` tool sends one plain text after you approve its contents,
-recipient and service. WhatsApp Personal is the first service. To try it with
-the [shared provider package](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md)
-checked out alongside Assistant, run this from your development environment.
+recipient and service. WhatsApp Personal is the first service.
+
+The `all` and `dev` extras include the experimental
+[roomkit-providers 0.1.0a1](https://pypi.org/project/roomkit-providers/0.1.0a1/)
+package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
+The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
+may attempt a source build. Windows and Intel Macs can still use SIP.
+Anyone on a supported platform can try WhatsApp Personal. Link a test
+account and choose calls, messages or both. [Send feedback on GitHub](https://github.com/roomkit-live/roomkit-assistant/issues/new)
+with your OS and the steps you tried. Omit phone numbers, QR codes,
+private messages and account details.
+
+From a source checkout, run the following command.
 
 ```bash
-uv run --locked --extra all --with ../roomkit-providers python -m roomkit_assistant
+uv run --locked --extra all python -m roomkit_assistant
 ```
 
 1. Open **Settings → Integrations → Communications**. Under **Accounts**,
@@ -230,13 +239,8 @@ with a plaintext QSettings fallback when the keyring is unavailable.
 The trunk must accept outbound calls directly, with optional Digest
 authentication. The app uses RTP and does not register a line.
 
-To use **SIP and WhatsApp Personal together**, load the same `roomkit-providers`
-package used for messaging from a neighboring checkout.
-
-```bash
-uv run --locked --extra all --with ../roomkit-providers python -m roomkit_assistant
-```
-
+To use **SIP and WhatsApp Personal together**, start with the `all` extra
+on a [supported platform](#send-a-private-text-from-a-personal-conversation).
 In **Accounts**, set up SIP and link WhatsApp. In **Calls**, enable
 **Allow phone calls**, **Allow SIP calls** and **Allow WhatsApp calls**. Save
 and start a new conversation. Ask “Call Marie via SIP and ask about Friday”

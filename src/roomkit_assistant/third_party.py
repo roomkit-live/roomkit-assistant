@@ -123,11 +123,18 @@ def _license_name(distribution: Distribution) -> str:
 def _published_text(distribution: Distribution) -> str:
     texts = []
     for file in distribution.files or []:
-        stem = PurePath(file).name.lower().replace("_", "").replace("-", "")
-        if stem.startswith(_TEXT_NAMES) and not stem.endswith((".py", ".pyc", ".pyi")):
-            path = Path(str(distribution.locate_file(file)))
-            if path.is_file():
-                texts.append(path.read_text(encoding="utf-8", errors="replace").strip())
+        entry = PurePath(file)
+        stem = entry.name.lower().replace("_", "").replace("-", "")
+        # Wheel license files can have arbitrary names, including native_dependencies.txt.
+        parts = entry.parts
+        bundled = len(parts) >= 3 and parts[0].endswith(".dist-info") and parts[1] == "licenses"
+        if not bundled and not stem.startswith(_TEXT_NAMES):
+            continue
+        if stem.endswith((".py", ".pyc", ".pyi")):
+            continue
+        path = Path(str(distribution.locate_file(file)))
+        if path.is_file():
+            texts.append(path.read_text(encoding="utf-8", errors="replace").strip())
     return "\n\n".join(dict.fromkeys(texts))
 
 
