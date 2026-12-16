@@ -601,7 +601,10 @@ The published `roomkit-providers` 0.1.0a3 wheel lacks the Mirai library.
 The [isolated launch command](#mlx-audio-setup) below enables both Uzu and
 MLX Audio from source. For a local desktop build with Uzu, set
 `ROOMKIT_PROVIDERS_WHEEL` to the path of a wheel built from the same revision
-when running `scripts/build_app.sh`.
+when running `scripts/build_app.sh`. Build the wheel in the `roomkit-providers`
+checkout with `maturin build --release --locked`. A debug build can generate
+Phonon speech more slowly than the speaker plays it, causing repeated
+`Speaker underrun` warnings and gaps in the audio.
 
 **Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
 **ACP agents** and **Event sources**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
