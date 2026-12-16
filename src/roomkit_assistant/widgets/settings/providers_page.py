@@ -95,8 +95,8 @@ _HF_HINT = (
 
 
 _UNPROTECTED = (
-    "This computer's keychain cannot be used. Keys are saved unencrypted in the app's "
-    "settings file, until the keychain works again."
+    "The app can't access the keychain for API keys. Keys and access tokens you enter "
+    "here are saved unencrypted in the app's settings. ChatGPT sign-in uses separate storage."
 )
 _REFUSED = (
     "The keychain did not let roomkit assistant read some keys, so they show as empty here. "

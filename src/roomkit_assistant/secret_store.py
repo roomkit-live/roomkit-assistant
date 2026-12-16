@@ -9,7 +9,6 @@ under an encoded namespace so callers can keep using one API.
 from __future__ import annotations
 
 import base64
-import importlib
 import logging
 from typing import Any
 
@@ -211,6 +210,8 @@ def set_secret_store_for_tests(store: SecretStore | None) -> None:
 
 def _load_keyring() -> Any | None:
     try:
-        return importlib.import_module("keyring")
+        # A visible import lets PyInstaller bundle keyring's backends and entry points.
+        import keyring
     except ImportError:
         return None
+    return keyring

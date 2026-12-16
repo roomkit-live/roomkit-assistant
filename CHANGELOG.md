@@ -55,6 +55,10 @@ Each released section is the source for that version's GitHub release notes.
   camera. Screenshots stay out of Chat and the image editor.
 
 ### Fixed
+- The desktop apps can use the system keychain for API keys again. Version
+  0.7.0 could save keys unencrypted in settings even with an unlocked keychain.
+  Assistant removes each copy from settings once the keychain accepts it.
+  **Providers & keys** shows where ChatGPT sign-in tokens are stored separately.
 - Refresh Mirai model choices only on open settings pages, including when
   a background download completes after the window closes.
 - **Claude** can answer in text and voice with phone calls enabled. Anthropic

@@ -90,6 +90,7 @@ uv run --no-sync pyinstaller \
     --hidden-import=pynput.keyboard._darwin \
     --add-data "src/roomkit_assistant${SEP}roomkit_assistant" \
     src/roomkit_assistant/__main__.py
+uv run --no-sync python scripts/check_bundled_keyring.py
 
 # macOS: patch Info.plist, sign, and optionally notarize
 APP="dist/roomkit assistant.app"

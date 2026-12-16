@@ -47,15 +47,11 @@ class ChatGptCard(CatalogRow):
         self.link.setWordWrap(True)
         self.link.setOpenExternalLinks(True)
         self.feedback = FeedbackLabel()
+        self.storage_note = FeedbackLabel()
         rows.addWidget(self.link)
         rows.addWidget(self.feedback)
-        rows.addWidget(
-            label(
-                "Your browser opens at OpenAI, then comes back here. The account's "
-                "tokens stay on this computer, in the system keychain.",
-                "settingsHint",
-            )
-        )
+        rows.addWidget(label("Sign in through OpenAI in your browser.", "settingsHint"))
+        rows.addWidget(self.storage_note)
         self.grid.addWidget(details, 2, 0, 1, 3)
         self.refresh()
 
@@ -99,12 +95,19 @@ class ChatGptCard(CatalogRow):
         self.link.setVisible(pending and bool(url))
         text, outcome_tone = chatgpt_account.flow.outcome
         message = error or missing or (text if not pending else "")
-        if not message and account is not None and chatgpt_account.tokens_in_file():
-            message, outcome_tone = (
-                "No system keychain here: the account's tokens are kept in a private file.",
+        self.feedback.set_status(message, "error" if error else outcome_tone)
+        if missing or error:
+            self.storage_note.set_status("")
+        elif chatgpt_account.tokens_in_file():
+            self.storage_note.set_status(
+                "ChatGPT can't use the keychain. Sign-in tokens are stored in a private "
+                "file on this computer.",
                 "warning",
             )
-        self.feedback.set_status(message, "error" if error else outcome_tone)
+        else:
+            self.storage_note.set_status(
+                "ChatGPT sign-in tokens are stored in the system keychain."
+            )
 
     def _on_action(self) -> None:
         if self._signed_in:

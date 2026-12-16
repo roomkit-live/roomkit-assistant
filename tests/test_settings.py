@@ -105,6 +105,19 @@ def test_api_key_is_saved_outside_plain_qsettings(secure_store):
     assert load_settings()["openai_api_key"] == "sk-test"
 
 
+def test_api_key_saved_without_keyring_moves_on_next_load(monkeypatch):
+    fallback = SecretStore(keyring_backend=None)
+    monkeypatch.setattr(settings_mod, "get_secret_store", lambda: fallback)
+    save_settings({"openai_api_key": "sk-test"})
+    assert fallback.get_secret("settings:openai_api_key") == "sk-test"
+
+    recovered = SecretStore(keyring_backend=_FakeKeyring())
+    monkeypatch.setattr(settings_mod, "get_secret_store", lambda: recovered)
+    assert load_settings()["openai_api_key"] == "sk-test"
+    assert fallback.get_secret("settings:openai_api_key") == ""
+    assert recovered.get_secret("settings:openai_api_key") == "sk-test"
+
+
 def test_the_hugging_face_token_is_kept_as_a_secret(secure_store):
     save_settings({"huggingface_token": "hf_test"})
 

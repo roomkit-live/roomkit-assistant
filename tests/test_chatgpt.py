@@ -145,6 +145,8 @@ def test_the_card_offers_the_sign_in_then_the_sign_out(fake, qapp):
     fake(accounts=[])
     card = ChatGptCard({})
     assert card.manage.text() == "Continue with ChatGPT"
+    assert card.manage.isEnabled()
+    assert "system keychain" in card.storage_note.text()
     assert card.status.text() == "Not signed in"
     assert card.get_settings() == {"chatgpt_account": ""}
 
@@ -153,6 +155,24 @@ def test_the_card_offers_the_sign_in_then_the_sign_out(fake, qapp):
     assert card.manage.text() == "Sign out"
     assert "me@example.com" in card.status.text()
     assert card.get_settings() == {"chatgpt_account": "b"}
+
+
+def test_the_card_warns_about_file_storage_before_sign_in_and_alongside_feedback(
+    fake, qapp, monkeypatch
+):
+    from roomkit_assistant.widgets.settings.chatgpt_card import ChatGptCard
+
+    fake(accounts=[])
+    monkeypatch.setattr(chatgpt_account, "tokens_in_file", lambda: True)
+    card = ChatGptCard({})
+    assert "private file" in card.storage_note.text()
+    assert card.storage_note.property("tone") == "warning"
+
+    fake(accounts=[FakeAccount("a")])
+    chatgpt_account.flow.outcome = ("Plan unavailable", "warning")
+    card.refresh()
+    assert card.feedback.text() == "Plan unavailable"
+    assert "private file" in card.storage_note.text()
 
 
 def test_the_card_shows_a_sign_in_still_waiting(fake, qapp):

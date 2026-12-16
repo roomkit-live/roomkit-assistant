@@ -189,6 +189,7 @@ jobs:
             --hidden-import=pynput.keyboard._darwin \
             --add-data "src/roomkit_assistant${SEP}roomkit_assistant" \
             src/roomkit_assistant/__main__.py
+          uv run --no-sync python scripts/check_bundled_keyring.py
 
       # macOS: patch Info.plist, sign (proper or ad-hoc), and notarize
       - name: Sign and patch (macOS)
@@ -317,6 +318,8 @@ jobs:
             "src/roomkit_assistant/__main__.py"
           )
           uv run --no-sync pyinstaller @args
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --no-sync python scripts/check_bundled_keyring.py
 
       # Package artifacts
       - name: Archive (macOS)

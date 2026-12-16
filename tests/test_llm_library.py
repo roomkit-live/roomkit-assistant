@@ -284,6 +284,9 @@ def test_keys_kept_outside_the_keychain_are_said_to_be(qapp):
     page = ProvidersPage(dict(_DEFAULTS))  # the tests' store has no keyring
     try:
         assert "unencrypted" in page.storage_note.text()
+        assert "API keys" in page.storage_note.text()
+        assert "ChatGPT sign-in uses separate storage" in page.storage_note.text()
+        assert page.storage_note.toolTip() == "keyring package is unavailable"
         set_secret_store_for_tests(SecretStore(keyring_backend=Keychain()))
         page.refresh()
         assert page.storage_note.text() == ""
