@@ -54,7 +54,14 @@ class NotificationCard(Panel):
         event = self.alert
         new = self.unread(event)
         stamp = event.received.strftime("%b %d · %H:%M")
-        if event.links:
+        if event.briefing:
+            kind = "Daily briefing"
+            body = event.briefing.partition("\n")[2]
+            if event.links:
+                n = len(event.links)
+                kind += f" · {n} {'article' if n == 1 else 'articles'}"
+                body = body or event.links[0][0]
+        elif event.links:
             n = len(event.links)
             kind = f"{n} new {'match' if n == 1 else 'matches'}"
             body = "\n".join(label for label, _url in event.links[:2])

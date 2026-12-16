@@ -367,7 +367,8 @@ class MainWindow(QMainWindow):
     def _search_digest(self, event: Notification) -> None:
         self.event_sources.observed.emit(event)
         self.event_sources.notification.emit(
-            "New search results", "See Activity → Events for details and links."
+            "Daily briefing ready" if event.briefing else "New search results",
+            "See Activity → Events for details.",
         )
 
     def _follow_up_matched(self, item: FollowUp) -> None:

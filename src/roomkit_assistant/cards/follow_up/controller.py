@@ -25,12 +25,12 @@ _SAVED = {
     "remove": "Follow-up removed.",
 }
 _TASK_SAVED = {
-    "create": "Scheduled search approved. Checking now…",
-    "update": "Scheduled search updated.",
-    "run_now": "Checking for new matches…",
-    "pause": "Search paused.",
-    "resume": "Search resumed.",
-    "remove": "Search removed.",
+    "create": "Scheduled skill approved. Checking now…",
+    "update": "Scheduled skill updated.",
+    "run_now": "Checking now…",
+    "pause": "Schedule paused.",
+    "resume": "Schedule resumed.",
+    "remove": "Schedule removed.",
 }
 _UNSAVED = {
     "cancelled": "Change cancelled.",
@@ -128,6 +128,7 @@ def reviewed(
             guidance = (
                 f"Use manage_automations action=history automation_id={card.key} now. "
                 f"Report only the check started at {check['started']}. "
+                "For a briefing, summarize the requested sections and mention any gaps. "
                 "Include direct links in text. For voice, summarize and say where to find links. "
                 "If nothing matched, name the sources checked and any gaps. "
                 "Limit claims to those pages. Do not start another search."
@@ -136,7 +137,7 @@ def reviewed(
             guidance = "Explain the failed check. Do not claim there were no matches or retry."
         try:
             await deliver(
-                f"The requested search finished. {summary}. {guidance} "
+                f"The requested check finished. {summary}. {guidance} "
                 "Answer briefly in the user's language."
             )
         finally:

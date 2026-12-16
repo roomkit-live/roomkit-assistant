@@ -285,7 +285,7 @@ def describe_tools(tools: ToolSet) -> list[str]:
         )
     if "manage_automations" in names:
         lines.append(
-            "Delegate scheduled searches and results to the backend. Changes require local review."
+            "Delegate scheduled searches, briefings and results. Changes require local review."
         )
     if "manage_watches" in names:
         lines.append(

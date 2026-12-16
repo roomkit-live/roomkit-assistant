@@ -290,7 +290,7 @@ class Automations(SlidingPanel):
                 saved.more.setFocus()
                 self._scroll.verticalScrollBar().setValue(saved.y() - 8)
             else:
-                self.warning.setText("This scheduled search is no longer available.")
+                self.warning.setText("This scheduled skill is no longer available.")
         elif channel == "follow_up":
             if row := self._watch_rows.get(watch_id):
                 row.more.setChecked(True)
@@ -353,9 +353,9 @@ class Automations(SlidingPanel):
             try:
                 tasks = self._skill_tasks.store.entries()
                 if tasks:
-                    layout.addWidget(_label(f"Scheduled searches ({len(tasks)})", "ruleTitle"))
+                    layout.addWidget(_label(f"Scheduled skills ({len(tasks)})", "ruleTitle"))
                     layout.addWidget(
-                        _label("Keep the app open. Only new matches send a notification.")
+                        _label("Keep the app open for daily briefings and new matches.")
                     )
                 for task in tasks:
                     key = task["automation_id"]
@@ -365,7 +365,7 @@ class Automations(SlidingPanel):
                     self._skill_rows[key] = search
                     layout.addWidget(search)
             except (OSError, sqlite3.Error, ValueError, KeyError):
-                layout.addWidget(_label("Scheduled searches unavailable."))
+                layout.addWidget(_label("Scheduled skills unavailable."))
         self._watch_rows.clear()
         try:
             watches = self._follow_ups.store.entries() if self._follow_ups else []
@@ -432,7 +432,7 @@ class Automations(SlidingPanel):
             )
         except (OSError, ValueError, RuntimeError, sqlite3.Error, ImportError):
             self.warning.setText(
-                "Check the scheduled skill and web tools, then reopen Automations."
+                "Check the scheduled skill and its sources, then reopen Automations."
             )
 
     def _refresh_follow_ups(self, key: str) -> None:

@@ -637,6 +637,11 @@ In full screen, **View details** opens Activity over the home screen.
 Close it with **×** or **Esc** to return to your card.
 Ask “What's new since yesterday?” to review saved alerts.
 
+[Daily watches](docs/features.md#try-a-news-deal-or-event-watch) can find new
+articles, offers and events on approved sites. A [morning briefing](docs/features.md#try-a-morning-briefing)
+combines optional calendar, weather and news sections. Enable each skill in
+**Settings → Integrations → Skills** and review its schedule before it runs.
+
 **Activity → Agent tasks → New task** and written automations use
 the Text chat model by default. To pick a separate model for both, open
 **Settings → Conversation → Tasks**. The choice applies to future runs of

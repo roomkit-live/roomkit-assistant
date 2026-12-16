@@ -9,7 +9,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from roomkit_assistant.cards.schema import Data
-from roomkit_assistant.skill_tasks.search import Search, SearchResult, canonical
+from roomkit_assistant.skill_tasks.search import Brief, Search, SearchResult, canonical
 
 PAGE_LIMIT = 5
 
@@ -17,6 +17,7 @@ PAGE_LIMIT = 5
 class Source(Data):
     status: Literal[
         "matched",
+        "available",
         "no match",
         "unavailable",
         "unverified",
@@ -32,6 +33,7 @@ class Source(Data):
 class Scan:
     matches: list[SearchResult] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
+    briefing: Brief | None = None
 
     @property
     def failures(self) -> int:
@@ -43,7 +45,7 @@ class Scan:
     @property
     def failed(self) -> bool:
         return bool(self.failures) and not any(
-            s.status in ("matched", "no match") for s in self.sources
+            s.status in ("matched", "no match", "available") for s in self.sources
         )
 
 

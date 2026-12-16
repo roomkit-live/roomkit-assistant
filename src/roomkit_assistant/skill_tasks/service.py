@@ -7,21 +7,28 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import QLockFile, QObject, Signal
 
 from roomkit_assistant.follow_ups.service import wait_until
 from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
-from roomkit_assistant.skill_tasks.model import TaskReview, criteria, enabled
+from roomkit_assistant.skill_tasks import briefing
+from roomkit_assistant.skill_tasks.model import TaskReview, criteria, grants, permits
 from roomkit_assistant.skill_tasks.search import Search
 from roomkit_assistant.skill_tasks.sources import Scan
 from roomkit_assistant.skill_tasks.store import Row, TaskStore
 from roomkit_assistant.skill_tasks.web import scan
-from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
 type Reader = Callable[[Search, dict], Awaitable[Scan]]
+
+
+async def run_skill(filters: Search, settings: dict) -> Scan:
+    if isinstance(filters, briefing.Criteria):
+        return await briefing.prepare(filters, settings)
+    return await scan(filters, settings)
 
 
 def available() -> bool:
@@ -46,7 +53,7 @@ class SkillTasks(QObject):
     changed = Signal()
     digest = Signal(object)
 
-    def __init__(self, store: TaskStore, reader: Reader = scan) -> None:
+    def __init__(self, store: TaskStore, reader: Reader = run_skill) -> None:
         super().__init__()
         self.store = store
         self.reader = reader
@@ -58,7 +65,7 @@ class SkillTasks(QObject):
         from roomkit_tools import AutomationTool
 
         return AutomationTool(
-            skills={name: list(WEB_TOOL_NAMES) for name in enabled(load_settings())},
+            skills=grants(load_settings()),
             store=self.store,
         )
 
@@ -72,10 +79,10 @@ class SkillTasks(QObject):
         if not self._running:
             return
         try:
-            permitted = enabled(load_settings())
+            permitted = grants(load_settings())
             for row in self.store.entries():
                 key = row["automation_id"]
-                if row["proposal"]["skill"] not in permitted:
+                if not permits(row["proposal"], permitted):
                     if worker := self._workers.pop(key, None):
                         worker.cancel()
                     if row["state"] == "active":
@@ -102,8 +109,8 @@ class SkillTasks(QObject):
         if not self._running:
             raise RuntimeError("Scheduling unavailable")
         if review.action not in ("pause", "remove"):
-            if review.rule["skill"] not in enabled(load_settings()):
-                raise ValueError("Enable the scheduled skill and both web tools")
+            if not permits(review.rule, grants(load_settings())):
+                raise ValueError("Enable the skill and its requested tools")
             criteria(review.rule)
         if review.action == "create" and any(
             item["proposal"] == review.rule for item in self.store.entries()
@@ -143,7 +150,7 @@ class SkillTasks(QObject):
                             row = tool.finish(row, False, "Interrupted before completion")
                             if not row:
                                 return
-                        if row["proposal"]["skill"] not in enabled(load_settings()):
+                        if not permits(row["proposal"], grants(load_settings())):
                             tool.commit(local_change(row, "pause"), key)
                             return
                         if recovered:
@@ -175,19 +182,25 @@ class SkillTasks(QObject):
         rule = running["proposal"]
         try:
             async with asyncio.timeout(180):
-                result = await self.reader(criteria(rule), load_settings())
-            if not self._running or rule["skill"] not in enabled(load_settings()):
+                settings = load_settings()
+                if not permits(rule, grants(settings)):
+                    raise asyncio.CancelledError
+                filters = criteria(rule)
+                zone = ZoneInfo(rule["schedule"]["timezone"])
+                filters.on_day(datetime.fromisoformat(running["started"]).astimezone(zone).date())
+                result = await self.reader(filters, settings)
+            if not self._running or not permits(rule, grants(load_settings())):
                 raise asyncio.CancelledError
             row, fresh = self.store.finish(tool, running, result)
         except asyncio.CancelledError:
             stopped = tool.finish(running, False, "Check interrupted")
-            if stopped and rule["skill"] not in enabled(load_settings()):
+            if stopped and not permits(rule, grants(load_settings())):
                 tool.commit(local_change(stopped, "pause"), key)
             raise
         except Exception as exc:
             logger.debug("Scheduled search failed (%s)", type(exc).__name__)
             failed: Row | None = tool.finish(
-                running, False, "Check failed. Verify web access and Tasks model."
+                running, False, "Check failed. Verify the selected sources and Tasks model."
             )
             return failed
         if fresh:

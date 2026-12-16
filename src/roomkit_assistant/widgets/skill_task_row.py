@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
 from roomkit_assistant.skill_tasks.model import criteria, daily, local_time
-from roomkit_assistant.skill_tasks.search import SearchResult
+from roomkit_assistant.skill_tasks.search import Brief, Result
 from roomkit_assistant.skill_tasks.sources import Source
 from roomkit_assistant.skill_tasks.store import Row
 from roomkit_assistant.widgets.buttons import KeyboardButton
@@ -26,7 +26,7 @@ class SkillTaskRow(QFrame):
     change_requested = Signal(object, str, object)
 
     def __init__(
-        self, row: Row, messages: dict[str, list[SearchResult]], sources: dict[str, list[Source]]
+        self, row: Row, messages: dict[str, list[Result]], sources: dict[str, list[Source]]
     ) -> None:
         super().__init__()
         self.setObjectName("ruleCard")
@@ -71,7 +71,9 @@ class SkillTaskRow(QFrame):
             details.addWidget(_label(f"{stamp}  ·  {attempt['summary']}"))
             for match in messages.get(attempt["started"], []):
                 details.addWidget(_label(match.label, "ruleAction"))
-                link = KeyboardButton("Open listing  ↗")
+                if isinstance(match, Brief):
+                    continue
+                link = KeyboardButton("Open source  ↗")
                 link.setToolTip(match.url)
                 link.setObjectName("listingLink")
                 link.clicked.connect(

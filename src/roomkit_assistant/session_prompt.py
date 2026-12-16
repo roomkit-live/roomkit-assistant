@@ -97,8 +97,8 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
             )
         if "manage_automations" in names:
             prompt += (
-                "\n\nFor recurring searches, activate the matching skill. Ask only for missing "
-                "details, then use manage_automations. Wait for local approval."
+                "\n\nFor recurring searches or briefings, activate the matching skill. "
+                "Clarify missing details, use manage_automations and wait for local approval."
             )
         if "manage_watches" in names:
             prompt += (

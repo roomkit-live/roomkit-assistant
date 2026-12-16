@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import Literal
 
 from pydantic import Field
 
 from roomkit_assistant.cards.schema import Data, Detail, Label, OptionalLabel
-from roomkit_assistant.skill_tasks.search import Preview, Search, SearchResult, supported
+from roomkit_assistant.skill_tasks.search import Preview, Search, SearchResult, mentions, supported
 
 type Mode = Literal["remote", "hybrid", "on_site", "any"]
 _MODES = {
@@ -18,17 +17,6 @@ _MODES = {
     "on_site": "On site",
     "any": "Any work arrangement",
 }
-
-
-def _mentions(text: str, term: str) -> bool:
-    """Compare a reviewed location or term with the exact evidence on the page."""
-
-    def fold(value: str) -> str:
-        normalized = unicodedata.normalize("NFKD", value.casefold())
-        return " ".join("".join(c for c in normalized if not unicodedata.combining(c)).split())
-
-    needle = fold(term)
-    return bool(needle and re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", fold(text)))
 
 
 class Criteria(Search):
@@ -66,7 +54,7 @@ Return only a posting in this JSON shape. If there is no match return the single
             place = re.sub(
                 rf"\s*\({re.escape(self.work_mode)}\)$", "", place, flags=re.IGNORECASE
             ).strip()
-        query = self.query if _mentions(self.query, place) else f"{self.query} {place}"
+        query = self.query if mentions(self.query, place) else f"{self.query} {place}"
         return Criteria.model_validate(self.model_dump() | {"location": place, "query": query})
 
     @property
@@ -82,10 +70,10 @@ Return only a posting in this JSON shape. If there is no match return the single
         # Extra evidence for a title or work mode is not a new requirement.
         evidence = posting.requirement_quotes[: len(self.requirements)]
         quotes = [posting.title, posting.employer, posting.location, *evidence]
-        if not _mentions(posting.location, self.location):
+        if not mentions(posting.location, self.location):
             return None
         if len(evidence) != len(self.requirements) or any(
-            len(term.split()) == 1 and not _mentions(quote, term)
+            len(term.split()) == 1 and not mentions(quote, term)
             for term, quote in zip(self.requirements, evidence, strict=True)
         ):
             return None

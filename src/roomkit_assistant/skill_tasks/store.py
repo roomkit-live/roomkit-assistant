@@ -13,7 +13,7 @@ from typing import Any
 from roomkit_assistant import notifications
 from roomkit_assistant.notifications import Notification, Receipt
 from roomkit_assistant.skill_tasks.registry import DIGEST
-from roomkit_assistant.skill_tasks.search import SearchResult
+from roomkit_assistant.skill_tasks.search import Result
 from roomkit_assistant.skill_tasks.sources import Scan, Source
 
 type Row = dict[str, Any]
@@ -72,7 +72,7 @@ class TaskStore:
             for key, stamp, unread, snapshot, body in rows:
                 row = json.loads(snapshot)
                 check = next(c for c in row["history"] if c["started"] == stamp)
-                matches: list[SearchResult] = list(DIGEST.validate_json(body))
+                matches: list[Result] = list(DIGEST.validate_json(body))
                 event = Notification.search(key, row["proposal"], check, matches)
                 result.append((event, bool(unread)))
             return result
@@ -143,7 +143,7 @@ class TaskStore:
                 )
             }
 
-    def messages(self, key: str) -> dict[str, list[SearchResult]]:
+    def messages(self, key: str) -> dict[str, list[Result]]:
         with self._open() as db:
             return {
                 stamp: list(DIGEST.validate_json(body))
@@ -152,7 +152,7 @@ class TaskStore:
                 )
             }
 
-    def finish(self, tool: Any, running: Row, scan: Scan) -> tuple[Row, list[SearchResult]]:
+    def finish(self, tool: Any, running: Row, scan: Scan) -> tuple[Row, list[Result]]:
         """No await while the native finish operation calls back into replace."""
         key = running["automation_id"]
         with self._open() as db:
@@ -166,14 +166,27 @@ class TaskStore:
                 not scan.failed
                 and db.execute("INSERT OR IGNORE INTO seen VALUES(?, '')", (key,)).rowcount
             )
-            fresh = []
+            fresh: list[Result] = []
             for match in scan.matches:
-                identity = sha256(match.url.encode()).hexdigest()
-                if db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (key, identity)).rowcount:
+                # Record all aliases even when one is known, so a syndicated
+                # headline cannot reappear later under an edited title.
+                inserted = [
+                    db.execute(
+                        "INSERT OR IGNORE INTO seen VALUES(?,?)",
+                        (key, sha256(alias.encode()).hexdigest()),
+                    ).rowcount
+                    for alias in match.identities
+                ]
+                if all(inserted):
                     fresh.append(match)
             count = len(fresh)
             kind = "initial" if first else "new"
             summary = f"{count or 'No'} {kind} {'match' if count == 1 else 'matches'}"
+            if scan.briefing:
+                summary = "Daily briefing"
+                if scan.briefing.news:
+                    summary += f" · {count} new {'article' if count == 1 else 'articles'}"
+                fresh.insert(0, scan.briefing)
             if fresh:
                 db.execute(
                     "INSERT INTO messages VALUES(?,?,?)",
@@ -184,7 +197,7 @@ class TaskStore:
                     ),
                 )
             if scan.failed:
-                summary = "Check failed. No pages could be verified."
+                summary = "Check failed. No sources could be verified."
             elif scan.failures:
                 summary += " · Some sources could not be verified"
             self._transaction = db
@@ -194,7 +207,9 @@ class TaskStore:
                     raise ValueError("Stale result")
             finally:
                 self._transaction = None
-            if fresh and not first:
+            # Suppress the initial preview. A daily briefing is still due if the
+            # preview failed or its sections changed since the previous check.
+            silent = not running.get("history") if scan.briefing else first
+            if fresh and not silent:
                 notifications.record(db, key, running["started"])
-            # First results stay in history without generating a daily notification.
-            return updated, [] if first else fresh
+            return updated, [] if silent else fresh

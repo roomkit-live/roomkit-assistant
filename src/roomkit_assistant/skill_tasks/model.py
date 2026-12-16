@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 
 from roomkit_assistant.cards.schema import Snapshot
+from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
 from roomkit_assistant.skill_tasks.registry import SEARCHES
 from roomkit_assistant.skill_tasks.search import Search
 from roomkit_assistant.skill_tasks.store import Row
@@ -24,22 +25,43 @@ ACTIONS = {
 }
 
 
-def enabled(settings: dict, off: frozenset[str] = frozenset()) -> tuple[str, ...]:
-    if (off | disabled_tools(settings)).intersection({NAME, *WEB_TOOL_NAMES}):
-        return ()
+def grants(settings: dict, off: frozenset[str] = frozenset()) -> dict[str, list[str]]:
+    off = off | disabled_tools(settings)
+    if NAME in off:
+        return {}
     try:
         skills = json.loads(settings.get("enabled_skills") or "[]")
     except (TypeError, ValueError):
-        return ()
-    return tuple(name for name in SEARCHES if isinstance(skills, list) and name in skills)
+        return {}
+    web = [] if off.intersection(WEB_TOOL_NAMES) else list(WEB_TOOL_NAMES)
+    allowed = {}
+    for name in SEARCHES:
+        if not isinstance(skills, list) or name not in skills:
+            continue
+        tools = web.copy()
+        if name == Briefing.skill:
+            if "get_weather" not in off:
+                tools.append("get_weather")
+            if "get_agenda" not in off and settings.get("calendar_provider"):
+                tools.append("get_agenda")
+        if tools:
+            allowed[name] = tools
+    return allowed
+
+
+def permits(rule: Row, allowed: dict[str, list[str]]) -> bool:
+    return rule["skill"] in allowed and set(rule["allowed_tools"]) <= set(allowed[rule["skill"]])
 
 
 def criteria(rule: Row) -> Search:
     search = SEARCHES.get(rule["skill"])
-    if search is None or sorted(rule["allowed_tools"]) != sorted(WEB_TOOL_NAMES):
-        raise ValueError("Unexpected skill or tools")
+    if search is None:
+        raise ValueError("Unknown skill")
     daily(rule)
-    return search.model_validate_json(rule["instructions"])
+    filters = search.model_validate_json(rule["instructions"])
+    if sorted(rule["allowed_tools"]) != sorted(filters.tools):
+        raise ValueError("Unexpected tools")
+    return filters
 
 
 def daily(rule: Row, *, compact: bool = False) -> str:
@@ -69,6 +91,15 @@ class TaskReview(Snapshot):
     def rule(self) -> Row:
         rule: Row = self.change["proposal"] or self.change["automations"][0]["proposal"]
         return rule
+
+    @property
+    def action_label(self) -> str:
+        if self.rule["skill"] == Briefing.skill:
+            if self.action == "create":
+                return "Start briefing"
+            if self.action == "update":
+                return "Update briefing"
+        return ACTIONS[self.action]
 
     @property
     def title(self) -> str:

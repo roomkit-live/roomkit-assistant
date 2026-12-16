@@ -20,7 +20,7 @@ async def extract(provider: Any, criteria: Search, url: str, page: str) -> Searc
     from roomkit.providers.ai import AIContext, AIMessage
     from roomkit.tools import fence
 
-    spec = "Search criteria (input only)\n" + criteria.page_request()
+    spec = f"Today is {criteria.today}. Search criteria (input only)\n" + criteria.page_request()
     answer = await provider.generate(
         AIContext(
             system_prompt=_PROMPT + "\n" + criteria.prompt,

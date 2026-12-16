@@ -11,7 +11,7 @@ from roomkit_assistant.event_sources import Observation
 
 if TYPE_CHECKING:
     from roomkit_assistant.follow_ups.model import FollowUp
-    from roomkit_assistant.skill_tasks.search import SearchResult
+    from roomkit_assistant.skill_tasks.search import Result
 
 
 LIMIT = 100
@@ -23,24 +23,33 @@ class Notification(Observation):
 
     stamp: str = ""
     skill: str = ""
+    briefing: str = ""
+    required: tuple[str, ...] = ()
     reading: str = ""
     source: str = ""
     links: tuple[tuple[str, str], ...] = ()
 
     @classmethod
-    def search(
-        cls, key: str, rule: dict, check: dict, matches: list[SearchResult]
-    ) -> Notification:
-        links = tuple((m.label, m.url) for m in matches)
+    def search(cls, key: str, rule: dict, check: dict, matches: list[Result]) -> Notification:
+        from roomkit_assistant.skill_tasks.search import Brief, SearchResult
+
+        links = tuple((m.label, m.url) for m in matches if isinstance(m, SearchResult))
+        brief = next((m for m in matches if isinstance(m, Brief)), None)
+        text = brief.label if brief else ""
+        if brief and brief.news and not links:
+            text += "\nNo new verified headlines."
+        detail = [text, *(f"{label}\n{url}" for label, url in links)]
         return cls(
             "skill_task",
             rule["title"],
-            "\n\n".join(f"{label}\n{url}" for label, url in links),
+            "\n\n".join(filter(None, detail)),
             "",
             received=datetime.fromisoformat(check["finished"]).astimezone(),
             watch_id=key,
             stamp=check["started"],
             skill=rule["skill"],
+            briefing=text,
+            required=brief.required if brief else tuple(rule.get("allowed_tools", ())),
             links=links,
         )
 

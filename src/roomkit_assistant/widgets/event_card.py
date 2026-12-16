@@ -116,13 +116,11 @@ class EventCard(QFrame):
         if not event:
             self.detail.setText("")
             return
-        self.edit.setText(
-            "View results"
-            if event.channel == "skill_task"
-            else "View follow-up"
-            if event.watch_id
-            else "Edit rule"
-        )
+        if event.channel == "skill_task":
+            briefing = isinstance(event, Notification) and bool(event.briefing)
+            self.edit.setText("View schedule" if briefing else "View results")
+        else:
+            self.edit.setText("View follow-up" if event.watch_id else "Edit rule")
         self.time.setText(stamp(event))
         self._content(settings_colors())
 
@@ -131,16 +129,29 @@ class EventCard(QFrame):
         if not event:
             return
         icon, label = KINDS.get(event.channel, ("clock", "Reminder"))
+        if isinstance(event, Notification) and event.briefing:
+            icon, label = "sun", "Daily briefing"
         self.icon.setPixmap(svg_icon(icon, c["accent"], 18).pixmap(18, 18))
         self.category.setText(label)
         parts = [
             f'<p style="margin: 0; font-size: 16px; font-weight: 600">{escape(event.title)}</p>'
         ]
-        if isinstance(event, Notification) and event.links:
+        if isinstance(event, Notification) and event.briefing:
+            day, _, summary = event.briefing.partition("\n")
+            body = escape(summary).replace("\n", "<br>")
+            parts.append(f'<p style="margin: 4px 0 0; color: {c["muted"]}">{escape(day)}</p>')
+            if body:
+                parts.append(f'<p style="margin: 10px 0 0; line-height: 135%">{body}</p>')
+            if event.links:
+                parts.append(
+                    f'<p style="margin: 16px 0 0; color: {c["accent"]}; font-weight: 600">News</p>'
+                )
+        if isinstance(event, Notification) and (event.links or event.briefing):
             for label, url in event.links:
                 host = escape(urlsplit(url).hostname or url)
+                caption = escape(label).replace("\n", "<br>")
                 parts.append(
-                    f'<p style="margin: 12px 0 0">{escape(label)}<br>'
+                    f'<p style="margin: 12px 0 0">{caption}<br>'
                     f'<a style="color: {c["accent"]}" href="{escape(url)}" '
                     f'title="{escape(url)}">Open on {host} ↗</a></p>'
                 )

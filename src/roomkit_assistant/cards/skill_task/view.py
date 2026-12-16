@@ -10,7 +10,8 @@ from shiboken6 import isValid
 
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.panel import Panel
-from roomkit_assistant.skill_tasks.model import ACTIONS, TaskReview, criteria, daily
+from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
+from roomkit_assistant.skill_tasks.model import TaskReview, criteria, daily
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.dialogs import open_dialog
@@ -21,7 +22,28 @@ def explain(card: TaskReview) -> str:
     if card.action == "remove":
         return "Delete this task and its saved results from this device?"
     if card.action == "pause":
-        return "Stop searching until you resume."
+        return "Stop daily checks until you resume."
+    filters = criteria(card.rule)
+    if isinstance(filters, Briefing):
+        lines = ["Prepare a daily briefing while the app is open."]
+        if card.action in ("create", "run_now"):
+            lines.append("Share today's briefing in this conversation now.")
+        if filters.include_agenda:
+            lines.append("Read today's calendar. Event times and titles appear in the briefing.")
+        if filters.weather_location:
+            lines.append(f"Send {filters.weather_location} to the selected weather service.")
+        if filters.query:
+            lines.append(f"Public query · {filters.plan}")
+            lines.append(
+                "Your search service receives one query per site. Up to five public pages "
+                "go to the Tasks model "
+                f"({model_label()}). Charges may apply."
+            )
+        lines.append(
+            "Save the last 32 checks locally. Briefings appear in Activity and on "
+            "the home screen. The conversation model can read saved results."
+        )
+        return "\n".join(lines)
     timing = {
         "create": "Search now and share the first results in this conversation. Then check daily.",
         "run_now": "Report new results in this conversation. Keep the daily schedule.",
@@ -31,7 +53,7 @@ def explain(card: TaskReview) -> str:
     return (
         f"{timing} Keep the app open. View all results in Automations. "
         "Only new matches trigger daily notifications.\n\n"
-        f"Search query  ·  {criteria(card.rule).plan}\n"
+        f"Search query  ·  {filters.plan}\n"
         "Your search service receives one query per site. Up to five public pages and matching "
         f"criteria go to the Tasks model ({model_label()}). Charges may apply. "
         "The last 32 checks are saved locally. The conversation model can read saved results."
@@ -87,7 +109,7 @@ class TaskButton(Panel):
         if not self.checking.isHidden():
             return
         c.text(
-            self.outcome or f"Review  ·  {ACTIONS[self.data.action]}  ›",
+            self.outcome or f"Review  ·  {self.data.action_label}  ›",
             0.06,
             0.87,
             0.88,
@@ -113,11 +135,11 @@ class TaskButton(Panel):
         rule = criteria(card.rule).preview
         self.dialog = box = QMessageBox(self)
         box.setAttribute(Qt.WA_DeleteOnClose)
-        box.setWindowTitle("Review scheduled search")
+        box.setWindowTitle("Review scheduled skill")
         box.setTextFormat(Qt.PlainText)
         box.setText(f"{card.title}\n{daily(card.rule)}\n{rule.target}\n{rule.details}")
         box.setInformativeText(explain(card))
-        confirm = box.addButton(ACTIONS[card.action], QMessageBox.AcceptRole)
+        confirm = box.addButton(card.action_label, QMessageBox.AcceptRole)
         box.setStandardButtons(QMessageBox.Cancel)
         box.setDefaultButton(QMessageBox.Cancel)
 

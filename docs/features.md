@@ -1017,7 +1017,7 @@ changes future conversations. Use **Automations** to stop existing rules.
    Choose **Start search** to authorize the initial lookup and daily checks.
 5. Approval starts one search immediately. The assistant reports the outcome
    in the conversation that requested it, including links in text chat. If you
-   leave the conversation, find the results in **Automations → Scheduled searches
+   leave the conversation, find the results in **Automations → Scheduled skills
    → Details**. The first check sends no separate desktop notification.
 6. Keep Assistant open for daily checks. Only new matches trigger a notification.
    See **Activity → Events → View results** for links. Empty or failed daily checks
@@ -1046,15 +1046,58 @@ Provider charges may apply. Search coverage is limited. The app cannot check
 private listings, scripted pages or terms that are missing. Verify the details
 on the original page before relying on a result.
 
-The app stores approved criteria, URL hashes for deduplication and the last
-32 check reports with delivered links and source URLs in `skill-tasks.sqlite3`. It identifies
-a match by its final URL after removing tracking parameters. The same listing
-advertised at two different URLs can appear twice. Results can be shared
+The app stores approved criteria, result hashes for deduplication and the last
+32 check reports with delivered links and source URLs in `skill-tasks.sqlite3`.
+Job and rental searches identify a match by its final URL after removing tracking
+parameters. The same listing advertised at two different URLs can appear twice. Results can be shared
 with the conversation model after approval and when requested. Remove the search to delete
 its inventory, history and saved alerts.
 
 Try the [isolated scenarios](../tests/scenarios/README.md) with fictional job
 and rental listings and no real schedule.
+
+#### Try a news, deal or event watch
+
+Enable the skill in **Settings → Integrations → Skills** using the same local
+folder and web tools as for daily job searches. Start a new personal conversation.
+Review the query, one to three public sites, filters and local time before approving.
+
+| Skill | Example request | What qualifies |
+| --- | --- | --- |
+| [news-watch](../skills/news-watch/SKILL.md) | “Every morning at eight, find recent battery recycling news from research institutes.” | A dated report with a headline and a short excerpt. The default maximum age is two days. |
+| [deal-watch](../skills/deal-watch/SKILL.md) | “At nine each day, look for new Alpha X1 headphones in Italy for up to 130 EUR.” | An available offer with a quoted price in the requested currency. Check shipping and taxes with the seller. |
+| [event-watch](../skills/event-watch/SKILL.md) | “Every day at noon, find upcoming jazz concerts in Osaka next month.” | A dated event in the requested place and date range, with a venue and direct link. |
+
+The first results appear after local approval. Subsequent alerts only include
+new matches. News also groups identical headlines published on the same date.
+A new price at the same store URL can qualify again. To track a threshold on
+one specific page use [price-watch](../skills/price-watch/SKILL.md).
+A new date at the same event URL can qualify again. Time windows and freshness
+use the approved schedule's time zone. Ambiguous dates can be skipped.
+An event date range filters matches. Pause or remove the schedule when finished.
+
+#### Try a morning briefing
+
+Enable [morning-briefing](../skills/morning-briefing/SKILL.md), **Scheduled skills**
+and **Assistant cards**. Choose only the sections you need. For example, ask
+“Every morning at 7:15 my time, show my agenda, the weather in Lisbon and
+the latest public transit news from the city's transport authority.”
+
+- Calendar requires a connected calendar provider and **Daily agenda**.
+  Up to five event titles and times appear in the briefing. Calendar entries
+  stay out of public queries and the Tasks model.
+- Weather uses the selected weather provider and the requested city.
+- News uses the same web tools and Tasks model as the other daily searches.
+  A briefing without news works with both web tools off.
+
+Review the selected sections and choose **Start briefing**. The first briefing
+is available immediately in the requesting conversation and **Automations →
+Scheduled skills → Details**. Subsequent successful briefings appear in
+**Activity → Events** even on days without new headlines. A brief can include
+partial results if a source fails. Check **Sources** to see what was available.
+The app must be open to run a check. Briefings are saved locally and can appear
+on the full-screen home and be shared with the conversation model. Disabling
+an approved source pauses the task. Resume it explicitly after restoring access.
 
 ### Local model management
 

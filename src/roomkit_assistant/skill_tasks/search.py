@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import date
 from typing import ClassVar
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator
 
-from roomkit_assistant.cards.schema import Data, Detail
+from roomkit_assistant.cards.schema import Data, Detail, OptionalDetail
+from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
 
 def canonical(url: str) -> str:
@@ -53,8 +56,33 @@ class SearchResult(Data, ABC):
         return canonical(value)
 
     @property
+    def identities(self) -> tuple[str, ...]:
+        return (self.url,)
+
+    @property
     @abstractmethod
     def label(self) -> str: ...
+
+
+class Brief(Data):
+    """One daily snapshot alongside any new public links. No synthetic URLs."""
+
+    day: date
+    required: tuple[str, ...]
+    agenda: str = ""
+    forecast: OptionalDetail = ""
+    news: bool = False
+    gaps: bool = False
+
+    @property
+    def label(self) -> str:
+        lines = [self.day.isoformat(), self.forecast, self.agenda]
+        if self.gaps:
+            lines.append("Some sources could not be verified.")
+        return "\n".join(filter(None, lines))
+
+
+type Result = SearchResult | Brief
 
 
 @dataclass(frozen=True)
@@ -72,15 +100,16 @@ class Search(Data, ABC):
     skill: ClassVar[str]
     prompt: ClassVar[str]
     needs_sites: ClassVar[bool] = False
+    _day: date = PrivateAttr(default_factory=date.today)
     query: Detail = Field(
-        description="Short query in the posting language. No site operators or personal details."
+        description="Public query in the source language. No site operators or private data."
     )
     sites: list[str] = Field(
         default_factory=list,
         max_length=3,
         description=(
-            "Required for jobs. Choose hosts with direct listings, such as "
-            "job-boards.greenhouse.io or jobs.lever.co. Respect the user's choices."
+            "One to three public hostnames with direct pages relevant to this skill. "
+            "Respect the user's source preferences."
         ),
     )
 
@@ -88,6 +117,18 @@ class Search(Data, ABC):
     @classmethod
     def validate_sites(cls, sites: list[str]) -> list[str]:
         return list(dict.fromkeys(hostname(site) for site in sites))
+
+    @property
+    def today(self) -> date:
+        return self._day
+
+    def on_day(self, day: date) -> None:
+        """Use the approved time zone for each run, including after a restart."""
+        self._day = day
+
+    @property
+    def tools(self) -> tuple[str, ...]:
+        return WEB_TOOL_NAMES
 
     def for_review(self) -> Search:
         """Prepare new proposals only. Stored searches retain their approved query."""
@@ -108,6 +149,17 @@ class Search(Data, ABC):
 
     @abstractmethod
     def read(self, raw: str, url: str, page: str) -> SearchResult | None: ...
+
+
+def mentions(text: str, term: str) -> bool:
+    """Compare a reviewed location or term with the exact evidence on the page."""
+
+    def fold(value: str) -> str:
+        normalized = unicodedata.normalize("NFKD", value.casefold())
+        return " ".join("".join(c for c in normalized if not unicodedata.combining(c)).split())
+
+    needle = fold(term)
+    return bool(needle and re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", fold(text)))
 
 
 def supported(page: str, *quotes: str) -> bool:
