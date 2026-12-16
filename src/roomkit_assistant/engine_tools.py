@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from roomkit_assistant.cards.timer.service import TimerService
     from roomkit_assistant.follow_ups.service import FollowUps
     from roomkit_assistant.mcp_manager import MCPManager
+    from roomkit_assistant.skill_tasks.service import SkillTasks
     from roomkit_assistant.voice_tasks import VoiceTaskTool
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ class ToolMixin:
     _event_started: bool
     _services: SessionTools
     follow_ups: FollowUps | None = None
+    skill_tasks: SkillTasks | None = None
     load_checklist: Callable[[str], dict | None] | None = None
     save_checklist: Callable[[str, dict], None] | None = None
     _ai_channel: Any
@@ -478,10 +480,23 @@ class ToolMixin:
 
         def display(card: Any) -> None:
             if allowed("show_card"):
+                if name == "manage_automations":
+                    services.task_review = card
                 if name == "manage_watches":
                     services.watch_review = card
                 self._safe_emit(self.card_requested, card)
 
+        if name == "manage_automations":
+            from roomkit_assistant.skill_tasks.tools import call as review_task
+
+            if self.skill_tasks is None or self._event_started or not allowed(name):
+                return '{"error":"Scheduled skills require a personal conversation"}'
+            return await review_task(
+                self.skill_tasks,
+                arguments,
+                self._disabled_tools,
+                display if self._cards_allowed() else None,
+            )
         if name == "manage_watches":
             from roomkit_assistant.follow_ups.tools import call
 

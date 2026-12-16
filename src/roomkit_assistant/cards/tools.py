@@ -22,7 +22,7 @@ from roomkit_assistant.cards.music import model as music
 from roomkit_assistant.cards.recipe.model import Recipe
 from roomkit_assistant.cards.reminders.model import Reminders
 from roomkit_assistant.cards.route.model import Route
-from roomkit_assistant.cards.schema import CorrectableCardError, Snapshot
+from roomkit_assistant.cards.schema import CorrectableCardError, Snapshot, wire_field
 from roomkit_assistant.cards.search.model import Search
 from roomkit_assistant.cards.weather.model import Weather
 from roomkit_assistant.cards.world_clock.model import WorldClock
@@ -44,31 +44,12 @@ _MODELS: tuple[type[Snapshot], ...] = (
 MODELS = {model.kind: model for model in _MODELS}
 
 
-def _field(schema: dict, definitions: dict) -> dict:
-    """Inline nested row schemas. Optional fields are omitted on the wire."""
-    if "$ref" in schema:
-        return _field(definitions[schema["$ref"].split("/")[-1]], definitions)
-    if "anyOf" in schema:
-        value, empty = schema["anyOf"]
-        assert empty == {"type": "null"}
-        return _field(value, definitions)
-    local_only = {"title", "default", "minItems", "additionalProperties", "minLength", "maxLength"}
-    result = {k: v for k, v in schema.items() if k not in local_only}
-    if "items" in schema:
-        result["items"] = _field(schema["items"], definitions)
-    if "properties" in schema:
-        result["properties"] = {
-            name: _field(value, definitions) for name, value in schema["properties"].items()
-        }
-    return result
-
-
 def _data_fields() -> dict:
     fields = dict(music.FIELDS)
     for model in _MODELS:
         schema = model.model_json_schema()
         for name, value in schema["properties"].items():
-            fields[name] = _field(value, schema.get("$defs", {}))
+            fields[name] = wire_field(value, schema.get("$defs", {}))
     return fields
 
 

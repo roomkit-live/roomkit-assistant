@@ -62,6 +62,7 @@ SESSION_TOOLS = frozenset(
     {
         "end_conversation",
         "manage_watches",
+        "manage_automations",
         "manage_checklist",
         "manage_recipe",
         "show_card",

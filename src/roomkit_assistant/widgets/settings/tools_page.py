@@ -106,6 +106,14 @@ class ToolsPage(QWidget):
                     self.network_access.toggled.connect(toggle.setEnabled)
                 self.first_toggle = self.first_toggle or toggle
                 description = f"{entry.description} · {entry.name}"
+                if entry.name == "manage_automations":
+                    from roomkit_assistant.skill_tasks.service import available
+
+                    if not available():
+                        toggle.setEnabled(False)
+                        description = (
+                            "Install roomkit-tools with scheduled skill support and restart."
+                        )
                 section.add_row(entry.label, description, toggle)
                 if entry.name == "manage_watches":
                     self.stocks = StockSettings(section, settings, toggle)

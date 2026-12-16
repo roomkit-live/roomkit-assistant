@@ -981,6 +981,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
             if watch := watch_definition(settings, off):
                 builtin.append(watch)
+        if self.skill_tasks is not None and not self.in_call and not self._event_started:
+            from roomkit_assistant.skill_tasks.tools import definition as task_definition
+
+            if task := task_definition(settings, off):
+                builtin.append(task)
         self._setup_checklist(builtin, off)
         self._setup_recipe(builtin, off)
         self._setup_clocks(builtin, off)

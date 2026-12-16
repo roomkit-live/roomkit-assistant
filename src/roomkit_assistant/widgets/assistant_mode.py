@@ -51,7 +51,7 @@ class AssistantMode(QWidget):
         self.tasks.counts_changed.connect(home.set_task_counts)
         self.music = MusicCards(home.carousel)
         self.phone = PhoneCards(home.carousel, window._engine)
-        self.snapshots = Snapshots(home.carousel, window.follow_ups)
+        self.snapshots = Snapshots(home.carousel, window.follow_ups, window.skill_tasks)
         self.snapshots.checklist_toggled.connect(window._engine.toggle_checklist)
         self.snapshots.home_tapped.connect(window._engine.control_home)
         self.snapshots.follow_up_reviewed.connect(
@@ -261,10 +261,10 @@ class AssistantMode(QWidget):
             self.snapshots.show(card)
             if (
                 isinstance(card, Snapshot)
-                and card.kind == "follow_up"
+                and card.kind in ("follow_up", "skill_task")
                 and not self._window.isFullScreen()
             ):
-                self.snapshots.review_follow_up()
+                self.snapshots.review_follow_up(card.kind)
 
     def _card_settings(self) -> None:
         off = disabled_tools({"disabled_tools": load_setting("disabled_tools")})
@@ -277,6 +277,7 @@ class AssistantMode(QWidget):
         if "manage_recipe" in off:
             self.snapshots.discard("recipe")
         self.snapshots.discard("follow_up")
+        self.snapshots.discard("skill_task")
         self.snapshots.discard("home")
         self.snapshots.discard(Capture.id)
         if "show_card" in off or "media_control" in off:

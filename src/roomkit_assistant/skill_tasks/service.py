@@ -1,0 +1,186 @@
+"""Run locally approved skill tasks outside conversation lifetimes."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from typing import Any
+
+from PySide6.QtCore import QLockFile, QObject, Signal
+
+from roomkit_assistant.follow_ups.service import wait_until
+from roomkit_assistant.settings import load_settings
+from roomkit_assistant.skill_tasks.model import TaskReview, criteria, enabled
+from roomkit_assistant.skill_tasks.rentals import SKILL, Criteria, Match
+from roomkit_assistant.skill_tasks.store import Row, TaskStore
+from roomkit_assistant.skill_tasks.web import scan
+from roomkit_assistant.web_tools import WEB_TOOL_NAMES
+
+logger = logging.getLogger(__name__)
+type Reader = Callable[[Criteria, dict], Awaitable[tuple[list[Match], int]]]
+
+
+def available() -> bool:
+    try:
+        from roomkit_tools import AutomationTool, ScheduleEventSource
+    except ImportError:
+        return False
+    return AutomationTool is not None and ScheduleEventSource is not None
+
+
+def local_change(row: Row, action: str) -> Row:
+    """Use the same revision check for a local button as a reviewed proposal."""
+    return {
+        "action": action,
+        "approval_required": True,
+        "proposal": None,
+        "automations": [{k: v for k, v in row.items() if k != "history"}],
+    }
+
+
+class SkillTasks(QObject):
+    changed = Signal()
+    digest = Signal(str, str, object)
+
+    def __init__(self, store: TaskStore, reader: Reader = scan) -> None:
+        super().__init__()
+        self.store = store
+        self.reader = reader
+        self._workers: dict[str, asyncio.Task[None]] = {}
+        self._slot = asyncio.Semaphore(1)
+        self._running = False
+
+    def tool(self) -> Any:
+        from roomkit_tools import AutomationTool
+
+        return AutomationTool(skills={SKILL: list(WEB_TOOL_NAMES)}, store=self.store)
+
+    def start(self) -> None:
+        if self._running or not available():
+            return
+        self._running = True
+        self.settings_changed()
+
+    def settings_changed(self) -> None:
+        if not self._running:
+            return
+        try:
+            permitted = enabled(load_settings())
+            for row in self.store.entries():
+                key = row["automation_id"]
+                if not permitted:
+                    if worker := self._workers.pop(key, None):
+                        worker.cancel()
+                    if row["state"] == "active":
+                        self.commit(TaskReview(key=key, change=local_change(row, "pause")))
+                        continue
+                if key not in self._workers:
+                    self._arm(row)
+        except Exception:
+            logger.exception("Could not restore scheduled skills")
+
+    def _arm(self, row: Row) -> None:
+        if self._running and row["state"] in ("active", "running"):
+            key = row["automation_id"]
+            self._workers[key] = asyncio.ensure_future(self._work(row))
+
+    def commit(self, review: TaskReview) -> None:
+        from roomkit_tools import ToolError
+
+        if not self._running:
+            raise RuntimeError("Scheduling unavailable")
+        if review.action not in ("pause", "remove"):
+            if not enabled(load_settings()):
+                raise ValueError("Enable rental-watch and both web tools")
+            criteria(review.rule)
+        if review.action == "create" and any(
+            item["proposal"] == review.rule for item in self.store.entries()
+        ):
+            raise ValueError("This search already exists")
+        key = review.key
+        try:
+            row = self.tool().commit(review.change, key)
+        except ToolError as exc:
+            raise ValueError("Task changed during review") from exc
+        if old := self._workers.pop(key, None):
+            old.cancel()
+        if row:
+            self._arm(row)
+        self.changed.emit()
+
+    async def _work(self, row: Row) -> None:
+        key = row["automation_id"]
+        tool = self.tool()
+        try:
+            while self._running:
+                initial = not row.get("history") and row["state"] == "active"
+                if not initial and not row["run_requested"] and row["state"] == "active":
+                    await wait_until(datetime.fromisoformat(row["next_run"]))
+                async with self._slot:
+                    lock = QLockFile(str(self.store.path) + "." + key + ".lock")
+                    lock.setStaleLockTime(0)
+                    if not lock.tryLock(0):
+                        return
+                    try:
+                        recovered = row["state"] == "running"
+                        if recovered:
+                            row = tool.finish(row, False, "Interrupted before completion")
+                            if not row:
+                                return
+                        if not enabled(load_settings()):
+                            tool.commit(local_change(row, "pause"), key)
+                            return
+                        if recovered:
+                            continue
+                        if initial and not row["run_requested"]:
+                            row = tool.commit(local_change(row, "run_now"), key)
+                        running = tool.claim(row)
+                        if running is None:
+                            return
+                        self.changed.emit()
+                        updated = await self._check(tool, running)
+                        if not updated:
+                            return
+                        row = updated
+                    finally:
+                        lock.unlock()
+                        self.changed.emit()
+        except Exception as exc:
+            logger.warning("Scheduled task stopped (%s)", type(exc).__name__)
+        finally:
+            if self._workers.get(key) is asyncio.current_task():
+                self._workers.pop(key)
+
+    async def _check(self, tool: Any, running: Row) -> Row | None:
+        key = running["automation_id"]
+        rule = running["proposal"]
+        try:
+            async with asyncio.timeout(180):
+                matches, failures = await self.reader(criteria(rule), load_settings())
+            if not self._running or not enabled(load_settings()):
+                raise asyncio.CancelledError
+            row, fresh = self.store.finish(tool, running, matches, failures)
+        except asyncio.CancelledError:
+            stopped = tool.finish(running, False, "Check interrupted")
+            if stopped and not enabled(load_settings()):
+                tool.commit(local_change(stopped, "pause"), key)
+            raise
+        except Exception as exc:
+            logger.debug("Rental check failed (%s)", type(exc).__name__)
+            failed: Row | None = tool.finish(
+                running, False, "Check failed. Verify web access and Tasks model."
+            )
+            return failed
+        if fresh:
+            self.digest.emit(key, rule["title"], fresh)
+        return row
+
+    async def stop(self) -> None:
+        self._running = False
+        tasks = list(self._workers.values())
+        self._workers.clear()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)

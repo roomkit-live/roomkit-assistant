@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from roomkit_assistant.cards.follow_up.model import FollowUpCard
 from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.skill_tasks.model import TaskReview
 
 if TYPE_CHECKING:
     from roomkit_assistant.engine import Engine
@@ -21,6 +22,14 @@ _SAVED = {
     "resume": "Follow-up resumed.",
     "remove": "Follow-up removed.",
 }
+_TASK_SAVED = {
+    "create": "Scheduled search approved.",
+    "update": "Scheduled search updated.",
+    "run_now": "Extra search requested.",
+    "pause": "Search paused.",
+    "resume": "Search resumed.",
+    "remove": "Search removed.",
+}
 _UNSAVED = {
     "cancelled": "Change cancelled.",
     "failed": "Could not confirm the change. Check Automations.",
@@ -28,11 +37,18 @@ _UNSAVED = {
 }
 
 
-def reviewed(engine: Engine, card: FollowUpCard, outcome: str) -> None:
+def reviewed(engine: Engine, card: FollowUpCard | TaskReview, outcome: str) -> None:
     services = engine._services
-    if services.watch_review is not card or card.action not in _SAVED:
-        return
-    services.watch_review = None
+    if isinstance(card, TaskReview):
+        if services.task_review is not card:
+            return
+        services.task_review = None
+        tool, key, saved = "manage_automations", f"automation_id {card.key}", _TASK_SAVED
+    else:
+        if services.watch_review is not card or card.action not in _SAVED:
+            return
+        services.watch_review = None
+        tool, key, saved = "manage_watches", f"watch_id {card.key[:12]}", _SAVED
     room = engine.room_id
     session = engine._session
 
@@ -43,7 +59,7 @@ def reviewed(engine: Engine, card: FollowUpCard, outcome: str) -> None:
             and engine._session is session
             and not engine.in_call
             and not engine._event_started
-            and "manage_watches" not in engine.disabled_tools
+            and tool not in engine.disabled_tools
             and "show_card" not in engine.disabled_tools
             and (
                 engine.state == EngineState.ACTIVE
@@ -53,7 +69,7 @@ def reviewed(engine: Engine, card: FollowUpCard, outcome: str) -> None:
 
     if not current():
         return
-    message = _SAVED[card.action] if outcome == "approved" else _UNSAVED[outcome]
+    message = saved[card.action] if outcome == "approved" else _UNSAVED[outcome]
     engine.session_notice.emit(message)
     if not engine._kit or (not engine.is_text and not session):
         return
@@ -61,7 +77,7 @@ def reviewed(engine: Engine, card: FollowUpCard, outcome: str) -> None:
     # Only host-defined facts enter an instruction. Never include the label,
     # URL, measurement, unit or any content returned by the website.
     instruction = (
-        f"Local review of manage_watches ({card.action}, watch_id {card.key[:12]}): "
+        f"Local review of {tool} ({card.action}, {key}): "
         f"{outcome}. {message} Briefly acknowledge this decision in the user's language. "
         "Do not repeat the request or infer a reading from approval."
     )

@@ -21,6 +21,7 @@ from roomkit_assistant.file_tools import FILE_TOOL_NAMES, FileTools
 from roomkit_assistant.home_tools import NAMES as HOME_TOOLS
 from roomkit_assistant.home_tools import HomeService
 from roomkit_assistant.recipe_tools import RecipeTools
+from roomkit_assistant.skill_tasks.model import TaskReview
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ _LOOKUPS: dict[str, LookupFactory] = {
 @dataclass
 class SessionTools:
     watch_review: FollowUpCard | None = None
+    task_review: TaskReview | None = None
     files: FileTools | None = None
     web: WebTools | None = None
     network: dict[str, Any] = field(default_factory=dict)

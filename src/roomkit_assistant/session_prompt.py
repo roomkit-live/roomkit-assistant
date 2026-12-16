@@ -90,9 +90,14 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
     if personal:
         if "show_card" in names:
             prompt += f"\n\n{ANSWER_GUIDANCE}"
+        if "manage_automations" in names:
+            prompt += (
+                "\n\nFor recurring rental searches and saved results use rental-watch and "
+                "manage_automations. Only the local review can approve changes."
+            )
         if "manage_watches" in names:
             prompt += (
-                "\n\nFor ongoing monitoring and previously saved alerts use manage_watches. "
+                "\n\nFor numeric monitoring and previously saved alerts use manage_watches. "
                 "Read list or status for fresh state across conversations. A request needs "
                 "local approval. A reference value is not a verified reading. "
                 "For share price alerts use the stock source only. If unavailable, "

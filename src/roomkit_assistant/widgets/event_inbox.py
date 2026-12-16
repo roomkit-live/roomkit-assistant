@@ -24,7 +24,13 @@ from roomkit_assistant.widgets.settings.style import settings_colors
 
 _LIMIT = 100
 _RETENTION = f"The last {_LIMIT} events stay here until you quit."
-_ICONS = {DEVICE: "plug", DOWNLOAD: "arrow-down-tray", FOLDER: "layers", "follow_up": "bell"}
+_ICONS = {
+    DEVICE: "plug",
+    DOWNLOAD: "arrow-down-tray",
+    FOLDER: "layers",
+    "follow_up": "bell",
+    "skill_task": "bell",
+}
 
 
 class _EventRow(QStyledItemDelegate):
@@ -148,7 +154,13 @@ class EventInbox(QWidget):
     def _selection(self) -> None:
         if item := self.items.currentItem():
             event = item.data(Qt.UserRole)
-            self.edit.setText("View follow-up" if event.watch_id else "Edit rule")
+            self.edit.setText(
+                "View listings"
+                if event.channel == "skill_task"
+                else "View follow-up"
+                if event.watch_id
+                else "Edit rule"
+            )
             self.detail.setPlainText(
                 f"{event.received:%a, %b %d · %H:%M}  ·  {event.title}\n{event.display_detail}"
                 + (f"\n{event.note}" if event.note else "")

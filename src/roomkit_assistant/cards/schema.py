@@ -64,3 +64,24 @@ class Row(Data):
 class Rows(Snapshot):
     title: Label
     items: list[Row] = Field(max_length=18)
+
+
+def wire_field(schema: dict, definitions: dict) -> dict:
+    """Inline nested row schemas. Optional fields are omitted on the wire."""
+    if "$ref" in schema:
+        return wire_field(definitions[schema["$ref"].split("/")[-1]], definitions) | {
+            k: v for k, v in schema.items() if k == "description"
+        }
+    if "anyOf" in schema:
+        value, empty = schema["anyOf"]
+        assert empty == {"type": "null"}
+        return wire_field(value, definitions)
+    local_only = {"title", "default", "minItems", "additionalProperties", "minLength", "maxLength"}
+    result = {k: v for k, v in schema.items() if k not in local_only}
+    if "items" in schema:
+        result["items"] = wire_field(schema["items"], definitions)
+    if "properties" in schema:
+        result["properties"] = {
+            name: wire_field(value, definitions) for name, value in schema["properties"].items()
+        }
+    return result

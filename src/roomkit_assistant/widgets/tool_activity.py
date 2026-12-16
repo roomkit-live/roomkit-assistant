@@ -49,6 +49,7 @@ _TITLES = {
     "media_control": "Media keys",
     "manage_checklist": "List",
     "manage_watches": "Follow-ups",
+    "manage_automations": "Scheduled skills",
     "manage_recipe": "Recipe",
     "get_agenda": "Agenda",
     "get_home_status": "Smart home",

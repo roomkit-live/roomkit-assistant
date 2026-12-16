@@ -946,6 +946,48 @@ changes future conversations. Use **Automations** to stop existing rules.
    was it checked and at what price?” The saved result remains available
    after restart. It describes the earlier check, even if the price has changed.
 
+#### Try a daily rental digest
+
+1. Use a build of `roomkit-tools` with `AutomationTool`. With the two repositories
+   side by side, run `uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant`.
+2. In **Settings → Integrations → Skills**, add the local [skills folder](../skills/)
+   as described above if necessary. Enable [rental-watch](../skills/rental-watch/SKILL.md).
+   Under **Tools**, enable **Scheduled skills**, **Assistant cards**, **Search the web**
+   and **Read web pages**. Choose a working model under **Conversation → Tasks**.
+3. In a personal conversation ask for a daily digest of new rental listings.
+   Specify the city and region, currency, monthly limit, utilities, minimum
+   room count, pet and furnishing requirements and local time. Review the
+   public query and filters in the dialog or the full-screen card. Choose
+   **Start search** to authorize the initial lookup and daily checks.
+4. The first successful search silently establishes the inventory. Leave
+   Assistant open for subsequent checks. **Automations → Scheduled searches**
+   shows the last outcome and next check. Select **Details** to see the
+   public links, monthly totals, history and removal control. **Check now**
+   runs one extra check. Pause and resume here or ask the assistant. A
+   changed filter set starts a new silent inventory.
+5. Each check with new matches creates one local notification. Open
+   **Activity → Events → View listings** for links and prices, or ask the
+   assistant about the last search. Empty and failed checks stay silent.
+   Disabling the skill, scheduled skills or either web tool pauses the task.
+   Re-enable them and resume explicitly to continue.
+
+The search service receives the reviewed query. The Tasks model receives the
+matching criteria and text from up to five public HTTPS pages per check.
+Provider charges may apply. Search coverage is limited. The app cannot check
+private listings, scripted pages or terms that are missing. The model can
+misread details, so verify the offer before making decisions. The app checks
+quoted amounts and the budget locally and never contacts landlords.
+
+The app stores approved criteria, URL hashes for deduplication and the last
+32 check reports with delivered links in `skill-tasks.sqlite3`. It identifies
+a match by its final URL after removing tracking parameters. The same unit
+advertised at two different URLs can appear twice. Results can be shared
+with the conversation model when requested. Remove the search to delete
+its inventory and history. Activity entries last until dismissed or quit.
+
+See the [isolated test scenario](../tests/scenarios/README.md) to try five
+mornings with fictional pages and no real schedule.
+
 ### Local model management
 
 Settings → Models & components → Local models manages local models: STT (Whisper, Parakeet, Zipformer,

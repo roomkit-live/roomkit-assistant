@@ -62,15 +62,20 @@ def verified_value(reading_unit: str, page: str, answer: str) -> float | None:
     reading = Reading.model_validate_json(raw)
     if reading.unit.casefold() != reading_unit.casefold():
         return None
+    return quoted_number(page, reading.quote, reading.value)
+
+
+def quoted_number(page: str, quote: str, value: float) -> float | None:
+    """Check the complete numeric token against a verbatim excerpt from the page."""
     page = " ".join(page.split())
-    quote = " ".join(reading.quote.split())
+    quote = " ".join(quote.split())
     start = page.find(quote)
     if start < 0:
         return None
     end = start + len(quote)
     for match in _NUMBER.finditer(page):
-        if start <= match.start() and match.end() <= end and _number(match[0]) == reading.value:
-            return reading.value
+        if start <= match.start() and match.end() <= end and _number(match[0]) == value:
+            return value
     return None
 
 

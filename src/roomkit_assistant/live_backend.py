@@ -279,6 +279,10 @@ def describe_tools(tools: ToolSet) -> list[str]:
             "including short follow-ups about the same timer. Pass the action and any duration "
             f"or label. {TIMER_RESULT_GUIDANCE}"
         )
+    if "manage_automations" in names:
+        lines.append(
+            "Delegate recurring rental searches and results to the backend for local review."
+        )
     if "manage_watches" in names:
         lines.append(
             "Delegate monitoring requests and questions about saved alerts, recent checks "

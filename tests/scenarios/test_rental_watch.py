@@ -1,0 +1,199 @@
+"""Replay real Assistant approvals, scheduling, filtering and inbox with fictional web data."""
+
+import asyncio
+import json
+import os
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+from PySide6.QtWidgets import QMessageBox
+
+from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.settings import load_settings, save_settings
+from roomkit_assistant.skill_manager import build_registry
+from roomkit_assistant.skill_tasks import tools
+from roomkit_assistant.skill_tasks.model import TaskReview, criteria
+from roomkit_assistant.skill_tasks.rentals import Listing
+from roomkit_assistant.skill_tasks.service import local_change
+from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.main_window import MainWindow
+
+SKILL = "rental-watch"
+CREATE = {
+    "action": "create",
+    "skill": SKILL,
+    "title": "Lévis rentals",
+    "schedule": {"cron": "0 8 * * *", "timezone": "America/Toronto"},
+    "criteria": {
+        "city": "Lévis",
+        "region": "Québec",
+        "minimum_size": 5.5,
+        "monthly_limit": 2800,
+        "currency": "CAD",
+        "pets_required": True,
+        "unfurnished_required": True,
+        "included_costs": ["heating", "electricity", "hot water"],
+        "query": "Lévis apartment rentals 5½ pets allowed",
+    },
+}
+
+
+def listing(key, rent, extras=0, **changes):
+    ad = dict(
+        city="Lévis",
+        region="Québec",
+        currency="CAD",
+        size=5.5,
+        pets_allowed=True,
+        unfurnished=True,
+        rent={"amount": rent, "quote": f"Rent {rent}"},
+        extras=[{"amount": extras, "quote": f"Fees {extras}"}] if extras else [],
+        coverage_quote="Other utilities included",
+        size_quote="5½",
+        pets_quote="Pets allowed",
+        furnishing_quote="Unfurnished",
+    )
+    page = (
+        f"Lévis, Québec. Rent {rent} CAD. Fees {extras}. Other utilities included. "
+        "5½ 6½ Pets allowed. Unfurnished."
+    )
+    return Listing(**(ad | changes)), f"https://rentals.example/{key}", page
+
+
+async def wait_for_checks(service, count):
+    async with asyncio.timeout(3):
+        while True:
+            rows = service.store.entries()
+            if rows and len(rows[0].get("history", [])) == count:
+                return rows[0]
+            await asyncio.sleep(0.01)
+
+
+async def test_rental_watch(qtbot, tmp_path):
+    pytest.importorskip("roomkit_tools.automations", reason="Requires scheduled skill support")
+    sources = [{"type": "local", "path": str(Path(__file__).parents[2] / "skills")}]
+    registry = build_registry(sources, [SKILL])
+    assert "manage_automations" in (await registry.load_skill(SKILL)).instructions
+    save_settings({"enabled_skills": json.dumps([SKILL]), "skill_sources": json.dumps(sources)})
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    window._header.assistant.click()
+    engine = window._engine
+    engine._room_id = "trial"
+    engine._set_state(EngineState.ACTIVE)
+    service = window.skill_tasks
+    service.store.path = tmp_path / "rental.db"
+    inbox = window._agent_activity.inbox
+    notifications = []
+    window.event_sources.notification.connect(lambda *args: notifications.append(args))
+    baseline = listing("100", 2400)
+    first = listing("101", 2550, 100)
+    limit = listing("102", 2700, 100, size=6.5, size_quote="6½")
+    later = listing("103", 2500)
+    excluded = [
+        listing("201", 2700, 101),
+        listing("202", 2400, coverage_quote="Unknown"),
+        listing("203", 2400, city="Québec"),
+        listing("204", 2400, size=4.5),
+        listing("205", 2400, pets_allowed=False),
+        listing("206", 2400, unfurnished=False),
+        listing("207", 2400, pets_quote=""),
+        listing("208", 2400, furnishing_quote=""),
+    ]
+    pages = iter(
+        [
+            [baseline],
+            [baseline, first, limit, first, *excluded],
+            [listing("101?utm_medium=test", 2450), limit, *excluded],
+            [],
+            None,
+            [first, later, later],
+        ]
+    )
+
+    async def read(rule, _settings):
+        batch = next(pages)
+        if batch is None:
+            raise OSError("Source unavailable")
+        return [m for ad, url, page in batch if (m := ad.match(rule, url, page))], 0
+
+    service.reader = AsyncMock(side_effect=read)
+    service.start()
+    pending = []
+    engine.card_requested.connect(pending.append)
+
+    class Adapter:
+        definition = tools.definition(load_settings(), frozenset())
+
+        async def handler(self, name, arguments):
+            return await engine._handle_tool_call(name, arguments)
+
+    adapter = Adapter()
+    assert adapter.definition
+    try:
+        if port := os.getenv("ROOMKIT_RENTAL_PORT"):
+            from .rental_model import propose
+
+            await propose(port, registry, adapter, pending)
+        else:
+            result = json.loads(await adapter.handler("manage_automations", CREATE))
+            assert result["approval_required"]
+        (proposal,) = pending
+        assert proposal.rule["schedule"] == CREATE["schedule"]
+        rule = criteria(proposal.rule)
+        assert rule.city == "Lévis" and rule.minimum_size == 5.5 and rule.currency == "CAD"
+        assert rule.monthly_limit == 2800 and rule.pets_required and rule.unfurnished_required
+        assert len(rule.included_costs) >= 3
+        assert not service.store.entries()
+        service.reader.assert_not_called()
+        card = window.assistant_mode.home.carousel.cards["card:skill_task"]
+        qtbot.waitUntil(lambda: card.current)
+        card.activated.emit()
+        assert "2800" in card.dialog.text()
+        assert card.dialog.defaultButton() is card.dialog.button(QMessageBox.Cancel)
+        next(b for b in card.dialog.buttons() if b.text() == "Start search").click()
+        saved = await wait_for_checks(service, 1)
+        assert not notifications
+        key = saved["automation_id"]
+        engine._set_state(EngineState.IDLE)
+        for day in range(1, 6):
+            if day == 2:
+                await service.stop()
+                service.start()
+            service.commit(TaskReview(key=key, change=local_change(saved, "run_now")))
+            saved = await wait_for_checks(service, day + 1)
+            print(f"Morning {day} | {saved['history'][-1]['summary']}")
+            assert len(notifications) == (1 if day < 5 else 2)
+        assert [check["success"] for check in saved["history"]] == [True] * 4 + [False, True]
+        assert inbox.items.count() == 2
+        assert (
+            "2650 CAD" in inbox.items.item(1).text() and "2800 CAD" in inbox.items.item(1).text()
+        )
+        assert "https://rentals.example/103" in inbox.items.item(0).text()
+        window.assistant_mode.escape()
+        window._automations.open_rules("skill_task", watch_id=key)
+        qtbot.waitUntil(window._automations.isVisible)
+        row = window._automations._skill_rows[key]
+        assert len(row.findChildren(KeyboardButton, "listingLink")) == 3
+        engine._set_state(EngineState.ACTIVE)
+        history = json.loads(
+            await adapter.handler(
+                "manage_automations", {"action": "history", "automation_id": key}
+            )
+        )
+        checks = history["automations"][0]["history"]
+        assert [len(check["listings"]) for check in checks] == [0, 2, 0, 0, 0, 1]
+        assert checks[-1]["listings"][0]["url"].endswith("/103")
+        row.toggle.click()
+        assert service.store.entries()[0]["state"] == "paused"
+        remove = window._automations._skill_rows[key].remove
+        remove.click()
+        remove.click()
+        assert not service.store.entries() and not service.store.messages(key)
+    finally:
+        await service.stop()
+        engine._set_state(EngineState.IDLE)
+        window.assistant_mode.snapshots.clear()

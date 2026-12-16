@@ -1,0 +1,83 @@
+"""Controls and local delivery history for one approved search."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+
+from roomkit_assistant.skill_tasks.model import criteria, daily, local_time
+from roomkit_assistant.skill_tasks.rentals import Match
+from roomkit_assistant.skill_tasks.store import Row
+from roomkit_assistant.widgets.buttons import KeyboardButton
+
+
+def _label(text: str, style: str = "hint") -> QLabel:
+    label = QLabel(text)
+    label.setObjectName(style)
+    label.setTextFormat(Qt.PlainText)
+    label.setWordWrap(True)
+    return label
+
+
+class SkillTaskRow(QFrame):
+    change_requested = Signal(object, str, object)
+
+    def __init__(self, row: Row, messages: dict[str, list[Match]]) -> None:
+        super().__init__()
+        self.setObjectName("ruleCard")
+        self.row = row
+        rule = row["proposal"]
+        filters = criteria(rule)
+        state = row["state"]
+        layout = QVBoxLayout(self)
+        layout.setSpacing(6)
+        layout.addWidget(_label(f"{state.capitalize()}  ·  {rule['title']}", "ruleTitle"))
+        layout.addWidget(_label(filters.target, "ruleAction"))
+        layout.addWidget(_label(daily(rule)))
+        if state == "active" and row["next_run"]:
+            stamp = "Queued" if row["run_requested"] else local_time(row["next_run"])
+            layout.addWidget(_label(f"Next check  ·  {stamp}"))
+        history = row.get("history", [])
+        if history:
+            layout.addWidget(_label(history[-1]["summary"]))
+        actions = QHBoxLayout()
+        self.check = self.action("Check now", "run_now")
+        self.check.setEnabled(state == "active" and not row["run_requested"])
+        self.toggle = (
+            self.action("Resume", "resume") if state == "paused" else self.action("Pause", "pause")
+        )
+        self.toggle.setEnabled(state in ("paused", "active"))
+        self.more = KeyboardButton("Details")
+        self.more.setCheckable(True)
+        for button in (self.check, self.toggle, self.more):
+            actions.addWidget(button)
+        layout.addLayout(actions)
+        panel = QWidget()
+        panel.hide()
+        self.more.toggled.connect(panel.setVisible)
+        details = QVBoxLayout(panel)
+        details.setContentsMargins(0, 4, 0, 0)
+        details.addWidget(_label(filters.details))
+        details.addWidget(_label(filters.query))
+        for attempt in reversed(history):
+            stamp = local_time(attempt["finished"])
+            details.addWidget(_label(f"{stamp}  ·  {attempt['summary']}"))
+            for match in messages.get(attempt["started"], []):
+                link = KeyboardButton(f"{match.label}  ↗")
+                link.setToolTip(match.url)
+                link.setObjectName("listingLink")
+                link.clicked.connect(
+                    lambda _checked=False, url=match.url: QDesktopServices.openUrl(QUrl(url))
+                )
+                details.addWidget(link)
+        self.remove = self.action("Remove", "remove")
+        self.remove.setEnabled(state != "running")
+        details.addWidget(self.remove)
+        layout.addWidget(panel)
+
+    def action(self, label: str, action: str) -> KeyboardButton:
+        button = KeyboardButton(label)
+        button.setCursor(Qt.PointingHandCursor)
+        button.clicked.connect(lambda: self.change_requested.emit(self.row, action, button))
+        return button

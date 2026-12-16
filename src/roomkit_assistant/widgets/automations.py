@@ -27,12 +27,15 @@ from roomkit_assistant.event_sources import DESTINATION_MODES
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import FollowUps
 from roomkit_assistant.settings import load_setting
+from roomkit_assistant.skill_tasks.model import TaskReview
+from roomkit_assistant.skill_tasks.service import SkillTasks, local_change
 from roomkit_assistant.theme_live import bind_theme
 from roomkit_assistant.widgets import follow_up_row
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel
 from roomkit_assistant.widgets.settings.event_delivery import Delivery, DeliverySource
 from roomkit_assistant.widgets.settings.schedules import ReminderTiming
+from roomkit_assistant.widgets.skill_task_row import SkillTaskRow
 from roomkit_assistant.widgets.sliding_panel import SlidingPanel
 
 
@@ -230,10 +233,15 @@ class Automations(SlidingPanel):
         parent: QWidget,
         rooms: Callable[[], dict[str, str]],
         follow_ups: FollowUps | None = None,
+        skill_tasks: SkillTasks | None = None,
     ) -> None:
         super().__init__("Automations", parent, from_right=True)
         self._rooms = rooms
         self._follow_ups = follow_ups
+        self._skill_tasks = skill_tasks
+        self._skill_rows: dict[str, SkillTaskRow] = {}
+        if skill_tasks is not None:
+            skill_tasks.changed.connect(self._refresh_skill_tasks)
         self._watch_rows: dict[str, follow_up_row.FollowUpRow] = {}
         if follow_ups is not None:
             follow_ups.changed.connect(self._refresh_follow_ups)
@@ -276,7 +284,14 @@ class Automations(SlidingPanel):
     ) -> None:
         self._overview()
         self.present(origin)
-        if channel == "follow_up":
+        if channel == "skill_task":
+            if saved := self._skill_rows.get(watch_id):
+                saved.more.setChecked(True)
+                saved.more.setFocus()
+                self._scroll.verticalScrollBar().setValue(saved.y() - 8)
+            else:
+                self.warning.setText("This scheduled search is no longer available.")
+        elif channel == "follow_up":
             if row := self._watch_rows.get(watch_id):
                 row.more.setChecked(True)
                 row.more.setFocus()
@@ -333,6 +348,23 @@ class Automations(SlidingPanel):
         entries = rules()
         taken = {rule.trigger for rule in entries if rule.trigger != TIMER}
         self._triggers = [t for t in TRIGGERS if _available(t) and t not in taken]
+        self._skill_rows.clear()
+        if self._skill_tasks:
+            try:
+                tasks = self._skill_tasks.store.entries()
+                if tasks:
+                    layout.addWidget(_label(f"Scheduled searches ({len(tasks)})", "ruleTitle"))
+                    layout.addWidget(
+                        _label("Keep the app open. Only new matches send a notification.")
+                    )
+                for task in tasks:
+                    key = task["automation_id"]
+                    search = SkillTaskRow(task, self._skill_tasks.store.messages(key))
+                    search.change_requested.connect(self._change_skill_task)
+                    self._skill_rows[key] = search
+                    layout.addWidget(search)
+            except (OSError, sqlite3.Error, ValueError, KeyError):
+                layout.addWidget(_label("Scheduled searches unavailable."))
         self._watch_rows.clear()
         try:
             watches = self._follow_ups.store.entries() if self._follow_ups else []
@@ -355,11 +387,11 @@ class Automations(SlidingPanel):
             if entries:
                 layout.addSpacing(3)
                 layout.addWidget(_label("Event rules", "ruleTitle"))
-        else:
+        elif not self._skill_rows:
             layout.addWidget(
                 _label("Choose what happens when an event arrives while the app is open.")
             )
-        if not entries and not watches:
+        if not entries and not watches and not self._skill_rows:
             sample = QFrame()
             sample.setObjectName("ruleCard")
             example = QVBoxLayout(sample)
@@ -379,6 +411,28 @@ class Automations(SlidingPanel):
             )
         layout.addStretch()
         self._page(page, False)
+
+    def _refresh_skill_tasks(self) -> None:
+        if not self.isVisible() or self.form is not None:
+            return
+        opened = {k for k, v in self._skill_rows.items() if v.more.isChecked()}
+        offset = self._scroll.verticalScrollBar().value()
+        self._overview()
+        for key in opened.intersection(self._skill_rows):
+            self._skill_rows[key].more.setChecked(True)
+        self._scroll.verticalScrollBar().setValue(offset)
+
+    def _change_skill_task(self, row: dict, action: str, button: KeyboardButton) -> None:
+        if not self._skill_tasks or (action == "remove" and not _confirmed(button)):
+            return
+        try:
+            self._skill_tasks.commit(
+                TaskReview(key=row["automation_id"], change=local_change(row, action))
+            )
+        except (OSError, ValueError, RuntimeError, sqlite3.Error, ImportError):
+            self.warning.setText(
+                "Check the scheduled skill and web tools, then reopen Automations."
+            )
 
     def _refresh_follow_ups(self, key: str) -> None:
         if not self.isVisible() or self.form is not None or self._follow_ups is None:
