@@ -18,8 +18,9 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from roomkit_assistant import phone_tools, whatsapp_access, whatsapp_chat
+from roomkit_assistant import whatsapp_access, whatsapp_chat
 from roomkit_assistant.whatsapp_access import Access, OwnerCheck, account_key
+from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingRow,
@@ -29,8 +30,9 @@ from roomkit_assistant.widgets.settings.controls import (
 
 
 class _VerifyOwner(QDialog):
-    def __init__(self, parent: QWidget, account: str, target: str) -> None:
+    def __init__(self, parent: QWidget, account: str, target: str, slot: Slot) -> None:
         super().__init__(parent)
+        self.slot = slot
         self.setWindowTitle("Verify your personal WhatsApp")
         self._account = account
         self._target = target
@@ -86,7 +88,7 @@ class _VerifyOwner(QDialog):
         self.retry.hide()
         self.confirm.setEnabled(False)
         self.confirm.hide()
-        self.status.set_status("Wait for the code. No second account link is needed.")
+        self.status.set_status("Wait for the code. Verification does not link a new device.")
         self.task = asyncio.ensure_future(self._listen())
         self.timer.start(250)
         self.adjustSize()
@@ -139,7 +141,7 @@ class _VerifyOwner(QDialog):
 
     async def _listen(self) -> None:
         try:
-            await whatsapp_chat.chat_service().verify_owner(self.check)
+            await whatsapp_chat.chat_service().for_slot(self.slot).verify_owner(self.check)
         except TimeoutError:
             if isValid(self):
                 self._failed("This code expired. Request a new code.")
@@ -165,7 +167,7 @@ class _VerifyOwner(QDialog):
 
     def _confirm(self) -> None:
         try:
-            self.result_access = self.check.confirm(phone_tools.whatsapp_device())
+            self.result_access = self.check.confirm(self.slot.device())
         except ValueError:
             self._failed("Check the account and start verification again.")
             return
@@ -175,8 +177,9 @@ class _VerifyOwner(QDialog):
 class WhatsAppAccess(QWidget):
     changed = Signal()
 
-    def __init__(self, settings: dict) -> None:
+    def __init__(self, settings: dict, slot: Slot = Slot.PRIMARY) -> None:
         super().__init__()
+        self.slot = slot
         self.raw = settings.get(whatsapp_access.SETTING, "")
         self.access = Access.read(self.raw)
         self.number = settings.get(whatsapp_access.NUMBER, "")
@@ -243,6 +246,22 @@ class WhatsAppAccess(QWidget):
         else:
             self._show_role()
 
+    def restrict_role(self, peer_role: str, duplicate: bool) -> None:
+        for index in (1, 2):
+            self.role.model().item(index).setEnabled(self.role.itemData(index) != peer_role)
+        if duplicate or (
+            peer_role and self.role.currentData() and self.role.currentData() != peer_role
+        ):
+            self.role.setEnabled(False)
+
+    def assign(self, account: str, role: str) -> None:
+        if account and role in ("personal", "assistant"):
+            self._set(
+                Access(account=account, role="personal" if role == "personal" else "assistant")
+            )
+        else:
+            self.reset()
+
     def reset(self) -> None:
         self._set(None)
 
@@ -283,18 +302,18 @@ class WhatsAppAccess(QWidget):
         )
         if owner and owner.phone and self.number:
             self.owner.setText(f"Your personal number  ·  ••••{owner.suffix}  ·  Verified")
-            self.hint.setText("“Only me” uses your personal number. No second QR code is needed.")
+            self.hint.setText("“Only me” and approved alerts use your verified number.")
         elif owner:
             self.owner.setText(f"Your verified WhatsApp ID  ·  ••••{owner.suffix}")
             self.hint.setText("Groups can recognize your ID. Alerts require a verified number.")
         else:
             self.owner.setText("Your personal number  ·  Unverified")
-            self.hint.setText("Send a code to the assistant to enable groups. No second QR code.")
+            self.hint.setText("Verify by private message to enable group replies.")
 
     def _verify(self) -> None:
         if self.dialog or not self._account:
             return
-        dialog = _VerifyOwner(self, self._account, self._target)
+        dialog = _VerifyOwner(self, self._account, self._target, self.slot)
         self.dialog = dialog
 
         def finish(result: int) -> None:

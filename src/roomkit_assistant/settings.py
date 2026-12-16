@@ -50,23 +50,33 @@ _PROVIDER_KEYS = frozenset(
 _SECRET_KEYS = _PROVIDER_KEYS | {
     "phone_password",
     "whatsapp_owner_number",
+    "whatsapp_owner_number_second",
     "openweathermap_api_key",
     "graphhopper_api_key",
     "twelve_data_api_key",
+}
+
+# Every new or unlinked WhatsApp account starts with no grants.
+WHATSAPP_ACCOUNT_DEFAULTS = {
+    "whatsapp_access": "{}",
+    "whatsapp_groups": "{}",
+    "whatsapp_owner_number": "",
+    "whatsapp_owner_alerts": False,
+    "whatsapp_self_chat_account": "",
+    "phone_whatsapp_enabled": False,
+    "phone_whatsapp_messages_enabled": False,
 }
 
 _DEFAULTS = {
     "phone_enabled": False,
     "phone_transport": "sip",  # Last configuration pane, independent of call routing.
     "phone_sip_enabled": True,
-    "phone_whatsapp_enabled": True,
-    "phone_whatsapp_messages_enabled": False,
     "whatsapp_enabled": False,
-    "whatsapp_groups": "{}",
+    **WHATSAPP_ACCOUNT_DEFAULTS,
+    **{f"{key}_second": value for key, value in WHATSAPP_ACCOUNT_DEFAULTS.items()},
+    # Preserve the original link for installations that predate account roles.
     "whatsapp_access": "",
-    "whatsapp_owner_number": "",
-    "whatsapp_owner_alerts": False,
-    "whatsapp_self_chat_account": "",  # Empty until approved for a specific linked account.
+    "phone_whatsapp_enabled": True,
     "phone_host": "",
     "phone_port": "5060",
     "phone_codec": DEFAULT_PHONE_CODEC,

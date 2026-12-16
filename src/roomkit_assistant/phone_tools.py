@@ -37,6 +37,7 @@ from roomkit_assistant.settings import (
 )
 from roomkit_assistant.tool_catalog import PHONE_TOOLS as PHONE_TOOLS
 from roomkit_assistant.tool_events import ToolResult
+from roomkit_assistant.whatsapp_accounts import CALLS, Slot, personal_slot
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,10 @@ class PhoneSetupError(ValueError):
 
 
 def whatsapp_device() -> Any:
+    return linked_device(Slot.PRIMARY)
+
+
+def linked_device(slot: Slot) -> Any:
     """Look up a locally paired device without opening a network connection."""
     from roomkit_assistant.paths import data_dir
     from roomkit_assistant.whatsapp_chat import chat_service
@@ -67,8 +72,12 @@ def whatsapp_device() -> Any:
             "Install roomkit-providers and restart Assistant to use WhatsApp Personal."
         ) from exc
     try:
-        device = WhatsAppDevice(data_dir() / "whatsapp-personal", device_name="RoomKit Assistant")
-        return chat_service().shared_device(device)
+        directory = data_dir() / slot.value
+        if directory.is_symlink():
+            raise OSError("Invalid device directory")
+        name = "RoomKit Assistant" if slot is Slot.PRIMARY else "RoomKit Assistant 2"
+        device = WhatsAppDevice(directory, device_name=name)
+        return chat_service().for_slot(slot).shared_device(device)
     except (OSError, ValueError) as exc:
         raise PhoneSetupError("Cannot read the local WhatsApp device.") from exc
 
@@ -166,22 +175,25 @@ class PhoneTools:
         self.messages: SendMessage | None = None
         self._whatsapp_label = ""
         calls = settings.get("phone_enabled") is True
+        self.whatsapp_slot = personal_slot(settings)
+        self.whatsapp_grant = self.whatsapp_slot.raw(settings) if self.whatsapp_slot else ""
         whatsapp_calls = (
             calls
             and settings.get("whatsapp_enabled", True) is True
-            and settings.get("phone_whatsapp_enabled", True) is True
-            and whatsapp_access.personal_role(settings.get(whatsapp_access.SETTING, ""))
+            and self.whatsapp_slot is not None
+            and settings.get(self.whatsapp_slot.key(CALLS), self.whatsapp_slot is Slot.PRIMARY)
+            is True
         )
         messages = enabled_services(settings, off)
         errors: list[str] = []
         device = None
-        if whatsapp_calls or "whatsapp" in messages:
+        if self.whatsapp_slot and (whatsapp_calls or "whatsapp" in messages):
             try:
-                device = whatsapp_device()
+                device = self.whatsapp_slot.device()
             except PhoneSetupError as exc:
                 errors.append(str(exc))
             else:
-                if not whatsapp_access.personal(settings.get(whatsapp_access.SETTING, ""), device):
+                if not whatsapp_access.personal(self.whatsapp_grant, device):
                     errors.append("Choose the role of the linked WhatsApp account again.")
                     device = None
                 elif not device.label:
@@ -419,11 +431,15 @@ class PhoneTools:
         return PhoneLine(f"{host}:{port}", create_line, transfers)
 
     def _enabled(self, service: str) -> bool:
-        if service == "whatsapp" and (
-            load_setting("whatsapp_enabled") is not True
-            or not whatsapp_access.personal(load_setting(whatsapp_access.SETTING), self.whatsapp)
-        ):
-            return False
+        if service == "whatsapp":
+            slot = self.whatsapp_slot
+            return bool(
+                slot
+                and service in self.lines
+                and load_setting("whatsapp_enabled") is True
+                and slot.read(CALLS) is True
+                and slot.permits_personal(self.whatsapp, self.whatsapp_grant)
+            )
         return service in self.lines and load_setting(f"phone_{service}_enabled") is True
 
     def allowed(self, name: str) -> bool:

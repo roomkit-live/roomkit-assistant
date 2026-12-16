@@ -19,20 +19,22 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from roomkit_assistant import phone_tools, whatsapp_chat
+from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, SettingRow, SettingsToggle
 
 
 class WhatsAppSelfChat(QWidget):
     """Grant automatic replies only to the account shown when switched on."""
 
-    def __init__(self, settings: dict) -> None:
+    def __init__(self, settings: dict, slot: Slot = Slot.PRIMARY) -> None:
         super().__init__()
+        self.slot = slot
         self.grant = settings.get(whatsapp_chat.SETTING, "")
         self._account = ""
         self._reason = ""
         title = "Chat with Assistant on WhatsApp"
         self.toggle = SettingsToggle(title, bool(self.grant))
-        self.toggle.setObjectName(whatsapp_chat.SETTING)
+        self.toggle.setObjectName(slot.key(whatsapp_chat.SETTING))
         self.toggle.toggled.connect(self._toggled)
         self.status = FeedbackLabel()
         layout = QVBoxLayout(self)
@@ -70,7 +72,7 @@ class WhatsAppSelfChat(QWidget):
         self._status()
 
     def _status(self) -> None:
-        service = whatsapp_chat.chat_service()
+        service = whatsapp_chat.chat_service().for_slot(self.slot)
         text = self._reason
         if not text and self.grant:
             text = service.status or "Close Settings to start self-chat."
@@ -85,8 +87,9 @@ class WhatsAppSelfChat(QWidget):
 
 
 class _UnlinkDialog(QDialog):
-    def __init__(self, parent: QWidget, account: str, label: str) -> None:
+    def __init__(self, parent: QWidget, account: str, label: str, slot: Slot) -> None:
         super().__init__(parent)
+        self.slot = slot
         self.setWindowTitle("Unlink WhatsApp")
         self._account = account
         self._task: asyncio.Task[None] | None = None
@@ -97,9 +100,8 @@ class _UnlinkDialog(QDialog):
         layout.setSpacing(16)
         warning = QLabel(
             f"Unlink {label} from Assistant?\n\n"
-            "Assistant will remove this device from WhatsApp and delete all group profiles. "
-            "Owner verification, alerts, calls, messages and self-chat will be turned off.\n\n"
-            "You can then link another account by QR code."
+            "This removes this device, group profiles and permissions for this number. "
+            "Other linked accounts keep their settings."
         )
         warning.setWordWrap(True)
         warning.setFixedWidth(400)
@@ -143,7 +145,11 @@ class _UnlinkDialog(QDialog):
     async def _unlink(self, local_only: bool) -> None:
         offer_local = False
         try:
-            await whatsapp_chat.chat_service().unlink(self._account, local_only=local_only)
+            await (
+                whatsapp_chat.chat_service()
+                .for_slot(self.slot)
+                .unlink(self._account, local_only=local_only)
+            )
         except phone_tools.PhoneSetupError as exc:
             error = str(exc)
         except BlockingIOError:
@@ -177,10 +183,13 @@ class _UnlinkDialog(QDialog):
 class WhatsAppLink(QWidget):
     refreshed = Signal(object)
     unlinked = Signal()
-    new_link = Signal()
+    new_link = Signal(str)
+    cancelled = Signal()
 
     def __init__(self) -> None:
         super().__init__()
+        self.slot = Slot.PRIMARY
+        self.suggested_role = ""
         self.button = QPushButton("Link with QR code…")
         self.button.setObjectName("phone_whatsapp_link")
         self.button.clicked.connect(self._link)
@@ -195,8 +204,7 @@ class WhatsAppLink(QWidget):
         layout.setContentsMargins(0, 0, 0, 12)
         layout.addWidget(
             SettingRow(
-                "Link one WhatsApp account",
-                "For a dedicated assistant, scan with the assistant’s phone. "
+                "WhatsApp connection",
                 "This unofficial client risks account suspension. "
                 "Use a test account and get consent before messaging.",
                 self.button,
@@ -209,9 +217,13 @@ class WhatsAppLink(QWidget):
         layout.addLayout(footer)
         self._dialog: QDialog | None = None
 
+    @property
+    def linked(self) -> bool:
+        return bool(self._account)
+
     def refresh(self) -> None:
         try:
-            device = phone_tools.whatsapp_device()
+            device = self.slot.device()
         except phone_tools.PhoneSetupError as exc:
             self._account = self._label = ""
             self.unlink_button.hide()
@@ -223,7 +235,7 @@ class WhatsAppLink(QWidget):
         self._label = device.label or ""
         self.unlink_button.setVisible(bool(self._account))
         self.refreshed.emit(device)
-        if self._account and whatsapp_chat.chat_service().connected:
+        if self._account and whatsapp_chat.chat_service().for_slot(self.slot).connected:
             self.button.setText("Connected")
             self.button.setEnabled(False)
             self.status.set_status(f"Linked by QR · {device.label}")
@@ -237,7 +249,7 @@ class WhatsAppLink(QWidget):
     def _unlink(self) -> None:
         if self._dialog or not self._account:
             return
-        dialog = _UnlinkDialog(self, self._account, self._label)
+        dialog = _UnlinkDialog(self, self._account, self._label, self.slot)
         self._dialog = dialog
 
         def finish(result: int) -> None:
@@ -261,7 +273,7 @@ class WhatsAppLink(QWidget):
         if self._dialog:
             return
         try:
-            pairing = phone_tools.whatsapp_device().pair()
+            pairing = self.slot.device().pair()
         except (phone_tools.PhoneSetupError, OSError, RuntimeError):
             self.status.set_status(
                 "Cannot open the device. Wait for active calls or sends to finish and retry.",
@@ -272,10 +284,14 @@ class WhatsAppLink(QWidget):
         self._dialog = dialog
         dialog.setWindowTitle("Link WhatsApp")
         layout = QVBoxLayout(dialog)
+        prompt = {
+            "personal": "Scan with your personal WhatsApp. Your assistant stays linked.",
+            "assistant": "Scan with the assistant’s WhatsApp. Your personal account stays linked.",
+        }.get(
+            self.suggested_role, "Scan with the phone you want to link. You can add another later."
+        )
         instructions = QLabel(
-            "Use the phone that will send replies. For a dedicated assistant, "
-            "use its phone. You’ll verify your own number separately.\n\n"
-            "Open WhatsApp → Linked devices → Link a device. "
+            prompt + "\n\nOpen WhatsApp → Linked devices → Link a device. "
             "Scan privately. Linking takes effect immediately."
         )
         instructions.setWordWrap(True)
@@ -291,7 +307,7 @@ class WhatsAppLink(QWidget):
         timer = QTimer(dialog)
         failure = ""
 
-        def finish() -> None:
+        def finish(result: int) -> None:
             timer.stop()
             qr.clear()
             pairing.close()
@@ -299,6 +315,8 @@ class WhatsAppLink(QWidget):
             self.refresh()
             if failure:
                 self.status.set_status(failure, "error")
+            elif result == QDialog.Rejected and not self.linked:
+                self.cancelled.emit()
             dialog.deleteLater()
 
         def update() -> None:
@@ -306,8 +324,9 @@ class WhatsAppLink(QWidget):
             try:
                 state = pairing.poll()
                 if state == "linked":
-                    if not self._account:
-                        self.new_link.emit()
+                    account = whatsapp_chat.account_key(self.slot.device())
+                    if self._account != account:
+                        self.new_link.emit(account)
                     dialog.accept()
                     return
                 if state in ("connecting", "saving"):

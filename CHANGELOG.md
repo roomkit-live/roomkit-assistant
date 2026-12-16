@@ -23,12 +23,16 @@ Each released section is the source for that version's GitHub release notes.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
   `roomkit-providers` reuses downloaded models and saved voices.
+- [Link two WhatsApp accounts](README.md#link-both-whatsapp-accounts) on the
+  same desktop. Send approved messages from your personal number while a
+  dedicated assistant handles its groups and alerts. Select either account
+  to manage its permissions independently.
 - Choose a [dedicated WhatsApp assistant](README.md#choose-the-whatsapp-account-role).
   Verify your personal account with a private code, restrict a group to
   **Only me** and approve private alerts to your verified number.
 - [Unlink WhatsApp](README.md#change-the-linked-whatsapp-account) in
-  **Account & permissions** to switch accounts. Unlinking clears WhatsApp
-  permissions and group profiles immediately.
+  **Account & permissions** to replace a number. Unlinking clears only that
+  account’s permissions and group profiles immediately.
 - Enable [photos and voice notes](README.md#photos-and-voice-notes)
   separately in each WhatsApp group. Address a photo in its caption or
   reply to the assistant with a photo or voice note.

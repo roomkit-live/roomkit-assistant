@@ -216,9 +216,18 @@ the provider receipt to a `SendStatus`. Keep network code in the provider.
 WhatsApp Personal uses `WhatsAppDevice.send_text` for approved sends. This
 tool never starts an incoming message source.
 
-The app owns a single [WhatsApp listener](../src/roomkit_assistant/whatsapp_chat.py)
-for self-chat and selected groups. It shares the linked device with calls,
-group discovery, contact lookups and approved sends. The provider verifies both sides of
+The app owns one [WhatsApp listener](../src/roomkit_assistant/whatsapp_chat.py)
+per linked account. The [two device slots](../src/roomkit_assistant/whatsapp_accounts.py)
+keep separate locks, settings, verification challenges and in-memory histories.
+The first slot keeps the existing `whatsapp-personal` directory and keys.
+The second uses `whatsapp-second` and keys ending in `_second`. Either can
+hold the personal number. Calls, contact lookups and approved sends borrow
+only the personal device. Automation alerts prefer the dedicated account
+and stop if its route cannot be verified. The group editor reserves each
+enabled group for one account. Both listeners ignore a group if conflicting
+grants exist in storage.
+
+The provider verifies both sides of
 a self note against the linked account and filters its own replies. The
 listener checks the self-note flag, sender, private delivery, offline flag
 and message ID before passing any text to a model. It rechecks the saved
@@ -226,7 +235,8 @@ account grant and link before sending to the fixed account number.
 
 [Account roles](../src/roomkit_assistant/whatsapp_access.py) bind permissions to
 one link. Existing installations keep their personal permissions. After
-unlinking, the next account requires an explicit role. A dedicated link
+unlinking, the next account requires a role. Adding a second account
+selects the complementary role and starts with no permissions. A dedicated link
 has no personal tools or self-chat. Verification borrows the listener or
 starts a temporary live-only source without enabling group or self messages.
 Only a direct, incoming message with the six-digit code can nominate a
@@ -293,13 +303,13 @@ can suggest one supported emoji on a line before its text answer. The
 host controls routing and checks permission again before sending. Only
 confirmed exchanges join the history. Changing permissions
 restarts the source and drops in-memory histories. Disabling WhatsApp
-stops the listener and blocks new calls and approved sends.
+stops both listeners and blocks new WhatsApp calls and approved sends.
 
 Unlinking checks the displayed account under the listener lock, waits
 for the listener to stop and asks the provider to revoke the device.
 An active borrowed line blocks removal. The provider also locks the
 device store against independent sessions. Only confirmed removal or
-an explicit local reset clears WhatsApp permissions and profiles in
+an explicit local reset clears the selected account’s permissions and profiles in
 both saved settings and the open form. A failed unlink preserves
 permissions and allows the previous listener to reconnect.
 

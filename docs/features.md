@@ -438,7 +438,10 @@ enrolled with this model) it answers no one, and the chat says why.
   search with the Providers key) and read a public page. Background tasks get them, to
   look things up while the conversation goes on. (`web_tools.py`)
 - **Communications** in Settings → Integrations groups accounts, calls, messages and
-  contacts. Enable WhatsApp and open **Configure WhatsApp** to link the account.
+  contacts. Open **Configure WhatsApp** to [link a personal number and a
+  dedicated assistant](../README.md#link-both-whatsapp-accounts) independently.
+  Choose a number above the tabs to manage permissions. Each group can
+  receive replies from only one account.
   Use **[Unlink…](../README.md#change-the-linked-whatsapp-account)** beside the
   saved number to remove the device and link a different account.
   Configure SIP in Accounts. Calls and outgoing
@@ -663,7 +666,9 @@ choose again. Keep Assistant open for scheduled checks.
 - **WhatsApp** sends results and links to your personal number. A calendar
   briefing can include event titles and times. With a personal account,
   enable WhatsApp messages and **Send message** for delivery to Message
-  yourself. With a dedicated account, enable **Alerts to verified owner**.
+  yourself. A dedicated account takes precedence when both are linked.
+  Enable **Alerts to verified owner** on that account. If it is unavailable,
+  Assistant skips the alert.
   Verify the masked numbers for each automation. Changing the account,
   role or verified owner requires fresh approval.
 

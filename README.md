@@ -224,8 +224,8 @@ Joined calls and background tasks cannot send messages.
 ### Choose the WhatsApp account role
 
 Under **Settings → Integrations → Communications → Configure WhatsApp →
-Account & permissions**, choose the role of the one linked number. Existing
-installations keep their personal settings until you change the role.
+Account & permissions**, choose the role of the linked number. You can use
+one account on its own or link one account of each role.
 
 - **My personal account** supports calls, contact lookup, approved messages
   to contacts, Message yourself and explicitly enabled groups.
@@ -235,8 +235,8 @@ installations keep their personal settings until you change the role.
   receive no reply, even when the sender belongs to an approved group.
 
 For a dedicated assistant, scan the QR code with the assistant’s phone.
-Your personal phone needs no second QR scan. If the owner already shows
-**Verified**, you can keep that verification.
+You can use **Only me** and receive approved alerts without linking your
+personal account. If the owner already shows **Verified**, keep that verification.
 
 1. Select **Verify my number…** and wait for six digits.
 2. From your personal WhatsApp, send the digits privately to the assistant
@@ -257,14 +257,35 @@ Re-enable the groups and alerts you want. Settings take effect on close.
 WhatsApp controls who may add the number to groups. Adding the number
 never activates replies in a new group.
 
+### Link both WhatsApp accounts
+
+If your assistant is already linked, open **Configure WhatsApp** and choose
+**Add personal account…**. Scan the new QR code with your personal WhatsApp.
+If you started with a personal account, choose **Add assistant account…**
+and scan with the assistant’s WhatsApp. Use two different numbers.
+
+Use the selector above the tabs to check the role and last four digits
+before changing permissions. The new account starts with permissions off.
+Adding it preserves the first account’s verification and group approvals.
+Click **Done** to save.
+
+- To send as yourself, select **Personal** and enable outgoing messages.
+  Each message to a contact requires your approval.
+- With a dedicated assistant configured, automation alerts use that account
+  and the verified owner. If the assistant is unavailable, delivery stops.
+  Check each automation if you previously used Message yourself.
+- Only one account can answer in a given group. To move a group, disable
+  replies on the first account, select the other account and enable it there.
+
 ### Change the linked WhatsApp account
 
 In **Settings → Integrations → Communications**, turn on **WhatsApp** and
-open **Configure WhatsApp → Account & permissions**. Choose **Unlink…**
-beside the masked number and confirm. Finish any active WhatsApp call or
-send first. Assistant stops listening, removes its linked device and
-immediately clears owner verification, alerts, calls, messages, self-chat and
-all group profiles. Saved contacts and SIP settings stay in place.
+open **Configure WhatsApp → Account & permissions**. Select the account,
+check its masked number and choose **Unlink…**. Finish any active call or
+send on that account first. Confirming removal stops its listener and
+immediately clears that account’s owner verification, alerts, calls,
+messages, self-chat and group profiles. The other account, saved contacts
+and SIP settings stay in place.
 
 If WhatsApp cannot confirm removal, retry or explicitly choose **Remove
 locally**. With local removal, check **WhatsApp → Linked devices** on
@@ -285,8 +306,9 @@ environment already installed, run `uv run --no-sync --with ../roomkit-providers
 
 1. Configure **Settings → Conversation → Text chat**. Turn on **WhatsApp**
    under **Integrations → Communications** and open **Configure WhatsApp**.
-2. Link your account under **Account & permissions**. In **Groups**, click
-   **Load groups** and choose a group by name. Loading the list grants no access.
+2. Select the account that should reply. Link it under **Account & permissions**
+   if needed. In **Groups**, click **Load groups** and choose a group by name.
+   Loading the list grants no access.
 3. Ask members for consent before enabling replies. Turn on **Enable replies
    for this group**, give the assistant a name and add group-specific instructions.
 4. Choose **Who can ask the assistant?** for this group. A dedicated assistant

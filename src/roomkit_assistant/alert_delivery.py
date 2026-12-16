@@ -19,6 +19,7 @@ from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.skill_tasks.model import grants
 from roomkit_assistant.tool_catalog import disabled_tools
+from roomkit_assistant.whatsapp_accounts import alert_slot
 
 if TYPE_CHECKING:
     from roomkit_assistant.engine import Engine
@@ -33,22 +34,27 @@ def _route(device: Any, settings: dict) -> tuple[str, str, str]:
         return "", "", "Link WhatsApp in Communications."
     if not callable(getattr(device, "send_text", None)):
         return "", "", "Update the WhatsApp Personal provider."
-    raw = settings.get(whatsapp_access.SETTING, "")
+    slot = alert_slot(settings)
+    if slot is None:
+        return "", "", "Review WhatsApp account roles in Communications."
+    raw = slot.raw(settings)
     access = whatsapp_access.Access.read(raw)
     if raw != "" and (not access or access.account != key):
         return "", "", "Choose the linked account’s role in Communications."
     if access and access.role == "assistant":
         if (
             settings.get("whatsapp_enabled") is not True
-            or settings.get(whatsapp_access.ALERTS) is not True
+            or settings.get(slot.key(whatsapp_access.ALERTS)) is not True
         ):
             return "", "", "Enable alerts to the verified owner in WhatsApp settings."
-        number, fingerprint = access.route(device, settings.get(whatsapp_access.NUMBER, ""))
+        number, fingerprint = access.route(
+            device, settings.get(slot.key(whatsapp_access.NUMBER), "")
+        )
         if not number:
             return "", "", "Verify your personal number in WhatsApp settings."
         label = f"from the assistant ••••{device.account[-4:]} to you ••••{number[-4:]}"
         return number, fingerprint, label
-    if settings.get(WHATSAPP_MESSAGES) is not True:
+    if settings.get(slot.key(WHATSAPP_MESSAGES)) is not True:
         return "", "", "Enable WhatsApp messages in Communications."
     if "whatsapp" not in enabled_services(settings, disabled_tools(settings)):
         return "", "", "Enable WhatsApp and Send message in Communications."
@@ -57,13 +63,21 @@ def _route(device: Any, settings: dict) -> tuple[str, str, str]:
     return "+" + device.account, key, f"to your own account (••••{device.account[-4:]})"
 
 
+def _alert_device(settings: dict) -> Any:
+    slot = alert_slot(settings)
+    if not slot:
+        raise phone_tools.PhoneSetupError("Review WhatsApp account roles in Communications.")
+    return slot.device()
+
+
 def whatsapp_account() -> tuple[str, str]:
     """Inspect local configuration without connecting or requesting a contact list."""
+    settings = load_settings()
     try:
-        device = phone_tools.whatsapp_device()
+        device = _alert_device(settings)
     except phone_tools.PhoneSetupError as exc:
         return "", str(exc)
-    _, key, label = _route(device, load_settings())
+    _, key, label = _route(device, settings)
     return key, label
 
 
@@ -172,7 +186,10 @@ class AlertDelivery(QObject):
                 return False
             settings = load_settings()
             off = disabled_tools(settings)
-            current, key, _ = _route(phone_tools.whatsapp_device(), settings)
+            try:
+                current, key, _ = _route(_alert_device(settings), settings)
+            except phone_tools.PhoneSetupError:
+                return False
             if not current or current != destination or key != choices.whatsapp:
                 return False
             if event.skill:
@@ -188,8 +205,9 @@ class AlertDelivery(QObject):
         message = _UNCONFIRMED
         try:
             async with self._slot:
-                device = phone_tools.whatsapp_device()
-                destination, key, _ = _route(device, load_settings())
+                settings = load_settings()
+                device = _alert_device(settings)
+                destination, key, _ = _route(device, settings)
                 if not destination or key != choices.whatsapp or not allowed():
                     message = "WhatsApp skipped · Check permissions and linked account"
                 else:
@@ -203,6 +221,8 @@ class AlertDelivery(QObject):
                         message = "WhatsApp skipped · Permission changed"
                     elif result.error in ("whatsapp_disconnected", "whatsapp_unavailable"):
                         message = "WhatsApp unavailable · Check the link"
+        except phone_tools.PhoneSetupError:
+            message = "WhatsApp skipped · Check permissions and linked account"
         except Exception as exc:
             logger.warning("WhatsApp alert unconfirmed (%s)", type(exc).__name__)
         self._report(store, event, voice, message)

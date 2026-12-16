@@ -6,9 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from roomkit_assistant import whatsapp_access
 from roomkit_assistant.message_tools import SEND, MessageBackend, SendStatus
 from roomkit_assistant.settings import load_setting
+from roomkit_assistant.whatsapp_accounts import personal_slot
 
 if TYPE_CHECKING:
     from roomkit_assistant.phone_tools import PhoneTools
@@ -26,7 +26,8 @@ def _whatsapp(phone: PhoneTools) -> MessageBackend | None:
     from roomkit_assistant.phone_tools import PhoneSetupError
 
     device = phone.whatsapp
-    if device is None:
+    slot = phone.whatsapp_slot
+    if device is None or slot is None:
         return None
     if not callable(getattr(device, "send_text", None)):
         raise PhoneSetupError("Update the WhatsApp Personal provider to send messages.")
@@ -51,8 +52,8 @@ def _whatsapp(phone: PhoneTools) -> MessageBackend | None:
         device.label,
         lambda: (
             load_setting("whatsapp_enabled") is True
-            and load_setting(WHATSAPP_MESSAGES) is True
-            and whatsapp_access.personal(load_setting(whatsapp_access.SETTING), device)
+            and slot.read(WHATSAPP_MESSAGES) is True
+            and slot.permits_personal(device, phone.whatsapp_grant)
         ),
         send,
     )
@@ -64,15 +65,14 @@ SERVICES = {"whatsapp": MessageService(WHATSAPP_MESSAGES, _whatsapp)}
 def enabled_services(settings: dict, off: frozenset[str]) -> dict[str, MessageService]:
     if SEND in off:
         return {}
-    return {
-        key: spec
-        for key, spec in SERVICES.items()
-        if settings.get(spec.setting) is True
-        and (
-            key != "whatsapp"
-            or (
-                settings.get("whatsapp_enabled", True) is True
-                and whatsapp_access.personal_role(settings.get(whatsapp_access.SETTING, ""))
-            )
-        )
-    }
+    enabled = {}
+    for key, spec in SERVICES.items():
+        name = spec.setting
+        if key == "whatsapp":
+            slot = personal_slot(settings)
+            if slot is None or settings.get("whatsapp_enabled", True) is not True:
+                continue
+            name = slot.key(name)
+        if settings.get(name) is True:
+            enabled[key] = spec
+    return enabled

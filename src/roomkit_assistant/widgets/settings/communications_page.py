@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
+from dataclasses import dataclass
+from typing import Any
 
-from roomkit_assistant import tool_catalog, whatsapp_groups
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
+
+from roomkit_assistant import phone_tools, tool_catalog, whatsapp_groups
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.message_tools import SEND
 from roomkit_assistant.phone_contacts import LOOKUP
+from roomkit_assistant.whatsapp_access import account_key
+from roomkit_assistant.whatsapp_accounts import CALLS, Slot
 from roomkit_assistant.whatsapp_chat import SETTING as SELF_CHAT
 from roomkit_assistant.widgets.settings.controls import (
+    FeedbackLabel,
     SettingRow,
     SettingsSection,
     SettingsTabs,
@@ -18,6 +24,7 @@ from roomkit_assistant.widgets.settings.controls import (
     label,
     navigation_link,
 )
+from roomkit_assistant.widgets.settings.integration_controls import DetailStack
 from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
 from roomkit_assistant.widgets.settings.sip_section import SipAccount
 from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink, WhatsAppSelfChat
@@ -30,6 +37,26 @@ def _layout(widget: QWidget) -> QVBoxLayout:
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(24)
     return layout
+
+
+@dataclass
+class _Account:
+    access: WhatsAppAccess
+    groups: WhatsAppGroups
+    notes: WhatsAppSelfChat
+    calls: bool
+    messages: bool
+
+    def settings(self) -> dict:
+        return self.access.slot.store(
+            {
+                **self.access.get_settings(),
+                whatsapp_groups.SETTING: self.groups.serialize(),
+                SELF_CHAT: self.notes.grant,
+                CALLS: self.calls,
+                WHATSAPP_MESSAGES: self.messages,
+            }
+        )
 
 
 class CommunicationsPage(QWidget):
@@ -54,7 +81,7 @@ class CommunicationsPage(QWidget):
         copy.setSpacing(4)
         copy.addWidget(label("WhatsApp", "settingsRowTitle"))
         copy.addWidget(
-            label("Linked account, calls, private messages and group assistants.", "settingsHint")
+            label("Personal and assistant accounts, calls, messages and groups.", "settingsHint")
         )
         self.configure = navigation_link("Configure WhatsApp →")
         self.configure.clicked.connect(lambda: self.detail_requested.emit(True))
@@ -101,11 +128,43 @@ class CommunicationsPage(QWidget):
         self.back.clicked.connect(lambda: self.detail_requested.emit(False))
         header.addWidget(self.back, 0, Qt.AlignRight)
         details.addLayout(header)
+        selector = QHBoxLayout()
+        self.accounts = QComboBox()
+        self.accounts.setAccessibleName("WhatsApp account to configure")
+        self.accounts.setProperty("settingsFormField", True)
+        self.accounts.currentIndexChanged.connect(self._choose_account)
+        self.add_account = QPushButton("Add account…")
+        self.add_account.setAutoDefault(False)
+        self.add_account.clicked.connect(self._add_account)
+        selector.addWidget(self.accounts, 1)
+        selector.addWidget(self.add_account)
+        details.addLayout(selector)
+        self.routing = FeedbackLabel()
+        details.addWidget(self.routing)
         permissions = QWidget()
         account = _layout(permissions)
-        self.groups = WhatsAppGroups(settings)
+        self._access_stack = DetailStack()
+        self._groups_stack = DetailStack()
+        self._notes_stack = DetailStack()
+        self._accounts: dict[Slot, _Account] = {}
+        for slot in Slot:
+            scoped = slot.scoped(settings)
+            entry = _Account(
+                WhatsAppAccess(scoped, slot),
+                WhatsAppGroups(scoped, slot),
+                WhatsAppSelfChat(scoped, slot),
+                scoped.get(CALLS, slot is Slot.PRIMARY) is True,
+                scoped.get(WHATSAPP_MESSAGES) is True,
+            )
+            self._accounts[slot] = entry
+            self._access_stack.addWidget(entry.access)
+            self._groups_stack.addWidget(entry.groups)
+            self._notes_stack.addWidget(entry.notes)
+            entry.access.changed.connect(self._role_changed)
+        self._slot = Slot.PRIMARY
+        self._activate(self._slot)
         self.views = SettingsTabs(
-            [("Account & permissions", permissions), ("Groups", self.groups)]
+            [("Account & permissions", permissions), ("Groups", self._groups_stack)]
         )
         details.addWidget(self.views)
         details.addStretch()
@@ -113,9 +172,8 @@ class CommunicationsPage(QWidget):
         connection = SettingsSection("Account and owner")
         self.whatsapp = WhatsAppLink()
         connection.add_widget(self.whatsapp)
-        self.access = WhatsAppAccess(settings)
-        connection.add_widget(self.access)
-        self.whatsapp_calls = self.calls.service_toggles["phone_whatsapp_enabled"]
+        connection.add_widget(self._access_stack)
+        self.whatsapp_calls = self.calls.service_toggles[CALLS]
         connection.add_row(
             "Allow WhatsApp calls",
             "Requires a personal account and Allow phone calls in Communications.",
@@ -123,13 +181,11 @@ class CommunicationsPage(QWidget):
         )
         account.addWidget(connection)
         messages = SettingsSection("Private messages")
-        self.self_chat = WhatsAppSelfChat(settings)
-        self.whatsapp.refreshed.connect(self.access.refresh)
-        self.whatsapp.refreshed.connect(self.self_chat.refresh)
-        self.whatsapp.refreshed.connect(self.groups.refresh)
+        self.whatsapp.refreshed.connect(self._refreshed)
         self.whatsapp.unlinked.connect(self._unlinked)
-        self.whatsapp.new_link.connect(self.access.reset)
-        messages.add_widget(self.self_chat)
+        self.whatsapp.new_link.connect(self._new_link)
+        self.whatsapp.cancelled.connect(self._select_remaining)
+        messages.add_widget(self._notes_stack)
         send_title = "Send WhatsApp messages to contacts"
         self.whatsapp_messages = SettingsToggle(
             send_title, settings.get(WHATSAPP_MESSAGES) is True
@@ -152,7 +208,6 @@ class CommunicationsPage(QWidget):
             messages.add_widget(item)
         self.private_messages = messages
         account.addWidget(messages)
-        self.access.changed.connect(self._role_changed)
         self.configure.setVisible(self.whatsapp_enabled.isChecked())
         self.whatsapp_enabled.toggled.connect(self.configure.setVisible)
         for toggle in (
@@ -164,6 +219,147 @@ class CommunicationsPage(QWidget):
         ):
             toggle.toggled.connect(self._update_contact_access)
         self._show_permissions(reset=not self.access.personal)
+
+    def _activate(self, slot: Slot) -> None:
+        self._slot = slot
+        entry = self._accounts[slot]
+        self.access, self.groups, self.self_chat = entry.access, entry.groups, entry.notes
+        for stack in (self._access_stack, self._groups_stack, self._notes_stack):
+            stack.setCurrentIndex(int(slot is Slot.SECOND))
+
+    def _save_active(self) -> None:
+        entry = self._accounts[self._slot]
+        entry.calls = self.access.personal and self.whatsapp_calls.isChecked()
+        entry.messages = self.access.personal and self.whatsapp_messages.isChecked()
+
+    def refresh_accounts(self) -> None:
+        self.whatsapp.refresh()
+        self._select_remaining()
+
+    def _select_remaining(self) -> None:
+        if not self.whatsapp.linked and self.accounts.count() > 1:
+            self._switch(self._slot.other)
+
+    def _choose_account(self, index: int) -> None:
+        slot = self.accounts.itemData(index)
+        if isinstance(slot, Slot) and slot != self._slot:
+            self._switch(slot)
+
+    def _switch(self, slot: Slot) -> None:
+        self._save_active()
+        self._activate(slot)
+        entry = self._accounts[slot]
+        self.whatsapp.slot = slot
+        self.whatsapp_calls.setChecked(entry.calls)
+        self.whatsapp_messages.setChecked(entry.messages)
+        self._show_permissions(reset=not self.access.personal)
+        self.whatsapp.refresh()
+
+    def _add_account(self) -> None:
+        self.views.bar.setCurrentIndex(0)
+        self._switch(self._slot.other)
+        if not self.whatsapp.linked:
+            self.whatsapp.button.click()
+
+    def _new_link(self, key: str) -> None:
+        try:
+            peer = self._slot.other.device()
+        except phone_tools.PhoneSetupError:
+            self.access.reset()
+            return
+        if key and key == account_key(peer):
+            self.access.reset()
+            return
+        self.access.assign(key, self.whatsapp.suggested_role)
+
+    def _refreshed(self, device: Any) -> None:
+        self.access.refresh(device)
+        self.self_chat.refresh(device)
+        self.groups.refresh(device)
+        other = self._accounts[self._slot.other]
+        try:
+            peer = self._slot.other.device()
+        except phone_tools.PhoneSetupError:
+            peer = None
+        self.groups.reserve(other.groups.active_keys())
+        peer_key = account_key(peer)
+        current = account_key(device)
+        peer_role = other.access.role.currentData() if peer_key else ""
+        self.whatsapp.suggested_role = {"assistant": "personal", "personal": "assistant"}.get(
+            peer_role, ""
+        )
+        duplicate = bool(current and current == peer_key)
+        self.access.restrict_role(peer_role, duplicate)
+        self._update_selector(device, peer)
+        role = self.access.role.currentData()
+        self.add_account.setVisible(bool(current and not peer_key and role))
+        self.add_account.setText(
+            "Add personal account…" if role == "assistant" else "Add assistant account…"
+        )
+        if duplicate:
+            self.routing.set_status(
+                "Same number linked twice. Unlink the duplicate before adding a different number.",
+                "error",
+            )
+        elif current and peer_key:
+            self._describe_pair(peer, peer_role, current)
+        elif peer_key:
+            self.routing.set_status(
+                "Scan with a different phone number. Your first account stays linked."
+            )
+        elif current and role == "assistant":
+            self.routing.set_status(
+                "Verifying your number lets you use the assistant. Link it to send as yourself."
+            )
+        elif current and role == "personal":
+            self.routing.set_status(
+                "Add a separate assistant number for group replies and private alerts."
+            )
+        elif current:
+            self.routing.set_status("Choose a role for this number to finish setup.")
+        else:
+            self.routing.set_status(
+                "Link a personal account or a dedicated assistant. You can add the other later."
+            )
+
+    def _describe_pair(self, peer: Any, peer_role: str, current: str) -> None:
+        role = self.access.role.currentData()
+        if not role or not peer_role or role == peer_role:
+            self.routing.set_status(
+                "Choose one personal account and one dedicated assistant.", "error"
+            )
+            return
+        assistant = self.access if role == "assistant" else self._accounts[self._slot.other].access
+        owner = assistant.access.owner if assistant.access else None
+        personal = current if role == "personal" else account_key(peer)
+        if owner and owner.phone and owner.phone != personal:
+            self.routing.set_status(
+                f"The verified owner ••••{owner.suffix} differs from the personal account. "
+                "Alerts still go to the verified owner.",
+                "error",
+            )
+            return
+        other = "Personal" if peer_role == "personal" else "Assistant"
+        self.routing.set_status(
+            f"{other} ••••{peer.account[-4:]} is also linked. One account can reply per group."
+        )
+
+    def _update_selector(self, device: Any, peer: Any) -> None:
+        names = {"personal": "Personal", "assistant": "Assistant", "": "Choose a role"}
+        with QSignalBlocker(self.accounts):
+            self.accounts.clear()
+            for slot in Slot:
+                linked = device if slot == self._slot else peer
+                entry = self._accounts[slot]
+                if account_key(linked):
+                    kind = names[entry.access.role.currentData()]
+                    suffix = linked.account[-4:]
+                    self.accounts.addItem(f"{kind}   ·   ••••{suffix}", slot)
+                elif slot == self._slot:
+                    self.accounts.addItem("Link WhatsApp", slot)
+                if slot is self._slot:
+                    self.accounts.setCurrentIndex(self.accounts.count() - 1)
+        self.accounts.setEnabled(self.accounts.count() > 1)
 
     def _role_changed(self) -> None:
         self.groups.set_access(self.access.raw)
@@ -214,13 +410,12 @@ class CommunicationsPage(QWidget):
         )
 
     def get_settings(self) -> dict:
+        self._save_active()
         return {
             **self.sip.get_settings(),
             **self.calls.get_settings(),
-            **self.access.get_settings(),
+            **self._accounts[Slot.PRIMARY].settings(),
+            **self._accounts[Slot.SECOND].settings(),
             "whatsapp_enabled": self.whatsapp_enabled.isChecked(),
-            whatsapp_groups.SETTING: self.groups.serialize(),
-            WHATSAPP_MESSAGES: self.whatsapp_messages.isChecked(),
-            SELF_CHAT: self.self_chat.grant,
             "phone_contacts": self.contacts.toPlainText(),
         }

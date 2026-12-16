@@ -56,7 +56,7 @@ class IntegrationsPage(QWidget):
     def _show_whatsapp(self, opened: bool) -> None:
         self._stack.setCurrentIndex(int(opened))
         if opened:
-            self.communications.whatsapp.refresh()
+            self.communications.refresh_accounts()
             self.communications.back.setFocus()
         else:
             self.communications.configure.setFocus()
@@ -74,7 +74,7 @@ class IntegrationsPage(QWidget):
 
     def refresh(self) -> None:
         if not self.communications.detail.isHidden():
-            self.communications.whatsapp.refresh()
+            self.communications.refresh_accounts()
         self.skills._refresh_skills()
         self.mcp.catalog.refresh()
         self.cli.catalog.refresh()

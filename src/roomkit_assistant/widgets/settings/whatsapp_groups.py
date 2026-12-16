@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant import phone_tools, whatsapp_access, whatsapp_chat, whatsapp_media
+from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.whatsapp_groups import (
     SETTING,
     UPDATE,
@@ -40,8 +41,10 @@ from roomkit_assistant.widgets.settings.search import normalized
 
 
 class WhatsAppGroups(QWidget):
-    def __init__(self, settings: dict) -> None:
+    def __init__(self, settings: dict, slot: Slot = Slot.PRIMARY) -> None:
         super().__init__()
+        self.slot = slot
+        self._reserved: set[str] = set()
         saved = Grants.read(settings.get(SETTING))
         self._account = saved.account if saved else ""
         self._profiles = saved.profiles.copy() if saved else {}
@@ -107,6 +110,9 @@ class WhatsAppGroups(QWidget):
             self.enabled,
         )
         self.enabled.toggled.connect(self._changed)
+        self.reservation = FeedbackLabel()
+        self.reservation.setContentsMargins(20, 0, 20, 12)
+        self.group.add_widget(self.reservation)
         self.details = QWidget()
         rows = QVBoxLayout(self.details)
         rows.setContentsMargins(0, 0, 0, 0)
@@ -315,7 +321,8 @@ class WhatsAppGroups(QWidget):
         self.load.setEnabled(not self._reason and not self._loading)
         self._summary()
         if self._loading is None:
-            self.status.set_status(self._reason or whatsapp_chat.chat_service().group_status)
+            service = whatsapp_chat.chat_service().for_slot(self.slot)
+            self.status.set_status(self._reason or service.group_status)
 
     def _reset_list(self) -> None:
         self._cancel()
@@ -341,7 +348,7 @@ class WhatsAppGroups(QWidget):
 
     def _request(self) -> None:
         try:
-            device = phone_tools.whatsapp_device()
+            device = self.slot.device()
         except phone_tools.PhoneSetupError:
             self.refresh(None)
             return
@@ -357,7 +364,7 @@ class WhatsAppGroups(QWidget):
             groups = await device.list_groups()
             if self._loading is not asyncio.current_task():
                 return
-            current = phone_tools.whatsapp_device()
+            current = self.slot.device()
             if whatsapp_chat.account_key(current) != account:
                 self._loading = None
                 self.refresh(current)
@@ -412,6 +419,23 @@ class WhatsAppGroups(QWidget):
     def _title(self, key: str) -> str:
         return self._titles[key] + (" · Enabled" if key in self._profiles else "")
 
+    def active_keys(self) -> set[str]:
+        self._save_current()
+        return set(self._profiles)
+
+    def reserve(self, keys: set[str]) -> None:
+        self._reserved = keys
+        self._update_reservation()
+
+    def _update_reservation(self) -> None:
+        taken = self._current in self._reserved
+        self.enabled.setEnabled(not taken or self.enabled.isChecked())
+        self.reservation.set_status(
+            "The other account has this group. Turn off replies there before moving it here."
+            if taken
+            else ""
+        )
+
     def _select(self) -> None:
         self._save_current()
         self._current = self.choice.currentData() or ""
@@ -439,9 +463,11 @@ class WhatsAppGroups(QWidget):
         self._audience_changed()
         self.enabled.setChecked(self._current in self._profiles)
         self.details.setVisible(self.enabled.isChecked())
+        self._update_reservation()
 
     def _changed(self, enabled: bool) -> None:
         self.details.setVisible(enabled)
+        self._update_reservation()
         self._save_current()
         if self._current:
             self.choice.setItemText(self.choice.currentIndex(), self._title(self._current))
