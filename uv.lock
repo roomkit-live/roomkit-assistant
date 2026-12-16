@@ -4431,7 +4431,7 @@ requires-dist = [
     { name = "roomkit-assistant", extras = ["wakeword"], marker = "extra == 'all'" },
     { name = "roomkit-auth", marker = "extra == 'openai'", specifier = ">=0.2.0" },
     { name = "roomkit-devices", extras = ["call", "focus"], marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = "==0.3.0" },
-    { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'phonon') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'phonon')", specifier = "==0.1.0a2" },
+    { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'phonon') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'phonon')", specifier = "==0.1.0a3" },
     { name = "roomkit-tools", specifier = ">=0.5.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "sherpa-onnx", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
@@ -4476,16 +4476,16 @@ focus = [
 
 [[package]]
 name = "roomkit-providers"
-version = "0.1.0a2"
+version = "0.1.0a3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "roomkit", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32') or (sys_platform == 'emscripten' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'emscripten' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'emscripten' and extra != 'extra-17-roomkit-assistant-qwen3-tts') or (sys_platform == 'win32' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'win32' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'win32' and extra != 'extra-17-roomkit-assistant-qwen3-tts')" },
     { name = "segno", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32') or (sys_platform == 'emscripten' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'emscripten' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'emscripten' and extra != 'extra-17-roomkit-assistant-qwen3-tts') or (sys_platform == 'win32' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform == 'win32' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform == 'win32' and extra != 'extra-17-roomkit-assistant-qwen3-tts')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ee/5c/4f78058cd1a9763a807ad14dbfaa06660a74f299b5747b36c61b80ab55ad/roomkit_providers-0.1.0a2.tar.gz", hash = "sha256:92ab652e4fd5d6fc9276c6d2a87284d1ca28c7efd3981ff4e7c091c70981b48e", size = 3388250, upload-time = "2026-12-15T21:51:24.86Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/d2/fd9c7148326f1391a66537d8f5700dfed321dfe2cd2d1842fd92ac5df2d8/roomkit_providers-0.1.0a3.tar.gz", hash = "sha256:b8ddb6483846aab03598503e74d5579aa2dc5e689d7d3d2f51631b9000a56ba8", size = 3394797, upload-time = "2026-12-15T23:32:48.996Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/7c/7834489c04bb1a3374adf1c75181a66450545cfb1551f0e9434fdab88ab0/roomkit_providers-0.1.0a2-cp312-abi3-macosx_26_0_arm64.whl", hash = "sha256:45648ca6d62dd0b07998052ec8288e00d1bfe87316887c0cac8c09c6a655f54e", size = 48808395, upload-time = "2026-12-15T21:51:14.677Z" },
-    { url = "https://files.pythonhosted.org/packages/25/3b/7aafc0bb289ba3ea45aca45911104f1d24828f979d295e53c8b9f3d53563/roomkit_providers-0.1.0a2-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:756883b1861c445183184085358eae0602b25e57a534e3b7162856f941f0cb2f", size = 27163433, upload-time = "2026-12-15T21:51:22.417Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/a0/3e89ef91ec6dd460d6e469a61ea88865fa670a5d074d0adf8b626960d829/roomkit_providers-0.1.0a3-cp312-abi3-macosx_26_0_arm64.whl", hash = "sha256:75acb0f0a503c159a0aa78aea71de13b3a221a769872637155aa9395fcdade85", size = 48925410, upload-time = "2026-12-15T23:32:35.997Z" },
+    { url = "https://files.pythonhosted.org/packages/58/df/711a4e547fb0b9c07f352f2fc79d6c4b2a3f40fd254807e4108deb2ccfa6/roomkit_providers-0.1.0a3-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:48c5f62d14c4ad581a47a508ec5f37024ca3f63cfe9cc1d24bf64dfd05807e07", size = 27235992, upload-time = "2026-12-15T23:32:44.83Z" },
 ]
 
 [[package]]

@@ -16,14 +16,15 @@ Each released section is the source for that version's GitHub release notes.
   Choose a model and preview its voice in Conversation → Speak · TTS.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
-  `roomkit-providers` 0.1.0a2 reuses downloaded models and saved voices.
+  `roomkit-providers` reuses downloaded models and saved voices.
 - **Chat with Assistant on WhatsApp** replies to new texts in Message
   yourself on one approved account. Enable it under Integrations →
-  Communications → Messages with a self-chat capable provider. The chat uses
-  your Text chat model with separate in-memory history and no desktop tools.
+  Communications → Messages. The chat uses your Text chat model with
+  separate in-memory history and no desktop tools.
   It signals typing and can react to your note or ask a question with
-  two or three reply buttons through the bundled WhatsApp skill. Cards can
-  also include web links. Ask explicitly for a poll to vote instead.
+  two or three reply buttons through the bundled WhatsApp skill.
+  With `roomkit-providers` 0.1.0a3, cards can combine reply buttons and
+  web links. Ask explicitly for a poll to vote instead.
   Assistant shows a temporary 👀 after five seconds on longer replies.
   When **Search the web** is enabled in Integrations → Tools, it can look
   up public information with Exa or OpenAI and include source links.

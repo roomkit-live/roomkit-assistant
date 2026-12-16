@@ -97,7 +97,7 @@ llamacpp = ["roomkit[llamacpp]>=0.123.0"]
 # original Phonon runtime. Both reuse the Hub cache.
 phonon = [
     "huggingface-hub>=0.34",
-    "roomkit-providers==0.1.0a2 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
+    "roomkit-providers==0.1.0a3 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
     "ptts>=0.9.0 ; implementation_name != 'cpython' or ((sys_platform != 'darwin' or platform_machine != 'arm64' or platform_release < '25.0') and (sys_platform != 'linux' or platform_machine != 'x86_64'))",
 ]
 

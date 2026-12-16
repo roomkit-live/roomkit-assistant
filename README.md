@@ -187,7 +187,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the experimental
-[roomkit-providers 0.1.0a2](https://pypi.org/project/roomkit-providers/0.1.0a2/)
+[roomkit-providers 0.1.0a3](https://pypi.org/project/roomkit-providers/0.1.0a3/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -222,13 +222,12 @@ Joined calls and background tasks cannot send messages.
 
 ### Chat privately from WhatsApp
 
-Self-chat is included in `roomkit-providers` 0.1.0a2. Stop the standalone
-WhatsApp listener before starting Assistant with the `all` extra. This release
-supports typing, reactions and polls. To try experimental reply and link
-buttons, run Assistant with the latest provider checkout alongside it.
+The `all` extra includes WhatsApp self-chat with reactions, polls, reply
+buttons and web links. Stop the standalone WhatsApp listener before
+starting Assistant from this checkout.
 
 ```bash
-uv run --no-sync --with ../roomkit-providers python -m roomkit_assistant
+uv run --locked --extra all python -m roomkit_assistant
 ```
 
 1. Configure **Settings → Conversation → Text chat** and link your WhatsApp
