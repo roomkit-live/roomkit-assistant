@@ -284,6 +284,8 @@ def gguf_status(model: str, context: int) -> tuple[str, str]:
 class MiraiCombo(QComboBox):
     """Only complete installations, keeping an explicit choice if it disappears."""
 
+    refilled = Signal()
+
     def __init__(self, current: str, placeholder: str) -> None:
         super().__init__()
         from roomkit_assistant.widgets.settings.model_jobs import model_downloads
@@ -307,6 +309,7 @@ class MiraiCombo(QComboBox):
         models = [(m.detail, m.id) for m in self.store.models if m.installed]
         populate_editable_models(self, models, current)
         self.blockSignals(False)
+        self.refilled.emit()
 
 
 class GGUFCombo(QComboBox):
@@ -580,7 +583,8 @@ class LLMFields:
         self._rows["uzu"] = [title, combo, size, context, self.uzu_status, *thinking]
         self._readers["uzu"] = readers
         combo.editTextChanged.connect(self._uzu_status)
-        combo.store.changed.connect(self._uzu_status)
+        # The store outlives Settings. Let Qt disconnect the combo when its page closes.
+        combo.refilled.connect(self._uzu_status)
 
     def _uzu_status(self) -> None:
         if self.current() != "uzu":

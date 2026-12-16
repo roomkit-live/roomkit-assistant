@@ -39,6 +39,8 @@ Each released section is the source for that version's GitHub release notes.
   camera. Screenshots stay out of Chat and the image editor.
 
 ### Fixed
+- Refresh Mirai model choices only on open settings pages, including when
+  a background download completes after the window closes.
 - **Claude** can answer in text and voice with phone calls enabled. Anthropic
   rejected the call and transfer tools before the assistant could reply, even
   to a greeting.

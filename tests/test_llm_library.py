@@ -325,6 +325,20 @@ def mirai_registry(monkeypatch):
     return model
 
 
+def test_mirai_updates_only_reach_open_settings(world, mirai_registry):
+    runner, open_widget = world
+    model = mirai_registry
+    runner.mirai.models = (model,)
+    settings = {**_DEFAULTS, "text_llm_provider": "uzu", "text_uzu_model": model.id}
+    closed = open_widget(TextChatSetup, settings)
+    current = open_widget(TextChatSetup, settings)
+    # Python can still hold the old page when Qt has destroyed its widgets.
+    shiboken6.delete(closed)
+    runner.mirai.set_installed(model.key, True)
+    assert current.llm.uzu.count() == 1
+    assert "Installed" in current.llm.uzu_status.text()
+
+
 async def test_mirai_transfer_survives_settings_and_requires_explicit_assignment(
     world, monkeypatch, mirai_registry
 ):
