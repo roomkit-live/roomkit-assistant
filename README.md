@@ -799,7 +799,7 @@ Xcode command line tools. The isolated launch preserves your usual environment.
 ```bash
 uv run --isolated --locked --python 3.12 --extra all \
   --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@b284fc196cb32c34955a014e4e593a52dd277c21' \
-  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@c189a1f0c5bca4891807d7b8158f0edc5ce8da84' \
+  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@4a5c82c745577f2c358121679940ad987e344052' \
   python -m roomkit_assistant
 ```
 
@@ -835,10 +835,11 @@ Channel conversations and phone calls. Dictation has its own settings.
 
 With the RoomKit revision above, **Conversation → Voice Channel → Speak · TTS**
 offers **Start speaking before the full reply is ready** for Phonon, Pocket,
-Qwen3 and Gradium. It is on by default. RoomKit uses the engine's text stream
-when available. Local engines that accept only complete text can speak each
-approved sentence separately. Turn the option off to wait for the whole reply
-in conversations and phone calls. The engine can still play audio in chunks.
+Qwen3 and Gradium. It is on by default. Gradium accepts a text stream.
+RoomKit sends each approved sentence to Phonon, Pocket or Qwen3 as soon as
+it is ready. This also applies to the Rust version of Phonon with the
+revisions above. Turn the option off to wait for the whole reply in
+conversations and phone calls. The engine can still play audio in chunks.
 
 ElevenLabs keeps its own streaming switch. Vui, Gemini and Azure MAI wait for
 the complete reply. Older RoomKit releases keep their previous behavior and
