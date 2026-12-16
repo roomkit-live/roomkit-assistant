@@ -26,6 +26,7 @@ def test_every_tool_the_app_serves_has_its_switch():
     served |= {NAME_SPEAKER_TOOL["name"], *DESKTOP_TOOL_NAMES, *FILE_TOOL_NAMES, *WEB_TOOL_NAMES}
     served.add("manage_checklist")
     served.add("manage_recipe")
+    served.add("list_notifications")
     served.add("manage_watches")
     served.add("manage_automations")
     served.update({"get_agenda", "get_reminders"})

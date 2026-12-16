@@ -9,7 +9,9 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Protocol
 
+from roomkit_assistant import notifications
 from roomkit_assistant.follow_ups.model import FollowUp
+from roomkit_assistant.notifications import Notification, Receipt
 
 logger = logging.getLogger(__name__)
 
@@ -33,11 +35,38 @@ class SQLiteFollowUpStore:
         if not self.path.exists():
             self.path.touch(mode=0o600)
         with closing(sqlite3.connect(self.path, timeout=0.25)) as db, db:
+            db.execute("PRAGMA foreign_keys=ON")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS follow_ups "
                 "(key TEXT PRIMARY KEY, record TEXT NOT NULL)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS notifications("
+                "source TEXT PRIMARY KEY REFERENCES follow_ups(key) ON DELETE CASCADE,"
+                "stamp TEXT, unread INTEGER NOT NULL)"
+            )
             yield db
+
+    def notifications(self) -> list[Receipt]:
+        if not self.path.exists():
+            return []
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT source,stamp,unread,record FROM notifications "
+                "JOIN follow_ups ON key=source"
+            )
+            result = []
+            for key, stamp, unread, record in rows:
+                item = FollowUp.model_validate_json(record)
+                if item.state == "matched" and item.watch_id == key:
+                    event = Notification.matched(item)
+                    if event.stamp == stamp:
+                        result.append((event, bool(unread)))
+            return result
+
+    def set_notifications(self, events: list[Notification], unread: bool | None) -> None:
+        with self._connect() as db:
+            notifications.update(db, events, unread)
 
     def entries(self) -> list[FollowUp]:
         if not self.path.exists():
@@ -92,6 +121,10 @@ class SQLiteFollowUpStore:
                 db.execute(
                     "UPDATE follow_ups SET record=? WHERE key=?", (after.model_dump_json(), key)
                 )
+                if before.state != after.state:
+                    db.execute("DELETE FROM notifications WHERE source=?", (key,))
+                    if after.state == "matched":
+                        notifications.record(db, key, Notification.matched(after).stamp)
             return True
 
 

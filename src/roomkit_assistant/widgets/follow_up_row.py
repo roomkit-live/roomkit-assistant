@@ -12,6 +12,7 @@ from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import now
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, StatusBadge
+from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 
 
 def _label(name: str) -> QLabel:
@@ -67,11 +68,14 @@ class FollowUpRow(QFrame):
         self.reading.setObjectName("watchValue")
         self.next = _label("hint")
         self.schedule = _label("watchTime")
+        self.checking = ThinkingIndicator("Checking", inset=0)
         for caption, value in ((self.last, self.reading), (self.next, self.schedule)):
             column = QVBoxLayout()
             column.setSpacing(3)
             column.addWidget(caption)
             column.addWidget(value)
+            if value is self.schedule:
+                column.addWidget(self.checking)
             columns.addLayout(column, 1)
         layout.addLayout(columns)
         layout.addSpacing(3)
@@ -158,9 +162,12 @@ class FollowUpRow(QFrame):
             item.reading if item.checked or item.problem else "Pending",
             "warning" if item.problem else "neutral",
         )
+        checking = state == "active" and item.checking
+        self.checking.setVisible(checking)
+        self.schedule.setVisible(not checking)
         if state == "active" and item.due and item.due < item.expires:
             self.next.setText("Next check")
-            self.schedule.setText("Checking…" if item.checking else _stamp(item.due))
+            self.schedule.setText(_stamp(item.due))
         elif state == "matched":
             self.next.setText("Checks stopped")
             self.schedule.setText("Condition met")

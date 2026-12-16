@@ -22,6 +22,7 @@ _PRIVATE = frozenset(
         "get_home_status",
         "control_home_device",
         "get_route",
+        "list_notifications",
         "manage_watches",
         "manage_automations",
         "manage_checklist",
@@ -74,7 +75,7 @@ def _summary(name: str, body: dict, failed: bool, text: str) -> str:
         return text
     if failed:
         return '{"error":"Tool call failed."}'
-    if name in ("get_agenda", "get_reminders", "get_home_status"):
+    if name in ("get_agenda", "get_reminders", "get_home_status", "list_notifications"):
         return '{"status":"Checked"}'
     if name == "control_home_device":
         status = "Confirmed" if body.get("confirmed") is True else "Not confirmed"

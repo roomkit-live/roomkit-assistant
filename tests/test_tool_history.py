@@ -19,6 +19,7 @@ from roomkit_assistant.tool_history import failure_row, finish_row, start_row
         "get_home_status",
         "control_home_device",
         "get_route",
+        "list_notifications",
         "manage_checklist",
         "manage_recipe",
         "show_card",

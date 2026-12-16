@@ -5,7 +5,8 @@ from __future__ import annotations
 import sqlite3
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox, QWidget
+from shiboken6 import isValid
 
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.panel import Panel
@@ -13,6 +14,7 @@ from roomkit_assistant.skill_tasks.model import ACTIONS, TaskReview, criteria, d
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.dialogs import open_dialog
+from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 
 
 def explain(card: TaskReview) -> str:
@@ -29,8 +31,8 @@ def explain(card: TaskReview) -> str:
     return (
         f"{timing} Keep the app open. View all results in Automations. "
         "Only new matches trigger daily notifications.\n\n"
-        f"Search query  ·  {criteria(card.rule).query}\n"
-        "Your search service receives the query. Up to five public pages and matching "
+        f"Search query  ·  {criteria(card.rule).plan}\n"
+        "Your search service receives one query per site. Up to five public pages and matching "
         f"criteria go to the Tasks model ({model_label()}). Charges may apply. "
         "The last 32 checks are saved locally. The conversation model can read saved results."
     )
@@ -47,6 +49,20 @@ class TaskButton(Panel):
     dialog: QMessageBox | None = None
     outcome = ""
 
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.checking = ThinkingIndicator("Checking now", inset=0)
+        self.checking.setParent(self)
+        self.checking.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.checking.hide()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.checking.adjustSize()
+        self.checking.move(
+            round(self.width() * 0.06), round(self.height() * 0.87 - self.checking.height() / 2)
+        )
+
     def close_review(self) -> None:
         if self.dialog is not None:
             box, self.dialog = self.dialog, None
@@ -55,6 +71,7 @@ class TaskButton(Panel):
     def display(self, data: TaskReview) -> None:
         self.close_review()
         self.outcome = ""
+        self.checking.hide()
         super().display(data)
 
     def summary(self) -> str:
@@ -67,6 +84,8 @@ class TaskButton(Panel):
         c.text(f"{timing} · {rule.location}", 0.06, 0.32, 0.88, 0.95, MUTED)
         c.text(rule.headline, 0.06, 0.51, 0.88, 1.24, bold=True)
         c.text(rule.caption, 0.06, 0.70, 0.88, 0.9, MUTED)
+        if not self.checking.isHidden():
+            return
         c.text(
             self.outcome or f"Review  ·  {ACTIONS[self.data.action]}  ›",
             0.06,
@@ -126,6 +145,21 @@ class TaskButton(Panel):
                 "cancelled": "Cancelled",
                 "failed": "Change failed. Check Automations.",
             }[outcome]
+            if report is not None:
+                self.outcome = "Checking now…"
+                self.checking.show()
+
+                def settled(result) -> None:
+                    if isValid(self) and self.data is card:
+                        self.checking.hide()
+                        self.outcome = (
+                            "Check interrupted"
+                            if result.cancelled()
+                            else result.result()["summary"]
+                        )
+                        self.present(self.current)
+
+                report.add_done_callback(settled)
             self.present(self.current)
             self.reviewed.emit(card, outcome, report)
 

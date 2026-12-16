@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import ClassVar
@@ -28,6 +29,19 @@ def canonical(url: str) -> str:
     return parsed._replace(
         netloc=parsed.netloc.lower(), query=urlencode(args), fragment=""
     ).geturl()
+
+
+def hostname(value: str) -> str:
+    """A site is a public DNS name, never a URL, search operator or port."""
+    site = value.strip().rstrip(".").encode("idna").decode("ascii").lower()
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if (
+        len(site) > 253
+        or not re.fullmatch(rf"(?:{label}\.)+[a-z][a-z0-9-]+", site)
+        or site.endswith((".local", ".internal", ".localhost"))
+    ):
+        raise ValueError("Expected a public hostname")
+    return site
 
 
 class SearchResult(Data, ABC):
@@ -57,16 +71,40 @@ class Search(Data, ABC):
 
     skill: ClassVar[str]
     prompt: ClassVar[str]
+    needs_sites: ClassVar[bool] = False
     query: Detail = Field(
-        description="Public search query in the local language. No personal details."
+        description="Short query in the posting language. No site operators or personal details."
     )
+    sites: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description=(
+            "Required for jobs. Choose hosts with direct listings, such as "
+            "job-boards.greenhouse.io or jobs.lever.co. Respect the user's choices."
+        ),
+    )
+
+    @field_validator("sites")
+    @classmethod
+    def validate_sites(cls, sites: list[str]) -> list[str]:
+        return list(dict.fromkeys(hostname(site) for site in sites))
+
+    def for_review(self) -> Search:
+        """Prepare new proposals only. Stored searches retain their approved query."""
+        return self
+
+    @property
+    def plan(self) -> str:
+        if not self.sites:
+            return self.query
+        return f"{self.query}\nSites  ·  {', '.join(self.sites)}"
 
     @property
     @abstractmethod
     def preview(self) -> Preview: ...
 
     def page_request(self) -> str:
-        return self.model_dump_json(exclude={"query"})
+        return self.model_dump_json(exclude={"query", "sites"})
 
     @abstractmethod
     def read(self, raw: str, url: str, page: str) -> SearchResult | None: ...

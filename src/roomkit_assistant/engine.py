@@ -987,6 +987,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
             if task := task_definition(settings, off):
                 builtin.append(task)
+        if self.notifications is not None and not self.in_call and not self._event_started:
+            from roomkit_assistant.notification_tool import TOOL as NOTIFICATIONS_TOOL
+
+            if any(t["name"] in {"manage_watches", "manage_automations"} for t in builtin):
+                builtin.append(dict(NOTIFICATIONS_TOOL))
         self._setup_checklist(builtin, off)
         self._setup_recipe(builtin, off)
         self._setup_clocks(builtin, off)

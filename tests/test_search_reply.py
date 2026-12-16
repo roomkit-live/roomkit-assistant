@@ -6,7 +6,7 @@ import re
 from unittest.mock import AsyncMock
 
 import pytest
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox, QPlainTextEdit
 from roomkit.providers.ai import AIResponse, AIToolCall
 from scenarios.test_job_watch import PAGE, POSTING, REQUEST, URL
 from test_engine_text import SETTINGS, TestProvider
@@ -16,9 +16,11 @@ from vc_harness import until
 from roomkit_assistant.settings import save_settings
 from roomkit_assistant.skill_tasks.jobs import Criteria
 from roomkit_assistant.skill_tasks.service import available
+from roomkit_assistant.skill_tasks.sources import Scan, Source
 from roomkit_assistant.skill_tasks.store import TaskStore
 from roomkit_assistant.skill_tasks.tools import definition
 from roomkit_assistant.toolset import ToolSet
+from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.main_window import MainWindow
 
 pytestmark = pytest.mark.skipif(not available(), reason="Requires scheduled skills")
@@ -73,10 +75,16 @@ async def test_first_check_replies_only_to_the_requesting_chat(
         if outcome == "failed":
             raise OSError("offline")
         if outcome == "empty":
-            return [], 0
+            return Scan()
         assert isinstance(rule, Criteria)
         match = rule.read(json.dumps(POSTING), URL, PAGE)
-        return [match, match], 0
+        return Scan(
+            [match, match],
+            [
+                Source(site="careers.example", status="matched", url=URL),
+                Source(site="careers.example", status="unavailable", url=URL + "/failed"),
+            ],
+        )
 
     service = window.skill_tasks
     service.store = TaskStore(tmp_path / "jobs.db")
@@ -91,6 +99,12 @@ async def test_first_check_replies_only_to_the_requesting_chat(
         next(b for b in box.buttons() if b.text() == "Start search").click()
         await until(lambda: bool(replies))
         assert "approved" in provider.inputs[-1]
+        (indicator,) = window._chat._checks
+        assert indicator.text() == "Checking now"
+        qtbot.waitUntil(lambda: indicator._phase != 0, timeout=1000)
+        assert indicator._timer.isActive()
+        card = window.assistant_mode.snapshots._views["skill_task"]
+        assert not card.checking.isHidden()
         if outcome == "closed":
             await engine.stop()
         release.set()
@@ -101,6 +115,7 @@ async def test_first_check_replies_only_to_the_requesting_chat(
             assert service.store.messages(service.store.entries()[0]["automation_id"])
             return
         await until(lambda: len(replies) == 2)
+        assert not window._chat._checks and card.checking.isHidden()
         if outcome == "failed":
             assert "failed check" in provider.inputs[-1]
             assert URL not in str(provider.contexts[-1].messages)
@@ -114,7 +129,15 @@ async def test_first_check_replies_only_to_the_requesting_chat(
         prompt = provider.inputs[-2]
         assert "action=history" in prompt
         assert URL not in prompt and "Clear Coast" not in prompt
-        assert provider.inputs[-1].count(URL) == 1
+        assert URL + "/failed" in provider.inputs[-1]
+        assert provider.inputs[-1].count("Clear Coast") == 1
+        key = service.store.entries()[0]["automation_id"]
+        window._automations.open_rules("skill_task", watch_id=key)
+        row = window._automations._skill_rows[key]
+        next(b for b in row.findChildren(KeyboardButton) if b.text() == "Sources (2)").click()
+        sources = row.findChild(QPlainTextEdit)
+        assert not sources.isHidden() and sources.isReadOnly()
+        assert URL + "/failed" in sources.toPlainText() and "unavailable" in sources.toPlainText()
     finally:
         release.set()
         await window.shutdown()

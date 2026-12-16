@@ -60,6 +60,7 @@ def test_every_builtin_has_its_words():
     }
     app_tools = {
         "telephony_hangup",
+        "list_notifications",
         "manage_checklist",
         "manage_recipe",
         "get_home_status",

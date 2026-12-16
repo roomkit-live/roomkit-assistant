@@ -1,11 +1,14 @@
 ---
 name: job-watch
-description: Find new job openings that match a role, location and work preferences.
+description: Find new job openings and report coverage.
 ---
 
-Ask only for the missing role, work location or daily delivery time.
-Keep must-haves separate from preferences.
-For remote work, check where applicants may live. Allow employers anywhere unless asked otherwise.
+Clarify role, seniority, location, language or schedule only when needed.
+Check remote eligibility. Never invent requirements.
 
-Use manage_automations with job-watch. Wait for local approval.
-List the employer and a direct link for each new opening. Never apply or contact anyone.
+Use the user's sites or choose up to three public hosts.
+Prefer employer postings on Greenhouse, Lever or similar sites over login walls.
+Search for the role and location in the posting language.
+
+Use manage_automations with job-watch and sites. Wait for approval.
+Share links and coverage gaps. Never apply or contact anyone.

@@ -16,6 +16,7 @@ from roomkit_assistant.skill_tasks.model import TaskReview
 from roomkit_assistant.skill_tasks.rentals import Criteria
 from roomkit_assistant.skill_tasks.search import canonical
 from roomkit_assistant.skill_tasks.service import SkillTasks, local_change
+from roomkit_assistant.skill_tasks.sources import Scan, Source, links
 from roomkit_assistant.skill_tasks.store import TaskStore
 from roomkit_assistant.widgets.main_window import MainWindow
 
@@ -62,10 +63,10 @@ def test_search_results_are_canonical_https_links():
     assert canonical(URL + "&utm_source=feed#ref") == URL
     sources = [{"url": URL}, {"url": URL + "#repeat"}, {"url": "file:///unsafe"}]
     for kind, key in [("results", "results"), ("answer", "sources")]:
-        assert web.links({"payload": {"kind": kind, key: sources}}) == [URL]
-    assert web.links({"payload": {"kind": "results", "results": []}}) == []
+        assert links({"payload": {"kind": kind, key: sources}}) == [URL]
+    assert links({"payload": {"kind": "results", "results": []}}) == []
     with pytest.raises(ValueError):
-        web.links({"payload": {"kind": "answer", "sources": []}})
+        links({"payload": {"kind": "answer", "sources": []}})
 
 
 @pytest.mark.parametrize(
@@ -137,7 +138,8 @@ async def test_read_web_uses_public_pages_and_tasks_provider(monkeypatch):
     monkeypatch.setattr(web, "search_backend", lambda settings: object())
     monkeypatch.setattr(web, "create_ai_provider", lambda *a, **kw: provider)
     rule = Criteria(**REQUEST["criteria"])
-    matches, failures = await web.scan(rule, load_settings())
+    scan = await web.scan(rule, load_settings())
+    matches, failures = scan.matches, scan.failures
     assert len(matches) == 1 and matches[0].total == 2800 and matches[0].url == URL
     assert failures == 1 and fetch.fetch.await_count == 2
     search.search.assert_awaited_once_with(rule.query, limit=5)
@@ -151,17 +153,17 @@ async def test_read_web_uses_public_pages_and_tasks_provider(monkeypatch):
     fetch.fetch.side_effect = None
     fetch.fetch.return_value = {"data": {"http_ok": True, "content": PAGE, "final_url": URL}}
     provider.generate.return_value = SimpleNamespace(content=json.dumps(REQUEST["criteria"]))
-    with pytest.raises(ValueError, match="No listing pages"):
-        await web.scan(rule, load_settings())
+    assert (await web.scan(rule, load_settings())).failed
     provider.generate.return_value = SimpleNamespace(content="null")
-    assert await web.scan(rule, load_settings()) == ([], 0)
+    empty = await web.scan(rule, load_settings())
+    assert not empty.failed and not empty.matches
 
 
 @pytest.fixture
 async def service(tmp_path):
     pytest.importorskip("roomkit_tools.automations")
     save_settings(SETTINGS)
-    manager = SkillTasks(TaskStore(tmp_path / "tasks.db"), AsyncMock(return_value=([], 0)))
+    manager = SkillTasks(TaskStore(tmp_path / "tasks.db"), AsyncMock(return_value=Scan()))
     manager.start()
     yield manager
     await manager.stop()
@@ -216,6 +218,7 @@ async def test_gemini_exposes_only_enabled_search_fields(service):
     jobs = parameters("job-watch")
     assert jobs["skill"]["enum"] == ["job-watch"]
     assert set(jobs["criteria"]["required"]) == {"query", "location", "role"}
+    assert "sites" in jobs and "sites" not in jobs["criteria"]["properties"]
     assert "monthly_limit" not in jobs["criteria"]["properties"]
     assert "location" not in parameters("rental-watch")["criteria"]["properties"]
 
@@ -227,6 +230,7 @@ async def test_skills_do_not_share_authorization(service):
     jobs = REQUEST | dict(
         title="New jobs",
         skill="job-watch",
+        sites=["careers.example"],
         criteria=dict(role="Designer", location="Accra", query="Accra design jobs"),
     )
     cards = []
@@ -236,6 +240,9 @@ async def test_skills_do_not_share_authorization(service):
 
     assert "error" in await call(**(REQUEST | {"skill": "job-watch"}))
     assert "error" in await call(action="update", automation_id=rental.key, skill="job-watch")
+    assert not cards
+    assert "error" in await call(**(jobs | {"sites": []}))
+    assert "error" in await call(**(jobs | {"sites": ["https://careers.example/path"]}))
     assert not cards
     assert (await call(**jobs))["approval_required"]
     job = cards.pop()
@@ -353,7 +360,7 @@ async def test_live_review_reports_the_decision_only_to_the_original_session(
 
     async def read(rule, _settings):
         await release.wait()
-        return [rule.read(json.dumps(AD), URL, PAGE)], 0
+        return Scan([rule.read(json.dumps(AD), URL, PAGE)])
 
     window.skill_tasks.reader = AsyncMock(side_effect=read)
     window.skill_tasks.start()
@@ -420,12 +427,19 @@ async def test_failed_history_rollover_keeps_inventory_and_removes_old_links(ser
     def run(row):
         return tool.claim(tool.commit(local_change(row, "run_now"), key))
 
-    active, _ = service.store.finish(tool, run(active), [], 0)
+    active, _ = service.store.finish(tool, run(active), Scan())
     one = Match(url=URL, total=Decimal("2800"), currency="CAD")
-    active, fresh = service.store.finish(tool, run(active), [one], 0)
+    visit = Source(site="rentals.example", url=URL, status="matched")
+    active, fresh = service.store.finish(tool, run(active), Scan([one], [visit]))
     assert fresh == [one] and service.store.messages(key)
+    [(notice, unread)] = service.store.notifications()
+    assert unread and notice.links == ((one.label, one.url),)
+    service.store.set_notifications([notice], False)
+    assert TaskStore(service.store.path).notifications() == [(notice, False)]
+    assert service.store.sources(key)[active["history"][-1]["started"]] == [visit]
     for _ in range(32):
         active = tool.finish(run(active), False, "Source unavailable")
-    assert not service.store.messages(key)
-    active, fresh = service.store.finish(tool, run(active), [one], 0)
+    assert not service.store.messages(key) and not service.store.sources(key)
+    assert not service.store.notifications()
+    active, fresh = service.store.finish(tool, run(active), Scan([one]))
     assert not fresh

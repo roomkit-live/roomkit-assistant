@@ -90,6 +90,11 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
     if personal:
         if "show_card" in names:
             prompt += f"\n\n{ANSWER_GUIDANCE}"
+        if "list_notifications" in names:
+            prompt += (
+                "\n\nFor a catch-up on watch alerts or what's new since a date, "
+                "use list_notifications. Empty results only mean no matching saved alerts."
+            )
         if "manage_automations" in names:
             prompt += (
                 "\n\nFor recurring searches, activate the matching skill. Ask only for missing "

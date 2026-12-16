@@ -77,7 +77,8 @@ def reviewed(
     if not current():
         return
     message = saved[card.action] if outcome == "approved" else _UNSAVED[outcome]
-    engine.session_notice.emit(message)
+    if report is None:
+        engine.session_notice.emit(message)
     if not engine._kit or (not engine.is_text and not session):
         return
 
@@ -128,7 +129,8 @@ def reviewed(
                 f"Use manage_automations action=history automation_id={card.key} now. "
                 f"Report only the check started at {check['started']}. "
                 "Include direct links in text. For voice, summarize and say where to find links. "
-                "If there are no matches, say so. Do not start another search."
+                "If nothing matched, name the sources checked and any gaps. "
+                "Limit claims to those pages. Do not start another search."
             )
         else:
             guidance = "Explain the failed check. Do not claim there were no matches or retry."

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import TYPE_CHECKING
@@ -116,6 +117,7 @@ class ChatView(QScrollArea):
         self._current_bubble: ChatBubble | None = None
         self._reply: ChatBubble | None = None
         self._text_pending: ThinkingIndicator | None = None
+        self._checks: list[ThinkingIndicator] = []
         self._text_tools: set[str] = set()
         # The session's nameable voices ("Speaker B") → what they are called.
         self._voice_names: dict[str, str] = {}
@@ -193,6 +195,28 @@ class ChatView(QScrollArea):
             self._layout.removeWidget(self._text_pending)
             self._text_pending.deleteLater()
             self._text_pending = None
+
+    def show_check(self, report: asyncio.Future) -> None:
+        """Keep a separate progress row while normal chat turns continue."""
+        indicator = ThinkingIndicator("Checking now")
+        self._insert_status_row(indicator)
+        self._checks.append(indicator)
+
+        def finished(_future: asyncio.Future) -> None:
+            if indicator in self._checks:
+                self._checks.remove(indicator)
+                indicator.hide()
+                self._layout.removeWidget(indicator)
+                indicator.deleteLater()
+
+        report.add_done_callback(finished)
+
+    def _clear_checks(self) -> None:
+        for indicator in self._checks:
+            indicator.hide()
+            self._layout.removeWidget(indicator)
+            indicator.deleteLater()
+        self._checks.clear()
 
     def add_image_message(self, text: str, images: tuple[ImageAttachment, ...]) -> None:
         self._finalize_current_bubble()
@@ -459,11 +483,8 @@ class ChatView(QScrollArea):
 
     def _insert_row(self, widget: QWidget) -> None:
         """Keep new content above the pending reply and the bottom stretch."""
-        index = (
-            self._layout.indexOf(self._text_pending)
-            if self._text_pending is not None
-            else self._layout.count() - 1
-        )
+        trailing = self._text_pending or next(iter(self._checks), None)
+        index = self._layout.indexOf(trailing) if trailing else self._layout.count() - 1
         self._layout.insertWidget(max(index, 0), widget)
         _fade_in(widget)
 
@@ -593,6 +614,7 @@ class ChatView(QScrollArea):
         """Keep displayed results, disconnect app actions and settle pending rows."""
         self._caption_source = None
         self.set_text_pending(False)
+        self._clear_checks()
         self._finalize_current_bubble()
         self._end_reply()
         for bubble in self._bubbles():
@@ -660,6 +682,7 @@ class ChatView(QScrollArea):
     def _clear_rows(self) -> None:
         self._caption_source = None
         self.set_text_pending(False)
+        self._clear_checks()
         self._empty_state.hide()
         self._live_empty.hide()
         self._scroll_timer.stop()

@@ -13,6 +13,7 @@ from roomkit_assistant.skill_manager import build_registry
 from roomkit_assistant.skill_tasks import tools, web
 from roomkit_assistant.skill_tasks.jobs import Criteria
 from roomkit_assistant.skill_tasks.model import criteria
+from roomkit_assistant.skill_tasks.sources import Scan
 from roomkit_assistant.widgets.main_window import MainWindow
 
 from . import wait_for_checks
@@ -20,7 +21,7 @@ from . import wait_for_checks
 TURNS = [
     "J'aimerais recevoir les nouvelles offres d'emploi chaque matin. Demande-moi mes critères.",
     "Poste de Data Engineer en télétravail depuis le Portugal, Python obligatoire. "
-    "Tous les employeurs. Chaque matin à 8 h, heure de Tokyo. Je confirme que c'est "
+    "Tous niveaux et employeurs. Choisis les sites. Chaque matin à 8 h, heure de Tokyo. C'est "
     "mon fuseau de livraison. Uniquement les nouvelles offres et seulement s'il y en a.",
 ]
 SCHEDULE = {"cron": "0 8 * * *", "timezone": "Asia/Tokyo"}
@@ -35,6 +36,7 @@ REQUEST = {
         "work_mode": "remote",
         "requirements": ["Python"],
         "query": "Data Engineer Python remote Portugal",
+        "sites": ["careers.example"],
     },
 }
 PAGE = (
@@ -94,7 +96,7 @@ async def test_daily_jobs(qtbot, tmp_path):
     engine._set_state(EngineState.ACTIVE)
     service = window.skill_tasks
     service.store.path = tmp_path / "searches.db"
-    service.reader = AsyncMock(return_value=([], 0))
+    service.reader = AsyncMock(return_value=Scan())
     notifications = []
     window.event_sources.notification.connect(lambda *args: notifications.append(args))
     service.start()
@@ -130,11 +132,13 @@ async def test_daily_jobs(qtbot, tmp_path):
         assert isinstance(rule, Criteria)
         assert rule.work_mode == "remote" and rule.location.casefold() == "portugal"
         assert "python" in str(rule.requirements).lower()
+        assert 1 <= len(rule.sites) <= 3
         assert card.rule["schedule"] == SCHEDULE
         assert not service.store.entries()
         service.reader.assert_not_called()
         view = window.assistant_mode.snapshots._views["skill_task"]
         assert "Portugal" in view.dialog.text() and "Asia/Tokyo" in view.dialog.text()
+        assert all(site in view.dialog.informativeText() for site in rule.sites)
         next(b for b in view.dialog.buttons() if b.text() == "Start search").click()
         await wait_for_checks(service, 1)
         assert not notifications
@@ -148,7 +152,7 @@ async def test_daily_jobs(qtbot, tmp_path):
         else:
             match = rule.read(json.dumps(POSTING), URL, PAGE)
         assert match is not None
-        service.reader.return_value = ([match, match], 0)
+        service.reader.return_value = Scan([match, match])
         for attempt in (2, 3):
             await adapter.handler(
                 "manage_automations", {"action": "run_now", "automation_id": card.key}

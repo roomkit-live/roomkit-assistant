@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
@@ -114,6 +115,7 @@ class AgentActivity(SlidingPanel):
         self, parent: QWidget, approvals: ACPPermissions, link: AgentActivityButton
     ) -> None:
         super().__init__("Activity", parent, from_right=True)
+        self.return_to_home: Callable[[], None] | None = None
         self._approvals = approvals
         self._link = link
         self._items: dict[str, QTreeWidgetItem] = {}
@@ -207,6 +209,10 @@ class AgentActivity(SlidingPanel):
         self._refresh()
         bind_theme(self, self._render_theme)
 
+    def open_notification(self, event) -> None:
+        self._switch(False, event)
+        self.present()
+
     def open_activity(self, *, origin: QWidget | None = None) -> None:
         show_tasks = bool(self._unread_tasks) and not self.inbox.unread_count
         current = self.table.currentItem()
@@ -224,17 +230,22 @@ class AgentActivity(SlidingPanel):
             self.close_form()
             self.new_task.setFocus()
             return
+        if self.return_to_home and not self._trail:
+            self.return_to_home()
+            return
         super().go_back()
 
-    def _switch(self, tasks: bool) -> None:
+    def _switch(self, tasks: bool, event=None) -> None:
         self.tasks_tab.setChecked(tasks)
         self.events_tab.setChecked(not tasks)
         # A deliberate visit starts at the latest arrival. Returning from an
         # editor resumes the same row, even if new events arrived in between.
-        if not tasks and self.inbox.unread_count:
-            self.inbox.items.setCurrentRow(0)
+        if not tasks:
+            self.inbox.select_arrival(event)
         self.form.hide()
         self._show_content()
+        if not tasks and self.inbox.isVisible():
+            self.inbox.visit()
 
     def open_form(self, rooms: dict[str, str], selected: str) -> None:
         self.form.prepare(rooms, selected)
@@ -272,7 +283,9 @@ class AgentActivity(SlidingPanel):
         events = self.inbox.items.count()
         self.events_tab.set_count(events)
         editing = not self.form.isHidden()
-        self.dismiss_all.setVisible(not editing and bool(self._finished if tasks else events))
+        self.dismiss_all.setVisible(
+            not editing and (bool(self._finished) if tasks else events > 1)
+        )
         self.dismiss_all.setText("Dismiss all finished" if tasks else "Dismiss all events")
         self.dismiss_all.setToolTip(
             "Dismiss all finished tasks. Active tasks and approval requests stay here."
@@ -290,8 +303,6 @@ class AgentActivity(SlidingPanel):
             if tasks
             else "No events yet.\nNew files, devices and reminders appear here while the app runs."
         )
-        if self._opening and self.inbox.isVisible():
-            self.inbox.mark_read()
         self._selection()
 
     def update_task(self, task: ACPTask | ConversationTask) -> None:
@@ -489,8 +500,8 @@ class AgentActivity(SlidingPanel):
             "QTreeWidget::item { padding: 7px 2px; }"
             f"QTreeWidget::item:selected {{ background: {c['selected']}; color: {c['text']}; }}"
             "QPlainTextEdit { padding: 8px; margin-top: 8px; }"
-            "QPlainTextEdit#eventDetail { padding: 4px; margin-top: 0; font-size: 12px;"
-            "background: transparent; border: none; }"
+            f"QLabel#eventStatus {{ color: {c['muted']}; min-height: 36px; }}"
+            f"QPushButton#readAll {{ color: {c['accent']}; font-size: 12px; padding: 4px; }}"
             f"QPushButton#dismissAll {{ color: {c['accent']};"
             " padding: 2px 6px; font-size: 12px; }"
             f"QPushButton#reviewRequest {{ background: {c['selected']}; color: {c['accent']};"

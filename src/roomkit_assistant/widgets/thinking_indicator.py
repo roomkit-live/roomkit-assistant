@@ -1,4 +1,4 @@
-"""A quiet, fixed-size waiting animation for a written reply."""
+"""A quiet, fixed-size waiting animation for replies and checks."""
 
 import math
 
@@ -13,11 +13,11 @@ from roomkit_assistant.theme_live import bind_theme
 class ThinkingIndicator(QLabel):
     """Animate the ellipsis without changing the label or reflowing the chat."""
 
-    def __init__(self) -> None:
-        super().__init__("Thinking")
-        self.setAccessibleName("Waiting for the assistant’s reply")
+    def __init__(self, text: str = "Thinking", *, inset: int = 24) -> None:
+        super().__init__(text)
+        self.setAccessibleName(text)
         self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.setContentsMargins(24, 2, 32, 2)
+        self.setContentsMargins(inset, 2, 30, 2)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self._phase = 0.0
         self._timer = QTimer(self)

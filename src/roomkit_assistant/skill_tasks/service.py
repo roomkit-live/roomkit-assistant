@@ -11,15 +11,17 @@ from typing import Any
 from PySide6.QtCore import QLockFile, QObject, Signal
 
 from roomkit_assistant.follow_ups.service import wait_until
+from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.skill_tasks.model import TaskReview, criteria, enabled
-from roomkit_assistant.skill_tasks.search import Search, SearchResult
+from roomkit_assistant.skill_tasks.search import Search
+from roomkit_assistant.skill_tasks.sources import Scan
 from roomkit_assistant.skill_tasks.store import Row, TaskStore
 from roomkit_assistant.skill_tasks.web import scan
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
-type Reader = Callable[[Search, dict], Awaitable[tuple[list[SearchResult], int]]]
+type Reader = Callable[[Search, dict], Awaitable[Scan]]
 
 
 def available() -> bool:
@@ -42,7 +44,7 @@ def local_change(row: Row, action: str) -> Row:
 
 class SkillTasks(QObject):
     changed = Signal()
-    digest = Signal(str, str, object)
+    digest = Signal(object)
 
     def __init__(self, store: TaskStore, reader: Reader = scan) -> None:
         super().__init__()
@@ -173,10 +175,10 @@ class SkillTasks(QObject):
         rule = running["proposal"]
         try:
             async with asyncio.timeout(180):
-                matches, failures = await self.reader(criteria(rule), load_settings())
+                result = await self.reader(criteria(rule), load_settings())
             if not self._running or rule["skill"] not in enabled(load_settings()):
                 raise asyncio.CancelledError
-            row, fresh = self.store.finish(tool, running, matches, failures)
+            row, fresh = self.store.finish(tool, running, result)
         except asyncio.CancelledError:
             stopped = tool.finish(running, False, "Check interrupted")
             if stopped and rule["skill"] not in enabled(load_settings()):
@@ -189,7 +191,7 @@ class SkillTasks(QObject):
             )
             return failed
         if fresh:
-            self.digest.emit(key, rule["title"], fresh)
+            self.digest.emit(Notification.search(key, rule, row["history"][-1], fresh))
         return row
 
     async def stop(self) -> None:

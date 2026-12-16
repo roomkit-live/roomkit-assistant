@@ -197,6 +197,10 @@ _BUILTIN_LINES: tuple[tuple[frozenset[str], str], ...] = (
         "Applications: list them, open one or a web page.",
     ),
     (
+        frozenset({"list_notifications"}),
+        "Delegate requests for new watch alerts and scheduled search results. Include the period.",
+    ),
+    (
         frozenset({"recall_conversations"}),
         "Memory: find what was said in earlier conversations.",
     ),

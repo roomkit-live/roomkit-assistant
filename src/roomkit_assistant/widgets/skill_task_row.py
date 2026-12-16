@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
 from roomkit_assistant.skill_tasks.model import criteria, daily, local_time
 from roomkit_assistant.skill_tasks.search import SearchResult
+from roomkit_assistant.skill_tasks.sources import Source
 from roomkit_assistant.skill_tasks.store import Row
 from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 
 
 def _label(text: str, style: str = "hint") -> QLabel:
@@ -23,7 +25,9 @@ def _label(text: str, style: str = "hint") -> QLabel:
 class SkillTaskRow(QFrame):
     change_requested = Signal(object, str, object)
 
-    def __init__(self, row: Row, messages: dict[str, list[SearchResult]]) -> None:
+    def __init__(
+        self, row: Row, messages: dict[str, list[SearchResult]], sources: dict[str, list[Source]]
+    ) -> None:
         super().__init__()
         self.setObjectName("ruleCard")
         self.row = row
@@ -39,7 +43,9 @@ class SkillTaskRow(QFrame):
             stamp = "Queued" if row["run_requested"] else local_time(row["next_run"])
             layout.addWidget(_label(f"Next check  ·  {stamp}"))
         history = row.get("history", [])
-        if history:
+        if state == "running":
+            layout.addWidget(ThinkingIndicator("Checking now", inset=0))
+        elif history:
             layout.addWidget(_label(history[-1]["summary"]))
         actions = QHBoxLayout()
         self.check = self.action("Check now", "run_now")
@@ -59,7 +65,7 @@ class SkillTaskRow(QFrame):
         details = QVBoxLayout(panel)
         details.setContentsMargins(0, 4, 0, 0)
         details.addWidget(_label(filters.preview.details))
-        details.addWidget(_label(filters.query))
+        details.addWidget(_label(filters.plan))
         for attempt in reversed(history):
             stamp = local_time(attempt["finished"])
             details.addWidget(_label(f"{stamp}  ·  {attempt['summary']}"))
@@ -72,10 +78,31 @@ class SkillTaskRow(QFrame):
                     lambda _checked=False, url=match.url: QDesktopServices.openUrl(QUrl(url))
                 )
                 details.addWidget(link)
+            pages = sources.get(attempt["started"], [])
+            if pages:
+                self._add_sources(details, pages)
         self.remove = self.action("Remove", "remove")
         self.remove.setEnabled(state != "running")
         details.addWidget(self.remove)
         layout.addWidget(panel)
+
+    def _add_sources(self, layout: QVBoxLayout, pages: list[Source]) -> None:
+        toggle = KeyboardButton(f"Sources ({len(pages)})")
+        toggle.setCheckable(True)
+        layout.addWidget(toggle)
+        log = QPlainTextEdit()
+        log.setReadOnly(True)
+        log.setAccessibleName("Search sources")
+        log.setPlainText(
+            "\n\n".join(
+                f"{page.site or 'Web search'}  ·  {page.status}\n{page.url}".rstrip()
+                for page in pages
+            )
+        )
+        log.setFixedHeight(log.fontMetrics().lineSpacing() * min(9, len(pages) * 3 + 1))
+        log.hide()
+        toggle.toggled.connect(log.setVisible)
+        layout.addWidget(log)
 
     def action(self, label: str, action: str) -> KeyboardButton:
         button = KeyboardButton(label)

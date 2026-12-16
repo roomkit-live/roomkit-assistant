@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from time import monotonic
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QWidget
+from PySide6.QtGui import QKeySequence, QPainterPath, QRegion, QShortcut
+from PySide6.QtWidgets import QGridLayout, QPushButton, QSizePolicy, QWidget
 
 from roomkit_assistant.cards.capture.controller import retake
 from roomkit_assistant.cards.capture.model import Capture
@@ -15,6 +16,7 @@ from roomkit_assistant.cards.follow_up.controller import reviewed
 from roomkit_assistant.cards.gallery.model import Gallery
 from roomkit_assistant.cards.music.controller import MusicCards
 from roomkit_assistant.cards.music.model import MusicCard
+from roomkit_assistant.cards.notifications import NotificationCards
 from roomkit_assistant.cards.phone.controller import PhoneCards
 from roomkit_assistant.cards.phone.model import PhoneCard
 from roomkit_assistant.cards.schema import Snapshot
@@ -23,6 +25,7 @@ from roomkit_assistant.cards.task.controller import TaskCards
 from roomkit_assistant.cards.timer.controller import TimerCards
 from roomkit_assistant.cards.tools import CardCommand
 from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.notifications import Notification, NotificationPage
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.wakeword.phrase import split_phrases
@@ -49,6 +52,9 @@ class AssistantMode(QWidget):
         home.hide()
         self.tasks = TaskCards(home.carousel)
         self.tasks.counts_changed.connect(home.set_task_counts)
+        self.alerts = NotificationCards(home.carousel, window._agent_activity.inbox)
+        self.alerts.card.opened.connect(self._open_alert)
+        window._agent_activity.inbox.preview_requested.connect(self._preview_alert)
         self.music = MusicCards(home.carousel)
         self.phone = PhoneCards(home.carousel, window._engine)
         self.snapshots = Snapshots(home.carousel, window.follow_ups, window.skill_tasks)
@@ -57,9 +63,7 @@ class AssistantMode(QWidget):
         self.snapshots.follow_up_reviewed.connect(
             lambda card, outcome: reviewed(window._engine, card, outcome)
         )
-        self.snapshots.search_reviewed.connect(
-            lambda card, outcome, report: reviewed(window._engine, card, outcome, report)
-        )
+        self.snapshots.search_reviewed.connect(self._search_reviewed)
         self.snapshots.photo_requested.connect(
             lambda previous: retake(window._engine, self.snapshots, previous)
         )
@@ -78,11 +82,12 @@ class AssistantMode(QWidget):
         self._shade.clicked.connect(self.show_home)
         self._surface = window._surface
         self._surface.setFixedWidth(window.width())
-        layout = QHBoxLayout(self)
+        self._panels = layout = QGridLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self._shade, 1)
-        layout.addWidget(self._surface)
+        layout.addWidget(self._shade, 0, 0)
+        layout.addWidget(self._surface, 0, 0, Qt.AlignRight)
+        window._agent_activity.closed.connect(self._leave_activity)
         window._header.assistant.clicked.connect(self.show_home)
         window._info_bar.assistant.clicked.connect(self.show_home)
         toggle = QShortcut(QKeySequence(Qt.Key_F11), window)
@@ -128,7 +133,13 @@ class AssistantMode(QWidget):
         self._fit_home()
 
     def _fit_home(self) -> None:
-        width = self.width() if self._shade.isHidden() else self.width() - self._surface.width()
+        width = self.width()
+        if self._window._agent_activity.return_to_home:
+            outline = QPainterPath()
+            outline.addRoundedRect(self._surface.rect().toRectF(), 18, 18)
+            self._surface.setMask(QRegion(outline.toFillPolygon().toPolygon()))
+        elif not self._shade.isHidden():
+            width -= self._surface.width()
         self.home.resize(max(0, width), self.height())
 
     def toggle(self) -> None:
@@ -145,6 +156,7 @@ class AssistantMode(QWidget):
             return
         for drawer in self._surface.findChildren(SlidingPanel, options=Qt.FindDirectChildrenOnly):
             drawer.dismiss(immediate=True)
+        self._leave_activity()
         self._surface.hide()
         self._shade.hide()
         self._fit_home()
@@ -156,10 +168,12 @@ class AssistantMode(QWidget):
 
     def window_state_changed(self) -> None:
         # Native full-screen controls and the tray's showNormal take this path too.
+        self._alert_settings()
         if self._window.isFullScreen():
             if self.home.isHidden():
                 self.show_home()
         elif not self.home.isHidden():
+            self._leave_activity()
             self.snapshots.discard(Capture.id)
             self.home.hide()
             self._shade.hide()
@@ -185,9 +199,10 @@ class AssistantMode(QWidget):
     def _panel(self) -> None:
         self.home.show_controls(False)
         self._shade.show()
-        self._fit_home()
         self._surface.show()
         self._surface.raise_()
+        self._panels.activate()
+        self._fit_home()
         self._focus_conversation()
 
     def _chat(self) -> None:
@@ -198,17 +213,57 @@ class AssistantMode(QWidget):
         self._panel()
         self._window._history.show()
 
-    def _activity(self) -> None:
+    def _home_activity(self, open_view: Callable[[], None]) -> None:
+        """Present Activity over the home without sliding it across the chat."""
+        board = self._window._agent_activity
+        board.return_to_home = self.show_home
+        self.home.clock.hide()
+        self._panels.setAlignment(self._surface, Qt.AlignHCenter)
+        self._surface.setMaximumHeight(680)
         self._panel()
-        self._window._agent_activity.open_activity()
+        open_view()
+        board.resize_to_parent()
+
+    def _leave_activity(self) -> None:
+        # Drafts and approval actions dismiss Activity directly to the conversation.
+        board = self._window._agent_activity
+        if board.return_to_home is None:
+            return
+        board.return_to_home = None
+        board.inbox.from_card = None
+        self.home.clock.show()
+        self._surface.clearMask()
+        self._panels.setAlignment(self._surface, Qt.AlignRight)
+        self._surface.setMaximumHeight(16777215)
+        self._panels.activate()
+        self._fit_home()
+
+    def _activity(self) -> None:
+        self._home_activity(self._window._agent_activity.open_activity)
+
+    def _open_alert(self, event: Notification) -> None:
+        self._home_activity(lambda: self._window._agent_activity.open_notification(event))
+
+    def _preview_alert(self, event: Notification) -> None:
+        if not self._window.isFullScreen():
+            return
+        inbox = self._window._agent_activity.inbox
+        deck = self.home.carousel
+        if deck.selected and deck.cards[deck.selected].priority:
+            inbox.message.setText("Review the pending approval before opening another card.")
+            return
+        self.alerts.show(inbox.notifications(), event, center=True)
+        self.home.reveal_cards()
+        self.show_home()
 
     def _active_tasks(self) -> None:
-        self._panel()
         window = self._window
         if not window._acp_permissions.count() and any(
             task.status == "running" for task in window._agent_activity.task_snapshot()
         ):
-            window._agent_activity.show_active()
+            self._home_activity(window._agent_activity.show_active)
+        else:
+            self._panel()
 
     def _tick(self) -> None:
         self.tasks.expire()
@@ -218,6 +273,7 @@ class AssistantMode(QWidget):
         self.refresh()
 
     def _session_changed(self, state: EngineState) -> None:
+        self._alert_settings()
         room = self._window._engine.room_id
         if room != self._card_room or state not in (EngineState.ACTIVE, EngineState.READY):
             self.phone.clear()
@@ -250,13 +306,22 @@ class AssistantMode(QWidget):
                 result["hint"] = "Tap the clock to reveal hidden cards."
         return result
 
-    def _show_card(self, card: MusicCard | PhoneCard | Snapshot | Gallery) -> None:
+    def _search_reviewed(self, card, outcome, report) -> None:
+        if report is not None:
+            self._window._chat.show_check(report)
+        reviewed(self._window._engine, card, outcome, report)
+
+    def _show_card(
+        self, card: MusicCard | PhoneCard | Snapshot | Gallery | NotificationPage
+    ) -> None:
         engine = self._window._engine
         if engine.in_call or "show_card" in engine.disabled_tools:
             return
         if isinstance(card, Capture) and not self._window.isFullScreen():
             return
-        if isinstance(card, PhoneCard):
+        if isinstance(card, NotificationPage):
+            self.alerts.show(list(card.events), card.events[0], center=True)
+        elif isinstance(card, PhoneCard):
             self.phone.show(card)
         elif isinstance(card, MusicCard):
             self.music.show(card, engine.disabled_tools)
@@ -269,8 +334,18 @@ class AssistantMode(QWidget):
             ):
                 self.snapshots.review_follow_up(card.kind)
 
+    def _alert_settings(self) -> None:
+        engine = self._window._engine
+        enabled = self._alerts_on and not engine.in_call and not engine._event_started
+        self.alerts.enable(enabled)
+        self._window._agent_activity.inbox.set_cards_enabled(
+            enabled and self._window.isFullScreen()
+        )
+
     def _card_settings(self) -> None:
         off = disabled_tools({"disabled_tools": load_setting("disabled_tools")})
+        self._alerts_on = "show_card" not in off
+        self._alert_settings()
         self.timers.configure(off)
         self.phone.clear()
         if "show_card" in off:
@@ -303,8 +378,7 @@ class AssistantMode(QWidget):
         )
 
     def _task_details(self, task_id: str) -> None:
-        self._panel()
-        self._window._agent_activity.show_task(task_id)
+        self._home_activity(lambda: self._window._agent_activity.show_task(task_id))
 
     def _review(self, request: ACPPermission) -> None:
         permissions = self._window._acp_permissions

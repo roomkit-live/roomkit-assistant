@@ -51,7 +51,7 @@ Return only JSON in this shape, or null:
     )
 
     def page_request(self) -> str:
-        return self.model_dump_json(exclude={"query", "monthly_limit", "minimum_size"})
+        return self.model_dump_json(exclude={"query", "sites", "monthly_limit", "minimum_size"})
 
     def read(self, raw: str, url: str, page: str) -> Match | None:
         return Listing.model_validate_json(raw).match(self, url, page)

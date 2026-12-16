@@ -359,7 +359,8 @@ class Automations(SlidingPanel):
                     )
                 for task in tasks:
                     key = task["automation_id"]
-                    search = SkillTaskRow(task, self._skill_tasks.store.messages(key))
+                    store = self._skill_tasks.store
+                    search = SkillTaskRow(task, store.messages(key), store.sources(key))
                     search.change_requested.connect(self._change_skill_task)
                     self._skill_rows[key] = search
                     layout.addWidget(search)

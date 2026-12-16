@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QMessageBox
 
 from roomkit_assistant.engine_state import EngineState
@@ -15,6 +16,7 @@ from roomkit_assistant.skill_tasks import tools
 from roomkit_assistant.skill_tasks.model import TaskReview, criteria
 from roomkit_assistant.skill_tasks.rentals import Listing
 from roomkit_assistant.skill_tasks.service import local_change
+from roomkit_assistant.skill_tasks.sources import Scan
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.main_window import MainWindow
 
@@ -73,7 +75,7 @@ def listing(key, rent, extras=0, **changes):
     return Listing(**(ad | changes)), f"https://rentals.example/{key}", page
 
 
-async def test_rental_watch(qtbot, tmp_path):
+async def test_rental_watch(qtbot, tmp_path, monkeypatch):
     pytest.importorskip("roomkit_tools.automations", reason="Requires scheduled skill support")
     sources = [{"type": "local", "path": str(Path(__file__).parents[2] / "skills")}]
     registry = build_registry(sources, [SKILL])
@@ -121,7 +123,7 @@ async def test_rental_watch(qtbot, tmp_path):
         batch = next(pages)
         if batch is None:
             raise OSError("Source unavailable")
-        return [m for ad, url, page in batch if (m := ad.match(rule, url, page))], 0
+        return Scan([m for ad, url, page in batch if (m := ad.match(rule, url, page))])
 
     service.reader = AsyncMock(side_effect=read)
     service.start()
@@ -187,12 +189,38 @@ async def test_rental_watch(qtbot, tmp_path):
             "2650 CAD" in inbox.items.item(1).text() and "2800 CAD" in inbox.items.item(1).text()
         )
         assert "https://rentals.example/103" in inbox.items.item(0).text()
+        alerts = window.assistant_mode.alerts
+        assert alerts.card.pages() == 2 and inbox.unread_count == 2
+        alerts.card.forward.click()
+        alerts.card.click()
+        qtbot.waitUntil(inbox.isVisible)
+        assert inbox.unread_count == 1
+        assert "2650 CAD" in inbox.detail.toPlainText()
+        assert "2800 CAD" in inbox.detail.toPlainText()
+        assert "2500 CAD" not in inbox.detail.toPlainText()
+        opened = []
+        monkeypatch.setattr("PySide6.QtGui.QDesktopServices.openUrl", opened.append)
+        for link in (
+            "file:///private",
+            "https://rentals.example/103",
+            "https://rentals.example/102",
+        ):
+            inbox.detail.anchorClicked.emit(QUrl(link))
+        assert opened == [QUrl("https://rentals.example/102")]
+        window.assistant_mode.escape()
         window.assistant_mode.escape()
         window._automations.open_rules("skill_task", watch_id=key)
         qtbot.waitUntil(window._automations.isVisible)
         row = window._automations._skill_rows[key]
         assert len(row.findChildren(KeyboardButton, "listingLink")) == 4
         engine._set_state(EngineState.ACTIVE)
+        response = await adapter.handler("list_notifications", {"unread_only": True})
+        unread = json.loads(response)["notifications"]
+        assert len(unread) == 1 and unread[0]["matches"][0]["url"].endswith("/103")
+        assert "/100" not in response
+        save_settings({"enabled_skills": "[]"})
+        assert "rentals.example" not in await adapter.handler("list_notifications", {})
+        save_settings({"enabled_skills": json.dumps([SKILL])})
         history = json.loads(
             await adapter.handler(
                 "manage_automations", {"action": "history", "automation_id": key}
@@ -207,6 +235,7 @@ async def test_rental_watch(qtbot, tmp_path):
         remove.click()
         remove.click()
         assert not service.store.entries() and not service.store.messages(key)
+        assert not engine.notifications.recent()
     finally:
         await service.stop()
         engine._set_state(EngineState.IDLE)

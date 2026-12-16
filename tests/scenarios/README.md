@@ -10,7 +10,8 @@ For real setup see the [feature guide](../../docs/features.md#try-a-daily-job-or
 ## Remote jobs
 
 With both skills enabled, request new remote Data Engineer jobs open to
-applicants in Portugal. Require Python and choose 08:00 in Tokyo for delivery.
+applicants in Portugal. Require Python, let the assistant choose the sites and
+choose 08:00 in Tokyo for delivery. Confirm that the approved sites are visible.
 An empty first scan sends no alert. A new opening triggers one alert even if the page
 appears twice. An opening restricted to Japan must be excluded. The same
 result stays available through the assistant's search history.

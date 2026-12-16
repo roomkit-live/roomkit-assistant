@@ -24,10 +24,10 @@ from roomkit_assistant.event_voice import result_opening, silent_reason
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import FollowUps
 from roomkit_assistant.follow_ups.store import SQLiteFollowUpStore
+from roomkit_assistant.notifications import Notification, NotificationHistory
 from roomkit_assistant.paths import data_dir
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_setting, load_settings
-from roomkit_assistant.skill_tasks.search import SearchResult
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.skill_tasks.store import TaskStore
 from roomkit_assistant.stt_engine import STTEngine
@@ -148,14 +148,17 @@ class MainWindow(QMainWindow):
         self._agent_activity.new_task.clicked.connect(self._new_task)
         self._agent_activity.form.run.clicked.connect(self._run_task)
         self._agent_activity.cancel_requested.connect(tasks.cancel)
-        self.follow_ups = FollowUps(SQLiteFollowUpStore(data_dir() / "follow-ups.sqlite3"))
+        watches = SQLiteFollowUpStore(data_dir() / "follow-ups.sqlite3")
+        self.follow_ups = FollowUps(watches)
         self._engine.follow_ups = self.follow_ups
         self.settings_saved.connect(self.follow_ups.pause_disabled)
         self.follow_ups.matched.connect(self._follow_up_matched)
         self.follow_ups.failed.connect(
             lambda text: self.event_sources.notification.emit("Follow-ups", text)
         )
-        self.skill_tasks = SkillTasks(TaskStore(data_dir() / "skill-tasks.sqlite3"))
+        searches = TaskStore(data_dir() / "skill-tasks.sqlite3")
+        self.skill_tasks = SkillTasks(searches)
+        self._engine.notifications = NotificationHistory(watches, searches)
         self._engine.skill_tasks = self.skill_tasks
         self.settings_saved.connect(self.skill_tasks.settings_changed)
         self.skill_tasks.digest.connect(self._search_digest)
@@ -243,6 +246,7 @@ class MainWindow(QMainWindow):
         self._dictation = ComposerDictation(self)
         self.assistant_mode = AssistantMode(self)
         self.setCentralWidget(self.assistant_mode)
+        inbox.restore(self._engine.notifications)
 
     def toggle_session(self) -> None:
         """Toggle the voice session on/off (used by global hotkey)."""
@@ -360,27 +364,14 @@ class MainWindow(QMainWindow):
             return
         self._agent_activity.close_form(task_id)
 
-    def _search_digest(self, key: str, title: str, matches: list[SearchResult]) -> None:
-        detail = "\n\n".join(f"{m.label}\n{m.url}" for m in matches)
-        self.event_sources.observed.emit(
-            Observation("skill_task", title, detail, "", watch_id=key)
-        )
+    def _search_digest(self, event: Notification) -> None:
+        self.event_sources.observed.emit(event)
         self.event_sources.notification.emit(
             "New search results", "See Activity → Events for details and links."
         )
 
     def _follow_up_matched(self, item: FollowUp) -> None:
-        detail = f"{item.reading} · {item.proposal.host}"
-        self.event_sources.observed.emit(
-            Observation(
-                "follow_up",
-                item.proposal.title,
-                detail,
-                "",
-                note="Condition met. Scheduled checks stopped.",
-                watch_id=item.watch_id,
-            )
-        )
+        self.event_sources.observed.emit(Notification.matched(item))
         self.event_sources.notification.emit("Follow-up matched", "See Activity → Events.")
 
     def _draft_event(self, event: Observation) -> None:
@@ -404,7 +395,8 @@ class MainWindow(QMainWindow):
         if event.channel == DEVICE:
             text = "A new device appeared on my network. Can you help me set it up?"
         elif event.channel == "skill_task":
-            text = f"Can you show me the latest results for scheduled search {event.watch_id}?"
+            when = f" from {event.stamp}" if isinstance(event, Notification) else ""
+            text = f"Can you show me the results{when} for scheduled search {event.watch_id}?"
         elif event.channel == "follow_up":
             title = json.dumps(event.title, ensure_ascii=False)
             text = f"Can you help me check this result for {title} ({label})?"

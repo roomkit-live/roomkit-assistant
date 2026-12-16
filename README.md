@@ -630,7 +630,12 @@ to make a rule. For example, choose **A download finishes**, turn on **PDFs
 only**, then select **Keep in Activity**. The next PDF appears under
 **Activity → Events**. Select **Draft question** to review a question in
 chat, **Edit rule** to change what happens next time, or **Dismiss**.
-The inbox keeps up to 100 events in memory until you quit.
+The inbox shows up to 100 recent events. Watch alerts and their read status
+stay with the saved checks across restarts. File, device and reminder
+events clear when you quit. The compact window shows the result in place.
+In full screen, **View details** opens Activity over the home screen.
+Close it with **×** or **Esc** to return to your card.
+Ask “What's new since yesterday?” to review saved alerts.
 
 **Activity → Agent tasks → New task** and written automations use
 the Text chat model by default. To pick a separate model for both, open

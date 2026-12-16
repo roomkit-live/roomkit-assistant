@@ -580,13 +580,14 @@ as two new items. Opening the sidebar keeps that count. When only tasks have
 unread updates, **Activity** opens directly on a task with an update. Above
 99, the sidebar button shows **99+**. Hover for the full count.
 
-- **Events** keeps up to 100 recent events until you quit, including events
-  that also notified you or went to a saved conversation. It shows file names,
-  reminder labels and device notices. For device tasks it also shows the
-  details selected for the model. Opening this tab marks its events as seen.
-  The number on the tab shows how many remain in the list. Choose **Dismiss**
-  for one event or **Dismiss all events** to clear the list. Saved notes and
-  files stay intact.
+- **Events** shows up to 100 recent events. Opening this tab marks temporary
+  events as seen. File names, reminder labels and device notices clear when
+  you quit. Watch alerts stay with their saved checks. The selected entry
+  expands in place. Opening an alert marks it read. Use **Mark unread** to
+  keep it for later. The tab counts all events. The line below the tabs shows
+  how many are unread and offers **Mark all read** when needed. **Dismiss**
+  removes one entry. When several remain, **Dismiss all events** clears the
+  list. Saved notes, files and automation history stay intact.
 - **Agent tasks** shows written tasks started by voice, manual tasks, automations
   and coding agent work.
   Its badge counts tasks with unread updates. Selecting a task marks it read.
@@ -594,6 +595,31 @@ unread updates, **Activity** opens directly on a task with an update. Above
   last 50 tasks to finish until you quit, including failed and cancelled
   tasks. **Dismiss** removes one result and **Dismiss all finished** clears
   them all. Active tasks, approval requests and saved conversations stay intact.
+
+### Catch up on watch alerts
+
+In full screen the bell counts unread updates. When a numeric follow-up
+matches or a daily search finds new results, the watch card shows a preview.
+Use the arrows inside the card to browse alerts. Select the card to open the
+exact result in **Activity → Events**. Select a listing link to open its page.
+In the compact window, read the result and open its follow-up without changing
+window mode. In full screen, the bell and **View details** open Activity over
+the home screen. **×** or **Esc** takes you back one step. Closing Activity
+returns to the home screen. **Show on home** brings another result to the
+carousel, even if you have already read it. **Draft question** opens chat
+so you can review the message before sending it.
+
+Ask “What's new since yesterday?” or “Which alerts are unread?” in a personal
+conversation. The **Watch notifications** tool reads saved matches in pages
+of five. Dates start at local midnight. Asking leaves the read status alone.
+The tool respects the **Follow-ups** and **Scheduled skills** switches and
+the enabled search skills. It excludes file, device and reminder events.
+Turn it off in **Settings → Integrations → Tools** to disable this request.
+
+New alerts save their read status alongside the matching checks. Restarting
+restores them silently. Older checks remain in **Automations**. Removing the
+rule deletes its saved alerts. Entries already on screen remain available
+until dismissed or until you quit.
 
 ### Run a task without Live
 
@@ -977,8 +1003,11 @@ changes future conversations. Use **Automations** to stop existing rules.
      open to applicants in my country. Ask where I live. Python is required.”
    - “Help me find a home to rent. Ask for my area, monthly budget including
      fees, utilities, minimum size and other requirements. Send new matches at 9.”
-4. Review the public query, filters and delivery time zone in the dialog or
-   full-screen card. The delivery time zone can differ from the search area.
+4. For jobs, the assistant can ask about seniority, language or location when
+   these details change the search. Name the career sites you prefer or let the
+   assistant suggest up to three. Review the sites, public query, filters and
+   delivery time zone in the dialog or full-screen card. The delivery time zone
+   can differ from the search area.
    Choose **Start search** to authorize the initial lookup and daily checks.
 5. Approval starts one search immediately. The assistant reports the outcome
    in the conversation that requested it, including links in text chat. If you
@@ -993,23 +1022,30 @@ changes future conversations. Use **Automations** to stop existing rules.
    web tool pauses all scheduled searches. Resume explicitly after re-enabling.
 
 Job results include the role, employer, location, link and pay when quoted.
-The posting must mention the agreed location and required terms. Broader areas,
-aliases and translations can be missed. The app never applies or contacts employers.
+The posting must mention the agreed location and essential keywords. The model
+checks qualifications in the language of the posting. Aliases and translations
+can be missed. The app never applies or contacts employers.
 Rentals use the requested currency and size unit. The app checks quoted amounts
 and the monthly total locally and never contacts landlords.
 
-The search service receives the reviewed query. The Tasks model receives the
+Open **Details → Sources** for the addresses checked and their outcomes,
+including pages that could not be read. You can also ask which sources the
+assistant checked. Older checks have no source log. Existing searches keep
+their approved scope until you review new criteria.
+
+The search service receives one query per selected site, or one general query
+for searches with no sites. The Tasks model receives the
 matching criteria and text from up to five public HTTPS pages per check.
 Provider charges may apply. Search coverage is limited. The app cannot check
 private listings, scripted pages or terms that are missing. Verify the details
 on the original page before relying on a result.
 
 The app stores approved criteria, URL hashes for deduplication and the last
-32 check reports with delivered links in `skill-tasks.sqlite3`. It identifies
+32 check reports with delivered links and source URLs in `skill-tasks.sqlite3`. It identifies
 a match by its final URL after removing tracking parameters. The same listing
 advertised at two different URLs can appear twice. Results can be shared
 with the conversation model after approval and when requested. Remove the search to delete
-its inventory and history. Activity entries last until dismissed or quit.
+its inventory, history and saved alerts.
 
 Try the [isolated scenarios](../tests/scenarios/README.md) with fictional job
 and rental listings and no real schedule.

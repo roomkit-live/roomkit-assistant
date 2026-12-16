@@ -129,7 +129,18 @@ class _Control(QAbstractButton):
             self.icon().paint(
                 p, QRectF(middle.x() - side / 2, middle.y() - side / 2, side, side).toRect()
             )
-            if self.unread or self.indicator:
+            if self.unread:
+                badge = QRectF(0, 0, d * 0.41, d * 0.33)
+                badge.moveCenter(rect.topRight() + QPointF(-d * 0.14, d * 0.16))
+                p.setBrush(QColor("#ffcf9d"))
+                p.setPen(QPen(QColor("#302952"), 2))
+                p.drawRoundedRect(badge, d * 0.16, d * 0.16)
+                font = p.font()
+                font.setBold(True)
+                font.setPixelSize(round(d * 0.17))
+                p.setFont(font)
+                p.drawText(badge, Qt.AlignCenter, str(self.unread) if self.unread < 100 else "99+")
+            elif self.indicator:
                 p.setBrush(QColor(self.indicator or "#ffca91"))
                 p.setPen(QPen(QColor("#302952"), 2))
                 p.drawEllipse(rect.topRight() + QPointF(-0.11 * d, 0.12 * d), d * 0.088, d * 0.088)
@@ -267,6 +278,9 @@ class AssistantHome(QWidget):
         self.clock.reveal.stop()
         self._lake = QPixmap()
 
+    def reveal_cards(self) -> None:
+        self._quiet = False
+
     def _toggle_quiet(self) -> None:
         self._quiet = not self._quiet
         self.show_controls(True)
@@ -297,6 +311,7 @@ class AssistantHome(QWidget):
     def set_unread(self, count: int) -> None:
         self.activity.unread = count
         self.activity.setAccessibleName(f"Activity, {count} new" if count else "Activity")
+        self.activity.setToolTip(self.activity.accessibleName())
         self.activity.update()
 
     def set_live(self, active: bool) -> None:
@@ -410,7 +425,7 @@ class AssistantHome(QWidget):
             p.fillRect(
                 self.rect(), QColor("#79081232" if not self.captions.compact else "#49081232")
             )
-        if not self._quiet:
+        if not self._quiet and not self.clock.isHidden():
             size = max(19, min(48, w * 0.029, h * 0.052))
             p.translate(w * 0.036, h * 0.044 + self.exit.diameter / 2 - size / 2)
             p.setPen(QPen(QColor("#e6e2ff"), size * 0.055))

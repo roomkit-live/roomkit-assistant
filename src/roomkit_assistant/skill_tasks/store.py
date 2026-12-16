@@ -10,8 +10,11 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from roomkit_assistant import notifications
+from roomkit_assistant.notifications import Notification, Receipt
 from roomkit_assistant.skill_tasks.registry import DIGEST
 from roomkit_assistant.skill_tasks.search import SearchResult
+from roomkit_assistant.skill_tasks.sources import Scan, Source
 
 type Row = dict[str, Any]
 
@@ -46,7 +49,37 @@ class TaskStore:
                 "CREATE TABLE IF NOT EXISTS messages(job TEXT REFERENCES jobs ON DELETE CASCADE,"
                 "started TEXT, body TEXT, PRIMARY KEY(job,started))"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS sources(job TEXT REFERENCES jobs ON DELETE CASCADE,"
+                "started TEXT, body TEXT, PRIMARY KEY(job,started))"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS notifications("
+                "source TEXT, stamp TEXT, unread INTEGER NOT NULL, PRIMARY KEY(source,stamp),"
+                "FOREIGN KEY(source,stamp) REFERENCES messages(job,started) ON DELETE CASCADE)"
+            )
             yield db
+
+    def notifications(self) -> list[Receipt]:
+        if not self.path.exists():
+            return []
+        with self._open() as db:
+            rows = db.execute(
+                "SELECT source,stamp,unread,snapshot,body FROM notifications "
+                "JOIN jobs ON id=source JOIN messages ON job=source AND started=stamp"
+            )
+            result = []
+            for key, stamp, unread, snapshot, body in rows:
+                row = json.loads(snapshot)
+                check = next(c for c in row["history"] if c["started"] == stamp)
+                matches: list[SearchResult] = list(DIGEST.validate_json(body))
+                event = Notification.search(key, row["proposal"], check, matches)
+                result.append((event, bool(unread)))
+            return result
+
+    def set_notifications(self, events: list[Notification], unread: bool | None) -> None:
+        with self._open() as db:
+            notifications.update(db, events, unread)
 
     def entries(self) -> list[Row]:
         if not self.path.exists():
@@ -96,7 +129,19 @@ class TaskStore:
                         db.execute(
                             "DELETE FROM messages WHERE job=? AND started=?", (key, run["started"])
                         )
+                        db.execute(
+                            "DELETE FROM sources WHERE job=? AND started=?", (key, run["started"])
+                        )
             return changed
+
+    def sources(self, key: str) -> dict[str, list[Source]]:
+        with self._open() as db:
+            return {
+                stamp: [Source.model_validate(item) for item in json.loads(body)]
+                for stamp, body in db.execute(
+                    "SELECT started,body FROM sources WHERE job=?", (key,)
+                )
+            }
 
     def messages(self, key: str) -> dict[str, list[SearchResult]]:
         with self._open() as db:
@@ -107,16 +152,22 @@ class TaskStore:
                 )
             }
 
-    def finish(
-        self, tool: Any, running: Row, matches: list[SearchResult], failed: int
-    ) -> tuple[Row, list[SearchResult]]:
+    def finish(self, tool: Any, running: Row, scan: Scan) -> tuple[Row, list[SearchResult]]:
         """No await while the native finish operation calls back into replace."""
         key = running["automation_id"]
         with self._open() as db:
             db.execute("BEGIN IMMEDIATE")
-            first = db.execute("INSERT OR IGNORE INTO seen VALUES(?, '')", (key,)).rowcount
+            if scan.sources:
+                db.execute(
+                    "INSERT INTO sources VALUES(?,?,?)",
+                    (key, running["started"], json.dumps([s.model_dump() for s in scan.sources])),
+                )
+            first = (
+                not scan.failed
+                and db.execute("INSERT OR IGNORE INTO seen VALUES(?, '')", (key,)).rowcount
+            )
             fresh = []
-            for match in matches:
+            for match in scan.matches:
                 identity = sha256(match.url.encode()).hexdigest()
                 if db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (key, identity)).rowcount:
                     fresh.append(match)
@@ -132,16 +183,18 @@ class TaskStore:
                         json.dumps([m.model_dump(mode="json") for m in fresh]),
                     ),
                 )
-            if failed:
-                summary += (
-                    " · 1 page unavailable" if failed == 1 else f" · {failed} pages unavailable"
-                )
+            if scan.failed:
+                summary = "Check failed. No pages could be verified."
+            elif scan.failures:
+                summary += " · Some sources could not be verified"
             self._transaction = db
             try:
-                updated = tool.finish(running, True, summary)
+                updated = tool.finish(running, not scan.failed, summary)
                 if updated is None:
                     raise ValueError("Stale result")
             finally:
                 self._transaction = None
+            if fresh and not first:
+                notifications.record(db, key, running["started"])
             # First results stay in history without generating a daily notification.
             return updated, [] if first else fresh

@@ -48,6 +48,7 @@ _TITLES = {
     "audio_volume": "Volume",
     "media_control": "Media keys",
     "manage_checklist": "List",
+    "list_notifications": "Watch notifications",
     "manage_watches": "Follow-ups",
     "manage_automations": "Scheduled skills",
     "manage_recipe": "Recipe",
