@@ -142,6 +142,11 @@ kept, never replaced. Agent Skills reach realtime sessions as well as Voice Chan
   acts more, about half a second later), with the 30 prebuilt voices or any id from
   Google's catalogue and an optional style ("warm and calm"). It takes the whole reply,
   not each sentence as it is written, and speaks the reply's language.
+- **Start speaking before the full reply is ready** under **Speak · TTS**
+  lets Phonon, Pocket, Qwen3 and Gradium start as text arrives. This defaults
+  to on with RoomKit builds supporting `tts_mode`. Turn it off to give the
+  engine the full reply in conversations and phone calls. Speech recognition,
+  interruption settings and model caching are independent.
 - **ElevenLabs streamed input** — "Stream text to ElevenLabs (lower latency)", on by
   default: each sentence is synthesized as soon as it is written (v4 / v4 Turbo and the
   v2 / v2.5 models). v4 is the default model; v3 has no streaming socket and keeps

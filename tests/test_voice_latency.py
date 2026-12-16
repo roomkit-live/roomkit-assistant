@@ -83,4 +83,30 @@ async def test_replay_can_compare_the_same_file_with_and_without_previews(
         "sys.argv", ["voice_latency.py", "turn.wav", "--silence-ms", "600", *options]
     )
     await benchmark.main()
-    measure.assert_awaited_once_with(frames, 600, 3, previews=enabled)
+    measure.assert_awaited_once_with(frames, 600, 3, previews=enabled, stream=False)
+
+
+@pytest.mark.asyncio
+async def test_streamed_reply_reaches_delivery_in_order(benchmark, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from roomkit.models.room import Room
+
+    sleep = AsyncMock()
+    monkeypatch.setattr(benchmark.asyncio, "sleep", sleep)
+    room = Room(id="replay")
+    channel = SimpleNamespace(supports_streaming_delivery=True)
+
+    async def deliver(words, event, binding, context):
+        assert event.room_id == context.room.id == room.id
+        assert binding.channel_id == "voice"
+        assert await anext(words) == benchmark.REPLY + " Je "
+        sleep.assert_not_awaited()
+        assert await anext(words) == "vous écoute."
+        sleep.assert_awaited_once_with(0.750)
+
+    channel.deliver_stream = deliver
+    assert await benchmark.stream_reply(channel, room) > 0
+    channel.supports_streaming_delivery = False
+    with pytest.raises(RuntimeError, match="whole reply"):
+        await benchmark.stream_reply(channel, room)

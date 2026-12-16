@@ -72,6 +72,7 @@ from roomkit_assistant.tts import (
     create_tts_provider,
     is_cached_tts,
     prepare_tts,
+    synthesis_options,
     tts_cache_fields,
     tts_prompt_note,
 )
@@ -700,6 +701,7 @@ def _build_voice_channel(
         pipeline_speakers=pipeline.diarization is not None,
         session_ending=ending,
         **recognition_options(settings or {}, stt),
+        **synthesis_options(settings or {}, tts),
     )
 
 

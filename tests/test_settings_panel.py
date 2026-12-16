@@ -453,6 +453,29 @@ def test_previews_and_automatic_vad_follow_the_selected_model(
     assert load_settings()["vc_stt_previews"] is False
 
 
+@pytest.mark.parametrize("supported", [True, False])
+def test_tts_streaming_follows_sdk_and_persists(open_panel, monkeypatch, supported):
+    from roomkit_assistant.widgets.settings import voice_setup
+
+    monkeypatch.setattr(voice_setup, "supports_tts_modes", lambda: supported)
+    save_settings({"conversation_mode": "voice_channel", "vc_tts_streaming": supported})
+    panel = open_panel()
+    voice = panel.page("conversation").voice
+    option = voice.vc_tts_streaming
+    assert option.isHidden() is not supported
+    assert option.isChecked() is supported
+    if supported:
+        option.setChecked(False)
+        providers = [name for _, name in voice_setup.VC_TTS_PROVIDERS]
+        for provider in ("elevenlabs", "vui", "gemini", "azure"):
+            voice.vc_tts_provider.setCurrentIndex(providers.index(provider))
+            assert option.isHidden()
+        voice.vc_tts_provider.setCurrentIndex(providers.index("phonon"))
+        assert not option.isHidden() and not option.isChecked()
+    panel.reject()
+    assert load_settings()["vc_tts_streaming"] is False
+
+
 def test_all_search_destinations_resolve_to_live_controls(panel):
     from PySide6.QtWidgets import QWidget
 

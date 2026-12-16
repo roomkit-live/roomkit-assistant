@@ -145,7 +145,7 @@ PAGE_SPECS = (
             ),
             SearchTarget(
                 "Speak · TTS",
-                "speech synthesis voix synthèse phonon",
+                "speech synthesis voix synthèse phonon streaming start speaking full reply",
                 "voice.vc_tts_provider",
                 (("tabs", 0), ("voice.pipeline_tabs", 2)),
                 fallback="voice.mode_picker",

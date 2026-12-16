@@ -12,6 +12,10 @@ from time import perf_counter
 from types import SimpleNamespace
 
 from roomkit import HookResult, HookTrigger, RoomKit, VoiceChannel
+from roomkit.models.channel import ChannelBinding
+from roomkit.models.context import RoomContext
+from roomkit.models.enums import ChannelType
+from roomkit.models.event import EventSource, RoomEvent, TextContent
 from roomkit.voice.audio_frame import AudioFrame
 from roomkit.voice.backends._local_speaker import LocalSpeaker, SpeakerBlock
 from roomkit.voice.backends.mock import MockVoiceBackend
@@ -139,8 +143,35 @@ async def replay(backend, session, frames: list[bytes], final: asyncio.Future[fl
     return end
 
 
+async def stream_reply(channel: VoiceChannel, room) -> float:
+    """Supply the next words now, then finish the second sentence 750 ms later."""
+    if not channel.supports_streaming_delivery:
+        raise RuntimeError("This TTS configuration waits for the whole reply.")
+    binding = ChannelBinding(room_id=room.id, channel_id="voice", channel_type=ChannelType.VOICE)
+    event = RoomEvent(
+        room_id=room.id,
+        source=EventSource(channel_id="replay", channel_type=ChannelType.AI),
+        content=TextContent(body=""),
+    )
+    complete_at = None
+
+    async def words():
+        nonlocal complete_at
+        yield REPLY + " Je "
+        await asyncio.sleep(0.750)
+        complete_at = perf_counter()
+        yield "vous écoute."
+
+    await channel.deliver_stream(
+        words(), event, binding, RoomContext(room=room, bindings=[binding])
+    )
+    if complete_at is None:
+        raise RuntimeError("Spoken reply stopped before reading the last sentence.")
+    return complete_at
+
+
 async def measure(
-    frames: list[bytes], silence_ms: int, runs: int, *, previews: bool = True
+    frames: list[bytes], silence_ms: int, runs: int, *, previews: bool = True, stream: bool = False
 ) -> None:
     if reason := check_turn(frames, silence_ms):
         print(f"{silence_ms} ms skipped ({reason})")
@@ -201,15 +232,25 @@ async def measure(
             channel.set_stt_language(session, "fr-CA")
             async with asyncio.timeout(len(frames) * BLOCK_S + 30):
                 end = await replay(backend, session, frames, final)
-                await channel.say(session, REPLY)
+                if stream:
+                    complete_at = await stream_reply(channel, room)
+                else:
+                    complete_at = None
+                    await channel.say(session, REPLY)
             if backend.voice_at is None or backend.voice_at < final.result():
                 raise RuntimeError("No voiced reply reached the speaker buffer.")
             total = (backend.voice_at - end) * 1000
             totals.append(total)
+            lead = (
+                f"  voice lead {(complete_at - backend.voice_at) * 1000:+.1f} ms"
+                if complete_at is not None
+                else ""
+            )
             print(
                 f"{silence_ms} ms run {run}  end → final {(final.result() - end) * 1000:.1f} ms"
                 f"  final → voice {(backend.voice_at - final.result()) * 1000:.1f} ms"
-                f"  total {total:.1f} ms  previews {preview_count}  underruns {backend.underruns}",
+                f"  total {total:.1f} ms  previews {preview_count}"
+                f"  underruns {backend.underruns}{lead}",
                 flush=True,
             )
             await kit.disconnect_voice(session)
@@ -220,6 +261,9 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav", type=Path, help="one French utterance, mono PCM16 at 16 kHz")
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument(
+        "--stream-reply", action="store_true", help="Feed a two-sentence reply in two stages"
+    )
     parser.add_argument("--no-previews", action="store_true", help="Run only the final STT pass")
     parser.add_argument("--silence-ms", type=int, nargs="+", default=[800, 600, 400])
     args = parser.parse_args()
@@ -230,7 +274,9 @@ async def main() -> None:
     except (ValueError, OSError, wave.Error, EOFError) as exc:
         parser.error(str(exc) or "Invalid WAV.")
     for ms in args.silence_ms:
-        await measure(frames, ms, args.runs, previews=not args.no_previews)
+        await measure(
+            frames, ms, args.runs, previews=not args.no_previews, stream=args.stream_reply
+        )
 
 
 if __name__ == "__main__":
