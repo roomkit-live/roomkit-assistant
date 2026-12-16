@@ -60,6 +60,7 @@ from roomkit_assistant.mcp_config import enabled_mcp_servers
 from roomkit_assistant.mcp_manager import MCPManager
 from roomkit_assistant.message_backends import enabled_services
 from roomkit_assistant.model_cache import ModelCache, close_model
+from roomkit_assistant.providers import tools_enabled
 from roomkit_assistant.session_cleanup import SessionCleanup
 from roomkit_assistant.session_clients import SessionClients
 from roomkit_assistant.session_kit import SessionKit
@@ -906,7 +907,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     ) -> tuple[ToolSet, Any]:
         """The session's tools and skills: none for a local model with
         "supports tool use" off.  Returns ``(toolset, skills_registry)``."""
-        if llm_provider_name == "local" and not settings.get("vc_local_tools", True):
+        if not tools_enabled(settings, llm_provider_name):
             logger.info("Local model tool support disabled — skipping MCP/tools")
             return ToolSet(builtin=[], cli=[], mcp=[]), None
         if mcp_servers_configured(settings):

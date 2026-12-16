@@ -28,6 +28,10 @@ def model_label(settings: dict[str, Any] | None = None) -> str:
         return "Choose a model in Settings → Conversation → Tasks"
     field = f"{provider}_model"
     model = read(prefix + field) or read("vc_" + field)
+    if provider == "uzu":
+        from roomkit_assistant.mirai_models import DEFAULT_MODEL as UZU_DEFAULT
+
+        model = model or UZU_DEFAULT
     if provider == "llamacpp":
         from roomkit_assistant.providers.llamacpp import DEFAULT_MODEL
 

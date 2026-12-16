@@ -138,6 +138,14 @@ class ConversationPage(QWidget):
             self.attitudes.personality_text(name) if name else "Only your base instructions apply."
         )
 
+    def llm_fields(self) -> dict:
+        return {
+            "text": self.text_chat.llm,
+            "task": self.tasks.llm,
+            "conversation": self.voice.llm,
+            "background": self.voice._agent.tasks_llm,
+        }
+
     def refresh(self) -> None:
         self.voice.refresh_vc_model_combos()
         self._refresh_attitudes()

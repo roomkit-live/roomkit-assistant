@@ -203,6 +203,13 @@ class ProvidersPage(QWidget):
         self.llamacpp.manage.setObjectName("settingsLink")
         self.llamacpp.manage.clicked.connect(lambda: self.navigate_requested.emit("models:llms"))
         self.local.content.addWidget(self.llamacpp)
+        self.uzu = CatalogRow(icon="cube")
+        self.uzu.set_summary("Uzu", "Run a Mirai model on this device. No API key required.", "")
+        self.uzu.status.hide()
+        self.uzu.manage.setText("Mirai models →")
+        self.uzu.manage.setObjectName("settingsLink")
+        self.uzu.manage.clicked.connect(lambda: self.navigate_requested.emit("models:mirai"))
+        self.local.content.addWidget(self.uzu)
         layout.addWidget(self.cloud)
         self.key_note = label(
             "“Key added” means a value is present. "
@@ -282,13 +289,14 @@ class ProvidersPage(QWidget):
                 self.editors[key].hide()
                 self.cards[key].manage.setChecked(False)
                 self._reveals[list(self.fields).index(key)].setChecked(False)
+        self.uzu.setVisible(all(word in "uzu local mirai models components" for word in words))
         self.llamacpp.setVisible(
             all(word in "llama.cpp local gguf models components" for word in words)
         )
         self.chatgpt.setVisible(all(word in CHATGPT_SEARCH_WORDS for word in words))
         cloud_rows = [row for key, row in self.cards.items() if key not in _LOCAL]
         cloud_rows.insert(1, self.chatgpt)
-        local_rows = [*(self.cards[key] for key in _LOCAL), self.llamacpp]
+        local_rows = [*(self.cards[key] for key in _LOCAL), self.llamacpp, self.uzu]
         has_cloud = any(not row.isHidden() for row in cloud_rows)
         has_local = any(not row.isHidden() for row in local_rows)
         self.cloud.setVisible(has_cloud)

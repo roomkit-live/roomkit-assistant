@@ -278,7 +278,7 @@ class VoiceSetup(QWidget):
             "meta": "Meta Muse",
             "gemini": "Gemini",
         }
-        llm = {"local": "Local", "llamacpp": "llama.cpp", "gemini": "Gemini"}
+        llm = {"local": "Local", "llamacpp": "llama.cpp", "uzu": "Uzu", "gemini": "Gemini"}
         tts = {
             "qwen3": "Qwen3-TTS",
             "pocket": "Pocket TTS",

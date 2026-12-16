@@ -15,7 +15,12 @@ from roomkit.providers.ai import AIContext, AIMessage
 from roomkit.sources import SourceStatus
 
 from roomkit_assistant import phone_tools, whatsapp_search
-from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
+from roomkit_assistant.providers import (
+    create_ai_provider,
+    has_own_llm,
+    llm_settings,
+    tools_enabled,
+)
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.text_chat import text_chat_unavailable
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
@@ -60,22 +65,23 @@ async def _answer(
     settings = llm_settings(settings, "text")
     name = settings.get("vc_llm_provider", "anthropic")
     prompt = compose_attitude_prompt(settings.get("system_prompt", ""), resolve_attitude(settings))
-    context = AIContext(
-        system_prompt=prompt
-        + (
-            "\n\nYou are RoomKit Assistant in the user's private WhatsApp self-chat. "
-            "Reply briefly in the user's language. Only this text conversation is available. "
-            "You cannot access desktop conversations, files, contacts or other chats. "
-            "Only use the tools explicitly offered in this conversation."
-        ),
-        messages=messages,
-        **reasoning_options(settings, name),
-    )
     provider = create_ai_provider(name, settings, role=role)
     try:
         async with asyncio.timeout(120):
             await start_local_llm(provider, lambda _: None)
-            controls = name != "local" or settings.get("vc_local_tools", True)
+            context = AIContext(
+                system_prompt=prompt
+                + (
+                    "\n\nYou are RoomKit Assistant in the user's private WhatsApp self-chat. "
+                    "Reply briefly in the user's language. "
+                    "Only this text conversation is available. "
+                    "You cannot access desktop conversations, files, contacts or other chats. "
+                    "Only use the tools explicitly offered in this conversation."
+                ),
+                messages=messages,
+                **reasoning_options(settings, name),
+            )
+            controls = tools_enabled(settings, name)
             web = whatsapp_search.configured(host_settings) if controls else None
             return await turn.generate(provider, context, controls=controls, web=web)
     finally:

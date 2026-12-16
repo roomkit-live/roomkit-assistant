@@ -11,7 +11,7 @@ system context in [architecture.md](architecture.md).
 
 | | Realtime (speech-to-speech) | Voice Channel (STT → LLM → TTS) |
 |---|---|---|
-| Providers | Gemini Live, OpenAI Realtime, OpenAI GPT-Live, Deepgram Voice Agent, ElevenLabs ConvAI, xAI Grok | LLM: Anthropic, OpenAI, ChatGPT (your plan), Gemini, local (vLLM/Ollama), llama.cpp |
+| Providers | Gemini Live, OpenAI Realtime, OpenAI GPT-Live, Deepgram Voice Agent, ElevenLabs ConvAI, xAI Grok | LLM: Anthropic, OpenAI, ChatGPT (your plan), Gemini, local (vLLM/Ollama), llama.cpp, Uzu |
 | STT | provider-native | Sherpa-ONNX (local), MLX Audio (local), Gradium, Deepgram, Azure MAI-Transcribe, Meta Muse, Google Gemini |
 | TTS | provider-native | Pocket TTS and Vui (local), Qwen3-TTS (voice clone), Gradium, ElevenLabs, Azure MAI-Voice, Google Gemini |
 | Latency | lowest | depends on the three stages |
@@ -64,6 +64,10 @@ kept, never replaced. Agent Skills reach realtime sessions as well as Voice Chan
   Claude Sonnet 5.5 and Gemini to Gemini 3.8 Flash; a stored retired default moves to the
   new one once, and the chat says so. A deprecated model the user picked is kept, with a
   notice at each session.
+- **Uzu** runs Mirai checkpoints locally on Apple silicon with macOS 27 or newer.
+  In **Models & components → LLMs**, discover Mirai or Hugging Face models, resume
+  transfers in **Downloads** and choose **Installed → Use for…** to assign a role.
+  Uzu requires the management bindings described in the [setup guide](../README.md#mlx-audio-setup).
 - **llama.cpp** — a model downloaded in Models & components → LLMs (the GGUF field lists
   them), a Hugging Face `repo:quant` or a `.gguf` file; roomkit downloads a pinned
   `llama-server` build (SHA-256 checked), and the server outlives the session (one per
@@ -199,7 +203,7 @@ and logs; the other add-ons report their absence in the chat.
 
   **Voice tasks run on** selects the model for both kinds of voice work,
   the conversation's (the default), or any LLM Think · LLM offers — Anthropic, OpenAI,
-  Gemini, a local vLLM/Ollama server or llama.cpp — with its fields below it. A cloud
+  Gemini, a local vLLM/Ollama server, llama.cpp or Uzu — with its fields below it. A cloud
   model starts on Think · LLM's and uses that provider's key; a local field left empty
   takes Think · LLM's value. The rows are Think · LLM's, reasoning included (Claude's
   thinking and effort, Gemini's thinking level): left at Model default, a task reasons as

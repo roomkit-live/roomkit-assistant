@@ -32,7 +32,13 @@ from enum import StrEnum
 from pathlib import Path
 
 from roomkit_assistant.env_extras import kept_extras
-from roomkit_assistant.features import DISTRIBUTION, EXCLUSIVE_EXTRAS, FEATURES, is_available
+from roomkit_assistant.features import (
+    DISTRIBUTION,
+    EXCLUSIVE_EXTRAS,
+    FEATURES,
+    is_available,
+    uzu_unsupported,
+)
 from roomkit_assistant.install_env import (
     UvToolReceipt,
     uv_tool_install_argv,
@@ -51,7 +57,7 @@ _NOTES = {
 
 # Components a running app only picks up once restarted: Qt modules it
 # probed at start (MCP App views, sounds), and the global hotkeys it set up.
-_RESTART = frozenset({"mcp-apps", "camera", "dictation"})
+_RESTART = frozenset({"mcp-apps", "camera", "dictation", "uzu"})
 
 
 class Installer(StrEnum):
@@ -148,6 +154,8 @@ def install_plan(component: Component) -> InstallPlan:
                 note="Install MLX Audio in a separate Python 3.12 environment.",
             )
     conflicts = _conflicts(component)
+    if component.extra == "uzu" and (reason := uzu_unsupported()):
+        return InstallPlan(Installer.NONE, note=reason)
     refused = _python_refused(component)
     if refused is not None:
         return InstallPlan(Installer.NONE, note=refused)

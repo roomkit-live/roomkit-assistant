@@ -113,8 +113,8 @@ Grant microphone permission when prompted.
 - **Dictate a message** — speak into the input, edit the transcript, then send when ready
 - **Two conversation modes** — Speech-to-Speech (realtime) or Voice Channel (STT → LLM → TTS)
 - **Realtime providers** — Gemini Live (Gemini 3.8 Live options follow the selected model), OpenAI Realtime, OpenAI GPT-Live (full-duplex), Deepgram Voice Agent, ElevenLabs Conversational AI, xAI Grok
-- **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, or llama.cpp; STT: Sherpa-ONNX, [MLX Audio](#mlx-audio-setup), Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Phonon, Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
-- **Local LLM with nothing to install** — llama.cpp: roomkit downloads a pinned `llama-server` and the GGUF model at first use
+- **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, llama.cpp or Uzu; STT: Sherpa-ONNX, [MLX Audio](#mlx-audio-setup), Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Phonon, Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
+- **Local model library** — discover, install and assign Hugging Face GGUF models for llama.cpp or Mirai models for Uzu. llama.cpp can also download a pinned `llama-server` and GGUF model at first use.
 - **Local TTS** — offline text-to-speech with Phonon (French and English, CPU), Pocket TTS (seven languages, voice clone), Vui (English, NVIDIA GPU, replies inside the conversation, voice clone), and Qwen3-TTS (voice clone)
 - **Who is speaking** — with Meta Muse as the STT, the voices are told apart live, no enrolment: click a speaker in the chat to name them, the assistant names those who introduce themselves, and "Listen only to primary speaker" follows your name. With local STT, enrolled voices are recognised offline
 - **Wake word** — type a phrase in French, say it to open a session; detection runs locally and nothing leaves the machine until it fires. Optional hang-up once the conversation goes quiet
@@ -421,7 +421,8 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `typesafe` | TypeSafe's Jev, one of the classifiers that decide when the Voice Channel assistant speaks |
 | `mlx-audio` | [Local Cohere transcription](#mlx-audio-setup) on Apple silicon. Requires the development builds linked below. |
 | `local-voice` | Offline speech: sherpa-onnx STT, VAD, speaker diarization |
-| `llamacpp` | llama.cpp, a local GGUF model; roomkit fetches `llama-server` and the model at first use |
+| `llamacpp` | llama.cpp, a local GGUF model. RoomKit can fetch `llama-server` and the model at first use. |
+| `uzu` | Embedded Uzu for Mirai models on Apple Silicon with macOS 27 or newer. Requires [model management support](#mlx-audio-setup) in `roomkit-providers`. |
 | `dictation` | Global-hotkey dictation (implies `local-voice`) |
 | `wakeword` | Wake word detection (same packages as `local-voice`) |
 | `mcp-apps` | Embedded MCP App web UIs, notification sounds, audio preview |
@@ -580,10 +581,27 @@ The Voice Channel overview shows the selected transcription, reasoning and speec
 providers, with detailed controls below. Arrow keys switch between the mode cards;
 pending settings remain intact when switching modes or themes.
 
-**Models & components** groups downloadable model files and optional components in two
-tabs. Filter models by use or download status, and components by installation status.
-Downloads continue when you close Settings; reopening shows their current progress.
-Use downloaded files in Conversation, Dictation, Audio & voice or Wake Word.
+**Models & components** contains **Local models**, **LLMs** and **Components**.
+Use the first tab for speech and audio models and the last one to check installed
+components. Downloads continue when you close Settings and keep Assistant running.
+
+Under **LLMs → Discover**, search Hugging Face for a GGUF file to run with llama.cpp,
+or choose a Mirai checkpoint for Uzu. **Downloads** shows progress and lets you cancel
+and resume transfers. Open **Installed → Use for…** to choose a model for text chat,
+Voice Channel, written tasks and automations, or voice delegation. The menu shows
+which other roles inherit that choice. Downloading alone leaves every role unchanged.
+
+Uzu requires an installed model before the first message. It shares the Mirai weights
+with other apps and keeps conversation caches in memory. Set `ROOMKIT_UZU_CACHE` to
+choose a separate cache. If the old `models/mirai` layout is present, Assistant stops
+before Uzu can remove it. On Linux, Uzu requires a custom Vulkan-enabled build
+and Vulkan 1.3.
+
+The published `roomkit-providers` 0.1.0a3 wheel lacks the Mirai library.
+The [isolated launch command](#mlx-audio-setup) below enables both Uzu and
+MLX Audio from source. For a local desktop build with Uzu, set
+`ROOMKIT_PROVIDERS_WHEEL` to the path of a wheel built from the same revision
+when running `scripts/build_app.sh`.
 
 **Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
 **ACP agents** and **Event sources**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
@@ -758,16 +776,17 @@ local models and the third-party notices.
 ### MLX Audio setup
 
 Voice Channel can transcribe speech locally on a Mac with Apple silicon.
-The MLX Audio bridge and RoomKit's streaming adapter are newer than the
-packages in the current lockfile. To try them from this checkout before
-their release, run the following with uv on macOS 26 or later. The first
+The MLX Audio bridge, RoomKit's streaming adapter and Uzu's Mirai library
+are newer than the packages in the current lockfile. To try them from
+this checkout, run the following with uv on macOS 26 or later for MLX Audio
+or macOS 27 or later for both MLX Audio and Uzu. The first
 launch builds the native extension and requires the Rust toolchain and
 Xcode command line tools. The isolated launch preserves your usual environment.
 
 ```bash
 uv run --isolated --locked --python 3.12 --extra all \
   --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@5ff704d9c704dfb80d9b6b028a1556ee2f21dec8' \
-  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@2d71b5ebf8d9fd99386d269d9f7b697858694dd8' \
+  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@61e066011b33d226b071818e5cc763e47f7061f4' \
   python -m roomkit_assistant
 ```
 

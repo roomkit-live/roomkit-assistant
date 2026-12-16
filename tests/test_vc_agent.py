@@ -548,6 +548,7 @@ def test_the_agent_tab_sets_the_tasks_model(qapp):
 
 
 def test_the_agent_tab_offers_every_llm_for_the_tasks(qapp):
+    from roomkit_assistant.features import AI_PROVIDER_FEATURES, unavailable_reason
     from roomkit_assistant.providers import LLM_PROVIDERS
     from roomkit_assistant.widgets.settings.vc_agent_fields import VCAgentPage
 
@@ -561,7 +562,12 @@ def test_the_agent_tab_offers_every_llm_for_the_tasks(qapp):
     tasks = page.tasks_llm
     choices = [tasks.provider.itemText(i) for i in range(tasks.provider.count())]
 
-    assert choices == ["The conversation model", *(label for label, _ in LLM_PROVIDERS)]
+    expected = ["The conversation model"]
+    for label, provider in LLM_PROVIDERS:
+        feature = AI_PROVIDER_FEATURES.get(provider)
+        missing = feature and unavailable_reason(feature)
+        expected.append(f"{label} — not installed" if missing else label)
+    assert choices == expected
     tasks.provider.setCurrentIndex(choices.index("Google Gemini"))
     gemini = tasks.fields["gemini_model"]
     assert not gemini.isHidden() and tasks.fields["openai_model"].isHidden()

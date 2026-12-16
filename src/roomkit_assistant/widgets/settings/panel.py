@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QStackedWidget,
@@ -107,7 +108,9 @@ class SettingsPanel(QDialog):
             page.tabs.bar.setCurrentIndex(2 if section == "telemetry" else 0)
             page.reveal_search_target()
         if key == "models":
-            page.tabs.bar.setCurrentIndex({"llms": 1, "components": 2}.get(section, 0))
+            if section in ("llms", "mirai"):
+                page.llms.browse("mirai" if section == "mirai" else "hf")
+            page.tabs.bar.setCurrentIndex({"llms": 1, "mirai": 1, "components": 2}.get(section, 0))
             page.models.clear_filters()
 
     def _restore_size(self) -> None:
@@ -161,10 +164,16 @@ class SettingsPanel(QDialog):
         if key == "models":
             # A token typed in Providers & keys serves downloads before Settings saves it.
             page.llms.token = self._huggingface_token
+            page.llms.pending = self._pending_models
+            page.llms.use_requested.connect(self._use_local_model)
             page.models.token = self._huggingface_token
         if key == "conversation":
             page.voice._local.phonon.token = self._huggingface_token
             page.voice._local.mlx.token = self._huggingface_token
+            for field in page.llm_fields().values():
+                field.library_link.clicked.connect(
+                    lambda checked=False, f=field: self._browse_for(f.role, f.current())
+                )
         privacy = self._page_widgets.get("privacy")
         integrations = self._page_widgets.get("integrations")
         if key in ("privacy", "integrations") and privacy and integrations:
@@ -174,6 +183,48 @@ class SettingsPanel(QDialog):
         if key in ("privacy", "diagnostics") and privacy and diagnostics:
             privacy.recording_directory_changed.connect(diagnostics.set_recording_directory)
             diagnostics.set_recording_directory(privacy.output_dir.text())
+
+    def _pending_models(self) -> dict:
+        page = self._page_widgets.get("conversation")
+        return {**self._settings, **page.get_settings()} if page else self._settings
+
+    def _browse_for(self, role: str, provider: str) -> None:
+        self._navigate("models:mirai" if provider == "uzu" else "models:llms")
+        self.page("models").llms.destination = role
+
+    def _use_local_model(self, role: str, provider: str, reference: str) -> None:
+        page = self.page("conversation")
+        voice = page.voice
+        switch = role in {"conversation", "background"} and voice.mode_picker.value() == "realtime"
+        enable = role == "background" and not voice._agent.background.isChecked()
+        if switch or enable:
+            changes = []
+            if switch:
+                changes.append("switch from Realtime to Voice Channel")
+            if enable:
+                changes.append("enable background work")
+            if (
+                QMessageBox.question(
+                    self,
+                    "Change voice settings?",
+                    "To use this model, " + " and ".join(changes) + "?",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                != QMessageBox.Yes
+            ):
+                return
+            voice.mode_picker.set_value("voice_channel")
+            if enable:
+                voice._agent.background.setChecked(True)
+        fields = page.llm_fields()[role]
+        fields.choose_local(provider, reference)
+        self._navigate("conversation")
+        page.tabs.bar.setCurrentIndex({"text": 1, "task": 4}.get(role, 0))
+        if role in {"conversation", "background"}:
+            voice.pipeline_tabs.bar.setCurrentIndex(3 if role == "background" else 1)
+        self._pending_target = fields.fields[f"{provider}_model"]
+        self._focus_timer.start(0)
 
     def _huggingface_token(self) -> str:
         providers = self._page_widgets.get("providers")
@@ -278,6 +329,8 @@ class SettingsPanel(QDialog):
         self._sidebar.select_page(result.page)
         page = self.page(result.page)
         target = result.target
+        if result.page == "models" and target.control in ("llms.mirai_search", "llms.search"):
+            page.llms.browse("mirai" if target.control == "llms.mirai_search" else "hf")
         for path, index in target.tabs:
             self._resolve(page, path).bar.setCurrentIndex(index)
         if result.page in {"providers", "integrations"}:

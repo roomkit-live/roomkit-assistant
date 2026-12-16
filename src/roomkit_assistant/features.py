@@ -18,6 +18,7 @@ Call sites use :func:`require` (raises with an actionable message) or
 from __future__ import annotations
 
 import importlib.util
+import platform
 import sys
 from dataclasses import dataclass
 from functools import cache
@@ -124,6 +125,7 @@ FEATURES: dict[str, Feature] = {
     # roomkit talks to llama-server over the OpenAI API (openai SDK) and
     # downloads the pinned build with httpx2; the binary itself is fetched at
     # first use, not installed.
+    "uzu": Feature("uzu", "Uzu local LLM (Mirai)", ("roomkit_providers.llm.uzu",)),
     "llamacpp": Feature("llamacpp", "llama.cpp local LLM (GGUF)", ("openai", "httpx2")),
     "phonon": Feature("phonon", "Phonon (local, CPU)", ("ptts", "huggingface_hub")),
     # roomkit loads the model through both, at warmup.
@@ -155,6 +157,7 @@ AI_PROVIDER_FEATURES: dict[str, str] = {
     "chatgpt": "chatgpt",
     "gemini": "gemini",
     "local": "openai",
+    "uzu": "uzu",
     "llamacpp": "llamacpp",
 }
 
@@ -216,7 +219,7 @@ TURN_DETECTOR_FEATURES: dict[str, str] = {
 def _module_present(name: str) -> bool:
     try:
         return importlib.util.find_spec(name) is not None
-    except (ImportError, AttributeError, ValueError):
+    except (ImportError, AttributeError, ValueError, OSError):
         # Parent package missing, or a namespace stub with no __path__.
         return False
 
@@ -227,8 +230,40 @@ def native_phonon() -> bool:
 
 
 @cache
+def uzu_unsupported() -> str | None:
+    """Distinguish a missing wheel from an engine this machine cannot run."""
+    if sys.platform == "darwin" and platform.machine() == "arm64":
+        if int(platform.mac_ver()[0].split(".")[0] or 0) < 27:
+            return "Uzu requires macOS 27 or later on Apple Silicon."
+    elif sys.platform == "linux":
+        try:
+            from roomkit_providers import _native
+
+            if "uzu-vulkan" not in _native._engines:
+                raise ImportError
+        except (ImportError, AttributeError, OSError):
+            return "Uzu requires a Vulkan-enabled build of roomkit-providers and Vulkan 1.3."
+    else:
+        return "Uzu requires Apple Silicon with macOS 27+ or Linux with Vulkan 1.3."
+    if _module_present("roomkit_providers.llm.uzu"):
+        try:
+            from roomkit_providers.llm.uzu import Uzu, UzuConfig
+
+            if (
+                not hasattr(Uzu, "prepare_model")
+                or "download_missing" not in UzuConfig.model_fields
+            ):
+                return "Install roomkit-providers with Mirai model management. See the README."
+        except (ImportError, AttributeError, OSError) as exc:
+            return f"Unable to load Uzu: {exc}"
+    return None
+
+
+@cache
 def missing_modules(key: str) -> tuple[str, ...]:
     """Modules the feature needs that this install does not have."""
+    if key == "uzu" and uzu_unsupported():
+        return ("Uzu engine",)
     probes = FEATURES[key].probes
     if key == "phonon" and native_phonon():
         probes = ("huggingface_hub",)
@@ -243,6 +278,7 @@ def missing_modules(key: str) -> tuple[str, ...]:
 
 def refresh() -> None:
     """Forget what was probed: a component installed while the app runs."""
+    uzu_unsupported.cache_clear()
     _module_present.cache_clear()
     missing_modules.cache_clear()
     importlib.invalidate_caches()
@@ -266,6 +302,8 @@ def unavailable_reason(key: str) -> str | None:
     if is_available(key):
         return None
     if key == "mlx-audio" and (reason := mlx_runtime.unavailable(missing_modules(key))):
+        return reason
+    if key == "uzu" and (reason := uzu_unsupported()):
         return reason
     label = FEATURES[key].label
     refused = FEATURES[key].python_refused()
@@ -340,7 +378,7 @@ def format_report(marks: tuple[str, str] = ("✓", "✗")) -> str:
         mark = marks[1] if absent else marks[0]
         line = f"  {mark} {feature.label.ljust(width)}"
         if absent:
-            refused = feature.python_refused()
+            refused = uzu_unsupported() if key == "uzu" else feature.python_refused()
             if refused:
                 line += f"  {refused}"
             else:
@@ -364,7 +402,11 @@ def format_report(marks: tuple[str, str] = ("✓", "✗")) -> str:
         reason = mlx_runtime.unavailable(missing_modules("mlx-audio"))
         lines.append(reason or "Install MLX Audio in Models & components → Components.")
     wanted = list(
-        dict.fromkeys(FEATURES[k].extra for k in missing if FEATURES[k].python_refused() is None)
+        dict.fromkeys(
+            FEATURES[k].extra
+            for k in missing
+            if FEATURES[k].python_refused() is None and not (k == "uzu" and uzu_unsupported())
+        )
     )
     combinable = [e for e in wanted if e not in EXCLUSIVE_EXTRAS]
     if combinable:

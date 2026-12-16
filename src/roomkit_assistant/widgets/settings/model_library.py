@@ -22,7 +22,7 @@ class LibraryModel:
     size: str
     downloaded: Callable[[], bool]
     download: Download
-    delete: Callable[[], None]
+    delete: Callable[[], None] | None
     # Its download stops on Cancel and resumes later (model_jobs.cancel).
     cancellable: bool = False
     unavailable: str = ""

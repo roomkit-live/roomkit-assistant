@@ -52,6 +52,10 @@ def text_chat_unavailable(settings: dict) -> str:
             valid_url = False
         if not valid_url:
             return "Configure your local server in Settings…"
+    elif provider == "uzu":
+        from roomkit_assistant.features import unavailable_reason
+
+        return unavailable_reason("uzu") or ""
     elif provider == "llamacpp":
         model = str(settings.get("vc_llamacpp_model") or "").strip()
         if model.lower().endswith(".gguf") and not Path(model).expanduser().is_file():
@@ -70,6 +74,12 @@ def image_chat_unavailable(settings: dict) -> str:
         return reason
     settings = llm_settings(settings, "text")
     name = settings.get("vc_llm_provider", "anthropic")
+    if name == "uzu":
+        from roomkit_assistant.mirai_models import capabilities
+
+        tags = capabilities(settings.get("vc_uzu_model", ""))
+        if tags is not None and "vision" not in tags:
+            return "This Mirai model does not accept images. Choose a vision model in Settings."
     if name not in _CLOUD:
         return ""  # Local endpoints report unsupported images in their response.
     model = settings.get(_CLOUD[name][2], "")

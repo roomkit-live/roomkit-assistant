@@ -14,6 +14,7 @@ _REGISTRY: dict[str, str] = {
     "gemini": "roomkit_assistant.providers.gemini",
     "local": "roomkit_assistant.providers.local",
     "llamacpp": "roomkit_assistant.providers.llamacpp",
+    "uzu": "roomkit_assistant.providers.uzu",
 }
 
 # (label, provider) — every LLM a role can run on, in the order Settings offers them.
@@ -24,6 +25,7 @@ LLM_PROVIDERS: list[tuple[str, str]] = [
     ("Google Gemini", "gemini"),
     ("Local (vLLM / Ollama)", "local"),
     ("llama.cpp (local GGUF)", "llamacpp"),
+    ("Uzu (local Mirai)", "uzu"),
 ]
 
 # What a provider's factory and its reasoning read beside its API key, named
@@ -34,6 +36,7 @@ MODEL_FIELDS: dict[str, tuple[str, ...]] = {
     "chatgpt": ("chatgpt_model",),
     "gemini": ("gemini_model", "gemini_thinking"),
     "local": ("local_base_url", "local_model", "local_tools", "local_thinking"),
+    "uzu": ("uzu_model", "uzu_context", "uzu_thinking"),
     "llamacpp": ("llamacpp_model", "llamacpp_context", "llamacpp_thinking"),
 }
 
@@ -93,3 +96,15 @@ def llm_settings(settings: dict, role: str) -> dict:
         if isinstance(value, bool) or value not in (None, ""):
             merged["vc_" + name] = value
     return merged
+
+
+def tools_enabled(settings: dict, name: str) -> bool:
+    """One decision for MCP, ACP, voice actions and task tools."""
+    if name == "local":
+        return bool(settings.get("vc_local_tools", True))
+    if name == "uzu":
+        from roomkit_assistant.mirai_models import capabilities
+
+        tags = capabilities(settings.get("vc_uzu_model", ""))
+        return tags is None or bool(tags & {"tools", "requires_tools"})
+    return True

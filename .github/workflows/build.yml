@@ -165,6 +165,7 @@ jobs:
             --hidden-import=gradium \
             --hidden-import=ptts \
             --hidden-import=roomkit_providers.stt.mlx_audio \
+            --hidden-import=roomkit_providers.llm.uzu \
             --hidden-import=roomkit_providers.tts.phonon \
             --hidden-import=ptts._ptts \
             --hidden-import=websockets \
@@ -290,6 +291,7 @@ jobs:
             "--hidden-import=gradium",
             "--hidden-import=ptts",
             "--hidden-import=roomkit_providers.stt.mlx_audio",
+            "--hidden-import=roomkit_providers.llm.uzu",
             "--hidden-import=roomkit_providers.tts.phonon",
             "--hidden-import=ptts._ptts",
             "--hidden-import=websockets",

@@ -218,3 +218,27 @@ class _ServerThread:
         future = asyncio.run_coroutine_threadsafe(self._server.stop(), self._loop)
         future.add_done_callback(lambda _: self._loop.call_soon_threadsafe(self._loop.stop))
         logger.info("llama-server on port %d: stopping, no model uses it now", self.port)
+
+
+def in_use(path: str) -> bool:
+    """A role may still hold llama-server after the end of a session."""
+    from pathlib import Path
+
+    for (model, _), _server in _servers.values():
+        try:
+            file = local_model(model)
+        except ValueError:  # a second variant arrived while the server was running
+            from roomkit_assistant.gguf_models import DEFAULT_QUANT, cached
+
+            selected = cached(path)
+            repo, _, quant = model.partition(":")
+            if (
+                selected
+                and selected.repo.casefold() == repo.casefold()
+                and (selected.quant.casefold() == (quant or DEFAULT_QUANT).casefold())
+            ):
+                return True
+            continue
+        if file.endswith(".gguf") and Path(file).expanduser().resolve() == Path(path).resolve():
+            return True
+    return False

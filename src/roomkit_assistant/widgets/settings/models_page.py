@@ -110,7 +110,8 @@ class _ModelsPage(QWidget):
         if state and state.phase in {"resolving", "downloading"}:
             return
         try:
-            model.delete()
+            if model.delete is not None:
+                model.delete()
         except OSError as exc:
             self.rows[model.id].error.setText(f"Could not delete files: {exc}")
             self.rows[model.id].error.show()

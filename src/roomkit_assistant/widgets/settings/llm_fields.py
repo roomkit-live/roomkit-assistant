@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from roomkit_assistant import gguf_models as hub
+from roomkit_assistant import mirai_models as mirai
 from roomkit_assistant.features import AI_PROVIDER_FEATURES
 from roomkit_assistant.providers import LLM_PROVIDERS, LLM_ROLES
 from roomkit_assistant.providers.llamacpp import DEFAULT_CONTEXT
@@ -244,7 +245,8 @@ def gguf_status(model: str, context: int) -> tuple[str, str]:
         path = Path(model).expanduser()
         if not path.is_file():
             return "No file at this path.", "error"
-        size, params = path.stat().st_size, 0
+        cached = hub.cached(str(path))
+        size, params = cached.size if cached else path.stat().st_size, 0
         prefix = hub.gb(size)
     else:
         found = hub.cached(model)
@@ -252,6 +254,11 @@ def gguf_status(model: str, context: int) -> tuple[str, str]:
         if found is not None:
             size, params = found.size, known.params if known else 0
             prefix = f"Downloaded · {hub.gb(size)}"
+        elif hub.ambiguous(model):
+            return (
+                "Several files match. Select one in Models & components → LLMs → Installed.",
+                "warning",
+            )
         elif known is not None:
             size, params = known.size, known.params
             prefix = f"Not downloaded yet ({hub.gb(size)})"
@@ -272,6 +279,34 @@ def gguf_status(model: str, context: int) -> tuple[str, str]:
             "error",
         )
     return f"{prefix} · {text}", "success" if verdict == hub.FITS else "neutral"
+
+
+class MiraiCombo(QComboBox):
+    """Only complete installations, keeping an explicit choice if it disappears."""
+
+    def __init__(self, current: str, placeholder: str) -> None:
+        super().__init__()
+        from roomkit_assistant.widgets.settings.model_jobs import model_downloads
+
+        self.store = model_downloads().mirai
+        self.setAccessibleName("Mirai model")
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.NoInsert)
+        editor = self.lineEdit()
+        assert editor is not None
+        editor.setPlaceholderText(placeholder)
+        self.setEditText(current)
+        self.store.changed.connect(self.refill)
+        self.refill()
+
+    @Slot()
+    def refill(self) -> None:
+        current = self.currentText()
+        self.blockSignals(True)
+        self.clear()
+        models = [(m.detail, m.id) for m in self.store.models if m.installed]
+        populate_editable_models(self, models, current)
+        self.blockSignals(False)
 
 
 class GGUFCombo(QComboBox):
@@ -352,6 +387,7 @@ class LLMFields:
         tool_use: bool = True,
     ) -> None:
         self._settings = settings
+        self.role = role
         self._provider_key, self._prefix = LLM_ROLES[role]
         self._inherits = same_label is not None
         self._thinking = thinking
@@ -402,6 +438,12 @@ class LLMFields:
         self._add_chatgpt(form)
         self._add_local(form)
         self._add_llamacpp(form)
+        self._add_uzu(form)
+        self.library_link = QPushButton("Browse local models…")
+        self.library_link.setAutoDefault(False)
+        self.library_link.setObjectName("settingsLink")
+        self.library_link.setCursor(Qt.PointingHandCursor)
+        form.addRow("", self.library_link)
         for field in (self.provider, *self.fields.values()):
             if isinstance(field, QComboBox | QLineEdit):
                 field.setProperty("settingsFormField", True)
@@ -514,6 +556,64 @@ class LLMFields:
         self._rows["local"] = rows
         self._readers["local"] = readers
 
+    def _add_uzu(self, form: QFormLayout) -> None:
+        self.uzu = combo = MiraiCombo(
+            str(self._own("uzu_model")),
+            self._example("uzu_model", mirai.DEFAULT_MODEL, mirai.DEFAULT_MODEL),
+        )
+        title = QLabel("Mirai model")
+        form.addRow(title, combo)
+        context = QLineEdit(str(self._own("uzu_context") or ""))
+        context.setPlaceholderText(
+            self._example("uzu_context", "Automatic", "Automatic") + " (tokens)"
+        )
+        size = QLabel("Context")
+        form.addRow(size, context)
+        self.uzu_status = FeedbackLabel()
+        form.addRow("", self.uzu_status)
+        self.fields.update(uzu_model=combo, uzu_context=context)
+        readers: dict[str, Callable[[], Any]] = {
+            "uzu_model": lambda: combo.currentText().strip(),
+            "uzu_context": lambda: context.text().strip(),
+        }
+        thinking = self._add_thinking(form, "uzu", readers)
+        self._rows["uzu"] = [title, combo, size, context, self.uzu_status, *thinking]
+        self._readers["uzu"] = readers
+        combo.editTextChanged.connect(self._uzu_status)
+        combo.store.changed.connect(self._uzu_status)
+
+    def _uzu_status(self) -> None:
+        if self.current() != "uzu":
+            return
+        store = self.uzu.store
+        selected = (
+            self.uzu.currentText().strip()
+            or (self._think_llm("uzu_model") if self._inherits else "")
+            or mirai.DEFAULT_MODEL
+        )
+        model = next((m for m in store.models if m.id == selected), None)
+        self.fields["uzu_thinking"].setEnabled(
+            self.provider.isEnabled() and (model is None or "reasoning" in model.capabilities)
+        )
+        if store.error:
+            self.uzu_status.set_status(store.error, "error")
+        elif store.loading:
+            self.uzu_status.set_status("Checking installed Mirai models…", "active")
+        elif model and model.installed:
+            self.uzu_status.set_status(f"Installed · {model.detail}", "success")
+        else:
+            self.uzu_status.set_status(
+                "Download this model from Mirai before starting a conversation."
+            )
+
+    def choose_local(self, provider: str, reference: str) -> None:
+        """Change just this role's pending provider and model."""
+        self.provider.setCurrentIndex([v for _, v in self.entries].index(provider))
+        field = self.fields[f"{provider}_model"]
+        assert isinstance(field, QComboBox)
+        field.setEditText(reference)
+        self.update_visibility()
+
     def _add_llamacpp(self, form: QFormLayout) -> None:
         from roomkit_assistant.providers.llamacpp import DEFAULT_MODEL
 
@@ -587,7 +687,11 @@ class LLMFields:
         box.setChecked(bool(self._own(name, self._thinking)))
         label = QLabel("")
         form.addRow(label, box)
-        hint = _hint(self._thinking_hints.get(provider, ""))
+        hint = _hint(
+            "On compatible Mirai models, reasoning can delay the first answer."
+            if provider == "uzu"
+            else self._thinking_hints.get(provider, "")
+        )
         form.addRow("", hint)
         readers[name] = box.isChecked
         self.fields[name] = box
@@ -614,6 +718,12 @@ class LLMFields:
             for widget in widgets:
                 widget.setVisible(provider == current)
                 widget.setEnabled(on)
+        self.library_link.setVisible(current in ("llamacpp", "uzu"))
+        self.library_link.setEnabled(on)
+        if current == "uzu":
+            if on:
+                self.uzu.store.refresh()
+            self._uzu_status()
         self.reasoning.setVisible(current in ("anthropic", "gemini"))
         self._update_reasoning_note()
         if current == "chatgpt":

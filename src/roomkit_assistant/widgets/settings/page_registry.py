@@ -416,6 +416,12 @@ PAGE_SPECS = (
                 (("tabs", 1),),
             ),
             SearchTarget(
+                "Local LLMs (Uzu)",
+                "Mirai Uzu LLM modèles locaux télécharger Metal Vulkan vision reasoning",
+                "llms.mirai_search",
+                (("tabs", 1),),
+            ),
+            SearchTarget(
                 "Install components",
                 "backends extras installer composants dependencies dépendances",
                 "components.search",

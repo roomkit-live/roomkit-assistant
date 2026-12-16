@@ -308,6 +308,9 @@ _DEFAULTS = {
     "gemini_language_hints": "",  # comma-separated BCP-47 codes, e.g. "fr-FR, en-US"
     "gemini_custom_vocabulary": "",  # comma-separated names/terms for the user transcript
     # llama.cpp local LLM (roomkit 0.90+): roomkit downloads llama-server + model
+    "vc_uzu_model": "",
+    "vc_uzu_context": "",
+    "vc_uzu_thinking": False,
     "vc_llamacpp_model": "",  # "repo:quant" or a .gguf path (empty = Qwen3-4B Q4_K_M)
     # Hugging Face access token: llama.cpp model downloads (gated ones), never llama-server
     "huggingface_token": "",  # nosec B105 — secret: keyring, never QSettings
@@ -382,6 +385,9 @@ _DEFAULTS = {
     "vc_background_local_base_url": "",
     "vc_background_local_model": "",
     "vc_background_local_thinking": True,
+    "vc_background_uzu_model": "",
+    "vc_background_uzu_context": "",
+    "vc_background_uzu_thinking": False,
     "vc_background_llamacpp_model": "",
     "vc_background_llamacpp_context": "",
     "vc_background_llamacpp_thinking": True,
@@ -403,6 +409,9 @@ _DEFAULTS = {
             "local_model": "",
             "local_tools": True,
             "local_thinking": False,
+            "uzu_model": "",
+            "uzu_context": "",
+            "uzu_thinking": False,
             "llamacpp_model": "",
             "llamacpp_context": "",
             "llamacpp_thinking": False,

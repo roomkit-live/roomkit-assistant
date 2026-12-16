@@ -55,7 +55,11 @@ DEFAULT_AGENT_NAME = "Assistant"
 BACKGROUND_WORKER = "background"
 
 # A local model's thinking switch: the Agent tab sets it for the tasks.
-_THINKING_FIELDS = {"llamacpp": "vc_llamacpp_thinking", "local": "vc_local_thinking"}
+_THINKING_FIELDS = {
+    "uzu": "vc_uzu_thinking",
+    "llamacpp": "vc_llamacpp_thinking",
+    "local": "vc_local_thinking",
+}
 
 # The settings key holding each classifier's API key.
 _CLASSIFIER_KEYS = {"openai": "openai_api_key", "jev": "typesafe_api_key"}

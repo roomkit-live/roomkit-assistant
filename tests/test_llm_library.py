@@ -119,13 +119,18 @@ def test_recommended_models_say_whether_they_fit_this_computer(world):
     # A warning only: it can still be downloaded.
     row = page.rows[model_id("ggml-org/gpt-oss-20b-GGUF:MXFP4")]
     assert not row.action_btn.isHidden()
+    page.views.setCurrentIndex(1)
     assert page.local_empty.isVisibleTo(page)
 
 
-def test_a_downloaded_model_is_listed_and_deleted_from_this_computer(world):
+def test_a_downloaded_model_is_listed_and_deleted_from_this_computer(world, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
     runner, open_widget = world
     _download_into_cache(QWEN4B)
     page = open_widget(LLMLibrary, {})
+    page.views.setCurrentIndex(1)
     recommended = page.rows[model_id(QWEN4B)]
     assert recommended.phase == "downloaded"
     local = page.local_rows[model_id(QWEN4B)]
@@ -301,3 +306,196 @@ def test_keys_the_keychain_refused_are_said_to_be_kept(qapp):
         assert "They are kept" in page.storage_note.text()
     finally:
         shiboken6.delete(page)
+
+
+@pytest.fixture
+def mirai_registry(monkeypatch):
+    from roomkit_assistant import mirai_models as mirai
+    from roomkit_assistant.widgets.settings import mirai_store
+
+    model = mirai.Checkpoint(
+        "trymirai/Chat-M", "rev-a", 1000, "M", False, 4096, frozenset({"vision", "tools"})
+    )
+
+    async def read():
+        return (model,)
+
+    monkeypatch.setattr(mirai_store, "unavailable_reason", lambda _: None)
+    monkeypatch.setattr(mirai, "catalogue", read)
+    return model
+
+
+async def test_mirai_transfer_survives_settings_and_requires_explicit_assignment(
+    world, monkeypatch, mirai_registry
+):
+    from roomkit_assistant import mirai_models as mirai
+
+    runner, open_widget = world
+    model = mirai_registry
+    gate = asyncio.Event()
+    attempts = []
+
+    async def install(selected, progress):
+        attempts.append(selected.key)
+        progress(450, 1000)
+        await gate.wait()
+        progress(1000, 1000)
+
+    monkeypatch.setattr(mirai, "install", install)
+    page = open_widget(LLMLibrary, {})
+    assert runner.mirai.loading is None
+    page.browse("mirai")
+    await runner.mirai.loading
+    row = page.mirai_rows[model.key]
+    page.mirai_search.setText("absent")
+    assert row.isHidden()
+    page.mirai_search.setText("vision chat")
+    assert not row.isHidden()
+    row.action_btn.click()
+    await _until(lambda: runner.states[model.key].percent == 45)
+    shiboken6.delete(page)
+    page = open_widget(LLMLibrary, {})
+    page.views.setCurrentIndex(2)
+    assert page.views.tabText(2) == "Downloads (1)"
+    transfer = page.transfers.rows[model.key]
+    assert transfer.progress.value() == 45
+    transfer.action.click()
+    await _until(lambda: transfer.action.text() == "Resume")
+    transfer.action.click()
+    await _until(lambda: len(attempts) == 2)
+    gate.set()
+    await _until(lambda: transfer.action.text() == "Dismiss")
+    assert attempts == [model.key, model.key]
+    page.views.setCurrentIndex(1)
+    chosen = []
+    page.use_requested.connect(lambda *args: chosen.append(args))
+    row = page.mirai_rows[model.key]
+    assert row.phase == "downloaded" and not row.isHidden()
+    assert not chosen
+    menu = row.use_btn.menu()
+    assert len(menu.actions()) == 4
+    menu.actions()[0].trigger()
+    assert chosen == [("text", "uzu", model.id)]
+
+
+async def test_mirai_removal_protects_roles_and_sessions(world, monkeypatch, mirai_registry):
+    from PySide6.QtWidgets import QMessageBox
+
+    from roomkit_assistant import mirai_models as mirai
+    from roomkit_assistant.providers import uzu
+
+    runner, open_widget = world
+    model = mirai_registry
+    page = open_widget(LLMLibrary, {})
+    page.views.setCurrentIndex(1)
+    await runner.mirai.loading
+    page.pending = lambda: {"text_llm_provider": "uzu", "text_uzu_model": model.id}
+    runner.mirai.set_installed(model.key, True)
+    row = page.mirai_rows[model.key]
+    messages, removed = [], []
+
+    async def remove(selected):
+        removed.append(selected.key)
+
+    monkeypatch.setattr(mirai, "remove", remove)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: messages.append(args[2]))
+    assert "Written tasks" in row.roles.text()
+    row.delete_btn.click()
+    assert "Text chat" in messages[-1] and "Written tasks" in messages[-1]
+    page.pending = dict
+    monkeypatch.setattr(uzu, "in_use", lambda _: True)
+    row.delete_btn.click()
+    assert "still loaded" in messages[-1]
+    monkeypatch.setattr(uzu, "in_use", lambda _: False)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.No)
+    row.delete_btn.click()
+    assert not runner.removals
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
+    row.delete_btn.click()
+    await _until(lambda: not runner.removals)
+    assert removed == [model.key]
+    assert page.mirai_rows[model.key].isHidden()
+
+
+async def test_mirai_registry_failure_leaves_hugging_face_usable(
+    world, monkeypatch, mirai_registry
+):
+    from roomkit_assistant import mirai_models as mirai
+
+    async def fail():
+        raise OSError("offline")
+
+    monkeypatch.setattr(mirai, "catalogue", fail)
+    runner, open_widget = world
+    page = open_widget(LLMLibrary, {})
+    page.browse("mirai")
+    await runner.mirai.loading
+    assert "offline" in page.mirai_status.text()
+    page.browse("hf")
+    assert not page.recommended.isHidden()
+    assert page.mirai_section.isHidden()
+
+
+def test_library_applies_only_requested_role_in_pending_settings(world, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from roomkit_assistant.widgets.settings.panel import SettingsPanel
+
+    _, open_widget = world
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Yes)
+    panel = open_widget(SettingsPanel)
+    models = panel.page("models").llms
+    panel.page("providers").fields["huggingface_token"].setText("hf_pending")
+    for role, field, key in (
+        ("text", "text_uzu_model", "text_llm_provider"),
+        ("task", "task_uzu_model", "task_llm_provider"),
+        ("conversation", "vc_uzu_model", "vc_llm_provider"),
+        ("background", "vc_background_uzu_model", "vc_background_model"),
+    ):
+        models.use_requested.emit(role, "uzu", f"trymirai/{role}")
+        current = panel.page("conversation").get_settings()
+        assert current[key] == "uzu"
+        assert current[field] == f"trymirai/{role}"
+        assert current["text_uzu_model"] == "trymirai/text"
+        assert panel._huggingface_token() == "hf_pending"
+    assert current["vc_background"]
+
+
+def test_installed_gguf_uses_the_selected_snapshot_and_shows_inherited_roles(world):
+    _, open_widget = world
+    file = _download_into_cache(QWEN4B)
+    page = open_widget(LLMLibrary, {"vc_llm_provider": "llamacpp", "vc_llamacpp_model": QWEN4B})
+    page.views.setCurrentIndex(1)
+    row = page.local_rows[model_id(QWEN4B)]
+    assert "Voice Channel" in row.roles.text()
+    assert "Text chat" in row.roles.text()
+    assert "Written tasks" in row.roles.text()
+    assert "Voice delegation" not in row.roles.text()
+    menu = row.use_btn.menu()
+    menu.aboutToShow.emit()
+    assert "Written tasks" in menu.actions()[0].text()
+    selected = []
+    page.use_requested.connect(lambda *args: selected.append(args))
+    menu.actions()[0].trigger()
+    assert selected == [("text", "llamacpp", str(file))]
+    second = file.with_name("another-Q4_K_M.gguf")
+    second.write_bytes(b"other")
+    page.refresh()
+    assert len(page.local_rows) == 2
+    assert page.rows[model_id(QWEN4B)].action_btn.isHidden()
+    assert "Several files" in llm_fields.gguf_status(QWEN4B, 8192)[0]
+    page.local_rows[model_id(str(second))].use_btn.menu().actions()[2].trigger()
+    assert selected[-1] == ("task", "llamacpp", str(second))
+
+
+async def test_mirai_cancel_before_first_loop_tick_can_be_retried(world, mirai_registry):
+    runner, open_widget = world
+    page = open_widget(LLMLibrary, {})
+    page.browse("mirai")
+    await runner.mirai.loading
+    row = page.mirai_rows[mirai_registry.key]
+    row.action_btn.click()
+    runner.cancel(mirai_registry.key)
+    await _until(lambda: mirai_registry.key not in runner.states)
+    assert runner.transfers[mirai_registry.key].state.phase == "cancelled"
+    assert not row.action_btn.isHidden()

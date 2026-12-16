@@ -115,17 +115,14 @@ GEMINI_THINKING_LEVELS = ("none", "minimal", "low", "medium", "high")
 # starting point at xhigh and max.  A cap, not a cost: unused tokens are free.
 _CLOUD_LLMS = ("anthropic", "gemini", "openai")
 # The Voice Channel's LLMs that run on this machine or the user's server.
-LOCAL_LLMS = ("local", "llamacpp")
+LOCAL_LLMS = ("local", "llamacpp", "uzu")
 _CLOUD_MAX_TOKENS = 16_000
 _CLAUDE_DEEP_MAX_TOKENS = 64_000
 
 
 def local_window(provider: Any) -> int | None:
-    """The context window of a llama.cpp model, the server the app sized
-    (``memory.within_window`` holds the session's history to it).  None for
-    any other model: a cloud model's window is far beyond a session's
-    history, and a vLLM/Ollama server's is not known here."""
-    if getattr(provider, "name", "") != "llamacpp":
+    """Budget history against the context chosen for an embedded model."""
+    if getattr(provider, "name", "") not in ("llamacpp", "uzu"):
         return None
     window = getattr(provider, "context_window", None)
     return window if isinstance(window, int) and window > 0 else None
@@ -155,6 +152,18 @@ def reasoning_options(settings: dict, llm_provider: str) -> dict[str, Any]:
             options["reasoning_effort"] = effort
             if effort in ("xhigh", "max"):
                 options["max_tokens"] = _CLAUDE_DEEP_MAX_TOKENS
+    elif llm_provider == "uzu":
+        from roomkit_assistant.mirai_models import capabilities
+
+        tags = capabilities(settings.get("vc_uzu_model", ""))
+        if tags is None or "reasoning" in tags:
+            thinking = bool(settings.get("vc_uzu_thinking", False))
+            if thinking or tags is None or "reasoning_toggle" in tags:
+                options["enable_thinking"] = thinking
+            if thinking:
+                context = str(settings.get("vc_uzu_context") or "").strip()
+                window = int(context) if context.isdecimal() else 0
+                options["max_tokens"] = min(8192, window) if window > 0 else 8192
     elif llm_provider == "gemini":
         level = settings.get("vc_gemini_thinking", "")
         if level in GEMINI_THINKING_LEVELS:
@@ -331,6 +340,13 @@ async def start_local_llm(provider: Any, emit_status) -> None:
     server outlives the session (providers/llamacpp.py), so later sessions
     find it running and return at once.
     """
+    if getattr(provider, "name", "") == "uzu":
+        from roomkit_assistant.mirai_models import remember
+
+        emit_status("Loading Uzu model…")
+        model = await provider.prepare_model()
+        remember(model.id, model.capabilities)
+        return
     if getattr(provider, "name", "") != "llamacpp":
         return
     emit_status("Starting llama.cpp — the first run downloads the model…")

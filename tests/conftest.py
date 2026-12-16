@@ -44,6 +44,7 @@ def isolated_qsettings(tmp_path, monkeypatch):
     test reads the user's models, voices, skills, conversations or files, so
     none passes or fails by what this computer holds."""
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hf-hub"))
+    monkeypatch.setenv("ROOMKIT_UZU_CACHE", str(tmp_path / "mirai"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setattr(
         "roomkit_assistant.memory.conversations_db_path", lambda: tmp_path / "conversations.db"

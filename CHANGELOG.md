@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Uzu** runs Mirai models locally. Browse Mirai and Hugging Face in
+  **Models & components → LLMs**, resume downloads and assign installed
+  models to conversations, chat, tasks or voice delegation.
 - **MLX Audio** runs Cohere Transcribe 2.0 Nano and 2B on Apple silicon in
   Voice Channel. The [setup guide](README.md#mlx-audio-setup) covers the
   required development builds, local downloads and live previews.

@@ -28,7 +28,12 @@ from roomkit_assistant.image_messages import ImageSessionWindow, message_content
 from roomkit_assistant.images import ImageAttachment
 from roomkit_assistant.memory import within_window
 from roomkit_assistant.missing_key import MissingKeyError
-from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
+from roomkit_assistant.providers import (
+    create_ai_provider,
+    has_own_llm,
+    llm_settings,
+    tools_enabled,
+)
 from roomkit_assistant.providers.llamacpp import context_overflow
 from roomkit_assistant.session_clients import SessionClients
 from roomkit_assistant.session_usage import SessionUsage, _model_pricing
@@ -69,6 +74,11 @@ class TextMixin:
             provider_name = settings.get("vc_llm_provider", "anthropic")
             session, _store = await self._attach_session(RoomKit, settings)  # type: ignore[attr-defined]
             kit = session.kit
+            provider = create_ai_provider(
+                provider_name, settings, role="text" if own_model else "conversation"
+            )
+            self._clients.ai_provider = provider  # the engine closes it, not the channel
+            await start_local_llm(provider, self.loading_status.emit)  # type: ignore[attr-defined]
             toolset, skills = await self._load_conversation_tools(settings, provider_name)  # type: ignore[attr-defined]
             # Hangup is a voice action. It must not cut off a written goodbye.
             toolset = dataclasses.replace(
@@ -77,10 +87,6 @@ class TextMixin:
             )
             self._toolset = toolset
             prompt = self._compose_session_prompt(settings)  # type: ignore[attr-defined]
-            provider = create_ai_provider(
-                provider_name, settings, role="text" if own_model else "conversation"
-            )
-            self._clients.ai_provider = provider  # the engine closes it, not the channel
             self._text_vision = provider.supports_vision
             if self._text_images and not self._text_vision:
                 raise ValueError(
@@ -110,12 +116,11 @@ class TextMixin:
             )
             self._ai_channel = ai
             session.register_channel(ai)
-            if provider_name != "local" or settings.get("vc_local_tools", True):
+            if tools_enabled(settings, provider_name):
                 session.setup_acp(ai, self._room_id)
             register_tool_intents(session, self._tool_intents)  # type: ignore[attr-defined]
             register_clock_context(session, self)
             self._usage.pricing = _model_pricing(provider)
-            await start_local_llm(provider, self.loading_status.emit)  # type: ignore[attr-defined]
             channel = DesktopTextChannel(session, self._room_id, self.text_followup.emit)  # type: ignore[attr-defined]
             session.register_channel(channel)
             self._channel = channel

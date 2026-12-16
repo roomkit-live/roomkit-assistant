@@ -146,12 +146,14 @@ def test_listen_keeps_the_two_local_models_and_refreshes_after_deletion(qapp, mo
             **_DEFAULTS,
             "vc_stt_provider": "mlx_audio",
             "vc_stt_model": "kroko-streaming-fr",
+            "vc_llm_provider": "uzu",
+            "vc_tts_provider": "phonon",
             "vc_mlx_previews": False,
         }
     )
     try:
         fields = page._local.mlx
-        assert page.pipeline.providers[0].text() == "MLX Audio"
+        assert [p.text() for p in page.pipeline.providers] == ["MLX Audio", "Uzu", "Phonon"]
         assert not fields.isHidden() and page._local.vc_stt_model.isHidden()
         assert fields.model.currentData() == mlx_stt.LARGE.id
         assert fields.download.isHidden()
@@ -164,7 +166,7 @@ def test_listen_keeps_the_two_local_models_and_refreshes_after_deletion(qapp, mo
             VC_STT_PROVIDERS.index(("Sherpa-ONNX (local)", "local"))
         )
         assert fields.isHidden()
-        assert page.pipeline.providers[0].text() == "Sherpa-ONNX"
+        assert [p.text() for p in page.pipeline.providers] == ["Sherpa-ONNX", "Uzu", "Phonon"]
         saved = page.get_settings()
         assert saved["vc_stt_model"] == "kroko-streaming-fr"
         assert saved["vc_mlx_model"] == mlx_stt.LARGE.id

@@ -66,6 +66,9 @@ class _ModelRow(QWidget):
         heading.addWidget(self.status_label)
         layout.addLayout(heading)
         layout.addWidget(label(model.detail, "settingsHint"))
+        self.roles = label("", "settingsHint")
+        self.roles.hide()
+        layout.addWidget(self.roles)
         self.terms = ModelTerms(MODEL_LICENSES[model.id]) if model.id in MODEL_LICENSES else None
         if self.terms is not None:
             layout.addWidget(self.terms)
@@ -87,6 +90,11 @@ class _ModelRow(QWidget):
             self.action_btn.setToolTip(model.unavailable)
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.hide()
+        self.use_btn = QPushButton("Use for…")
+        self.use_btn.setAutoDefault(False)
+        self.use_btn.setAccessibleName(f"Use {model.name} for…")
+        self.use_btn.hide()
+        actions.addWidget(self.use_btn)
         self.delete_btn = QPushButton("Delete files")
         for button, verb in (
             (self.action_btn, "Download"),
@@ -116,6 +124,7 @@ class _ModelRow(QWidget):
         self.action_btn.setVisible(self.phase in {"available", "error"})
         self.action_btn.setText("Retry download" if self.phase == "error" else "Download")
         self.cancel_btn.setVisible(active and self.model.cancellable)
+        self.use_btn.setVisible(self.use_btn.menu() is not None and self.phase == "downloaded")
         self.delete_btn.setVisible(self._allow_delete and self.phase == "downloaded")
         self.progress_bar.setVisible(active)
         self.progress_bar.setRange(0, 0 if self.phase == "resolving" else 100)

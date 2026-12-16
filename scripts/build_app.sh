@@ -23,6 +23,10 @@ cd "$(dirname "$0")/.."
 # lazily, hence its modules among the hidden imports below.
 echo "==> Installing dependencies..."
 uv sync --locked --group desktop-build --extra all --extra smart-turn
+# Optional local build of the native providers before a wheel reaches PyPI.
+if [[ -n "${ROOMKIT_PROVIDERS_WHEEL:-}" ]]; then
+    uv pip install --python .venv/bin/python --no-deps "$ROOMKIT_PROVIDERS_WHEEL"
+fi
 
 # OS-specific separator for --add-data
 SEP=":"
@@ -62,6 +66,7 @@ uv run --no-sync pyinstaller \
     --hidden-import=gradium \
     --hidden-import=ptts \
     --hidden-import=roomkit_providers.stt.mlx_audio \
+    --hidden-import=roomkit_providers.llm.uzu \
     --hidden-import=roomkit_providers.tts.phonon \
     --hidden-import=ptts._ptts \
     --hidden-import=websockets \

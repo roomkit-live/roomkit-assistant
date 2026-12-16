@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from roomkit_assistant.conversation_tasks import READ_ONLY_FILE_TOOLS
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.memory import memory_active
+from roomkit_assistant.providers import tools_enabled
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.tool_catalog import disabled_tools
 
@@ -60,9 +61,7 @@ class VoiceTaskTool:
             and not engine.is_text
             and not engine.in_call
             and not engine._event_started
-            and (
-                settings.get("vc_llm_provider") != "local" or settings.get("vc_local_tools", True)
-            )
+            and tools_enabled(settings, settings.get("vc_llm_provider", ""))
             and memory_active(settings)
             and VOICE_TASK_TOOL["name"] not in disabled_tools(settings)
         )

@@ -17,16 +17,17 @@ the memory a model may take here.  It warns; it never refuses a download.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import os
 import platform
 import re
-import shutil
 import sys
 import threading
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -86,6 +87,7 @@ class GGUFFile:
     repo: str
     quant: str
     parts: tuple[GGUFPart, ...]
+    revision: str = ""
 
     @property
     def size(self) -> int:
@@ -93,6 +95,8 @@ class GGUFFile:
 
     @property
     def reference(self) -> str:
+        if self.revision:
+            return str(repo_dir(self.repo) / "snapshots" / self.revision / self.parts[0].name)
         return f"{self.repo}:{self.quant}"
 
 
@@ -114,7 +118,10 @@ class RepoInfo:
 
     def quant(self, label: str) -> GGUFFile | None:
         wanted = label.casefold()
-        return next((q for q in self.quants if q.quant.casefold() == wanted), None)
+        matches = [q for q in self.quants if q.quant.casefold() == wanted]
+        if len(matches) > 1:
+            raise HubError("More than one file has this quantization. Choose a file in Search.")
+        return matches[0] if matches else None
 
 
 @dataclass(frozen=True)
@@ -200,7 +207,7 @@ def recommended(reference: str) -> Recommended | None:
     return next((r for r in RECOMMENDED if r.reference.casefold() == wanted), None)
 
 
-def group_quants(repo: str, siblings: list[dict]) -> tuple[GGUFFile, ...]:
+def group_quants(repo: str, siblings: list[dict], *, revision: str = "") -> tuple[GGUFFile, ...]:
     """A repository's quantizations, smallest first, from its file listing.
 
     Split files become one entry; a vision projector (``mmproj``) is no
@@ -223,15 +230,15 @@ def group_quants(repo: str, siblings: list[dict]) -> tuple[GGUFFile, ...]:
         base = stem[: split.start()] if split else stem
         index, count = (int(split.group(1)), int(split.group(2))) if split else (1, 1)
         groups.setdefault(base, []).append((index, count, GGUFPart(name, size, sha)))
-    quants: dict[str, GGUFFile] = {}
+    quants: list[GGUFFile] = []
     for base, parts in sorted(groups.items()):
         parts.sort(key=lambda p: p[0])
         count = parts[0][1]
         if [p[0] for p in parts] != list(range(1, count + 1)):
             continue  # a part is missing from the listing
         label = quant_label(PurePosixPath(base).name)
-        quants.setdefault(label.casefold(), GGUFFile(repo, label, tuple(p[2] for p in parts)))
-    return tuple(sorted(quants.values(), key=lambda q: q.size))
+        quants.append(GGUFFile(repo, label, tuple(p[2] for p in parts), revision))
+    return tuple(sorted(quants, key=lambda q: q.size))
 
 
 def _safe_name(name: str) -> bool:
@@ -326,7 +333,7 @@ class HubClient:
         if model is None or not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise HubError(f"Hugging Face sent no usable description of {repo}.")
         siblings = [s for s in data.get("siblings") or [] if isinstance(s, dict)]
-        return RepoInfo(model, commit, group_quants(repo, siblings))
+        return RepoInfo(model, commit, group_quants(repo, siblings, revision=commit))
 
 
 def _refusal(status: int, has_token: bool) -> str:
@@ -374,9 +381,12 @@ class CachedModel:
     path: Path  # the file llama-server loads: the first part of a split one
     files: tuple[Path, ...]
     size: int
+    ambiguous: bool = False
 
     @property
     def reference(self) -> str:
+        if self.ambiguous:
+            return str(self.path)
         return f"{self.repo}:{self.quant}"
 
     @property
@@ -411,7 +421,7 @@ def _scan_repo(root: Path) -> list[CachedModel]:
     # should offer to load or delete those checkpoints.
     if repo.casefold().startswith("gradium/phonon-"):
         return []
-    found: dict[str, CachedModel] = {}
+    found: list[CachedModel] = []
     for snapshot in _snapshots(root):
         groups: dict[str, list[tuple[int, int, Path]]] = {}
         for path in sorted(snapshot.rglob("*.gguf")):
@@ -426,14 +436,15 @@ def _scan_repo(root: Path) -> list[CachedModel]:
             parts.sort(key=lambda p: p[0])
             files = tuple(p[2] for p in parts)
             # A dangling link is a part whose blob never finished.
-            if len(parts) != parts[0][1] or not all(f.is_file() for f in files):
+            if [i for i, _, _ in parts] != list(range(1, parts[0][1] + 1)) or not all(
+                f.is_file() for f in files
+            ):
                 continue
             quant = quant_label(Path(base).name)
-            if quant.casefold() in found:
-                continue  # an older snapshot's copy of the same quantization
             size = sum(f.stat().st_size for f in files)
-            found[quant.casefold()] = CachedModel(repo, quant, files[0], files, size)
-    return list(found.values())
+            found.append(CachedModel(repo, quant, files[0], files, size))
+    counts = Counter(m.quant.casefold() for m in found)
+    return [replace(m, ambiguous=True) if counts[m.quant.casefold()] > 1 else m for m in found]
 
 
 def cached_models(cache: Path | None = None) -> list[CachedModel]:
@@ -447,8 +458,15 @@ def cached_models(cache: Path | None = None) -> list[CachedModel]:
     return sorted(models, key=lambda m: (m.repo.casefold(), m.size))
 
 
-def cached(reference: str, cache: Path | None = None) -> CachedModel | None:
-    """The downloaded model *reference* (``repo:quant``) names, if any."""
+def _first_match(reference: str, cache: Path | None = None) -> CachedModel | None:
+    """Look up a cache file or the first candidate for a legacy shorthand."""
+    if reference.lower().endswith(".gguf"):
+        path = Path(reference)
+        root = cache or hub_cache()
+        if not path.is_relative_to(root) or not path.is_file():
+            return None
+        folder = root / path.relative_to(root).parts[0]
+        return next((m for m in _scan_repo(folder) if m.path == path), None)
     repo, _, quant = reference.strip().partition(":")
     if not valid_repo(repo):
         return None
@@ -466,31 +484,70 @@ def cached(reference: str, cache: Path | None = None) -> CachedModel | None:
     return None
 
 
+def ambiguous(reference: str, cache: Path | None = None) -> bool:
+    if reference.lower().endswith(".gguf"):
+        return False
+    model = _first_match(reference, cache)
+    return bool(model and model.ambiguous)
+
+
+def cached(reference: str, cache: Path | None = None) -> CachedModel | None:
+    """Resolve shorthand only when it identifies a single installed model."""
+    model = _first_match(reference, cache)
+    if model and model.ambiguous and not reference.lower().endswith(".gguf"):
+        return None
+    return model
+
+
 def resolve(reference: str, cache: Path | None = None) -> Path | None:
     """The file of a downloaded ``repo:quant``, for llama-server's ``-m``."""
-    model = cached(reference, cache)
+    model = _first_match(reference, cache)
+    if model and model.ambiguous and not reference.lower().endswith(".gguf"):
+        raise ValueError(
+            f"Several files match {reference}. Choose a file under Models & components → "
+            "LLMs → Installed."
+        )
     return model.path if model else None
 
 
 def delete(model: CachedModel, cache: Path | None = None) -> None:
-    """Remove *model*'s files and the blobs behind them; the repository's
-    folder goes with its last model."""
+    """Remove only the selected files and unreferenced blobs. The Hub cache is shared."""
     root = repo_dir(model.repo, cache)
-    blobs = (root / "blobs").resolve()
+    snapshots = root / "snapshots"
+    blobs = root / "blobs"
+    if root.is_symlink() or snapshots.is_symlink() or blobs.is_symlink():
+        raise OSError("Cannot remove files through redirected cache folders.")
+    targets = set()
+    parents: set[Path] = set()
     for path in model.files:
-        if not path.resolve().is_relative_to(root.resolve()):
+        if not path.is_relative_to(
+            snapshots
+        ) or path.parent.resolve() != snapshots.resolve() / path.parent.relative_to(snapshots):
             raise OSError(f"{path} is outside the cache")
+        if path.is_symlink():
+            target = path.resolve()
+            if target.parent != blobs.resolve() or not re.fullmatch("[0-9a-f]{64}", target.name):
+                raise OSError(f"{path} does not point to a Hub blob")
+            targets.add(target)
+        parents.update(p for p in path.parents if p.is_relative_to(snapshots))
     for path in model.files:
-        target = path.resolve() if path.is_symlink() else None
         path.unlink(missing_ok=True)
-        if target is not None and target.parent == blobs:
-            target.unlink(missing_ok=True)
-    # Older snapshots linking the same blobs now point nowhere.
-    for link in (root / "snapshots").rglob("*"):
-        if link.is_symlink() and not link.exists():
-            link.unlink()
-    if not _scan_repo(root):
-        shutil.rmtree(root, ignore_errors=True)
+    for link in snapshots.rglob("*"):
+        if link.is_symlink():
+            targets.discard(link.resolve())
+    for target in targets:
+        target.unlink(missing_ok=True)
+    for directory in sorted(parents, key=lambda d: len(d.parts), reverse=True):
+        with contextlib.suppress(OSError):
+            directory.rmdir()
+    if not snapshots.exists() and not (root / "refs").is_symlink():
+        main = root / "refs" / "main"
+        with contextlib.suppress(OSError):
+            main.unlink(missing_ok=True)
+            main.parent.rmdir()
+        for directory in (blobs, root):
+            with contextlib.suppress(OSError):
+                directory.rmdir()
 
 
 # --- downloads --------------------------------------------------------------

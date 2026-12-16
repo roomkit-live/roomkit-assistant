@@ -58,7 +58,7 @@ from roomkit_assistant.hooks import register_tool_intents, register_vc_hooks
 from roomkit_assistant.memory import session_window
 from roomkit_assistant.missing_key import MissingKeyError
 from roomkit_assistant.model_cache import ModelCache
-from roomkit_assistant.providers import create_ai_provider, llm_settings
+from roomkit_assistant.providers import create_ai_provider, llm_settings, tools_enabled
 from roomkit_assistant.session_clients import SessionClients
 from roomkit_assistant.session_ending import session_ending
 from roomkit_assistant.session_models import built_with, voice_channel_models
@@ -144,6 +144,7 @@ class VoiceChannelMixin:
             llm_provider_name = settings.get("vc_llm_provider", "anthropic")
             ai_provider = create_ai_provider(llm_provider_name, settings)
             self._clients.ai_provider = ai_provider
+            await start_local_llm(ai_provider, self.loading_status.emit)  # type: ignore[attr-defined]
             self._live_images_reason = (  # type: ignore[attr-defined]
                 ""
                 if getattr(ai_provider, "supports_vision", False)
@@ -152,7 +153,6 @@ class VoiceChannelMixin:
             model = ai_provider.model_name
             self._usage.pricing = _model_pricing(ai_provider)  # type: ignore[attr-defined]
             announce_llm_model(ai_provider, self.session_notice.emit)  # type: ignore[attr-defined]
-            await start_local_llm(ai_provider, self.loading_status.emit)  # type: ignore[attr-defined]
 
             # 4-5. Audio backend
             input_sample_rate = VC_INPUT_SAMPLE_RATE
@@ -329,6 +329,12 @@ class VoiceChannelMixin:
             ),
             **agent.channel_options(),
         )
+        if agent.worker is not None and agent.worker_provider == "uzu":
+            try:
+                await start_local_llm(agent.worker, self.loading_status.emit)  # type: ignore[attr-defined]
+            except Exception as exc:
+                self.session_notice.emit(f"Background tasks run on the conversation model: {exc}")  # type: ignore[attr-defined]
+                agent.worker = None
         if agent.worker is not None:
             self._usage.task_pricing = _model_pricing(agent.worker)
             agent.worker_channel = _background_worker_channel(
@@ -375,7 +381,7 @@ class VoiceChannelMixin:
         agent = self._clients.vc_agent
         assert agent is not None
         agent.setup_background(session, ai_channel)
-        if llm_provider_name != "local" or settings.get("vc_local_tools", True):
+        if tools_enabled(settings, llm_provider_name):
             session.setup_acp(ai_channel, self._room_id)
         await ensure_room(kit, self._room_id, channels=("voice", "ai"))
         if store is not None and not self._memory_recap:
@@ -738,6 +744,9 @@ def _background_worker_channel(
     from roomkit.channels import AIChannel
 
     name = agent.worker_provider
+    if name == "uzu" and not tools_enabled(llm_settings(settings, "background"), name):
+        toolset = ToolSet(builtin=[], cli=[], mcp=[])
+        skills_registry = None
     return AIChannel(
         BACKGROUND_WORKER,
         provider=agent.worker,

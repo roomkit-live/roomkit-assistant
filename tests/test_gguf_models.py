@@ -383,3 +383,40 @@ def test_recommended_models_are_named_by_their_reference():
     assert hub.recommended("acme/Other-GGUF:Q4_K_M") is None
     sizes = [r.size for r in hub.RECOMMENDED]
     assert sizes == sorted(sizes)  # "smallest first", as the tab says
+
+
+def test_same_quantization_keeps_distinct_files_and_revisions(tmp_path, monkeypatch):
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    files = {"a/T-Q4_K_M.gguf": b"a", "b/T-Q4_K_M.gguf": b"b"}
+    quants = hub.group_quants(
+        REPO, [_sibling(name, data) for name, data in files.items()], revision=COMMIT
+    )
+    assert len(quants) == 2
+    with pytest.raises(hub.HubError, match="More than one"):
+        hub.RepoInfo(hub.HubModel(REPO), COMMIT, quants).quant("Q4_K_M")
+    _layout(tmp_path, REPO, files)
+    installed = hub.cached_models()
+    assert {m.reference for m in installed} == {q.reference for q in quants}
+    assert hub.cached(REPO) is None
+    with pytest.raises(ValueError, match="Several files"):
+        local_model(f"{REPO}:Q4_K_M")
+    for model in installed:
+        assert hub.resolve(model.reference) == model.path
+
+
+def test_removal_leaves_shared_blob_and_unrelated_files(tmp_path):
+    files = {"T-Q4_K_M.gguf": b"shared"}
+    root = _layout(tmp_path, REPO, files)
+    _layout(tmp_path, REPO, files, commit="b" * 40)
+    note = root / "snapshots" / COMMIT / "README.md"
+    note.write_text("keep")
+    old, new = sorted(hub.cached_models(tmp_path), key=lambda m: str(m.path))
+    assert old.reference != new.reference
+    blob = new.path.resolve()
+    hub.delete(old, tmp_path)
+    assert not old.path.is_symlink()
+    assert new.path.read_bytes() == b"shared"
+    assert hub.resolve(REPO, tmp_path) == new.path
+    hub.delete(new, tmp_path)
+    assert not blob.exists()
+    assert note.read_text() == "keep"
