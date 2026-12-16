@@ -25,6 +25,13 @@ wake word. Voice Channel sessions support the selected noise reduction, VAD (TEN
 speaker diarization, the Smart Turn detector, barge-in modes and TTS filtering. A
 realtime session started with diarization enabled runs without it and says so in the chat.
 
+Local voice detection waits for **600 ms** of silence to end a turn. To change
+this delay, go to **Settings → Audio & voice → Devices & processing → Voice
+detection tuning → Silence (ms)**. Clear the field to restore the default.
+Sherpa-ONNX uses this setting with a selected VAD model. MLX Audio and Azure
+MAI-Transcribe also use it with **Automatic (energy)** when no model is selected.
+Providers that detect their own turns keep their own timing.
+
 A missing backend never fails silently: the provider is marked in Settings with an
 Install button under it, and a session started with it offers the same Install in the
 chat; Settings → Models & components → Components lists them all (`features.py`, `components.py`).
@@ -108,7 +115,7 @@ kept, never replaced. Agent Skills reach realtime sessions as well as Voice Chan
   before the next loads.
 - **Azure MAI-Transcribe / MAI-Voice** — Microsoft Foundry speech, one resource and one
   key for both. MAI-Transcribe finds no turns itself, so the session always gets a VAD
-  (the chosen model, else an energy VAD) with an 800 ms end-of-turn silence by default.
+  (the chosen model, else an energy VAD).
 - **[MLX Audio](../README.md#mlx-audio-setup)** runs Cohere Transcribe 2.0
   Nano and 2B locally on Apple silicon with a dedicated interpreter.
   Voice Channel uses RoomKit's streaming adapter for provisional text and

@@ -10,7 +10,7 @@ from roomkit_assistant.secret_store import SecretStore
 from roomkit_assistant.session_models import _config as built_config
 from roomkit_assistant.settings import _DEFAULTS, load_settings, save_settings
 from roomkit_assistant.tts import azure as azure_tts
-from roomkit_assistant.vc_stt import build_azure_mai_stt, build_turn_vad, stt_needs_turn_vad
+from roomkit_assistant.vc_stt import build_azure_mai_stt, stt_needs_turn_vad
 from roomkit_assistant.widgets.settings.voice_setup import (
     VC_STT_PROVIDERS,
     VC_TTS_PROVIDERS,
@@ -63,18 +63,6 @@ def test_only_the_turnless_stt_asks_for_a_turn_vad():
     assert stt_needs_turn_vad("azure_mai")
     assert not stt_needs_turn_vad("local")
     assert not stt_needs_turn_vad("deepgram")
-
-
-def test_without_a_vad_model_an_energy_vad_ends_turns_after_800ms():
-    vad = VoiceChannelMixin._build_vc_vad({**STT, "vc_vad_model": ""}, "azure_mai", "cpu")
-
-    assert type(vad).__name__ == "EnergyVADProvider"
-    assert vad._silence_threshold_ms == 800
-
-
-def test_the_users_silence_setting_wins_and_garbage_falls_back():
-    assert build_turn_vad({"vad_silence_ms": "600"}, "cpu")._silence_threshold_ms == 600
-    assert build_turn_vad({"vad_silence_ms": "soon"}, "cpu")._silence_threshold_ms == 800
 
 
 def test_cloud_stts_that_find_turns_still_get_no_vad():

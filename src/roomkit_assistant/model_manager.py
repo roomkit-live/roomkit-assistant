@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import dataclasses
+import math
 import sys
 
 # Names marked "noqa: F401" are re-exports: every symbol previously defined
@@ -164,6 +165,18 @@ async def download_vad_model(
     await asyncio.to_thread(_download_vad_model_sync, model_id, progress)
 
 
+DEFAULT_VAD_SILENCE_MS = 600
+
+
+def vad_silence_ms(settings: dict | None) -> float:
+    """Resolve the advanced silence field for both local voice detectors."""
+    try:
+        value = float((settings or {}).get("vad_silence_ms", DEFAULT_VAD_SILENCE_MS))
+    except (TypeError, ValueError):
+        return DEFAULT_VAD_SILENCE_MS
+    return value if math.isfinite(value) and value > 0 else DEFAULT_VAD_SILENCE_MS
+
+
 def build_vad_config(
     model_id: str,
     *,
@@ -172,8 +185,8 @@ def build_vad_config(
 ):
     """Build a ``SherpaOnnxVADConfig`` for the given downloaded VAD model.
 
-    If *settings* is provided, VAD advanced fields (``vad_threshold``, etc.)
-    are read from it; empty strings fall back to SherpaOnnxVADConfig defaults.
+    Silence uses the Assistant default. Other empty advanced fields keep
+    their SherpaOnnxVADConfig defaults.
     """
     from roomkit.voice.pipeline.vad import SherpaOnnxVADConfig
 
@@ -186,12 +199,12 @@ def build_vad_config(
         "model": str(d / m.onnx_file),
         "model_type": m.type,
         "provider": provider,
+        "silence_threshold_ms": vad_silence_ms(settings),
     }
 
     if settings:
         _float_keys = {
             "vad_threshold": "threshold",
-            "vad_silence_ms": "silence_threshold_ms",
             "vad_min_speech_ms": "min_speech_duration_ms",
             "vad_speech_pad_ms": "speech_pad_ms",
             "vad_energy_silence_rms": "energy_silence_rms",

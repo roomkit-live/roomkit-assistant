@@ -174,6 +174,16 @@ class SettingsPanel(QDialog):
                 field.library_link.clicked.connect(
                     lambda checked=False, f=field: self._browse_for(f.role, f.current())
                 )
+        audio = self._page_widgets.get("audio")
+        conversation = self._page_widgets.get("conversation")
+        if key in ("audio", "conversation") and audio and conversation:
+            voice = conversation.voice
+
+            def sync_vad() -> None:
+                audio.processing.set_stt_provider(voice._current_stt_provider())
+
+            voice.vc_stt_provider.currentIndexChanged.connect(sync_vad)
+            sync_vad()
         privacy = self._page_widgets.get("privacy")
         integrations = self._page_widgets.get("integrations")
         if key in ("privacy", "integrations") and privacy and integrations:

@@ -11,7 +11,7 @@ from roomkit_assistant import features
 from roomkit_assistant.settings import _PROVIDER_KEYS, load_settings, save_settings
 from roomkit_assistant.widgets.settings.page_registry import PAGE_SPECS
 from roomkit_assistant.widgets.settings.panel import SettingsPanel
-from roomkit_assistant.widgets.settings.voice_setup import VC_TTS_PROVIDERS
+from roomkit_assistant.widgets.settings.voice_setup import VC_STT_PROVIDERS, VC_TTS_PROVIDERS
 
 
 @pytest.fixture
@@ -381,6 +381,42 @@ def test_search_expands_advanced_voice_detection_when_available(open_panel, monk
     processing = panel.page("audio").processing
     assert processing.vad_advanced.button.isChecked()
     assert processing.vad_threshold.hasFocus()
+
+
+def test_silence_is_editable_with_the_automatic_energy_vad(open_panel, qapp):
+    save_settings({"vc_stt_provider": "mlx_audio", "vc_vad_model": ""})
+    panel = open_panel()
+    panel.show()
+    panel._search.setText("VAD silence")
+    panel._search_results.activate_current()
+    qapp.processEvents()
+    processing = panel.page("audio").processing
+    field = processing.vad_silence_ms
+    assert field.hasFocus()
+    assert field.placeholderText() == "600"
+    assert processing.get_settings()["vad_silence_ms"] == ""
+    assert not processing.vad_threshold.isVisible()
+    field.setText(" 850 ")
+    panel.reject()
+    assert load_settings()["vad_silence_ms"] == "850"
+
+
+@pytest.mark.parametrize("first", ["conversation", "audio"])
+def test_silence_follows_pending_stt_changes_without_losing_edits(panel, first):
+    panel.page(first)
+    combo = panel.page("conversation").voice.vc_stt_provider
+    processing = panel.page("audio").processing
+    providers = [value for _, value in VC_STT_PROVIDERS]
+    combo.setCurrentIndex(providers.index("azure_mai"))
+    assert not processing.vad_advanced.isHidden()
+    processing.vad_silence_ms.setText("750")
+    combo.setCurrentIndex(providers.index("deepgram"))
+    assert processing.vad_advanced.isHidden()
+    combo.setCurrentIndex(providers.index("mlx_audio"))
+    assert not processing.vad_advanced.isHidden()
+    assert processing.get_settings()["vad_silence_ms"] == "750"
+    processing.vad_silence_ms.clear()
+    assert processing.get_settings()["vad_silence_ms"] == ""
 
 
 def test_all_search_destinations_resolve_to_live_controls(panel):

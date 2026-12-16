@@ -253,6 +253,15 @@ PAGE_SPECS = (
                 (("tabs", 0),),
             ),
             SearchTarget(
+                "Silence (ms)",
+                "VAD voice detection tuning silence fin de parole",
+                "processing.vad_silence_ms",
+                (("tabs", 0),),
+                "processing.vad_advanced",
+                "processing.vad_model",
+                "Select a voice detection model or use MLX Audio or Azure MAI-Transcribe.",
+            ),
+            SearchTarget(
                 "Voice detection threshold",
                 "VAD threshold seuil sensibilité advanced",
                 "processing.vad_threshold",

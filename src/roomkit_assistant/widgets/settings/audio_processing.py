@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
 from roomkit_assistant import audio_focus
 from roomkit_assistant.call_mode import unavailable_reason, virtual_microphone_name
 from roomkit_assistant.features import TURN_DETECTOR_FEATURES
+from roomkit_assistant.model_manager import DEFAULT_VAD_SILENCE_MS
+from roomkit_assistant.vc_stt import stt_needs_turn_vad
 from roomkit_assistant.widgets.settings.controls import (
     AdvancedSection,
     SettingsForm,
@@ -157,33 +159,38 @@ class AudioSettings(QWidget):
         self._vad_adv_container = QWidget()
         vad_form = SettingsForm(self._vad_adv_container)
 
+        self.vad_silence_ms = QLineEdit(str(settings.get("vad_silence_ms", "") or ""))
+        self.vad_silence_ms.setPlaceholderText(str(DEFAULT_VAD_SILENCE_MS))
+        vad_form.addRow("Silence (ms)", self.vad_silence_ms)
+
+        # The automatic energy detector only uses the silence field.
+        self._vad_model_fields = QWidget()
+        model_form = SettingsForm(self._vad_model_fields)
+        vad_form.addRow(self._vad_model_fields)
+
         self.vad_threshold = QLineEdit(str(settings.get("vad_threshold", "") or ""))
         self.vad_threshold.setPlaceholderText("0.35 (lower = more sensitive)")
-        vad_form.addRow("Threshold", self.vad_threshold)
-
-        self.vad_silence_ms = QLineEdit(str(settings.get("vad_silence_ms", "") or ""))
-        self.vad_silence_ms.setPlaceholderText("500")
-        vad_form.addRow("Silence (ms)", self.vad_silence_ms)
+        model_form.addRow("Threshold", self.vad_threshold)
 
         self.vad_min_speech_ms = QLineEdit(str(settings.get("vad_min_speech_ms", "") or ""))
         self.vad_min_speech_ms.setPlaceholderText("250")
-        vad_form.addRow("Min Speech (ms)", self.vad_min_speech_ms)
+        model_form.addRow("Min Speech (ms)", self.vad_min_speech_ms)
 
         self.vad_speech_pad_ms = QLineEdit(str(settings.get("vad_speech_pad_ms", "") or ""))
         self.vad_speech_pad_ms.setPlaceholderText("1000")
-        vad_form.addRow("Speech Pad (ms)", self.vad_speech_pad_ms)
+        model_form.addRow("Speech Pad (ms)", self.vad_speech_pad_ms)
 
         self.vad_energy_silence_rms = QLineEdit(
             str(settings.get("vad_energy_silence_rms", "") or "")
         )
         self.vad_energy_silence_rms.setPlaceholderText("20 (0 = disabled)")
-        vad_form.addRow("Energy Silence", self.vad_energy_silence_rms)
+        model_form.addRow("Energy Silence", self.vad_energy_silence_rms)
 
         self.vad_advanced = AdvancedSection("Voice detection tuning", self._vad_adv_container)
         proc_form.addRow(self.vad_advanced)
 
-        self.vad_model.currentIndexChanged.connect(self._on_vad_changed)
-        self._on_vad_changed(self.vad_model.currentIndex())
+        self._automatic_vad = stt_needs_turn_vad(settings.get("vc_stt_provider", "local"))
+        self.vad_model.currentIndexChanged.connect(self._update_vad_fields)
 
         self._add_turn_detector_fields(proc_form, settings)
 
@@ -294,10 +301,16 @@ class AudioSettings(QWidget):
             combo.blockSignals(False)
             combo.currentIndexChanged.emit(combo.currentIndex())
 
-    def _on_vad_changed(self, index: int) -> None:
-        has_vad = bool(self.vad_model.currentData())
-        self.vad_advanced.setVisible(has_vad)
-        if not has_vad:
+    def set_stt_provider(self, provider: str) -> None:
+        self._automatic_vad = stt_needs_turn_vad(provider)
+        self._update_vad_fields()
+
+    def _update_vad_fields(self) -> None:
+        self.vad_model.setItemText(0, "Automatic (energy)" if self._automatic_vad else "None")
+        has_model = bool(self.vad_model.currentData())
+        self._vad_model_fields.setVisible(has_model)
+        self.vad_advanced.setVisible(has_model or self._automatic_vad)
+        if not has_model and not self._automatic_vad:
             self.vad_advanced.set_expanded(False)
 
     def _add_turn_detector_fields(self, form: SettingsForm, settings: dict) -> None:

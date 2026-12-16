@@ -235,10 +235,6 @@ CLOUD_STT_BUILDERS: dict[str, Callable[[dict, Callable[[str], None]], Any]] = {
 # commits, so the voice channel needs a pipeline VAD to end each utterance.
 _TURNLESS_STT = frozenset({"azure_mai", "mlx_audio"})
 
-# roomkit's MAI example waits 800 ms of silence, not the VAD's usual 500: at
-# 500 a pause mid-sentence ended the turn and a cut word came back in halves.
-_TURNLESS_SILENCE_MS = 800
-
 
 def stt_needs_turn_vad(stt_provider_name: str) -> bool:
     """Whether this STT finds no turns itself and must have a pipeline VAD."""
@@ -251,25 +247,23 @@ def build_turn_vad(settings: dict, inference_device: str) -> Any:
     Never None: without a VAD such an STT never commits, and no transcript
     ever comes.  The energy VAD needs no model, so it is always there.
     """
-    from roomkit_assistant.model_manager import build_vad_config, is_vad_model_downloaded
+    from roomkit_assistant.model_manager import (
+        build_vad_config,
+        is_vad_model_downloaded,
+        vad_silence_ms,
+    )
 
-    tuned = dict(settings)
-    if not str(tuned.get("vad_silence_ms", "") or "").strip():
-        tuned["vad_silence_ms"] = str(_TURNLESS_SILENCE_MS)
     vad_model_id = settings.get("vc_vad_model", "")
     # The VAD models run on sherpa-onnx; without it, the energy VAD.
     if vad_model_id and is_vad_model_downloaded(vad_model_id) and is_available("local-voice"):
         from roomkit.voice.pipeline.vad import SherpaOnnxVADProvider
 
         logger.info("VAD: %s (turns for a turnless STT)", vad_model_id)
-        config = build_vad_config(vad_model_id, provider=inference_device, settings=tuned)
+        config = build_vad_config(vad_model_id, provider=inference_device, settings=settings)
         return SherpaOnnxVADProvider(config)
 
     from roomkit.voice.pipeline.vad import EnergyVADProvider
 
-    try:
-        silence_ms = float(tuned["vad_silence_ms"])
-    except (TypeError, ValueError):
-        silence_ms = float(_TURNLESS_SILENCE_MS)
+    silence_ms = vad_silence_ms(settings)
     logger.info("VAD: energy, silence=%.0fms (no VAD model downloaded)", silence_ms)
     return EnergyVADProvider(silence_threshold_ms=silence_ms)
