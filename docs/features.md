@@ -451,6 +451,10 @@ enrolled with this model) it answers no one, and the chat says why.
   role verifies the human owner with a private code and local confirmation.
   It disables personal calls, contact searches, contact sends and self-chat.
   A group needs explicit approval and starts with **Only me**.
+- **[Reply to my private messages](../README.md#message-the-dedicated-assistant)**
+  gives only the verified owner a direct text conversation with the dedicated
+  assistant. Choose its name, typing indicator and web search independently
+  of groups, alerts and Message yourself.
 - **[WhatsApp groups](../README.md#add-an-assistant-to-a-whatsapp-group)** let members
   address an assistant by mention, quoted reply, name or command. Each enabled group
   has its own instructions, memory and optional context from the discussion.

@@ -251,6 +251,18 @@ contain a fingerprint of the link, role, grant revision and destination.
 The delivery guard checks the same route and authorization before handing
 the alert to the SDK. An ID alone cannot authorize a phone destination.
 
+The dedicated account's [private chat](../README.md#message-the-dedicated-assistant)
+is an independent opt-in. Its grant binds the account, verification revision
+and owner fingerprints. Only live inbound private text with an authenticated
+owner address can enter the private inbox. Group approval, contact names
+and the other linked device confer no rights. The host replies to a phone
+number or hidden ID that matched verification. A newly observed alternate
+address cannot become the destination. The listener checks the account and
+current grant again before model work and delivery. It keeps six recent
+exchanges outside group histories. Web search needs both a local opt-in and
+the global tool permission. Polls and self-reactions remain exclusive to
+Message yourself.
+
 Self-chat uses RoomKit's text AI provider with a separate bounded
 `AIContext`. A [channel skill](../src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
 guides reactions to the current note, reply buttons, links and single-choice

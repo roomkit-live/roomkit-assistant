@@ -229,14 +229,15 @@ one account on its own or link one account of each role.
 
 - **My personal account** supports calls, contact lookup, approved messages
   to contacts, Message yourself and explicitly enabled groups.
-- **Dedicated assistant** reserves this number for approved groups and
-  optional alerts to you. Personal calls, contact messaging, contact
-  searches and Message yourself are disabled. Unsolicited private messages
-  receive no reply, even when the sender belongs to an approved group.
+- **Dedicated assistant** supports approved groups, optional private replies
+  to the verified owner and optional automation alerts. It cannot place
+  personal calls, search or message contacts, or use Message yourself.
+  Approval for a group never grants a member access to private replies.
 
 For a dedicated assistant, scan the QR code with the assistant’s phone.
-You can use **Only me** and receive approved alerts without linking your
-personal account. If the owner already shows **Verified**, keep that verification.
+You can use **Only me**, chat privately and receive approved alerts without
+linking your personal account. If the owner already shows **Verified**, keep
+that verification.
 
 1. Select **Verify my number…** and wait for six digits.
 2. From your personal WhatsApp, send the digits privately to the assistant
@@ -375,6 +376,33 @@ History stays in memory for the current connection. Turning WhatsApp off in
 To remove group permissions, turn off replies for a group or click **Disable all groups**.
 
 ### Chat privately from WhatsApp
+
+#### Message the dedicated assistant
+
+1. Configure **Settings → Conversation → Text chat**. Open **Integrations →
+   Communications → Configure WhatsApp** and select the **Assistant** number.
+2. Under **Account & permissions**, [verify your personal number](#choose-the-whatsapp-account-role)
+   if needed. Turn on **Reply to my private messages**. Private replies
+   start off, even if you already receive alerts or use the assistant in groups.
+3. Optionally set a **Private chat name** such as Matcha. This name is
+   independent of any group profile. Choose whether to show **Typing indicator**.
+   **Allow web search** starts off and also requires **Search the web** in Tools.
+4. Click **Done**. From your verified personal WhatsApp, open a direct
+   conversation with the assistant's number and send “Are you there?”
+   No mention or keyword is needed. Leave RoomKit Assistant running.
+
+Only live texts from the verified owner can start a private reply. A verified
+hidden WhatsApp ID also works in this chat. The assistant ignores other
+senders, its own messages and offline deliveries. Linking another personal
+account does not grant that account access. Replacing the owner or unlinking
+the assistant clears the permission.
+
+The chat uses the Text chat model and keeps up to six recent exchanges in
+memory, separate from groups and Message yourself. It can offer reply
+buttons and links. It cannot use desktop tools, call people or send messages
+to contacts. Photos, voice notes and incoming calls are unavailable here.
+
+#### Message yourself on your personal account
 
 The `all` extra includes WhatsApp self-chat with reactions, polls, reply
 buttons and web links. Stop the standalone WhatsApp listener before

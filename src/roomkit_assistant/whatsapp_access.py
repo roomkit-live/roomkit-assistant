@@ -16,6 +16,7 @@ from roomkit.models import InboundMessage, TextContent
 SETTING = "whatsapp_access"
 NUMBER = "whatsapp_owner_number"
 ALERTS = "whatsapp_owner_alerts"
+OWNER_CHAT = "whatsapp_owner_chat"
 # Empty is reserved for installations predating roles. A new link after
 # unlinking, an invalid record or a different account must never inherit it.
 UNASSIGNED = "{}"
@@ -156,6 +157,32 @@ class Access(BaseModel):
             return None
         return access
 
+    @property
+    def chat_grant(self) -> str:
+        """Bind private replies to this link and this specific owner verification."""
+        if self.role != "assistant" or not self.owner:
+            return ""
+        return _hash(
+            f"owner-chat/{self.account}/{self.revision}/{self.owner.phone}/{self.owner.lid}"
+        )
+
+    def private_recipient(self, message: InboundMessage) -> str:
+        """Reply only to an address authenticated both at verification and on this text."""
+        if (
+            self.role != "assistant"
+            or not self.owner
+            or message.metadata.get("is_group") is not False
+        ):
+            return ""
+        sender = Sender.read(message)
+        if not sender or sender.phone_key == self.account or not self.owner.matches(sender):
+            return ""
+        if self.owner.phone and sender.phone_key == self.owner.phone:
+            return sender.number
+        if self.owner.lid and sender.lid_key == self.owner.lid:
+            return sender.lid
+        return ""
+
     def route(self, device: Any, number: str) -> tuple[str, str]:
         """Return the only possible alert destination and a revocable consent fingerprint."""
         if self.account != account_key(device):
@@ -170,6 +197,27 @@ class Access(BaseModel):
         ):
             return "", ""
         return number, _hash(f"{self.account}/{self.role}/{self.revision}/{number}")
+
+
+class OwnerChat(BaseModel):
+    """Only a locally enabled, currently verified owner gets private AI replies."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    grant: Digest
+    name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
+    typing: bool = True
+    web_search: bool = False
+
+    @classmethod
+    def read(cls, raw: object, access: Access | None) -> OwnerChat | None:
+        if not access or not access.owner or not isinstance(raw, str) or raw == "{}":
+            return None
+        try:
+            chat = cls.model_validate_json(raw)
+        except ValidationError:
+            return None
+        return chat if chat.grant == access.chat_grant else None
 
 
 def personal_role(raw: object) -> bool:

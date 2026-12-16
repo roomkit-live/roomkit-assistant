@@ -1,4 +1,4 @@
-"""Presentation and optional web search for a verified WhatsApp self-chat turn."""
+"""Presentation and optional web search for a private WhatsApp conversation."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from roomkit.models import ProviderResult, RichContent
 from roomkit.providers.ai import AIContext, AIResponse, AITool
 
 from roomkit_assistant.web_tools import WebTools
+from roomkit_assistant.whatsapp_access import OwnerChat
 from roomkit_assistant.whatsapp_activity import Activity
 from roomkit_assistant.whatsapp_search import SEARCH, finish_search, search_prompt
 
@@ -257,10 +258,17 @@ class Turn:
     recipient: str
     note_id: str | None
     allowed: Callable[[], bool]
+    owner_chat: OwnerChat | None = None
 
     @cached_property
     def activity(self) -> Activity:
-        return Activity(self.source, self.recipient, self.note_id, self.allowed)
+        return Activity(
+            self.source,
+            self.recipient,
+            self.note_id if self.owner_chat is None else None,
+            self.allowed,
+            typing_enabled=self.owner_chat is None or self.owner_chat.typing,
+        )
 
     async def generate(
         self,
@@ -273,11 +281,19 @@ class Turn:
         # This channel has no access to Assistant's tool registry. The model
         # cannot choose an account, recipient, message ID or executable action.
         tools = []
-        if controls and self.note_id and callable(getattr(self.source, "react_to_self", None)):
+        if (
+            controls
+            and self.activity.note_id
+            and callable(getattr(self.source, "react_to_self", None))
+        ):
             tools.append(_REACT)
         if controls and callable(getattr(self.source, "send_rich", None)):
             tools.extend((_ASK, _LINKS))
-        if controls and callable(getattr(self.source, "send_self_poll", None)):
+        if (
+            controls
+            and self.owner_chat is None
+            and callable(getattr(self.source, "send_self_poll", None))
+        ):
             tools.append(_POLL)
         if controls and web is not None:
             tools.append(SEARCH)
@@ -288,10 +304,15 @@ class Turn:
             ) + "\nWeb search is unavailable. Do not claim to have searched."
         if tools:
             context.system_prompt = f"{context.system_prompt}\n\n{instructions()}"
+            if self.owner_chat:
+                context.system_prompt += (
+                    "\nThis direct chat has no reactions or native polls. "
+                    "Use text or the offered reply buttons instead."
+                )
         context.tools = tools
         for _ in range(2):
             if not self.allowed():
-                raise RuntimeError("Self-chat ended")
+                raise RuntimeError("Private chat ended")
             response: AIResponse = await provider.generate(context)
             if not response.tool_calls:
                 return _text(response.content)

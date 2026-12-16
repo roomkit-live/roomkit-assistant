@@ -23,6 +23,9 @@ Each released section is the source for that version's GitHub release notes.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
   `roomkit-providers` reuses downloaded models and saved voices.
+- [Chat privately with your WhatsApp assistant](README.md#message-the-dedicated-assistant)
+  from your verified account. Enable private replies separately from groups
+  and alerts, then choose a name, typing indicator and optional web search.
 - [Link two WhatsApp accounts](README.md#link-both-whatsapp-accounts) on the
   same desktop. Send approved messages from your personal number while a
   dedicated assistant handles its groups and alerts. Select either account

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -19,7 +20,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from roomkit_assistant import whatsapp_access, whatsapp_chat
-from roomkit_assistant.whatsapp_access import Access, OwnerCheck, account_key
+from roomkit_assistant.whatsapp_access import Access, OwnerChat, OwnerCheck, account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
@@ -174,6 +175,109 @@ class _VerifyOwner(QDialog):
         self.accept()
 
 
+class _OwnerChatSettings(QWidget):
+    """Keep the private chat opt-in separate from alerts and group permissions."""
+
+    def __init__(self, slot: Slot, chat: OwnerChat | None) -> None:
+        super().__init__()
+        self.slot = slot
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        title = "Reply to my private messages"
+        self.toggle = SettingsToggle(title, chat is not None)
+        self.toggle.setObjectName(slot.key(whatsapp_access.OWNER_CHAT))
+        layout.addWidget(
+            SettingRow(
+                title,
+                "Only the verified owner can chat with this number. New texts go to your "
+                "Text chat model while Assistant is running. No desktop tools or group history.",
+                self.toggle,
+            )
+        )
+        self.status = FeedbackLabel()
+        self.status.setContentsMargins(20, 0, 20, 10)
+        layout.addWidget(self.status)
+        self.options = QWidget()
+        rows = QVBoxLayout(self.options)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(0)
+        self.name = QLineEdit()
+        self.name.setMaxLength(40)
+        self.name.setPlaceholderText("Assistant")
+        self.name.setFixedWidth(180)
+        if chat:
+            self.name.setText(chat.name)
+        rows.addWidget(
+            SettingRow(
+                "Private chat name",
+                "You can start a conversation without typing this name.",
+                self.name,
+            )
+        )
+        self.typing = SettingsToggle("Typing indicator", chat.typing if chat else True)
+        rows.addWidget(
+            SettingRow(
+                "Typing indicator", "Show when the assistant is preparing a reply.", self.typing
+            )
+        )
+        self.web_search = SettingsToggle("Allow web search", chat.web_search if chat else False)
+        rows.addWidget(
+            SettingRow(
+                "Allow web search",
+                "Send queries to your search service. Requires Search the web in Tools.",
+                self.web_search,
+            )
+        )
+        layout.addWidget(self.options)
+        self._ready = False
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._status)
+        self.toggle.toggled.connect(self._status)
+        self._status()
+
+    def reset(self) -> None:
+        self.toggle.setChecked(False)
+        self.name.clear()
+        self.typing.setChecked(True)
+        self.web_search.setChecked(False)
+
+    def refresh(self, ready: bool) -> None:
+        self._ready = ready
+        self._status()
+
+    def _status(self) -> None:
+        enabled = self.toggle.isChecked()
+        self.toggle.setEnabled(self._ready or enabled)
+        self.options.setVisible(enabled)
+        service = whatsapp_chat.chat_service().for_slot(self.slot)
+        text = ""
+        if enabled:
+            if not self.timer.isActive():
+                self.timer.start(1000)
+            text = (
+                service.status
+                if service.listening_to_owner
+                else (service.problem or "Close Settings to start private replies.")
+            )
+        else:
+            self.timer.stop()
+            if service.listening_to_owner:
+                text = "Close Settings to stop private replies."
+        if text != self.status.text():
+            self.status.set_status(text)
+
+    def serialize(self, access: Access | None) -> str:
+        if not self.toggle.isChecked() or not access or not access.chat_grant:
+            return "{}"
+        return OwnerChat(
+            grant=access.chat_grant,
+            name=" ".join(self.name.text().split()) or "Assistant",
+            typing=self.typing.isChecked(),
+            web_search=self.web_search.isChecked(),
+        ).model_dump_json()
+
+
 class WhatsAppAccess(QWidget):
     changed = Signal()
 
@@ -197,7 +301,7 @@ class WhatsAppAccess(QWidget):
         layout.addWidget(
             SettingRow(
                 "Who sends replies?",
-                "Changing the role or owner resets group and alert permissions.",
+                "Changing the role or owner resets replies and alert permissions.",
                 self.role,
             )
         )
@@ -222,6 +326,10 @@ class WhatsAppAccess(QWidget):
         row.addWidget(self.remove)
         details.addLayout(row)
         layout.addWidget(self.details)
+        self.private_chat = _OwnerChatSettings(
+            slot, OwnerChat.read(settings.get(whatsapp_access.OWNER_CHAT), self.access)
+        )
+        layout.addWidget(self.private_chat)
         self.alerts = SettingsToggle(
             "Alerts to verified owner", settings.get(whatsapp_access.ALERTS) is True
         )
@@ -270,6 +378,7 @@ class WhatsAppAccess(QWidget):
         self.raw = access.model_dump_json() if access else whatsapp_access.UNASSIGNED
         self.number = number
         self.alerts.setChecked(False)
+        self.private_chat.reset()
         self._show_role()
         self.changed.emit()
 
@@ -292,6 +401,8 @@ class WhatsAppAccess(QWidget):
         self.details.setVisible(role == "assistant")
         self.alerts_row.setVisible(role == "assistant")
         owner = access.owner if access else None
+        self.private_chat.setVisible(role == "assistant")
+        self.private_chat.refresh(bool(owner and self._account))
         self.verify.setVisible(not owner)
         self.verify.setEnabled(bool(self._account))
         self.remove.setVisible(bool(owner))
@@ -302,13 +413,13 @@ class WhatsAppAccess(QWidget):
         )
         if owner and owner.phone and self.number:
             self.owner.setText(f"Your personal number  ·  ••••{owner.suffix}  ·  Verified")
-            self.hint.setText("“Only me” and approved alerts use your verified number.")
+            self.hint.setText("Private replies, “Only me” and alerts use this number.")
         elif owner:
             self.owner.setText(f"Your verified WhatsApp ID  ·  ••••{owner.suffix}")
-            self.hint.setText("Groups can recognize your ID. Alerts require a verified number.")
+            self.hint.setText("Chats can recognize your ID. Alerts require a verified number.")
         else:
             self.owner.setText("Your personal number  ·  Unverified")
-            self.hint.setText("Verify by private message to enable group replies.")
+            self.hint.setText("Verify by private message to enable private or group replies.")
 
     def _verify(self) -> None:
         if self.dialog or not self._account:
@@ -329,6 +440,7 @@ class WhatsAppAccess(QWidget):
         return {
             whatsapp_access.SETTING: self.raw,
             whatsapp_access.NUMBER: self.number,
+            whatsapp_access.OWNER_CHAT: self.private_chat.serialize(self.access),
             whatsapp_access.ALERTS: self.alerts.isChecked()
             and bool(self.access and self.access.owner),
         }

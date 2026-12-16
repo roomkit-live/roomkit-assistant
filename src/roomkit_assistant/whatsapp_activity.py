@@ -98,7 +98,7 @@ class Activity:
     @asynccontextmanager
     async def show(self) -> AsyncIterator[Callable[[], Awaitable[None]]]:
         """Pause before sending the reply, then clear temporary eyes after delivery."""
-        scope = "group" if self.recipient.endswith("@g.us") else "self-chat"
+        scope = "group" if self.recipient.endswith("@g.us") else "private"
         start = asyncio.get_running_loop().time()
         initial = "cancelled"
         paused: str | None = None

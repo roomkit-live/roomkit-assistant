@@ -604,6 +604,15 @@ PAGE_SPECS = (
                 unavailable="Enable WhatsApp to configure messages.",
             ),
             SearchTarget(
+                "WhatsApp private replies to owner",
+                "communications messages privés propriétaire vérifié assistant dédié "
+                "matcha réponses conversation personnelle saisie typing owner chat",
+                "communications.access.private_chat.toggle",
+                (("tabs", 6),),
+                fallback="communications.whatsapp_fallback",
+                unavailable="Choose a dedicated assistant and verify your number first.",
+            ),
+            SearchTarget(
                 "Chat with Assistant on WhatsApp",
                 "communications self-chat message yourself notes à soi-même assistant à distance",
                 "communications.self_chat.toggle",

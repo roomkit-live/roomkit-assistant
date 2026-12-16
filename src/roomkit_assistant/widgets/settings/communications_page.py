@@ -174,11 +174,12 @@ class CommunicationsPage(QWidget):
         connection.add_widget(self.whatsapp)
         connection.add_widget(self._access_stack)
         self.whatsapp_calls = self.calls.service_toggles[CALLS]
-        connection.add_row(
+        self.whatsapp_calls_row = SettingRow(
             "Allow WhatsApp calls",
             "Requires a personal account and Allow phone calls in Communications.",
             self.whatsapp_calls,
         )
+        connection.add_widget(self.whatsapp_calls_row)
         account.addWidget(connection)
         messages = SettingsSection("Private messages")
         self.whatsapp.refreshed.connect(self._refreshed)
@@ -371,6 +372,7 @@ class CommunicationsPage(QWidget):
             self.whatsapp_calls.setChecked(False)
             self.whatsapp_messages.setChecked(False)
             self.self_chat.toggle.setChecked(False)
+        self.whatsapp_calls_row.setVisible(self.access.personal)
         self.whatsapp_calls.setEnabled(self.access.personal)
         self.private_messages.setVisible(self.access.personal)
         self._update_contact_access()
@@ -380,17 +382,27 @@ class CommunicationsPage(QWidget):
         self.groups.clear_account()
 
     def reveal_search_target(self, control: str) -> None:
-        detail = control.startswith(
+        personal = control.startswith(
             (
-                "communications.whatsapp.",
-                "communications.access.",
                 "communications.whatsapp_calls",
                 "communications.whatsapp_messages",
                 "communications.self_chat.",
+            )
+        )
+        detail = personal or control.startswith(
+            (
+                "communications.whatsapp.",
+                "communications.access.",
                 "communications.groups.",
             )
         )
-        if detail:
+        if detail and self.whatsapp_enabled.isChecked():
+            other = self._accounts[self._slot.other].access
+            owner_chat = control.startswith("communications.access.private_chat.")
+            if owner_chat and other.access and other.access.role == "assistant":
+                self._switch(self._slot.other)
+            if personal and not self.access.personal and other.personal:
+                self._switch(self._slot.other)
             self.views.bar.setCurrentIndex(int(control.startswith("communications.groups.")))
         self.detail_requested.emit(detail and self.whatsapp_enabled.isChecked())
 

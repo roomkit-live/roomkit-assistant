@@ -32,7 +32,7 @@ from roomkit_assistant.settings import (
     save_settings,
 )
 from roomkit_assistant.text_chat import text_chat_unavailable
-from roomkit_assistant.whatsapp_access import Access, OwnerCheck
+from roomkit_assistant.whatsapp_access import OWNER_CHAT, Access, OwnerChat, OwnerCheck
 from roomkit_assistant.whatsapp_access import account_key as account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
@@ -48,6 +48,7 @@ class _Permissions:
     personal: str
     groups: whatsapp_groups.Grants | None
     access: Access | None
+    owner_chat: OwnerChat | None
 
     @classmethod
     def read(cls, slot: Slot) -> _Permissions | None:
@@ -59,10 +60,12 @@ class _Permissions:
         access = Access.read(raw)
         if (raw != "" and access is None) or slot.conflicts():
             return None
+        owner_chat = None
         if access and access.role == "assistant":
             if not access.owner:
                 return None
             personal = ""
+            owner_chat = OwnerChat.read(slot.read(OWNER_CHAT), access)
         if groups and groups.access_revision != (access.revision if access else ""):
             groups = None
         # Do not let two sources answer in the same room, even with stale settings.
@@ -71,7 +74,9 @@ class _Permissions:
             if peer and groups.profiles.keys() & peer.profiles.keys():
                 unique = {k: v for k, v in groups.profiles.items() if k not in peer.profiles}
                 groups = groups.model_copy(update={"profiles": unique}) if unique else None
-        return cls(personal, groups, access) if personal or groups else None
+        if not (personal or groups or owner_chat):
+            return None
+        return cls(personal, groups, access, owner_chat)
 
 
 def source_type() -> Any:
@@ -121,10 +126,16 @@ async def _answer(
     try:
         async with asyncio.timeout(120):
             await start_local_llm(provider, lambda _: None)
+            channel = (
+                f"Your name is {turn.owner_chat.name!r}. You are the dedicated assistant "
+                "in a private WhatsApp chat with your verified owner."
+                if turn.owner_chat
+                else "You are RoomKit Assistant in the user's private WhatsApp self-chat."
+            )
             context = AIContext(
                 system_prompt=prompt
                 + (
-                    "\n\nYou are RoomKit Assistant in the user's private WhatsApp self-chat. "
+                    f"\n\n{channel} "
                     "Reply briefly in the user's language. "
                     "Only this text conversation is available. "
                     "You cannot access desktop conversations, files, contacts or other chats. "
@@ -134,7 +145,10 @@ async def _answer(
                 **reasoning_options(settings, name),
             )
             controls = tools_enabled(settings, name)
-            web = whatsapp_search.configured(host_settings) if controls else None
+            search_allowed = turn.owner_chat is None or turn.owner_chat.web_search
+            web = (
+                whatsapp_search.configured(host_settings) if controls and search_allowed else None
+            )
             return await turn.generate(provider, context, controls=controls, web=web)
     finally:
         async with asyncio.timeout(5):
@@ -183,7 +197,7 @@ class _Session:
         if self.closed or not self.grant or _Permissions.read(self.slot) != self.permissions:
             return False
         # Read the marker again. A saved link can be removed or replaced while
-        # the model is answering. Never take a destination from a message.
+        # the model is answering. A grant is valid only on the original device.
         try:
             return account_key(self.slot.device()) == self.grant
         except phone_tools.PhoneSetupError:
@@ -203,12 +217,35 @@ class _Session:
             key = whatsapp_groups.group_key(message.metadata.get("group_jid"))
             if room := self.groups.get(key):
                 room.receive(message, account_sender=self.recipient)
-        elif self.personal:
-            if not self.groups:
-                return await self._note(message)
-            if message.metadata.get("is_from_me") is True:
-                self.notes.submit(message)
+        elif not self.groups:
+            return await self._note(message)
+        elif self._private_recipient(message):
+            # Keep unauthorized traffic out of the queue and recheck on dequeue.
+            self.notes.submit(message)
         return InboundResult()
+
+    def _private_recipient(self, message: InboundMessage) -> str:
+        meta = message.metadata
+        if (
+            meta.get("is_group") is not False
+            or meta.get("is_offline") is not False
+            or meta.get("group_jid")
+            or "group_media" in meta
+            or not isinstance(message.content, TextContent)
+            or not message.content.body.strip()
+            or not message.provider_message_id
+            or message.provider_message_id in self.seen
+        ):
+            return ""
+        if self.personal:
+            # The provider verifies both ends of a self-note and excludes local sends.
+            if meta.get("is_from_me") is True and message.sender_id == self.recipient:
+                return self.recipient
+        elif self.permissions.owner_chat and self.permissions.access:
+            if self.check or "poll_id" in meta or len(message.content.body) > 4096:
+                return ""
+            return self.permissions.access.private_recipient(message)
+        return ""
 
     async def close(self) -> None:
         self.closed = True
@@ -221,18 +258,11 @@ class _Session:
     async def _note(self, message: InboundMessage) -> InboundResult:
         meta = message.metadata
         mid = message.provider_message_id
-        # The native provider checks both the sender and the destination against
-        # the linked PN/LID and excludes messages originating on this device.
+        recipient = self._private_recipient(message)
         if (
-            meta.get("is_from_me") is not True
-            or meta.get("is_group") is not False
-            or meta.get("is_offline") is not False
-            or meta.get("group_jid")
-            or message.sender_id != self.recipient
-            or not isinstance(message.content, TextContent)
-            or not message.content.body.strip()
+            not recipient
             or not mid
-            or mid in self.seen
+            or not isinstance(message.content, TextContent)
             or not self.allowed()
         ):
             return InboundResult()
@@ -251,7 +281,13 @@ class _Session:
                 self.problem = "Configure a model in Conversation → Text chat."
                 return InboundResult()
             question = AIMessage(role="user", content=message.content.body)
-            turn = Turn(self.source, self.recipient, None if selection else mid, self.allowed)
+            turn = Turn(
+                self.source,
+                recipient,
+                None if selection else mid,
+                self.allowed,
+                owner_chat=self.permissions.owner_chat,
+            )
             async with turn.activity.show() as pause_typing:
                 answer = await _answer(settings, [*self.history, question], turn)
                 await pause_typing()
@@ -260,15 +296,17 @@ class _Session:
                 if isinstance(answer, Choice):
                     body = answer.transcript
                     if answer.poll:
+                        if not self.personal:
+                            return InboundResult()
                         result = await self.source.send_self_poll(answer.question, answer.choices)
                     else:
-                        result = await self.source.send_rich(self.recipient, answer.card())
+                        result = await self.source.send_rich(recipient, answer.card())
                 elif isinstance(answer, Reaction):
                     body = answer.emoji
                     result = answer.receipt
                 else:
                     body = answer
-                    result = await self.source.send_text(self.recipient, body)
+                    result = await self.source.send_text(recipient, body)
             if not result.success or not result.provider_message_id:
                 self.problem = "Reply unconfirmed. Check WhatsApp before trying again."
                 return InboundResult()
@@ -324,6 +362,14 @@ class WhatsAppChat:
         return self.connected and self._session is not None and self._session.personal
 
     @property
+    def listening_to_owner(self) -> bool:
+        return (
+            self.connected
+            and self._session is not None
+            and self._session.permissions.owner_chat is not None
+        )
+
+    @property
     def group_status(self) -> str:
         if self.problem:
             return self.problem
@@ -344,13 +390,17 @@ class WhatsAppChat:
         if self.problem:
             return self.problem
         if session := self._session:
-            if not session.personal:
+            if not session.personal and not session.permissions.owner_chat:
                 return ""
             if self.connected:
                 return (
                     session.problem
                     or session.notes.problem
-                    or "Listening for new notes to yourself."
+                    or (
+                        "Listening for private texts from the verified owner."
+                        if session.permissions.owner_chat
+                        else "Listening for new notes to yourself."
+                    )
                 )
             return "Connecting to WhatsApp…"
         return ""
@@ -510,7 +560,7 @@ class WhatsAppChat:
                         options["group_media"] = True
                     else:
                         self.problem = whatsapp_media.UPDATE
-                if not personal and not profiles:
+                if not personal and not profiles and not permissions.owner_chat:
                     self.problem = self.problem or (
                         RELINK
                         if permissions.personal

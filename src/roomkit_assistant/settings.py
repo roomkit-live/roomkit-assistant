@@ -62,6 +62,7 @@ WHATSAPP_ACCOUNT_DEFAULTS = {
     "whatsapp_groups": "{}",
     "whatsapp_owner_number": "",
     "whatsapp_owner_alerts": False,
+    "whatsapp_owner_chat": "{}",
     "whatsapp_self_chat_account": "",
     "phone_whatsapp_enabled": False,
     "phone_whatsapp_messages_enabled": False,
