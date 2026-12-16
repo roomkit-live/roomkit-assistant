@@ -12,7 +12,7 @@ system context in [architecture.md](architecture.md).
 | | Realtime (speech-to-speech) | Voice Channel (STT → LLM → TTS) |
 |---|---|---|
 | Providers | Gemini Live, OpenAI Realtime, OpenAI GPT-Live, Deepgram Voice Agent, ElevenLabs ConvAI, xAI Grok | LLM: Anthropic, OpenAI, ChatGPT (your plan), Gemini, local (vLLM/Ollama), llama.cpp |
-| STT | provider-native | sherpa-onnx (local), Gradium, Deepgram, Azure MAI-Transcribe, Meta Muse, Google Gemini |
+| STT | provider-native | Sherpa-ONNX (local), MLX Audio (local), Gradium, Deepgram, Azure MAI-Transcribe, Meta Muse, Google Gemini |
 | TTS | provider-native | Pocket TTS and Vui (local), Qwen3-TTS (voice clone), Gradium, ElevenLabs, Azure MAI-Voice, Google Gemini |
 | Latency | lowest | depends on the three stages |
 | Offline capable | no | yes (local STT + local LLM + a local TTS) |
@@ -105,6 +105,12 @@ kept, never replaced. Agent Skills reach realtime sessions as well as Voice Chan
 - **Azure MAI-Transcribe / MAI-Voice** — Microsoft Foundry speech, one resource and one
   key for both. MAI-Transcribe finds no turns itself, so the session always gets a VAD
   (the chosen model, else an energy VAD) with an 800 ms end-of-turn silence by default.
+- **[MLX Audio](../README.md#mlx-audio-setup)** runs Cohere Transcribe 2.0
+  Nano and 2B locally on Apple silicon with a dedicated interpreter.
+  Voice Channel uses RoomKit's streaming adapter for provisional text and
+  transcribes the full turn after local silence detection. Each turn can
+  last up to 30 seconds. Choose the model and live preview setting under
+  **Listen · STT**. The model library and the provider share one download.
 - **Meta Muse Voice Transcribe** — streaming STT on Meta's Model API (25 languages,
   French included). The model ends each turn itself, after about 550 ms of silence,
   so the session gets no VAD. The speech-recognition language becomes a bias (none

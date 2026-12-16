@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from roomkit_assistant.mlx_stt import MODELS as MLX_MODELS
 from roomkit_assistant.tts.phonon import MODELS as PHONON_MODELS
 
 
@@ -26,6 +27,12 @@ _KROKO = ModelLicense("CC-BY-SA", "Banafo (Kroko Community)", f"{_HF}/Banafo/Kro
 
 MODEL_LICENSES: dict[str, ModelLicense] = {
     "whisper-small": ModelLicense("Apache-2.0", "OpenAI", f"{_HF}/openai/whisper-small"),
+    **{
+        model.library_id: ModelLicense(
+            "Apache-2.0", "Cohere · MLX Community", f"{_HF}/{model.repo}"
+        )
+        for model in MLX_MODELS.values()
+    },
     "parakeet-offline": ModelLicense("CC-BY-4.0", "NVIDIA", f"{_HF}/nvidia/parakeet-tdt-0.6b-v3"),
     # edge-ai-models hosts the weights of the Community models: samples of its files
     # are found in Kroko-FR and -EN-Community-64-L-Streaming-001.data. Kroko's older

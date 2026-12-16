@@ -164,6 +164,7 @@ class SettingsPanel(QDialog):
             page.models.token = self._huggingface_token
         if key == "conversation":
             page.voice._local.phonon.token = self._huggingface_token
+            page.voice._local.mlx.token = self._huggingface_token
         privacy = self._page_widgets.get("privacy")
         integrations = self._page_widgets.get("integrations")
         if key in ("privacy", "integrations") and privacy and integrations:

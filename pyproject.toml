@@ -81,6 +81,13 @@ local-voice = [
     "sherpa-onnx-core>=2.0.4",
 ]
 
+# The desktop bridge and Hub downloads. MLX Audio runs in a dedicated
+# interpreter installed from Components, outside the app's transformers graph.
+mlx-audio = [
+    "huggingface-hub>=0.34",
+    "roomkit-providers==0.1.0a3 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0'",
+]
+
 # Voice-cloning TTS, deliberately outside `all`: qwen-tts pulls torch, several
 # GB for an optional voice.  Same reasoning roomkit applies to its own `buzz` /
 # `livekit` extras.  pocket-tts and smart-turn (below) stay out too; qwen3-tts
@@ -149,6 +156,7 @@ all = [
     "roomkit-assistant[sip]",
     "roomkit-assistant[cloud]",
     "roomkit-assistant[local-voice]",
+    "roomkit-assistant[mlx-audio]",
     "roomkit-assistant[phonon]",
     "roomkit-assistant[dictation]",
     "roomkit-assistant[mcp-apps]",
@@ -284,6 +292,7 @@ module = [
     "aiortp.codecs",
     "roomkit_providers.whatsapp.personal",
     "roomkit_providers.tts.phonon",
+    "roomkit_providers.stt.mlx_audio",
     "ptts",
 ]
 ignore_missing_imports = true

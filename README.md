@@ -113,7 +113,7 @@ Grant microphone permission when prompted.
 - **Dictate a message** — speak into the input, edit the transcript, then send when ready
 - **Two conversation modes** — Speech-to-Speech (realtime) or Voice Channel (STT → LLM → TTS)
 - **Realtime providers** — Gemini Live (Gemini 3.8 Live options follow the selected model), OpenAI Realtime, OpenAI GPT-Live (full-duplex), Deepgram Voice Agent, ElevenLabs Conversational AI, xAI Grok
-- **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, or llama.cpp; STT: local sherpa-onnx, Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Phonon, Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
+- **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, or llama.cpp; STT: Sherpa-ONNX, [MLX Audio](#mlx-audio-setup), Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Phonon, Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
 - **Local LLM with nothing to install** — llama.cpp: roomkit downloads a pinned `llama-server` and the GGUF model at first use
 - **Local TTS** — offline text-to-speech with Phonon (French and English, CPU), Pocket TTS (seven languages, voice clone), Vui (English, NVIDIA GPU, replies inside the conversation, voice clone), and Qwen3-TTS (voice clone)
 - **Who is speaking** — with Meta Muse as the STT, the voices are told apart live, no enrolment: click a speaker in the chat to name them, the assistant names those who introduce themselves, and "Listen only to primary speaker" follows your name. With local STT, enrolled voices are recognised offline
@@ -419,6 +419,7 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `azure-speech` | Microsoft Foundry speech: Azure MAI-Transcribe (STT) and Azure Speech TTS with MAI-Voice |
 | `meta-stt` | Meta's Muse Voice Transcribe (STT) |
 | `typesafe` | TypeSafe's Jev, one of the classifiers that decide when the Voice Channel assistant speaks |
+| `mlx-audio` | [Local Cohere transcription](#mlx-audio-setup) on Apple silicon. Requires the development builds linked below. |
 | `local-voice` | Offline speech: sherpa-onnx STT, VAD, speaker diarization |
 | `llamacpp` | llama.cpp, a local GGUF model; roomkit fetches `llama-server` and the model at first use |
 | `dictation` | Global-hotkey dictation (implies `local-voice`) |
@@ -753,6 +754,42 @@ asks you to confirm the displayed files; files outside the selection remain unto
 Capture and trace-export changes apply to the next session. **About** includes the
 installed version, a copy-version-info action, the full MIT license, the licenses of the
 local models and the third-party notices.
+
+### MLX Audio setup
+
+Voice Channel can transcribe speech locally on a Mac with Apple silicon.
+The MLX Audio bridge and RoomKit's streaming adapter are newer than the
+packages in the current lockfile. To try them from this checkout before
+their release, run the following with uv on macOS 26 or later. The first
+launch builds the native extension and requires the Rust toolchain and
+Xcode command line tools. The isolated launch preserves your usual environment.
+
+```bash
+uv run --isolated --locked --python 3.12 --extra all \
+  --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@5ff704d9c704dfb80d9b6b028a1556ee2f21dec8' \
+  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@2d71b5ebf8d9fd99386d269d9f7b697858694dd8' \
+  python -m roomkit_assistant
+```
+
+1. In **Settings → Models & components → Components**, install **MLX Audio
+   speech recognition**. This creates a separate Python 3.12 environment
+   with MLX Audio 0.6.12. To reuse an existing environment, set
+   `ROOMKIT_MLX_AUDIO_PYTHON` to its absolute `bin/python` path before launch.
+2. In **Models → Transcription**, download [Cohere Transcribe 2.0 Nano](https://huggingface.co/mlx-community/cohere-transcribe-2.0-nano-6bit)
+   (469 MB) or [Cohere Transcribe 2.0 2B](https://huggingface.co/mlx-community/cohere-transcribe-2.0-6bit)
+   (2.1 GB). Both are 6-bit MLX conversions. Assistant reuses the pinned
+   snapshots in your Hugging Face cache. Deleting a model also removes that
+   revision from the shared cache.
+3. In **Conversation → Voice Channel → Listen · STT**, select **MLX Audio
+   (local)** and your model. Set your spoken language in **General**.
+   You can also download the selected model here.
+
+With live previews enabled, RoomKit transcribes the growing utterance at
+intervals of at least 600 ms. Each preview replaces the previous one.
+A local voice activity detector ends the turn, then the model reads the
+full utterance to produce the final transcript. Turn off previews to run
+only the final pass. Keep each turn within 30 seconds. This selection
+applies to Voice Channel conversations. Dictation has its own settings.
 
 ### Phonon local speech
 

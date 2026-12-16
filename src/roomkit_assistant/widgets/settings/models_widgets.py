@@ -82,6 +82,9 @@ class _ModelRow(QWidget):
         actions.addWidget(self.badge)
         actions.addStretch(1)
         self.action_btn = QPushButton("Download")
+        if model.unavailable:
+            self.action_btn.setEnabled(False)
+            self.action_btn.setToolTip(model.unavailable)
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.hide()
         self.delete_btn = QPushButton("Delete files")

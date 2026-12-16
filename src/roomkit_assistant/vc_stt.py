@@ -233,7 +233,7 @@ CLOUD_STT_BUILDERS: dict[str, Callable[[dict, Callable[[str], None]], Any]] = {
 
 # STT providers that detect no turns: they transcribe until the client
 # commits, so the voice channel needs a pipeline VAD to end each utterance.
-_TURNLESS_STT = frozenset({"azure_mai"})
+_TURNLESS_STT = frozenset({"azure_mai", "mlx_audio"})
 
 # roomkit's MAI example waits 800 ms of silence, not the VAD's usual 500: at
 # 500 a pause mid-sentence ended the turn and a cut word came back in halves.

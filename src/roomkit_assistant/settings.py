@@ -233,6 +233,8 @@ _DEFAULTS = {
     "gradium_cfg_coef": "",  # 1.0..4.0 (empty = 2.0)
     "gradium_rewrite_rules": "",  # "en","fr","de","es","pt" or custom rules
     "vc_stt_model": "",
+    "vc_mlx_model": "",
+    "vc_mlx_previews": True,
     "vc_vad_model": "",
     "vad_threshold": "",  # 0.0–1.0 (empty = 0.35)
     "vad_silence_ms": "",  # ms of silence before SPEECH_END (empty = 500)

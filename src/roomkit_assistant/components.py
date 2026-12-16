@@ -127,6 +127,26 @@ def _python_refused(component: Component) -> str | None:
 
 def install_plan(component: Component) -> InstallPlan:
     """How this install takes *component*."""
+    if component.extra == "mlx-audio":
+        from roomkit_assistant import mlx_runtime
+        from roomkit_assistant.features import missing_modules
+
+        missing = missing_modules("mlx-audio")
+        if reason := mlx_runtime.unavailable(missing):
+            return InstallPlan(Installer.NONE, note=reason)
+        if "huggingface_hub" not in missing:
+            uv = uv_path()
+            if not uv:
+                return InstallPlan(
+                    Installer.NONE, note="Install uv to set up the MLX Audio runtime."
+                )
+            runtime_argv = mlx_runtime.install_command(uv)
+            return InstallPlan(
+                Installer.APP,
+                argv=runtime_argv,
+                command=shown_command(runtime_argv),
+                note="Install MLX Audio in a separate Python 3.12 environment.",
+            )
     conflicts = _conflicts(component)
     refused = _python_refused(component)
     if refused is not None:

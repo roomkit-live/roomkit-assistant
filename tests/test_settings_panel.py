@@ -1006,7 +1006,7 @@ def test_conversation_mode_cards_support_clicks_and_arrow_keys(panel, qapp):
 def test_pipeline_summary_follows_all_three_provider_choices(panel):
     voice = panel.page("conversation").voice
     assert [item.text() for item in voice.pipeline.providers] == [
-        "Local",
+        "Sherpa-ONNX",
         "Anthropic",
         "Pocket TTS",
     ]

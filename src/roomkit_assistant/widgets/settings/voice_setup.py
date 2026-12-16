@@ -30,12 +30,13 @@ from roomkit_assistant.widgets.settings.vc_cloud_fields import VCCloudFields
 from roomkit_assistant.widgets.settings.vc_local_fields import VCLocalFields
 
 VC_STT_PROVIDERS: list[tuple[str, str]] = [
-    ("Local (sherpa-onnx)", "local"),
+    ("Sherpa-ONNX (local)", "local"),
     ("Gradium", "gradium"),
     ("Deepgram", "deepgram"),
     ("Azure MAI-Transcribe", "azure_mai"),
     ("Meta Muse Voice Transcribe", "meta"),
     ("Google Gemini", "gemini"),
+    ("MLX Audio (local)", "mlx_audio"),
 ]
 
 VC_TTS_PROVIDERS: list[tuple[str, str]] = [
@@ -270,7 +271,13 @@ class VoiceSetup(QWidget):
         self._update_pipeline_summary()
 
     def _update_pipeline_summary(self) -> None:
-        stt = {"local": "Local", "azure_mai": "Azure MAI", "meta": "Meta Muse", "gemini": "Gemini"}
+        stt = {
+            "local": "Sherpa-ONNX",
+            "mlx_audio": "MLX Audio",
+            "azure_mai": "Azure MAI",
+            "meta": "Meta Muse",
+            "gemini": "Gemini",
+        }
         llm = {"local": "Local", "llamacpp": "llama.cpp", "gemini": "Gemini"}
         tts = {
             "qwen3": "Qwen3-TTS",

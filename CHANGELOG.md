@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **MLX Audio** runs Cohere Transcribe 2.0 Nano and 2B on Apple silicon in
+  Voice Channel. The [setup guide](README.md#mlx-audio-setup) covers the
+  required development builds, local downloads and live previews.
 - **Phonon** gives Voice Channel a local CPU voice in French or English.
   Choose a model and preview its voice in Conversation → Speak · TTS.
   Manage the downloads and review their licenses in Models & components.

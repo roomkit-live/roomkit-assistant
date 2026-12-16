@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 
+from roomkit_assistant import mlx_runtime, mlx_stt
 from roomkit_assistant import model_catalog as catalog
 from roomkit_assistant import model_manager as models
 
@@ -24,6 +25,7 @@ class LibraryModel:
     delete: Callable[[], None]
     # Its download stops on Cancel and resumes later (model_jobs.cancel).
     cancellable: bool = False
+    unavailable: str = ""
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,22 @@ def wakeword_model() -> LibraryModel:
         catalog.is_wakeword_model_downloaded,
         models.download_wakeword_model,
         catalog.delete_wakeword_model,
+    )
+
+
+def mlx_model(model: mlx_stt.Checkpoint, token: Callable[[], str] | None) -> LibraryModel:
+    async def download(progress: Progress) -> None:
+        await model.download(progress, token=token() if token else "")
+
+    return LibraryModel(
+        model.library_id,
+        model.name,
+        "MLX Audio · Apple silicon · 6-bit · Voice Channel with live previews",
+        model.size,
+        model.downloaded,
+        download,
+        model.delete,
+        unavailable="" if mlx_runtime.supported() else "Requires a Mac with Apple silicon",
     )
 
 
@@ -123,7 +141,8 @@ def model_groups(token: Callable[[], str] | None = None) -> tuple[ModelGroup, ..
                     partial(models.delete_model, m.id),
                 )
                 for m in models.STT_MODELS
-            ),
+            )
+            + tuple(mlx_model(m, token) for m in mlx_stt.MODELS.values()),
         ),
         ModelGroup(
             "speech",

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant.widgets.settings.mlx_stt_fields import MLXSTTFields
 from roomkit_assistant.widgets.settings.phonon_fields import PhononFields
 
 _MODEL_MISSING_ROLE = Qt.UserRole + 1
@@ -44,6 +45,8 @@ class VCLocalFields:
         self._vc_stt_no_models.setObjectName("settingsHint")
         form.addRow(self._vc_stt_model_label, self.vc_stt_model)
         form.addRow("", self._vc_stt_no_models)
+        self.mlx = MLXSTTFields(self._settings)
+        form.addRow(self.mlx)
         self._vc_saved_stt = self._settings.get("vc_stt_model", "")
 
     def add_tts_fields(self, form: QFormLayout) -> None:
@@ -129,6 +132,7 @@ class VCLocalFields:
     # -- Visibility --
 
     def update_stt_visibility(self, provider: str) -> None:
+        self.mlx.setVisible(provider == "mlx_audio")
         is_local = provider == "local"
         self._vc_stt_model_label.setVisible(is_local and self.vc_stt_model.count() > 0)
         self.vc_stt_model.setVisible(is_local and self.vc_stt_model.count() > 0)
@@ -171,6 +175,7 @@ class VCLocalFields:
     def refresh_model_combos(self, saved_stt: str) -> None:
         from roomkit_assistant.model_manager import STT_MODELS, is_model_downloaded
 
+        self.mlx.refresh()
         self.vc_stt_model.blockSignals(True)
         self.vc_stt_model.clear()
         for m in STT_MODELS:
@@ -206,6 +211,7 @@ class VCLocalFields:
 
     def get_settings(self) -> dict:
         return {
+            **self.mlx.get_settings(),
             "vc_stt_model": self.vc_stt_model.currentData() or "",
             "vc_tts_ref_audio": self.vc_tts_ref_audio.text().strip(),
             "vc_tts_ref_text": self.vc_tts_ref_text.text().strip(),

@@ -487,6 +487,23 @@ class VoiceChannelMixin:
         if feature is not None:
             require(feature)
 
+        if stt_provider_name == "mlx_audio":
+            from roomkit_assistant import mlx_stt
+
+            model, python, config = mlx_stt.selection(settings)
+            key = ("mlx_audio", model.directory, python, config)
+            if not fresh:
+                cached = self._model_cache.get("stt", key)
+                if cached is not None:
+                    return cached, stt_provider_name
+                await self._model_cache.evict("stt")
+            self.loading_status.emit(f"Loading {model.name}…")  # type: ignore[attr-defined]
+            stt = mlx_stt.build(model, python, config)
+            await warm_up(stt)
+            if not fresh:
+                self._model_cache.put("stt", key, stt)
+            return stt, stt_provider_name
+
         build_cloud_stt = CLOUD_STT_BUILDERS.get(stt_provider_name)
         if build_cloud_stt is not None:
             stt = build_cloud_stt(settings, self.loading_status.emit)  # type: ignore[attr-defined]

@@ -119,7 +119,8 @@ PAGE_SPECS = (
             ),
             SearchTarget(
                 "Listen · STT",
-                "transcription speech recognition reconnaissance vocale",
+                "transcription speech recognition reconnaissance vocale "
+                "Sherpa-ONNX MLX Audio Cohere Transcribe Nano",
                 "voice.vc_stt_provider",
                 (("tabs", 0), ("voice.pipeline_tabs", 0)),
                 fallback="voice.mode_picker",

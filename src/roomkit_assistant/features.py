@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TextIO
 
+from roomkit_assistant import mlx_runtime
+
 DISTRIBUTION = "roomkit-assistant"
 
 # Extras that cannot share an environment: qwen-tts pins transformers==4.57.3
@@ -97,6 +99,9 @@ FEATURES: dict[str, Feature] = {
         "Local speech (STT, VAD, speaker diarization)",
         ("sherpa_onnx",),
     ),
+    "mlx-audio": Feature(
+        "mlx-audio", "MLX Audio speech recognition", (*mlx_runtime.BRIDGE, "huggingface_hub")
+    ),
     "qwen3-tts": Feature("qwen3-tts", "Qwen3-TTS voice cloning", ("qwen_tts",)),
     "dictation": Feature("dictation", "Global-hotkey dictation", ("pynput", "sherpa_onnx")),
     # The global shortcuts alone (dictation's, the conversation's): pynput, and
@@ -163,6 +168,7 @@ IMAGE_PROVIDER_FEATURES: dict[str, str] = {
 }
 
 STT_PROVIDER_FEATURES: dict[str, str] = {
+    "mlx_audio": "mlx-audio",
     "local": "local-voice",
     "gradium": "gradium",
     "deepgram": "deepgram",
@@ -226,7 +232,13 @@ def missing_modules(key: str) -> tuple[str, ...]:
     probes = FEATURES[key].probes
     if key == "phonon" and native_phonon():
         probes = ("huggingface_hub",)
-    return tuple(m for m in probes if not _module_present(m))
+    absent = tuple(m for m in probes if not _module_present(m))
+    if key == "mlx-audio":
+        if not mlx_runtime.supported():
+            return (*absent, "Apple silicon")
+        if mlx_runtime.interpreter() is None:
+            return (*absent, "MLX Audio runtime")
+    return absent
 
 
 def refresh() -> None:
@@ -253,10 +265,14 @@ def unavailable_reason(key: str) -> str | None:
     """
     if is_available(key):
         return None
+    if key == "mlx-audio" and (reason := mlx_runtime.unavailable(missing_modules(key))):
+        return reason
     label = FEATURES[key].label
     refused = FEATURES[key].python_refused()
     if refused is not None:
         return f"{label} {refused}"
+    if key == "mlx-audio":
+        return "Install MLX Audio in Models & components → Components."
     if getattr(sys, "frozen", False):
         # A frozen build bundles its extras; a gap here is a packaging bug, and
         # telling the user to pip install into a .app would not help them.
@@ -343,6 +359,10 @@ def format_report(marks: tuple[str, str] = ("✓", "✗")) -> str:
     # Two features can share one extra (a vendor SDK and its realtime
     # transport), so dedupe while keeping registry order.
     # No command installs a feature this Python refuses: its line says why.
+    if "mlx-audio" in missing:
+        missing.remove("mlx-audio")
+        reason = mlx_runtime.unavailable(missing_modules("mlx-audio"))
+        lines.append(reason or "Install MLX Audio in Models & components → Components.")
     wanted = list(
         dict.fromkeys(FEATURES[k].extra for k in missing if FEATURES[k].python_refused() is None)
     )
