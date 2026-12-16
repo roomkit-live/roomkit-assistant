@@ -97,6 +97,50 @@ async def running(linked, monkeypatch):
         await service.stop()
 
 
+async def test_unlink_stops_listener_without_interrupting_a_borrowed_line(
+    running, linked, monkeypatch, qtbot
+):
+    service, source, *_ = running
+    monkeypatch.setattr(chat, "chat_service", lambda: service)
+    linked.line_busy = True
+    linked.unlink = AsyncMock()
+    page = IntegrationsPage(load_settings())
+    qtbot.addWidget(page)
+    page.tabs.bar.setCurrentIndex(6)
+    page.communications.configure.click()
+    link = page.communications.whatsapp
+    assert not link.button.isEnabled() and link.unlink_button.isEnabled()
+    assert link.unlink_button.isVisibleTo(page)
+    grant = chat.account_key(linked)
+    with pytest.raises(BlockingIOError):
+        await service.unlink(grant)
+    assert service.connected
+    linked.unlink.assert_not_called()
+    linked.line_busy = False
+
+    async def revoke(*, local_only):
+        assert source.done.is_set() and service._session is None
+        assert not local_only
+        linked.account = None
+
+    linked.unlink.side_effect = revoke
+    await service.unlink(grant)
+    assert not service.connected and not load_setting(chat.SETTING)
+
+
+async def test_unlink_failure_resumes_same_account_listener(running, linked):
+    service, source, *_ = running
+    linked.line_busy = False
+    linked.unlink = AsyncMock(side_effect=RuntimeError("offline"))
+    grant = chat.account_key(linked)
+    with pytest.raises(RuntimeError):
+        await service.unlink(grant)
+    assert source.done.is_set()
+    await until(lambda: service.connected)
+    assert service._session.source is not source
+    assert load_setting(chat.SETTING) == grant
+
+
 def test_self_chat_requires_a_separate_local_grant_and_never_follows_another_account(
     qtbot, linked
 ):
@@ -104,6 +148,8 @@ def test_self_chat_requires_a_separate_local_grant_and_never_follows_another_acc
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
     page.tabs.bar.setCurrentIndex(6)
+    page.communications.whatsapp_enabled.setChecked(True)
+    page.communications.configure.click()
     row = page.communications.self_chat
     assert not row.toggle.isChecked()
     assert not page.get_settings()[chat.SETTING]
@@ -128,6 +174,8 @@ def test_missing_or_old_provider_never_falls_back_to_an_unfiltered_session(
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
     page.tabs.bar.setCurrentIndex(6)
+    page.communications.whatsapp_enabled.setChecked(True)
+    page.communications.configure.click()
     row = page.communications.self_chat
     assert not row.toggle.isEnabled() and chat.UPDATE in row.status.text()
     assert not page.get_settings()[chat.SETTING]
@@ -295,6 +343,12 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
             text_groups=False,
             live_only=True,
             self_chat=True,
+            **(
+                {"own_group_messages": False}
+                if chat.supports_own_groups(chat.source_type())
+                else {}
+            ),
+            **({"group_media": False} if chat.supports_group_media(chat.source_type()) else {}),
         )
         assert len(model.calls) == 1 and model.calls[0].messages[0].content == "note"
         peer.send_text.assert_called_once_with(f"+{ACCOUNT}", "reply")

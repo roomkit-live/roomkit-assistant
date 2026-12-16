@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from dataclasses import replace
 from datetime import date
 
 from PySide6.QtCore import QRect, QSize, Qt, Signal
@@ -200,6 +201,16 @@ class EventInbox(QWidget):
         if self.items.count() > LIMIT:
             self._take(LIMIT)
         self.changed.emit()
+
+    def delivery_status(self, event: Notification, status: str) -> None:
+        # Delivery text does not affect identity, selection or unread state.
+        for row, current in enumerate(self._events()):
+            if current == event:
+                updated = replace(event, delivery=status)
+                self.items.item(row).setData(Qt.UserRole, updated)
+                if self.card.entry == event:
+                    self.card.display(updated)
+                break
 
     def _insert(self, event: Observation, unread: bool) -> None:
         item = QListWidgetItem(f"{event.received:%H:%M}   {event.title}\n{event.display_detail}")

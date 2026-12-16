@@ -13,7 +13,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from roomkit_assistant import tool_catalog
+from roomkit_assistant import tool_catalog, whatsapp_access
 from roomkit_assistant.cards.phone.session import CallSession
 from roomkit_assistant.message_backends import enabled_services
 from roomkit_assistant.message_tools import SEND, MessageBackend, SendMessage
@@ -166,7 +166,12 @@ class PhoneTools:
         self.messages: SendMessage | None = None
         self._whatsapp_label = ""
         calls = settings.get("phone_enabled") is True
-        whatsapp_calls = calls and settings.get("phone_whatsapp_enabled", True)
+        whatsapp_calls = (
+            calls
+            and settings.get("whatsapp_enabled", True) is True
+            and settings.get("phone_whatsapp_enabled", True) is True
+            and whatsapp_access.personal_role(settings.get(whatsapp_access.SETTING, ""))
+        )
         messages = enabled_services(settings, off)
         errors: list[str] = []
         device = None
@@ -176,8 +181,11 @@ class PhoneTools:
             except PhoneSetupError as exc:
                 errors.append(str(exc))
             else:
-                if not device.label:
-                    errors.append("Link WhatsApp in Integrations → Communications → Accounts.")
+                if not whatsapp_access.personal(settings.get(whatsapp_access.SETTING, ""), device):
+                    errors.append("Choose the role of the linked WhatsApp account again.")
+                    device = None
+                elif not device.label:
+                    errors.append("Link WhatsApp in Communications → Configure WhatsApp.")
                     device = None
                 else:
                     self._whatsapp_label = device.label
@@ -411,6 +419,11 @@ class PhoneTools:
         return PhoneLine(f"{host}:{port}", create_line, transfers)
 
     def _enabled(self, service: str) -> bool:
+        if service == "whatsapp" and (
+            load_setting("whatsapp_enabled") is not True
+            or not whatsapp_access.personal(load_setting(whatsapp_access.SETTING), self.whatsapp)
+        ):
+            return False
         return service in self.lines and load_setting(f"phone_{service}_enabled") is True
 
     def allowed(self, name: str) -> bool:

@@ -7,9 +7,11 @@ from datetime import datetime
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import now
+from roomkit_assistant.widgets.alert_options import AlertButton
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, StatusBadge
 from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
@@ -38,8 +40,9 @@ def _stamp(when: datetime) -> str:
 class FollowUpRow(QFrame):
     change_requested = Signal(object, str, object)
 
-    def __init__(self, item: FollowUp) -> None:
+    def __init__(self, item: FollowUp, store: AlertStore | None = None) -> None:
         super().__init__()
+        self.item = item
         self.setObjectName("ruleCard")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 8)
@@ -96,6 +99,9 @@ class FollowUpRow(QFrame):
         extra = QVBoxLayout(self.details)
         extra.setContentsMargins(0, 4, 0, 0)
         extra.setSpacing(6)
+        self.alerts = AlertButton(store, item.watch_id, item.proposal.title) if store else None
+        if self.alerts:
+            extra.addWidget(self.alerts)
         self.source = _label("hint")
         self.timing = _label("hint")
         self.recent = _label("watchTime")
@@ -132,6 +138,7 @@ class FollowUpRow(QFrame):
         self.remove.setAccessibleName(f"Remove {self.item.proposal.title}")
 
     def refresh(self, item: FollowUp) -> None:
+        changed = self.item.proposal != item.proposal
         self.item = item
         rule = item.proposal
         self.title.setText(rule.title)
@@ -175,6 +182,11 @@ class FollowUpRow(QFrame):
             self.next.setText("Ended" if state == "expired" else "Ends")
             self.schedule.setText(_stamp(item.expires))
 
+        if self.alerts:
+            self.alerts.setVisible(state in ("active", "paused"))
+            if changed:
+                self.alerts.title = rule.title
+                self.alerts.refresh()
         self.check.setVisible(state == "active")
         self.check.setDisabled(item.checking)
         self.check.setAccessibleName(f"Check {rule.title} now")

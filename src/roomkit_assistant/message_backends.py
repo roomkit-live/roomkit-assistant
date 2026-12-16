@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from roomkit_assistant import whatsapp_access
 from roomkit_assistant.message_tools import SEND, MessageBackend, SendStatus
 from roomkit_assistant.settings import load_setting
 
@@ -46,7 +47,14 @@ def _whatsapp(phone: PhoneTools) -> MessageBackend | None:
         }.get(result.error or "", SendStatus.UNCONFIRMED)
 
     return MessageBackend(
-        "WhatsApp", device.label, lambda: load_setting(WHATSAPP_MESSAGES) is True, send
+        "WhatsApp",
+        device.label,
+        lambda: (
+            load_setting("whatsapp_enabled") is True
+            and load_setting(WHATSAPP_MESSAGES) is True
+            and whatsapp_access.personal(load_setting(whatsapp_access.SETTING), device)
+        ),
+        send,
     )
 
 
@@ -56,4 +64,15 @@ SERVICES = {"whatsapp": MessageService(WHATSAPP_MESSAGES, _whatsapp)}
 def enabled_services(settings: dict, off: frozenset[str]) -> dict[str, MessageService]:
     if SEND in off:
         return {}
-    return {key: spec for key, spec in SERVICES.items() if settings.get(spec.setting) is True}
+    return {
+        key: spec
+        for key, spec in SERVICES.items()
+        if settings.get(spec.setting) is True
+        and (
+            key != "whatsapp"
+            or (
+                settings.get("whatsapp_enabled", True) is True
+                and whatsapp_access.personal_role(settings.get(whatsapp_access.SETTING, ""))
+            )
+        )
+    }

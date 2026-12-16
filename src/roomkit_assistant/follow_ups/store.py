@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from roomkit_assistant import notifications
+from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.notifications import Notification, Receipt
 
@@ -23,14 +24,14 @@ class FollowUpStore(Protocol):
     def replace(self, before: FollowUp, after: FollowUp | None) -> bool: ...
 
 
-class SQLiteFollowUpStore:
+class SQLiteFollowUpStore(AlertStore):
     """Keep approved settings and recent numeric attempts. Never store page content."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def _open(self) -> Iterator[sqlite3.Connection]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if not self.path.exists():
             self.path.touch(mode=0o600)
@@ -45,33 +46,45 @@ class SQLiteFollowUpStore:
                 "source TEXT PRIMARY KEY REFERENCES follow_ups(key) ON DELETE CASCADE,"
                 "stamp TEXT, unread INTEGER NOT NULL)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS alert_channels("
+                "source TEXT PRIMARY KEY REFERENCES follow_ups(key) ON DELETE CASCADE,"
+                "desktop INTEGER, voice INTEGER, whatsapp TEXT, revision TEXT)"
+            )
+            self.ensure_channel_revisions(db)
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS alert_delivery("
+                "source TEXT, stamp TEXT, status TEXT, PRIMARY KEY(source,stamp),"
+                "FOREIGN KEY(source) REFERENCES notifications(source) ON DELETE CASCADE)"
+            )
             yield db
 
     def notifications(self) -> list[Receipt]:
         if not self.path.exists():
             return []
-        with self._connect() as db:
+        with self._open() as db:
             rows = db.execute(
-                "SELECT source,stamp,unread,record FROM notifications "
+                "SELECT source,stamp,unread,record,status FROM notifications "
+                "LEFT JOIN alert_delivery USING(source,stamp) "
                 "JOIN follow_ups ON key=source"
             )
             result = []
-            for key, stamp, unread, record in rows:
+            for key, stamp, unread, record, status in rows:
                 item = FollowUp.model_validate_json(record)
                 if item.state == "matched" and item.watch_id == key:
-                    event = Notification.matched(item)
+                    event = Notification.matched(item, status or "")
                     if event.stamp == stamp:
                         result.append((event, bool(unread)))
             return result
 
     def set_notifications(self, events: list[Notification], unread: bool | None) -> None:
-        with self._connect() as db:
+        with self._open() as db:
             notifications.update(db, events, unread)
 
     def entries(self) -> list[FollowUp]:
         if not self.path.exists():
             return []
-        with self._connect() as db:
+        with self._open() as db:
             items = []
             for key, record in db.execute("SELECT key,record FROM follow_ups ORDER BY rowid DESC"):
                 try:
@@ -87,7 +100,7 @@ class SQLiteFollowUpStore:
     def get(self, key: str) -> FollowUp | None:
         if not self.path.exists():
             return None
-        with self._connect() as db:
+        with self._open() as db:
             row = db.execute("SELECT record FROM follow_ups WHERE key=?", (key,)).fetchone()
             if not row:
                 return None
@@ -97,18 +110,20 @@ class SQLiteFollowUpStore:
             return item
 
     def insert(self, item: FollowUp) -> bool:
-        with self._connect() as db:
+        with self._open() as db:
             cursor = db.execute(
                 "INSERT OR IGNORE INTO follow_ups(key,record) VALUES(?,?)",
                 (item.watch_id, item.model_dump_json()),
             )
+            if cursor.rowcount:
+                self.save_approval(db, item.watch_id)
             return cursor.rowcount == 1
 
     def replace(self, before: FollowUp, after: FollowUp | None) -> bool:
         key = before.watch_id
         if after and after.watch_id != key:
             raise ValueError("Follow-up identity changed")
-        with self._connect() as db:
+        with self._open() as db:
             # Compare decoded records so a schema upgrade never invalidates an
             # approved snapshot. The transaction prevents a second writer racing us.
             db.execute("BEGIN IMMEDIATE")
@@ -121,6 +136,7 @@ class SQLiteFollowUpStore:
                 db.execute(
                     "UPDATE follow_ups SET record=? WHERE key=?", (after.model_dump_json(), key)
                 )
+                self.save_approval(db, key, changed=before.proposal != after.proposal)
                 if before.state != after.state:
                     db.execute("DELETE FROM notifications WHERE source=?", (key,))
                     if after.state == "matched":

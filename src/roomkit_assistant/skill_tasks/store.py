@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from roomkit_assistant import notifications
+from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.notifications import Notification, Receipt
 from roomkit_assistant.skill_tasks.registry import DIGEST
 from roomkit_assistant.skill_tasks.search import Result
@@ -23,7 +24,7 @@ def encode(row: Row) -> str:
     return json.dumps(row, sort_keys=True, separators=(",", ":"))
 
 
-class TaskStore:
+class TaskStore(AlertStore):
     def __init__(self, path: Path) -> None:
         self.path = path
         self._transaction: sqlite3.Connection | None = None
@@ -58,6 +59,18 @@ class TaskStore:
                 "source TEXT, stamp TEXT, unread INTEGER NOT NULL, PRIMARY KEY(source,stamp),"
                 "FOREIGN KEY(source,stamp) REFERENCES messages(job,started) ON DELETE CASCADE)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS alert_channels("
+                "source TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,"
+                "desktop INTEGER, voice INTEGER, whatsapp TEXT, revision TEXT)"
+            )
+            self.ensure_channel_revisions(db)
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS alert_delivery("
+                "source TEXT, stamp TEXT, status TEXT, PRIMARY KEY(source,stamp),"
+                "FOREIGN KEY(source,stamp) REFERENCES notifications(source,stamp) "
+                "ON DELETE CASCADE)"
+            )
             yield db
 
     def notifications(self) -> list[Receipt]:
@@ -65,15 +78,16 @@ class TaskStore:
             return []
         with self._open() as db:
             rows = db.execute(
-                "SELECT source,stamp,unread,snapshot,body FROM notifications "
+                "SELECT source,stamp,unread,snapshot,body,status FROM notifications "
+                "LEFT JOIN alert_delivery USING(source,stamp) "
                 "JOIN jobs ON id=source JOIN messages ON job=source AND started=stamp"
             )
             result = []
-            for key, stamp, unread, snapshot, body in rows:
+            for key, stamp, unread, snapshot, body, status in rows:
                 row = json.loads(snapshot)
                 check = next(c for c in row["history"] if c["started"] == stamp)
                 matches: list[Result] = list(DIGEST.validate_json(body))
-                event = Notification.search(key, row["proposal"], check, matches)
+                event = Notification.search(key, row["proposal"], check, matches, status or "")
                 result.append((event, bool(unread)))
             return result
 
@@ -95,13 +109,16 @@ class TaskStore:
             if before is None:
                 if after is None:
                     return False
-                return (
+                inserted = (
                     db.execute(
                         "INSERT OR IGNORE INTO jobs VALUES(?,?)",
                         (after["automation_id"], encode(after)),
                     ).rowcount
                     == 1
                 )
+                if inserted:
+                    self.save_approval(db, after["automation_id"])
+                return inserted
             key = before["automation_id"]
             if after is None:
                 return (
@@ -117,6 +134,14 @@ class TaskStore:
                 ).rowcount
                 == 1
             )
+            if changed:
+                self.save_approval(db, key, changed=before["proposal"] != after["proposal"])
+            if changed and after["state"] == "paused" and before["state"] != "paused":
+                # Revoke a queued delivery while retaining the channels for resume.
+                db.execute(
+                    "UPDATE alert_channels SET revision=hex(randomblob(16)) WHERE source=?",
+                    (key,),
+                )
             # Existing searches may serialize the same fields in a different order.
             if changed and json.loads(before["proposal"]["instructions"]) != json.loads(
                 after["proposal"]["instructions"]

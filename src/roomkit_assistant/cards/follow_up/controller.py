@@ -34,6 +34,7 @@ _TASK_SAVED = {
 }
 _UNSAVED = {
     "cancelled": "Change cancelled.",
+    "storage_error": "Local storage error. Could not confirm the change. Check Automations.",
     "failed": "Could not confirm the change. Check Automations.",
     "stale": "Follow-up changed during review. Check Automations.",
 }

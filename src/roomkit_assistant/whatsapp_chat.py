@@ -1,12 +1,11 @@
-"""Opt-in replies to the linked account's own WhatsApp notes."""
+"""One linked WhatsApp source for self-chat and explicitly approved groups."""
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import inspect
-import re
 from collections import deque
+from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
@@ -14,29 +13,55 @@ from roomkit.models import InboundMessage, InboundResult, TextContent
 from roomkit.providers.ai import AIContext, AIMessage
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import phone_tools, whatsapp_search
+from roomkit_assistant import (
+    phone_tools,
+    whatsapp_access,
+    whatsapp_groups,
+    whatsapp_media,
+    whatsapp_search,
+)
+from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.providers import (
     create_ai_provider,
     has_own_llm,
     llm_settings,
     tools_enabled,
 )
-from roomkit_assistant.settings import load_setting, load_settings
+from roomkit_assistant.settings import load_setting, load_settings, save_settings
 from roomkit_assistant.text_chat import text_chat_unavailable
+from roomkit_assistant.whatsapp_access import Access, OwnerCheck
+from roomkit_assistant.whatsapp_access import account_key as account_key
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
 
 SETTING = "whatsapp_self_chat_account"
 UPDATE = "Update roomkit-providers to use WhatsApp self-chat."
 RELINK = "The linked account changed. Enable self-chat again for the current account."
-FAILED = "Self-chat stopped. Check the link and close Settings to retry."
+FAILED = "WhatsApp replies stopped. Check the link and close Settings to retry."
 
 
-def account_key(device: Any) -> str:
-    """Bind consent to one account without copying the number into QSettings."""
-    account = getattr(device, "account", None)
-    if not isinstance(account, str) or not re.fullmatch(r"[1-9][0-9]{1,14}", account):
-        return ""
-    return hashlib.sha256(account.encode("ascii")).hexdigest()
+@dataclass(frozen=True)
+class _Permissions:
+    personal: str
+    groups: whatsapp_groups.Grants | None
+    access: Access | None
+
+    @classmethod
+    def read(cls) -> _Permissions | None:
+        if load_setting("whatsapp_enabled") is not True:
+            return None
+        personal = load_setting(SETTING)
+        groups = whatsapp_groups.Grants.read(load_setting(whatsapp_groups.SETTING))
+        raw = load_setting(whatsapp_access.SETTING)
+        access = Access.read(raw)
+        if raw != "" and access is None:
+            return None
+        if access and access.role == "assistant":
+            if not access.owner:
+                return None
+            personal = ""
+        if groups and groups.access_revision != (access.revision if access else ""):
+            groups = None
+        return cls(personal, groups, access) if personal or groups else None
 
 
 def source_type() -> Any:
@@ -50,6 +75,23 @@ def source_type() -> Any:
     except (ImportError, OSError, TypeError, ValueError):
         pass
     return None
+
+
+def supports_group_media(factory: Any) -> bool:
+    try:
+        return "group_media" in inspect.signature(factory).parameters and callable(
+            getattr(factory, "download_group_media", None)
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def supports_own_groups(factory: Any) -> bool:
+    """Older sources cannot distinguish the owner's group texts from local sends."""
+    try:
+        return "own_group_messages" in inspect.signature(factory).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 async def _answer(
@@ -89,10 +131,16 @@ async def _answer(
             await provider.close()
 
 
-class _SelfChat:
-    """One account, one serial source callback and one fixed reply address."""
+class _Session:
+    """A single linked account. Each authorized conversation has its own inbox."""
 
-    def __init__(self, device: Any, source: Any) -> None:
+    def __init__(
+        self,
+        device: Any,
+        source: Any,
+        permissions: _Permissions,
+        profiles: dict[str, whatsapp_groups.Profile],
+    ) -> None:
         self.device = device
         self.grant = account_key(device)
         self.recipient = f"+{device.account}"
@@ -102,9 +150,25 @@ class _SelfChat:
         self.pending: tuple[str, Choice] | None = None
         self.problem = ""
         self.closed = False
+        self.permissions = permissions
+        self.personal = permissions.personal == self.grant
+        self.check: OwnerCheck | None = None
+        self.notes = whatsapp_groups.Inbox(self._note)
+        media_lock = asyncio.Lock()
+        self.groups = {
+            key: whatsapp_groups.GroupRoom(
+                key,
+                profile,
+                source,
+                self.allowed,
+                media_lock,
+                owner=permissions.access.owner if permissions.access else None,
+            )
+            for key, profile in profiles.items()
+        }
 
     def allowed(self) -> bool:
-        if self.closed or not self.grant or load_setting(SETTING) != self.grant:
+        if self.closed or not self.grant or _Permissions.read() != self.permissions:
             return False
         # Read the marker again. A saved link can be removed or replaced while
         # the model is answering. Never take a destination from a message.
@@ -114,6 +178,35 @@ class _SelfChat:
             return False
 
     async def receive(self, message: InboundMessage) -> InboundResult:
+        if self.closed:
+            return InboundResult()
+        if (
+            self.check
+            and isinstance(message.content, TextContent)
+            and (self.check.receive(message) or self.check.contains_code(message.content.body))
+        ):
+            # Keep a code accidentally pasted in a group or self-chat out of AI history.
+            return InboundResult()
+        if message.metadata.get("is_group") is True:
+            key = whatsapp_groups.group_key(message.metadata.get("group_jid"))
+            if room := self.groups.get(key):
+                room.receive(message, account_sender=self.recipient)
+        elif self.personal:
+            if not self.groups:
+                return await self._note(message)
+            if message.metadata.get("is_from_me") is True:
+                self.notes.submit(message)
+        return InboundResult()
+
+    async def close(self) -> None:
+        self.closed = True
+        inboxes = [self.notes, *(room.inbox for room in self.groups.values())]
+        tasks = [inbox.task for inbox in inboxes if inbox.task and not inbox.task.done()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _note(self, message: InboundMessage) -> InboundResult:
         meta = message.metadata
         mid = message.provider_message_id
         # The native provider checks both the sender and the destination against
@@ -183,10 +276,11 @@ class WhatsAppChat:
 
     def __init__(self) -> None:
         self._running = False
-        self._session: _SelfChat | None = None
+        self._session: _Session | None = None
         self._listener: asyncio.Task[None] | None = None
         self._changes: set[asyncio.Task[None]] = set()
         self._lock = asyncio.Lock()
+        self._verification: asyncio.Task[Any] | None = None
         self.problem = ""
 
     def shared_device(self, device: Any) -> Any:
@@ -205,12 +299,38 @@ class WhatsAppChat:
         return self._session is not None and self._session.source.status == SourceStatus.CONNECTED
 
     @property
+    def listening_to_self(self) -> bool:
+        return self.connected and self._session is not None and self._session.personal
+
+    @property
+    def group_status(self) -> str:
+        if self.problem:
+            return self.problem
+        if session := self._session:
+            for room in session.groups.values():
+                if room.inbox.problem:
+                    return room.inbox.problem
+            if session.groups:
+                return (
+                    "Listening for new group messages."
+                    if self.connected
+                    else "Connecting to WhatsApp…"
+                )
+        return ""
+
+    @property
     def status(self) -> str:
         if self.problem:
             return self.problem
         if session := self._session:
+            if not session.personal:
+                return ""
             if self.connected:
-                return session.problem or "Listening for new notes to yourself."
+                return (
+                    session.problem
+                    or session.notes.problem
+                    or "Listening for new notes to yourself."
+                )
             return "Connecting to WhatsApp…"
         return ""
 
@@ -221,29 +341,123 @@ class WhatsAppChat:
     def apply(self) -> None:
         if not self._running:
             return
-        grant = load_setting(SETTING)
-        if self._session and self._session.grant != grant:
+        permissions = _Permissions.read()
+        if self._session and self._session.permissions != permissions:
             self._session.closed = True
-        if not grant and not self._session:
+        if not permissions and not self._session:
             self.problem = ""
             return
         task = asyncio.ensure_future(self._sync())
         self._changes.add(task)
         task.add_done_callback(self._changes.discard)
 
+    async def _stop_listener(self) -> None:
+        if session := self._session:
+            session.closed = True
+            await session.source.stop()
+            if self._listener:
+                await self._listener
+
+    async def verify_owner(self, check: OwnerCheck) -> None:
+        """Borrow the live listener, or open a temporary text-only source without an AI."""
+        if self._verification is not None:
+            raise RuntimeError("Already verifying an owner")
+        self._verification = asyncio.current_task()
+        try:
+            async with asyncio.timeout(300), self._lock:
+                device = phone_tools.whatsapp_device()
+                if not check.account or account_key(device) != check.account:
+                    raise ValueError("Linked account changed")
+                session = self._session
+                if session:
+                    if session.closed or session.grant != check.account:
+                        raise ValueError("Check the linked account")
+                    session.check = check
+                    try:
+                        while self._session is session and not session.closed:
+                            check.ready = self.connected
+                            if check.sender or check.expired:
+                                return
+                            await asyncio.sleep(0.1)
+                        raise RuntimeError("Listener stopped")
+                    finally:
+                        session.check = None
+
+                factory = source_type()
+                if not factory:
+                    raise RuntimeError(UPDATE)
+                source = factory(device, groups=False, live_only=True, self_chat=False)
+
+                async def receive(message: InboundMessage) -> InboundResult:
+                    check.receive(message)
+                    return InboundResult()
+
+                listener = asyncio.create_task(source.start(receive))
+                try:
+                    while not listener.done():
+                        check.ready = source.status == SourceStatus.CONNECTED
+                        if check.sender or check.expired:
+                            return
+                        await asyncio.sleep(0.1)
+                    raise RuntimeError("Listener stopped")
+                finally:
+                    try:
+                        await source.stop()
+                    finally:
+                        if not listener.done():
+                            listener.cancel()
+                        await asyncio.gather(listener, return_exceptions=True)
+        finally:
+            self._verification = None
+
+    async def unlink(self, expected: str, *, local_only: bool = False) -> None:
+        """Release the shared listener before taking the exclusive device lock."""
+        async with self._lock:
+            device = phone_tools.whatsapp_device()
+            if not expected or expected != account_key(device):
+                raise phone_tools.PhoneSetupError(
+                    "The linked account changed. Check the link again."
+                )
+            if not callable(getattr(device, "unlink", None)):
+                raise phone_tools.PhoneSetupError("Update roomkit-providers to unlink WhatsApp.")
+            if self._session and self._session.grant != expected:
+                raise phone_tools.PhoneSetupError(
+                    "The active WhatsApp account changed. Try again."
+                )
+            if device.line_busy:
+                raise BlockingIOError("WhatsApp line in use")
+            restart = self._session is not None
+            try:
+                await self._stop_listener()
+                await device.unlink(local_only=local_only)
+            except (Exception, asyncio.CancelledError):
+                if restart:
+                    self.apply()
+                raise
+
+            # Unlink takes effect immediately, even if Settings is dismissed.
+            save_settings(
+                {
+                    SETTING: "",
+                    whatsapp_access.SETTING: whatsapp_access.UNASSIGNED,
+                    whatsapp_access.NUMBER: "",
+                    whatsapp_access.ALERTS: False,
+                    whatsapp_groups.SETTING: "{}",
+                    "phone_whatsapp_enabled": False,
+                    WHATSAPP_MESSAGES: False,
+                }
+            )
+            self.problem = ""
+
     async def _sync(self) -> None:
         async with self._lock:
-            grant = load_setting(SETTING) if self._running else ""
             session = self._session
-            if session and not session.closed and session.grant == grant and session.allowed():
+            if self._running and session and session.allowed():
                 return
-            if session:
-                session.closed = True
-                await session.source.stop()
-                if self._listener:
-                    await self._listener
+            await self._stop_listener()
             self.problem = ""
-            if not self._running or not grant or load_setting(SETTING) != grant:
+            permissions = _Permissions.read() if self._running else None
+            if not permissions:
                 return
             factory = source_type()
             if factory is None:
@@ -251,26 +465,62 @@ class WhatsAppChat:
                 return
             try:
                 device = phone_tools.whatsapp_device()
-                if account_key(device) != grant:
-                    self.problem = RELINK
+                account = account_key(device)
+                if permissions.access and permissions.access.account != account:
+                    self.problem = "The linked account changed. Choose its role again."
+                    return
+                dedicated = permissions.access and permissions.access.role == "assistant"
+                personal = bool(account and account == permissions.personal)
+                groups = permissions.groups
+                profiles = groups.profiles if groups and account == groups.account else {}
+                if dedicated:
+                    profiles = {k: p for k, p in profiles.items() if p.audience != "others"}
+                if profiles and not callable(getattr(factory, "reply_text", None)):
+                    self.problem = whatsapp_groups.UPDATE
+                    profiles = {}
+                options = {}
+                if not dedicated and any(
+                    profile.audience != "others" for profile in profiles.values()
+                ):
+                    if supports_own_groups(factory):
+                        options["own_group_messages"] = True
+                    else:
+                        self.problem = whatsapp_groups.UPDATE_OWN
+                        profiles = {k: p for k, p in profiles.items() if p.audience == "others"}
+                if any(
+                    profile.photos or (profile.voice_notes and profile.replies)
+                    for profile in profiles.values()
+                ):
+                    if supports_group_media(factory):
+                        options["group_media"] = True
+                    else:
+                        self.problem = whatsapp_media.UPDATE
+                if not personal and not profiles:
+                    self.problem = self.problem or (
+                        RELINK
+                        if permissions.personal
+                        else "The linked account changed. Enable groups again for this account."
+                    )
                     return
                 if text_chat_unavailable(load_settings()):
                     self.problem = "Configure a model in Conversation → Text chat."
                     return
-                source = factory(device, groups=False, live_only=True, self_chat=True)
-                self._session = _SelfChat(device, source)
+                source = factory(
+                    device, groups=bool(profiles), live_only=True, self_chat=personal, **options
+                )
+                self._session = _Session(device, source, permissions, profiles)
                 self._listener = asyncio.create_task(self._listen(self._session))
             except Exception:
                 self.problem = FAILED
 
-    async def _listen(self, session: _SelfChat) -> None:
+    async def _listen(self, session: _Session) -> None:
         try:
             if not session.closed:
                 await session.source.start(session.receive)
         except Exception:
             self.problem = FAILED
         finally:
-            session.closed = True
+            await session.close()
             self._session = None
             self._listener = None
 
@@ -278,6 +528,9 @@ class WhatsAppChat:
         self._running = False
         if self._session:
             self._session.closed = True
+        if self._verification:
+            self._verification.cancel()
+            await asyncio.gather(self._verification, return_exceptions=True)
         await asyncio.gather(*self._changes, return_exceptions=True)
         await self._sync()
 

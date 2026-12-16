@@ -23,9 +23,25 @@ Each released section is the source for that version's GitHub release notes.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
   `roomkit-providers` reuses downloaded models and saved voices.
+- Choose a [dedicated WhatsApp assistant](README.md#choose-the-whatsapp-account-role).
+  Verify your personal account with a private code, restrict a group to
+  **Only me** and approve private alerts to your verified number.
+- [Unlink WhatsApp](README.md#change-the-linked-whatsapp-account) in
+  **Account & permissions** to switch accounts. Unlinking clears WhatsApp
+  permissions and group profiles immediately.
+- Enable [photos and voice notes](README.md#photos-and-voice-notes)
+  separately in each WhatsApp group. Address a photo in its caption or
+  reply to the assistant with a photo or voice note.
+- **[WhatsApp groups](README.md#add-an-assistant-to-a-whatsapp-group)** get
+  separate assistants, opt-in group context and signed replies quoting the
+  original text. Choose whether you, other members or everyone can ask.
+  Control the typing indicator and reactions independently for each group.
+  Enable WhatsApp in Communications and open **Configure WhatsApp**
+  to manage the account, calls, private messages and groups. Group discovery and
+  replies require a provider build with group support.
 - **Chat with Assistant on WhatsApp** replies to new texts in Message
   yourself on one approved account. Enable it under Integrations →
-  Communications → Messages. The chat uses your Text chat model with
+  Communications → Configure WhatsApp → Private messages. The chat uses your Text chat model with
   separate in-memory history and no desktop tools.
   It signals typing and can react to your note or ask a question with
   two or three reply buttons through the bundled WhatsApp skill.

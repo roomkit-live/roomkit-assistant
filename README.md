@@ -202,12 +202,13 @@ From a source checkout, run the following command.
 uv run --locked --extra all python -m roomkit_assistant
 ```
 
-1. Open **Settings → Integrations → Communications**. Under **Accounts**,
-   link a WhatsApp Personal test account with the QR code if needed.
+1. In **Settings → Integrations → Communications**, turn on **WhatsApp**.
+   Open **Configure WhatsApp** and link a test account with the QR code if needed.
+   Choose **My personal account** for contact messaging.
    This unofficial client can put the account at risk. Use a consenting recipient.
-2. Under **Messages**, turn on **Send WhatsApp messages to contacts** and leave **Send
-   messages** enabled. Calls can stay off. In **Contacts**, you can enable
-   **Search WhatsApp contacts** for name searches. You can also use
+2. Under **Private messages**, turn on **Send WhatsApp messages to contacts** and leave **Send
+   messages** enabled. Calls can stay off. You can also enable
+   **Search WhatsApp contacts** for name searches. You can use
    saved contacts or an international number starting with `+`. A name search
    can load contacts from WhatsApp before approval. An explicit number skips
    this step.
@@ -220,6 +221,137 @@ unknown. Check the original app if the result is uncertain. Assistant never
 retries automatically or switches to another service. Replies stay in WhatsApp.
 Joined calls and background tasks cannot send messages.
 
+### Choose the WhatsApp account role
+
+Under **Settings → Integrations → Communications → Configure WhatsApp →
+Account & permissions**, choose the role of the one linked number. Existing
+installations keep their personal settings until you change the role.
+
+- **My personal account** supports calls, contact lookup, approved messages
+  to contacts, Message yourself and explicitly enabled groups.
+- **Dedicated assistant** reserves this number for approved groups and
+  optional alerts to you. Personal calls, contact messaging, contact
+  searches and Message yourself are disabled. Unsolicited private messages
+  receive no reply, even when the sender belongs to an approved group.
+
+For a dedicated assistant, scan the QR code with the assistant’s phone.
+Your personal phone needs no second QR scan. If the owner already shows
+**Verified**, you can keep that verification.
+
+1. Select **Verify my number…** and wait for six digits.
+2. From your personal WhatsApp, send the digits privately to the assistant
+   number shown. You can use **Copy code** or type them with or without
+   the space. Never share the code with anyone else.
+3. Check that RoomKit shows your personal number as the sender, then
+   select **Confirm owner**. The check works without a model.
+
+After five minutes or five incorrect attempts, select **New code** to try again.
+
+To receive alerts, enable **Alerts to verified owner** and close Settings.
+Review the masked sender and recipient when choosing WhatsApp for each
+automation. If WhatsApp supplies only a hidden ID, **Only me** can match
+that ID in groups. Alerts stay off until a phone number can be verified.
+
+Changing roles or removing the owner invalidates previous approvals.
+Re-enable the groups and alerts you want. Settings take effect on close.
+WhatsApp controls who may add the number to groups. Adding the number
+never activates replies in a new group.
+
+### Change the linked WhatsApp account
+
+In **Settings → Integrations → Communications**, turn on **WhatsApp** and
+open **Configure WhatsApp → Account & permissions**. Choose **Unlink…**
+beside the masked number and confirm. Finish any active WhatsApp call or
+send first. Assistant stops listening, removes its linked device and
+immediately clears owner verification, alerts, calls, messages, self-chat and
+all group profiles. Saved contacts and SIP settings stay in place.
+
+If WhatsApp cannot confirm removal, retry or explicitly choose **Remove
+locally**. With local removal, check **WhatsApp → Linked devices** on
+the old phone and remove Assistant there if it is still listed.
+
+Choose **Link with QR code…** and scan with the new phone. Enable the
+permissions and groups you want for this account. To pause WhatsApp and
+keep your profiles, turn it off in Communications.
+
+### Add an assistant to a WhatsApp group
+
+Group replies require a build of `roomkit-providers` that includes
+`WhatsAppDevice.list_groups` and `WhatsAppPersonalSourceProvider.reply_text`.
+For messages sent from another device of the linked personal account,
+use a build with `own_group_messages` support.
+With the two repositories checked out side by side and the Assistant
+environment already installed, run `uv run --no-sync --with ../roomkit-providers python -m roomkit_assistant`.
+
+1. Configure **Settings → Conversation → Text chat**. Turn on **WhatsApp**
+   under **Integrations → Communications** and open **Configure WhatsApp**.
+2. Link your account under **Account & permissions**. In **Groups**, click
+   **Load groups** and choose a group by name. Loading the list grants no access.
+3. Ask members for consent before enabling replies. Turn on **Enable replies
+   for this group**, give the assistant a name and add group-specific instructions.
+4. Choose **Who can ask the assistant?** for this group. A dedicated assistant
+   defaults to **Only me**, which recognizes your verified personal account
+   and excludes all other texts from context. **Everyone, including me** also
+   allows other members, including future ones. **Other members only** is
+   available for a personal link. **Everyone in the group can still see replies.**
+5. To ask from your phone, enable **Name** and start the message with the name,
+   or enable **Command** and start with `!ia`. Use **Back to Communications** to
+   review other settings. **Done** saves the changes.
+6. For an assistant named Matcha with **Name** enabled, send “Matcha, are you
+   there?” from your phone. Eligible members can also mention the linked account
+   or, with **Replies** on, use WhatsApp’s **Reply** action on a recent text
+   from the assistant in the current session. A quoted follow-up can omit
+   the name. Ordinary follow-up messages still need a trigger. Incoming
+   reactions do not start a turn.
+
+#### Photos and voice notes
+
+Both options start off for every group. Use a provider build with
+`download_group_media`. Open **Configure WhatsApp → Groups**, load the
+group, enable the options you want and click **Done**.
+
+- **Photos** sends an addressed photo to the vision model in **Conversation
+  → Text chat**. With **Name** enabled, send a photo with the caption
+  “Matcha, what is this?” Members can also mention the linked account,
+  start the caption with an enabled command or reply to Matcha with a photo.
+  Send a normal WhatsApp photo (JPEG up to 8 MiB).
+- **Voice notes** requires **Replies**. Use WhatsApp’s **Reply** on a recent
+  message from Matcha in the same session, then record a voice note up to
+  two minutes long. The **Conversation → Voice Channel → Listen · STT**
+  provider transcribes the recording. This can send audio to a cloud service
+  if you selected one. Text chat gets the transcript. Saying the name alone
+  in a recording does not start a request.
+
+The group and audience rules apply before downloading. **Group context**
+never downloads other media. Assistant keeps only the caption or transcript
+and confirmed answer in its recent history. Offline, disappearing and
+view-once media, documents, audio files and videos are ignored. Check the
+status under **Groups** if an attachment could not be processed.
+
+#### Activity and privacy
+
+**Typing indicator** and **Reactions** are separate switches, on by default.
+Only an authorized request starts them. The linked account signals typing
+while preparing a reply. WhatsApp controls what each device displays.
+After five seconds, the assistant tries to show 👀 on the original message,
+then clear it after sending the reply. It can also leave a reaction such as
+👍 or ❤️ alongside a signed reply. Reactions appear under the linked
+account and may replace a reaction you made manually. Group reactions
+require a provider with `react_to_group`.
+
+Each group uses the Text chat model with its own history and no desktop tools.
+By default, a request includes up to 12 previous messages exchanged with the AI.
+**Group context** allows up to 20 recent messages, including other members’
+discussion, to accompany a request. These messages can go to your model provider.
+The assistant waits until addressed. It ignores offline deliveries and its own
+outgoing messages. It never fetches old chat history. Your account includes
+your phone and other linked devices. The **Message yourself** feature can stay off.
+
+Settings store the assistant profiles and hashed account and group identifiers.
+History stays in memory for the current connection. Turning WhatsApp off in
+**Communications** pauses calls, messages and replies while preserving settings.
+To remove group permissions, turn off replies for a group or click **Disable all groups**.
+
 ### Chat privately from WhatsApp
 
 The `all` extra includes WhatsApp self-chat with reactions, polls, reply
@@ -230,13 +362,13 @@ starting Assistant from this checkout.
 uv run --locked --extra all python -m roomkit_assistant
 ```
 
-1. Configure **Settings → Conversation → Text chat** and link your WhatsApp
-   account in **Integrations → Communications → Accounts**.
-2. Under **Messages**, enable **Chat with Assistant on WhatsApp** and close
+1. Configure **Settings → Conversation → Text chat**. Enable WhatsApp in
+   **Integrations → Communications** and link your account in **Configure WhatsApp**.
+2. Under **Private messages**, enable **Chat with Assistant on WhatsApp** and close
    Settings. Calls and messages to contacts can stay off.
 3. In WhatsApp, open **Message yourself** and send a new text. Assistant
    replies in that same chat while the app is running, including in the tray.
-   Reopen Communications to check the connection or turn it off.
+   Reopen **Configure WhatsApp** to check the connection or turn off self-chat.
 
 **Every new note** from the phone or any other device linked to that WhatsApp
 account goes to your configured Text chat model and can receive an automatic
@@ -293,8 +425,9 @@ authentication. The app uses RTP and does not register a line.
 
 To use **SIP and WhatsApp Personal together**, start with the `all` extra
 on a [supported platform](#send-a-private-text-from-a-personal-conversation).
-In **Accounts**, set up SIP and link WhatsApp. In **Calls**, enable
-**Allow phone calls**, **Allow SIP calls** and **Allow WhatsApp calls**. Save
+In **Accounts**, set up SIP and enable WhatsApp. Open **Configure WhatsApp**,
+link the account and enable **Allow WhatsApp calls**. Go **Back to Communications**.
+In **Calls**, enable **Allow phone calls** and **Allow SIP calls**. Save
 and start a new conversation. Ask “Call Marie via SIP and ask about Friday”
 or “Call Marie on WhatsApp and ask about Friday”. Only the requested service
 is offered for approval. If it is unavailable, the call stops. When you

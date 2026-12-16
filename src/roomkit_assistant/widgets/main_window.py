@@ -12,6 +12,7 @@ from typing import Any
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout
 
+from roomkit_assistant.alert_delivery import AlertDelivery
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
@@ -152,6 +153,9 @@ class MainWindow(QMainWindow):
         self.follow_ups = FollowUps(watches)
         self._engine.follow_ups = self.follow_ups
         self.settings_saved.connect(self.follow_ups.pause_disabled)
+        self._alerts = AlertDelivery(self._engine, self._silent_event_reason)
+        self._alerts.desktop.connect(self.event_sources.notification.emit)
+        self._alerts.status.connect(self._agent_activity.inbox.delivery_status)
         self.follow_ups.matched.connect(self._follow_up_matched)
         self.follow_ups.failed.connect(
             lambda text: self.event_sources.notification.emit("Follow-ups", text)
@@ -366,14 +370,13 @@ class MainWindow(QMainWindow):
 
     def _search_digest(self, event: Notification) -> None:
         self.event_sources.observed.emit(event)
-        self.event_sources.notification.emit(
-            "Daily briefing ready" if event.briefing else "New search results",
-            "See Activity → Events for details.",
-        )
+        self._alerts.deliver(self.skill_tasks.store, event)
 
     def _follow_up_matched(self, item: FollowUp) -> None:
-        self.event_sources.observed.emit(Notification.matched(item))
-        self.event_sources.notification.emit("Follow-up matched", "See Activity → Events.")
+        event = Notification.matched(item)
+        self.event_sources.observed.emit(event)
+        if isinstance(self.follow_ups.store, SQLiteFollowUpStore):
+            self._alerts.deliver(self.follow_ups.store, event)
 
     def _draft_event(self, event: Observation) -> None:
         """The user reviews and sends the draft. Never send or start Live here."""
@@ -810,6 +813,7 @@ class MainWindow(QMainWindow):
         ):
             self._request_task.cancel()
         await self.assistant_mode.shutdown()
+        await self._alerts.stop()
         await self.skill_tasks.stop()
         await self.follow_ups.stop()
         await self.whatsapp_chat.stop()

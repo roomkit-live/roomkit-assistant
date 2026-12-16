@@ -14,6 +14,7 @@ from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import FollowUps
 from roomkit_assistant.task_model import model_label
+from roomkit_assistant.widgets.alert_options import review_options
 from roomkit_assistant.widgets.dialogs import open_dialog
 
 
@@ -210,6 +211,10 @@ class FollowUpButton(Panel):
         box.setStandardButtons(QMessageBox.Cancel)
         box.setDefaultButton(QMessageBox.Cancel)
 
+        approval = review_options(
+            box, self.manager.store if self.manager else None, data.action, data.key
+        )
+
         def finished() -> None:
             if self.dialog is not box:
                 return
@@ -234,18 +239,24 @@ class FollowUpButton(Panel):
                 self.reviewed.emit(data, "cancelled")
                 return
             try:
-                if data.action == "create":
-                    self.manager.approve(rule)
-                elif data.before:
-                    self.manager.change(
-                        data.before, data.action, rule if data.action == "update" else None
-                    )
+                with approval():
+                    if data.action == "create":
+                        self.manager.approve(rule)
+                    elif data.before:
+                        self.manager.change(
+                            data.before, data.action, rule if data.action == "update" else None
+                        )
                 self._refresh(data.key)
-            except (OSError, sqlite3.Error, ValueError, RuntimeError):
-                self.error = "Change failed. Check Automations."
+            except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+                storage_error = isinstance(exc, (OSError, sqlite3.Error))
+                self.error = (
+                    "Local storage error. Check Automations."
+                    if storage_error
+                    else "Change failed. Check Automations."
+                )
                 self.present(self.current)
                 self.manager.failed.emit(self.error)
-                self.reviewed.emit(data, "failed")
+                self.reviewed.emit(data, "storage_error" if storage_error else "failed")
                 return
             self.reviewed.emit(data, "approved")
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
@@ -21,6 +21,7 @@ LIMIT = 100
 class Notification(Observation):
     """A delivered result. Use a specific check even if the same rule runs again."""
 
+    delivery: str = field(default="", compare=False)
     stamp: str = ""
     skill: str = ""
     briefing: str = ""
@@ -30,7 +31,9 @@ class Notification(Observation):
     links: tuple[tuple[str, str], ...] = ()
 
     @classmethod
-    def search(cls, key: str, rule: dict, check: dict, matches: list[Result]) -> Notification:
+    def search(
+        cls, key: str, rule: dict, check: dict, matches: list[Result], delivery: str = ""
+    ) -> Notification:
         from roomkit_assistant.skill_tasks.search import Brief, SearchResult
 
         links = tuple((m.label, m.url) for m in matches if isinstance(m, SearchResult))
@@ -46,6 +49,7 @@ class Notification(Observation):
             "",
             received=datetime.fromisoformat(check["finished"]).astimezone(),
             watch_id=key,
+            delivery=delivery,
             stamp=check["started"],
             skill=rule["skill"],
             briefing=text,
@@ -54,7 +58,7 @@ class Notification(Observation):
         )
 
     @classmethod
-    def matched(cls, item: FollowUp) -> Notification:
+    def matched(cls, item: FollowUp, delivery: str = "") -> Notification:
         checked = item.checked or item.started
         return cls(
             "follow_up",
@@ -64,6 +68,7 @@ class Notification(Observation):
             received=checked.astimezone(),
             note="Condition met. Scheduled checks stopped.",
             watch_id=item.watch_id,
+            delivery=delivery,
             stamp=checked.isoformat(),
             reading=item.reading,
             source=item.proposal.host,

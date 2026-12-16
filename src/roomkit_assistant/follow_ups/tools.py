@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
+from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.cards.follow_up.model import ACTIONS, FollowUpCard
 from roomkit_assistant.follow_ups import stock
 from roomkit_assistant.follow_ups.model import COMPARISONS, FollowUp, Proposal
@@ -45,7 +46,8 @@ def definition(settings: dict, off: frozenset[str]) -> dict | None:
     sources = _sources(settings, off)
     description = spec["description"] + (
         " Checks run while the app is open. The first verified match stops checks "
-        "and sends one local notification. See Activity → Events for details."
+        "and creates one local notification in Activity → Events. Owners choose voice and "
+        "WhatsApp in the review dialog or Automations. Never call send_message for alerts."
     )
     if sources:
         fields["source"] = {
@@ -81,7 +83,7 @@ def definition(settings: dict, off: frozenset[str]) -> dict | None:
     }
 
 
-def _summary(item: FollowUp, history: bool = False) -> dict[str, Any]:
+def _summary(manager: FollowUps, item: FollowUp, history: bool = False) -> dict[str, Any]:
     rule = item.proposal
     result: dict[str, Any] = {
         "watch_id": item.watch_id[:12],
@@ -104,6 +106,8 @@ def _summary(item: FollowUp, history: bool = False) -> dict[str, Any]:
         "unit": rule.reading_unit,
         "problem": item.problem or None,
     }
+    if isinstance(manager.store, AlertStore):
+        result["alert_channels"] = manager.store.channels(item.watch_id).label
     if item.value is None:
         verified = next((a for a in reversed(item.history) if a.value is not None), None)
         if verified:
@@ -148,7 +152,10 @@ async def call(
                     )
                 )
             return json.dumps(
-                {"watches": [_summary(item) for item in entries[:32]], "total": len(entries)}
+                {
+                    "watches": [_summary(manager, item) for item in entries[:32]],
+                    "total": len(entries),
+                }
             )
         before = None
         if action == "create":
@@ -196,7 +203,7 @@ async def call(
                 rule = existing.proposal
                 action = "status"
         if before and before.checking and action == "check_now":
-            return json.dumps(_summary(before))
+            return json.dumps(_summary(manager, before))
         if action in ACTIONS and not display:
             return '{"error":"Enable Assistant cards to review changes."}'
         if display:
@@ -213,7 +220,7 @@ async def call(
                 }
             )
         if before:
-            return json.dumps(_summary(before, history=action == "history"))
+            return json.dumps(_summary(manager, before, history=action == "history"))
     except (ToolError, ValueError, TypeError):
         if action == "create" and arguments.get("source") == "stock":
             return json.dumps(

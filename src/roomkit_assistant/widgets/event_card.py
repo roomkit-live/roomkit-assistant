@@ -170,6 +170,8 @@ class EventCard(QFrame):
             parts.append(f'<p style="margin: 8px 0 0">{detail}</p>')
             if event.note:
                 parts.append(f'<p style="color: {c["muted"]}">{escape(event.note)}</p>')
+        if isinstance(event, Notification) and event.delivery:
+            parts.append(f'<p style="color: {c["muted"]}">{escape(event.delivery)}</p>')
         self.detail.setText("".join(parts))
 
     def _open_result(self, url: QUrl) -> None:

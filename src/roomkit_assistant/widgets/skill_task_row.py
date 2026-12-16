@@ -6,10 +6,12 @@ from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
+from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.skill_tasks.model import criteria, daily, local_time
 from roomkit_assistant.skill_tasks.search import Brief, Result
 from roomkit_assistant.skill_tasks.sources import Source
 from roomkit_assistant.skill_tasks.store import Row
+from roomkit_assistant.widgets.alert_options import AlertButton
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 
@@ -26,7 +28,11 @@ class SkillTaskRow(QFrame):
     change_requested = Signal(object, str, object)
 
     def __init__(
-        self, row: Row, messages: dict[str, list[Result]], sources: dict[str, list[Source]]
+        self,
+        row: Row,
+        messages: dict[str, list[Result]],
+        sources: dict[str, list[Source]],
+        store: AlertStore | None = None,
     ) -> None:
         super().__init__()
         self.setObjectName("ruleCard")
@@ -64,6 +70,14 @@ class SkillTaskRow(QFrame):
         self.more.toggled.connect(panel.setVisible)
         details = QVBoxLayout(panel)
         details.setContentsMargins(0, 4, 0, 0)
+        if store:
+            self.alerts = AlertButton(
+                store,
+                row["automation_id"],
+                rule["title"],
+                agenda="get_agenda" in rule["allowed_tools"],
+            )
+            details.addWidget(self.alerts)
         details.addWidget(_label(filters.preview.details))
         details.addWidget(_label(filters.plan))
         for attempt in reversed(history):

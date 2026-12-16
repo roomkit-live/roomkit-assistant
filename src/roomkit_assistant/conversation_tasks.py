@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Signal
 from roomkit_assistant.cleanup import app_sockets
 from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES, FILE_TOOL_NAMES, FileTools
-from roomkit_assistant.providers import create_ai_provider, llm_settings
+from roomkit_assistant.providers import create_ai_provider, llm_settings, tools_enabled
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.task_model import task_role
 from roomkit_assistant.tool_catalog import disabled_tools
@@ -273,11 +273,7 @@ class ConversationTasks(QObject):
         settings = llm_settings(settings, role)
         name = settings["vc_llm_provider"]
         tools: FileTools | WebTools | None = None
-        if (
-            source != "conversation"
-            and name == "local"
-            and not settings.get("vc_local_tools", True)
-        ):
+        if source != "conversation" and not tools_enabled(settings, name):
             raise _UnavailableError("The selected model has tool use disabled.")
         if source == "files":
             allowed = READ_ONLY_FILE_TOOLS
@@ -306,6 +302,8 @@ class ConversationTasks(QObject):
                 run.item = replace(run.item, model=provider.model_name or name)
                 self.updated.emit(run.item)
                 await start_local_llm(provider, lambda _: None)
+                if tools is not None and not tools_enabled(settings, name):
+                    raise _UnavailableError("Choose a model that can use tools for this task.")
                 output = await self._delegate(run, provider, settings, context, tools)
             finally:
                 await provider.close()

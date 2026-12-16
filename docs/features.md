@@ -433,9 +433,21 @@ enrolled with this model) it answers no one, and the chat says why.
   search with the Providers key) and read a public page. Background tasks get them, to
   look things up while the conversation goes on. (`web_tools.py`)
 - **Communications** in Settings → Integrations groups accounts, calls, messages and
-  contacts. Link WhatsApp once and configure SIP in Accounts. Calls and outgoing
+  contacts. Enable WhatsApp and open **Configure WhatsApp** to link the account.
+  Use **[Unlink…](../README.md#change-the-linked-whatsapp-account)** beside the
+  saved number to remove the device and link a different account.
+  Configure SIP in Accounts. Calls and outgoing
   private messages each require a separate opt-in. Both use the same saved contacts
   and ask for approval on each request. Replies stay in WhatsApp.
+- The **[Dedicated assistant](../README.md#choose-the-whatsapp-account-role)**
+  role verifies the human owner with a private code and local confirmation.
+  It disables personal calls, contact searches, contact sends and self-chat.
+  A group needs explicit approval and starts with **Only me**.
+- **[WhatsApp groups](../README.md#add-an-assistant-to-a-whatsapp-group)** let members
+  address an assistant by mention, quoted reply, name or command. Each enabled group
+  has its own instructions, memory and optional context from the discussion.
+  [Photos and voice notes](../README.md#photos-and-voice-notes) are separate
+  opt-ins. A voice note must quote a recent assistant message.
 - **Tools** in Settings → Integrations holds the other built-in tool switches.
   Turning a tool off hides it from the model and blocks execution. MCP servers
   and CLI tools keep their own switches. (`tool_catalog.py`, `widgets/settings/tools_page.py`)
@@ -626,6 +638,36 @@ New alerts save their read status alongside the matching checks. Restarting
 restores them silently. Older checks remain in **Automations**. Removing the
 rule deletes its saved alerts. Entries already on screen remain available
 until dismissed or until you quit.
+
+### Choose how to receive alerts
+
+Choose **Alerts** when approving a follow-up, search or briefing. You can
+change the channels later under **Automations → Details → Alerts**. Save
+applies to future results. Changing the schedule or criteria asks you to
+choose again. Keep Assistant open for scheduled checks.
+
+- **Activity → Events** always keeps the result. Turn off all three switches
+  to keep alerts in the app.
+- **Desktop** is on by default. The notification leaves out prices, links
+  and calendar details.
+- **Voice** uses the system voice to read the title and a numeric value
+  when available. It leaves calendar entries and web results on screen.
+  It skips announcements during conversations, detected calls, dictation,
+  drafts and quiet hours. Check **Settings → Wake Word → Quiet hours for
+  automations**. Voice requires Qt TextToSpeech and a system speech engine.
+- **WhatsApp** sends results and links to your personal number. A calendar
+  briefing can include event titles and times. With a personal account,
+  enable WhatsApp messages and **Send message** for delivery to Message
+  yourself. With a dedicated account, enable **Alerts to verified owner**.
+  Verify the masked numbers for each automation. Changing the account,
+  role or verified owner requires fresh approval.
+
+A follow-up can alert on its first check. Searches and briefings show their
+initial preview in the conversation. To try the channels right away, approve a
+weather briefing, end the conversation and choose **Check now** in Automations
+outside quiet hours. Check **Activity → Events** for the result and delivery
+status. WhatsApp acceptance does not confirm arrival or reading. Assistant
+never retries an uncertain send or resends an alert when you restart.
 
 ### Run a task without Live
 
@@ -932,12 +974,12 @@ When developing with both repositories side by side, run
    **Check now** runs one extra check. Pause or resume a follow-up here.
    Resuming runs a check immediately. Turning off `web_fetch` pauses Web rules.
 5. To test the alert immediately, choose a limit above the current price.
-   The first verified match stops the checks. A system notification or local
-   banner keeps the product and price private. Open the bell in Assistant mode
+   The first verified match stops the checks. The optional desktop alert
+   keeps the product and price private. Open the bell in Assistant mode
    and choose **Activity → Events** to see the result. **View follow-up** opens
    its history. **Draft question** prepares a message for you to review.
-   The alert does not start a conversation. Events clear when you quit.
-   The result stays in **Automations** after restarting until you remove it.
+   The alert does not start a conversation. It stays in Activity until
+   dismissed or removed with the follow-up.
 
 In another personal conversation, ask “What are you monitoring?”, “When
 was that price last verified?” or “Check it now.” The `manage_watches` tool

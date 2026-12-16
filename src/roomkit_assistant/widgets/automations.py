@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant import desktop_events, network_events, scheduled_events
+from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER, TIMER, TRIGGERS, Rule, rules
 from roomkit_assistant.event_sources import DESTINATION_MODES
 from roomkit_assistant.follow_ups.model import FollowUp
@@ -360,7 +361,7 @@ class Automations(SlidingPanel):
                 for task in tasks:
                     key = task["automation_id"]
                     store = self._skill_tasks.store
-                    search = SkillTaskRow(task, store.messages(key), store.sources(key))
+                    search = SkillTaskRow(task, store.messages(key), store.sources(key), store)
                     search.change_requested.connect(self._change_skill_task)
                     self._skill_rows[key] = search
                     layout.addWidget(search)
@@ -380,8 +381,11 @@ class Automations(SlidingPanel):
                     "notification. See results in Activity → Events."
                 )
             )
+            saved = self._follow_ups.store if self._follow_ups else None
             for item in watches:
-                row = follow_up_row.FollowUpRow(item)
+                row = follow_up_row.FollowUpRow(
+                    item, saved if isinstance(saved, AlertStore) else None
+                )
                 row.change_requested.connect(self._change_follow_up)
                 self._watch_rows[item.watch_id] = row
                 layout.addWidget(row)

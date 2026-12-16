@@ -74,6 +74,8 @@ def test_messages_are_opt_in_independently_of_calls(qtbot, device):
     page.tabs.bar.setCurrentIndex(6)
     comm = page.communications
     assert not comm.calls.enabled.isChecked()
+    comm.whatsapp_enabled.click()
+    comm.configure.click()
     assert not comm.whatsapp_messages.isChecked()
     assert comm.whatsapp_messages.isEnabled() and comm.whatsapp.button.isEnabled()
     assert not page.tools.toggles[SEND].isEnabled()
@@ -226,9 +228,10 @@ async def test_invalid_requests_never_prompt_or_send(phone, device, monkeypatch,
     device.send_text.assert_not_called()
 
 
-async def test_revoke_at_click_and_during_reconnect(phone, monkeypatch, device):
+@pytest.mark.parametrize("permission", ["whatsapp_enabled", WHATSAPP_MESSAGES])
+async def test_revoke_at_click_and_during_reconnect(phone, monkeypatch, device, permission):
     async def confirm(request):
-        save_settings({WHATSAPP_MESSAGES: False})
+        save_settings({permission: False})
         return PhoneChoice(request.fixed)
 
     args = {"phone_number": NUMBER, "message": TEXT}
@@ -243,7 +246,7 @@ async def test_revoke_at_click_and_during_reconnect(phone, monkeypatch, device):
         assert not can_send()
         return ProviderResult(success=False, error="access_ended")
 
-    save_settings(SETTINGS)
+    save_settings({**SETTINGS, "whatsapp_enabled": True})
     monkeypatch.setattr(
         phone_tools, "confirm", AsyncMock(side_effect=lambda r: PhoneChoice(r.fixed))
     )

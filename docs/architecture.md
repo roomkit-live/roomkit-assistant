@@ -209,22 +209,39 @@ and omits the text and recipient from its activity row.
 
 To add another service that addresses people by phone number, register a
 `MessageService` with its settings key and backend factory. Give it an opt-in
-control under Integrations → Communications → Messages. The factory returns
+control under Integrations → Communications. The factory returns
 a `MessageBackend` bound to one account. Its send function must check the
 approval callback just before transmission, make a single attempt and map
 the provider receipt to a `SendStatus`. Keep network code in the provider.
 WhatsApp Personal uses `WhatsAppDevice.send_text` for approved sends. This
 tool never starts an incoming message source.
 
-The optional [WhatsApp self-chat](../src/roomkit_assistant/whatsapp_chat.py)
-listener belongs to the app. It shares its linked device with calls,
-contact lookups and approved sends. The provider verifies both sides of
+The app owns a single [WhatsApp listener](../src/roomkit_assistant/whatsapp_chat.py)
+for self-chat and selected groups. It shares the linked device with calls,
+group discovery, contact lookups and approved sends. The provider verifies both sides of
 a self note against the linked account and filters its own replies. The
 listener checks the self-note flag, sender, private delivery, offline flag
 and message ID before passing any text to a model. It rechecks the saved
 account grant and link before sending to the fixed account number.
 
-The serial callback uses RoomKit's text AI provider with a separate bounded
+[Account roles](../src/roomkit_assistant/whatsapp_access.py) bind permissions to
+one link. Existing installations keep their personal permissions. After
+unlinking, the next account requires an explicit role. A dedicated link
+has no personal tools or self-chat. Verification borrows the listener or
+starts a temporary live-only source without enabling group or self messages.
+Only a direct, incoming message with the six-digit code can nominate a
+sender. Five incorrect code attempts across all senders invalidate the
+challenge. The settings dialog confirms locally against the same linked
+account within five minutes. Owner fingerprints distinguish phone numbers
+and hidden IDs. Only identifiers supplied together by the provider are
+bound together. Missing or conflicting identities fail closed.
+
+The verified phone number uses the app's secret store. Automation approvals
+contain a fingerprint of the link, role, grant revision and destination.
+The delivery guard checks the same route and authorization before handing
+the alert to the SDK. An ID alone cannot authorize a phone destination.
+
+Self-chat uses RoomKit's text AI provider with a separate bounded
 `AIContext`. A [channel skill](../src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
 guides reactions to the current note, reply buttons, links and single-choice
 polls. The host builds RoomKit `RichContent.buttons` with the same `text`
@@ -242,8 +259,49 @@ The host builds source links from structured results. Raw results and tool
 calls stay out of the history.
 No desktop tool registry or desktop history is exposed. Only acknowledged
 exchanges join the in-memory context. Closing a local conversation
-releases its contact snapshot. Turning off self-chat or quitting closes the
-source and releases the private chat context.
+releases its contact snapshot.
+
+[Group replies](../src/roomkit_assistant/whatsapp_groups.py) require an
+grant per group tied to the account and role revision. Only personal
+links can opt into `own_group_messages`. For a dedicated assistant, the
+owner sends from a different account. The native provider verifies
+the originating account and device, then filters outgoing IDs before the
+server acknowledges them. Each group checks the verified flag and normalized
+sender against its saved audience before queuing a text. Owner-only groups
+exclude other members even when the saved settings request shared context.
+
+[Group media](../src/roomkit_assistant/whatsapp_media.py) is opt-in per group
+and media type. The source announces only the type and caption alongside
+the usual routing context. Only an allowed, addressed message can initiate
+a download. Voice notes require a verified reply to the assistant. A shared
+lock limits media preparation to one attachment at a time. Photos are
+decoded at bounded resolution and re-encoded without metadata. The image
+is present only in the current model request. The configured speech provider
+receives 16 kHz mono PCM in a batch without opening a microphone. Captions
+and transcripts use the same history rules as texts.
+
+Each group has a bounded inbox, a RoomKit
+`Room` and a short history of `RoomEvent` objects. In group mode self-chat
+also has its own inbox so model calls run independently. Only a trigger
+opens a turn with an `AIChannel`. Its context contains group-specific
+instructions and room-local participant aliases. Group context can include
+unaddressed texts only when explicitly enabled. The listener verifies the
+account and permissions again before calling `reply_text` on the original
+message. Typing updates target the group JID. A delayed 👀 and any
+deliberate reaction target only the verified incoming text. The model
+can suggest one supported emoji on a line before its text answer. The
+host controls routing and checks permission again before sending. Only
+confirmed exchanges join the history. Changing permissions
+restarts the source and drops in-memory histories. Disabling WhatsApp
+stops the listener and blocks new calls and approved sends.
+
+Unlinking checks the displayed account under the listener lock, waits
+for the listener to stop and asks the provider to revoke the device.
+An active borrowed line blocks removal. The provider also locks the
+device store against independent sessions. Only confirmed removal or
+an explicit local reset clears WhatsApp permissions and profiles in
+both saved settings and the open form. A failed unlink preserves
+permissions and allows the previous listener to reconnect.
 
 [HomeService](../src/roomkit_assistant/home_tools.py) binds `get_home_status`
 to a host-selected backend. [HubitatReader](../src/roomkit_assistant/home_sources.py)

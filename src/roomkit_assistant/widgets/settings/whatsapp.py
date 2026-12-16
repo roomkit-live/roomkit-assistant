@@ -1,17 +1,22 @@
-"""WhatsApp pairing progress and account-specific permission for private replies."""
+"""WhatsApp account linking, removal and permission for private replies."""
 
 from __future__ import annotations
+
+import asyncio
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QHBoxLayout,
     QLabel,
+    QLayout,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
 from roomkit_assistant import phone_tools, whatsapp_chat
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, SettingRow, SettingsToggle
@@ -69,7 +74,7 @@ class WhatsAppSelfChat(QWidget):
         text = self._reason
         if not text and self.grant:
             text = service.status or "Close Settings to start self-chat."
-        elif not self.grant and service.connected:
+        elif not self.grant and service.listening_to_self:
             text = "Close Settings to stop self-chat."
         if text != self.status.text():
             self.status.set_status(text)
@@ -79,51 +84,178 @@ class WhatsAppSelfChat(QWidget):
             self._timer.stop()
 
 
+class _UnlinkDialog(QDialog):
+    def __init__(self, parent: QWidget, account: str, label: str) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Unlink WhatsApp")
+        self._account = account
+        self._task: asyncio.Task[None] | None = None
+        self.local_only = False
+        layout = QVBoxLayout(self)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(16)
+        warning = QLabel(
+            f"Unlink {label} from Assistant?\n\n"
+            "Assistant will remove this device from WhatsApp and delete all group profiles. "
+            "Owner verification, alerts, calls, messages and self-chat will be turned off.\n\n"
+            "You can then link another account by QR code."
+        )
+        warning.setWordWrap(True)
+        warning.setFixedWidth(400)
+        warning.setMinimumHeight(warning.heightForWidth(warning.width()))
+        layout.addWidget(warning)
+        self.status = FeedbackLabel()
+        self.status.setFixedWidth(warning.width())
+        layout.addWidget(self.status)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        self.buttons.rejected.connect(self.reject)
+        self.confirm = self.buttons.addButton(
+            "Unlink", QDialogButtonBox.ButtonRole.DestructiveRole
+        )
+        self.confirm.clicked.connect(lambda: self._start(False))
+        self.local = self.buttons.addButton(
+            "Remove locally", QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.local.hide()
+        self.local.clicked.connect(lambda: self._start(True))
+        layout.addWidget(self.buttons)
+        # Opening the confirmation with Return must not also confirm removal.
+        for action in (self.confirm, self.local):
+            action.setAutoDefault(False)
+            action.setDefault(False)
+        cancel = self.buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        cancel.setDefault(True)
+        cancel.setFocus()
+
+    def reject(self) -> None:
+        if self._task is None:
+            super().reject()
+
+    def _start(self, local_only: bool) -> None:
+        if self._task is not None:
+            return
+        self.buttons.setEnabled(False)
+        self.status.set_status("Removing local link…" if local_only else "Unlinking WhatsApp…")
+        self.status.setMinimumHeight(self.status.heightForWidth(self.status.width()))
+        self._task = asyncio.ensure_future(self._unlink(local_only))
+
+    async def _unlink(self, local_only: bool) -> None:
+        offer_local = False
+        try:
+            await whatsapp_chat.chat_service().unlink(self._account, local_only=local_only)
+        except phone_tools.PhoneSetupError as exc:
+            error = str(exc)
+        except BlockingIOError:
+            error = (
+                "Finish any WhatsApp call, send or lookup and close other sessions, then retry."
+            )
+        except (RuntimeError, TimeoutError):
+            offer_local = not local_only
+            error = (
+                "Could not confirm removal. Retry, or choose Remove locally to forget the link "
+                "on this computer only. Then remove Assistant in WhatsApp → Linked devices."
+                if offer_local
+                else "Could not clear the local link. Check the device and retry."
+            )
+        except Exception:
+            error = "Could not access the saved WhatsApp device. Check the link and retry."
+        else:
+            self.local_only = local_only
+            if isValid(self):
+                self.accept()
+            return
+        finally:
+            self._task = None
+        if isValid(self):
+            self.status.set_status(error, "error")
+            self.local.setVisible(offer_local)
+            self.buttons.setEnabled(True)
+            self.status.setMinimumHeight(self.status.heightForWidth(self.status.width()))
+
+
 class WhatsAppLink(QWidget):
     refreshed = Signal(object)
+    unlinked = Signal()
+    new_link = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.button = QPushButton("Link with QR code…")
         self.button.setObjectName("phone_whatsapp_link")
         self.button.clicked.connect(self._link)
+        self.unlink_button = QPushButton("Unlink…")
+        self.unlink_button.setObjectName("phone_whatsapp_unlink")
+        self.unlink_button.clicked.connect(self._unlink)
+        self.unlink_button.hide()
+        self._account = ""
+        self._label = ""
         self.status = FeedbackLabel()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 12)
         layout.addWidget(
             SettingRow(
-                "WhatsApp Personal",
-                "Experimental, unofficial client. WhatsApp may suspend the account. "
-                "Use a test account and contact only people who consent. "
-                "Remove this device in WhatsApp → Linked devices.",
+                "Link one WhatsApp account",
+                "For a dedicated assistant, scan with the assistant’s phone. "
+                "This unofficial client risks account suspension. "
+                "Use a test account and get consent before messaging.",
                 self.button,
             )
         )
-        self.status.setContentsMargins(20, 0, 20, 0)
-        layout.addWidget(self.status)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(20, 0, 20, 0)
+        footer.addWidget(self.status, 1)
+        footer.addWidget(self.unlink_button)
+        layout.addLayout(footer)
         self._dialog: QDialog | None = None
 
     def refresh(self) -> None:
         try:
             device = phone_tools.whatsapp_device()
         except phone_tools.PhoneSetupError as exc:
+            self._account = self._label = ""
+            self.unlink_button.hide()
             self.refreshed.emit(None)
             self.status.set_status(str(exc), "error")
             self.button.setEnabled(False)
             return
+        self._account = whatsapp_chat.account_key(device)
+        self._label = device.label or ""
+        self.unlink_button.setVisible(bool(self._account))
         self.refreshed.emit(device)
-        if whatsapp_chat.chat_service().connected:
+        if self._account and whatsapp_chat.chat_service().connected:
             self.button.setText("Connected")
             self.button.setEnabled(False)
-            self.status.set_status(
-                f"{device.label} · Turn off self-chat and close Settings to check the link."
-            )
+            self.status.set_status(f"Linked by QR · {device.label}")
             return
         self.button.setEnabled(True)
         self.button.setText("Check link…" if device.label else "Link with QR code…")
         self.status.set_status(
-            f"Saved device · {device.label}" if device.label else "No linked device saved."
+            f"Linked by QR · {device.label}" if device.label else "No linked device saved."
         )
+
+    def _unlink(self) -> None:
+        if self._dialog or not self._account:
+            return
+        dialog = _UnlinkDialog(self, self._account, self._label)
+        self._dialog = dialog
+
+        def finish(result: int) -> None:
+            self._dialog = None
+            if result == QDialog.DialogCode.Accepted:
+                self.unlinked.emit()
+                self.refresh()
+                self.status.set_status(
+                    "Local link removed. Check WhatsApp → Linked devices on your phone."
+                    if dialog.local_only
+                    else "Account unlinked. Scan a new QR code to switch accounts."
+                )
+            else:
+                self.refresh()
+            dialog.deleteLater()
+
+        dialog.finished.connect(finish)
+        dialog.open()
 
     def _link(self) -> None:
         if self._dialog:
@@ -141,8 +273,10 @@ class WhatsAppLink(QWidget):
         dialog.setWindowTitle("Link WhatsApp")
         layout = QVBoxLayout(dialog)
         instructions = QLabel(
-            "On your phone, open WhatsApp → Linked devices → Link a device.\n"
-            "Scan this code privately. Linking saves this device immediately."
+            "Use the phone that will send replies. For a dedicated assistant, "
+            "use its phone. You’ll verify your own number separately.\n\n"
+            "Open WhatsApp → Linked devices → Link a device. "
+            "Scan privately. Linking takes effect immediately."
         )
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
@@ -172,6 +306,8 @@ class WhatsAppLink(QWidget):
             try:
                 state = pairing.poll()
                 if state == "linked":
+                    if not self._account:
+                        self.new_link.emit()
                     dialog.accept()
                     return
                 if state in ("connecting", "saving"):

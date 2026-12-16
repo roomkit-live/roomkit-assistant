@@ -1,4 +1,4 @@
-"""Per-note typing and temporary attention signals in WhatsApp self-chat."""
+"""Typing and reactions scoped to a private note or a verified group message."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
-from roomkit.models import ProviderResult
+from roomkit.models import InboundMessage, ProviderResult
 
 logger = logging.getLogger(__name__)
 _REFRESH_SECONDS = 4.0
@@ -26,6 +26,8 @@ class Activity:
     recipient: str
     note_id: str | None
     allowed: Callable[[], bool]
+    group_message: InboundMessage | None = None
+    typing_enabled: bool = True
     _chosen: bool = field(default=False, init=False)
     _temporary: bool = field(default=False, init=False)
 
@@ -52,11 +54,18 @@ class Activity:
             return "failed"
 
     async def _react(self, emoji: str, timeout: float) -> ProviderResult | None:
-        if not self.note_id or not self.allowed():
+        if not self.allowed():
             return None
         try:
             async with asyncio.timeout(timeout):
-                receipt: ProviderResult = await self.source.react_to_self(self.note_id, emoji)
+                if self.group_message is not None:
+                    receipt: ProviderResult = await self.source.react_to_group(
+                        self.group_message, emoji
+                    )
+                elif self.note_id:
+                    receipt = await self.source.react_to_self(self.note_id, emoji)
+                else:
+                    return None
                 return receipt
         except Exception:
             return None
@@ -89,6 +98,7 @@ class Activity:
     @asynccontextmanager
     async def show(self) -> AsyncIterator[Callable[[], Awaitable[None]]]:
         """Pause before sending the reply, then clear temporary eyes after delivery."""
+        scope = "group" if self.recipient.endswith("@g.us") else "self-chat"
         start = asyncio.get_running_loop().time()
         initial = "cancelled"
         paused: str | None = None
@@ -98,7 +108,8 @@ class Activity:
         async def write(active: bool) -> str:
             status = await self._typing(active)
             logger.info(
-                "WhatsApp self-chat typing (local write) state=%s result=%s elapsed_ms=%d",
+                "WhatsApp %s typing (local write) state=%s result=%s elapsed_ms=%d",
+                scope,
                 "composing" if active else "paused",
                 status,
                 (asyncio.get_running_loop().time() - start) * 1000,
@@ -122,13 +133,23 @@ class Activity:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            paused = await write(False)
+            paused = await write(False) if initial != "disabled" else "disabled"
 
-        if self.note_id and callable(getattr(self.source, "react_to_self", None)):
+        if (
+            self.group_message is not None
+            and callable(getattr(self.source, "react_to_group", None))
+        ) or (self.note_id and callable(getattr(self.source, "react_to_self", None))):
             tasks.append(asyncio.create_task(self._eyes()))
         try:
-            initial = await write(True)
-            tasks.append(asyncio.create_task(refresh()))
+            if (
+                self.typing_enabled
+                and self.allowed()
+                and callable(getattr(self.source, "send_typing", None))
+            ):
+                initial = await write(True)
+                tasks.append(asyncio.create_task(refresh()))
+            else:
+                initial = "disabled"
             yield pause
         finally:
             await pause()
@@ -137,8 +158,9 @@ class Activity:
                 receipt = await self._react("", 1.5)
                 cleanup = "removed" if receipt and receipt.success else "unconfirmed"
             logger.info(
-                "WhatsApp self-chat typing (local write) start=%s renewals=%d/%d pause=%s "
+                "WhatsApp %s typing (local write) start=%s renewals=%d/%d pause=%s "
                 "elapsed_ms=%d temporary_reaction=%s",
+                scope,
                 initial,
                 written,
                 refreshes,

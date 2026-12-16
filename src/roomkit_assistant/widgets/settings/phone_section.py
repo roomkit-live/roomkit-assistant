@@ -28,7 +28,7 @@ class PhoneSettings(SettingsSection):
         self.enabled.setObjectName("phone_enabled")
         self.add_row(
             "Allow phone calls",
-            "Choose the service and number to approve each call or transfer.",
+            "Approve each call or transfer. Manage WhatsApp calls in Configure WhatsApp.",
             self.enabled,
         )
 
@@ -37,16 +37,18 @@ class PhoneSettings(SettingsSection):
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(0)
         self.service_toggles = {}
-        for key, name, hint in (
-            ("sip", "SIP", "Use the SIP account in Accounts. Saved extensions are supported."),
-            ("whatsapp", "WhatsApp", "Make individual voice calls from the linked account."),
-        ):
-            setting = f"phone_{key}_enabled"
-            title = f"Allow {name} calls"
-            toggle = SettingsToggle(title, settings.get(setting, True) is True)
+        for service in ("SIP", "WhatsApp"):
+            setting = f"phone_{service.lower()}_enabled"
+            toggle = SettingsToggle(f"Allow {service} calls", settings.get(setting, True) is True)
             toggle.setObjectName(setting)
             self.service_toggles[setting] = toggle
-            rows.addWidget(SettingRow(title, hint, toggle))
+        rows.addWidget(
+            SettingRow(
+                "Allow SIP calls",
+                "Use the SIP account above. Saved extensions are supported.",
+                self.service_toggles["phone_sip_enabled"],
+            )
+        )
 
         self.agent = AdvancedSection("Call agent and duration", QWidget())
         agent = QVBoxLayout(self.agent.content)

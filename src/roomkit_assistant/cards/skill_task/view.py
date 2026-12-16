@@ -14,6 +14,7 @@ from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
 from roomkit_assistant.skill_tasks.model import TaskReview, criteria, daily
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.task_model import model_label
+from roomkit_assistant.widgets.alert_options import review_options
 from roomkit_assistant.widgets.dialogs import open_dialog
 from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 
@@ -143,6 +144,14 @@ class TaskButton(Panel):
         box.setStandardButtons(QMessageBox.Cancel)
         box.setDefaultButton(QMessageBox.Cancel)
 
+        approval = review_options(
+            box,
+            self.manager.store,
+            card.action,
+            card.key,
+            agenda="get_agenda" in card.rule["allowed_tools"],
+        )
+
         def finish() -> None:
             if self.dialog is not box:
                 return
@@ -158,13 +167,17 @@ class TaskButton(Panel):
             outcome = "cancelled"
             if box.clickedButton() is confirm:
                 try:
-                    report = self.manager.commit(card)
+                    with approval():
+                        report = self.manager.commit(card)
                     outcome = "approved"
-                except (OSError, sqlite3.Error, RuntimeError, ValueError):
+                except (OSError, sqlite3.Error):
+                    outcome = "storage_error"
+                except (RuntimeError, ValueError):
                     outcome = "failed"
             self.outcome = {
                 "approved": "Approved",
                 "cancelled": "Cancelled",
+                "storage_error": "Local storage error. Check Automations.",
                 "failed": "Change failed. Check Automations.",
             }[outcome]
             if report is not None:

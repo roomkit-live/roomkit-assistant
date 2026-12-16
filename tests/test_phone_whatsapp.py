@@ -37,15 +37,21 @@ def test_open_accounts_and_preserve_sip_without_module(qapp, monkeypatch):
     unavailable.assert_not_called()
     page.tabs.bar.setCurrentIndex(6)
     assert not accounts.sip.content.isVisibleTo(accounts)
+    assert not accounts.configure.isVisibleTo(accounts)
+    accounts.whatsapp_enabled.click()
+    accounts.configure.click()
     assert not accounts.whatsapp.button.isEnabled()
     assert "Install" in accounts.whatsapp.status.text()
     saved = page.get_settings()
     assert saved["phone_host"] == "trunk.example"
     with pytest.raises(phone_tools.PhoneSetupError):
         phone_tools.PhoneTools(Mock(), saved, frozenset())
+    accounts.back.click()
     accounts.sip.button.click()
     assert accounts.sip.content.isVisibleTo(accounts)
-    assert accounts.whatsapp.isVisibleTo(accounts)
+    assert not accounts.whatsapp.isVisibleTo(page)
+    accounts.configure.click()
+    assert accounts.whatsapp.isVisibleTo(page)
     page.deleteLater()
 
 
@@ -57,6 +63,8 @@ def test_pairing_uses_local_qr_and_saves_no_secrets(qtbot, monkeypatch):
     page = IntegrationsPage({**load_settings(), **SETTINGS})
     qtbot.addWidget(page)
     page.tabs.bar.setCurrentIndex(6)
+    page.communications.whatsapp_enabled.setChecked(True)
+    page.communications.configure.click()
     link = page.communications.whatsapp
     factory.assert_not_called()
     link.button.click()
@@ -83,7 +91,10 @@ def engine(qapp):
     return host
 
 
-async def test_decline_extension_and_revoked_approval_never_open_a_line(engine, monkeypatch):
+@pytest.mark.parametrize("permission", ["whatsapp_enabled", "phone_whatsapp_enabled"])
+async def test_decline_extension_and_revoked_approval_never_open_a_line(
+    engine, monkeypatch, permission
+):
     device = Mock(label="WhatsApp · ••••2222")
     monkeypatch.setattr(phone_tools, "whatsapp_device", lambda: device)
     device.find_contacts.return_value = []
@@ -118,7 +129,7 @@ async def test_decline_extension_and_revoked_approval_never_open_a_line(engine, 
     assert request.matches(request.query)[0].number == NUMBER
 
     async def switch(request):
-        save_settings({"phone_whatsapp_enabled": False})
+        save_settings({permission: False})
         return PhoneChoice(request.matches(request.query)[0])
 
     approval.side_effect = switch
@@ -317,8 +328,9 @@ async def test_search_only_returns_private_reference_and_never_approves_a_call(
     from roomkit.core.exceptions import ToolRefusedError
 
     provider = pytest.importorskip("roomkit_providers.whatsapp.personal")
+    (tmp_path / "device.db").touch()
+    (tmp_path / "account").write_text("15550002222")
     device = provider.WhatsAppDevice(tmp_path)
-    device.account = "15550002222"
     peer = Mock(
         state="ready",
         finished=True,
@@ -371,8 +383,9 @@ async def test_call_by_name_is_one_click_with_automatic_contacts(
     from PySide6.QtWidgets import QPushButton
 
     provider = pytest.importorskip("roomkit_providers.whatsapp.personal")
+    (tmp_path / "device.db").touch()
+    (tmp_path / "account").write_text("15550002222")
     device = provider.WhatsAppDevice(tmp_path)
-    device.account = "15550002222"
     contacts = [("Chloé", NUMBER), ("Chloé alias", NUMBER)]
     if multiple:
         contacts.insert(0, ("Chloé", "+12025550122"))

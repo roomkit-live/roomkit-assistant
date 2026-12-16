@@ -34,6 +34,7 @@ _PROVIDER_NAMES = {
     "anthropic": "Anthropic",
     "openai_live": "OpenAI GPT-Live",
     "llamacpp": "llama.cpp",
+    "uzu": "Uzu",
     "local": "Local",
     "qwen3": "Qwen3-TTS",
     "pocket": "Pocket TTS",

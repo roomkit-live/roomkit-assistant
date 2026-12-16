@@ -38,20 +38,31 @@ def test_one_link_and_independent_controls_survive_tab_changes(qtbot, linked):
     comm = page.communications
     assert not page.tools.findChildren(WhatsAppLink)
     assert page.findChildren(WhatsAppLink) == [comm.whatsapp]
-    names = [label.text() for label in comm.findChildren(QLabel, "settingsSectionTitle")]
-    assert names == ["Accounts", "Calls", "Messages", "Contacts"]
+    names = [
+        label.text()
+        for label in comm.findChildren(QLabel, "settingsSectionTitle")
+        if label.isVisibleTo(comm)
+    ]
+    assert names == ["Accounts", "Calls", "Contacts"]
+    assert comm.whatsapp_enabled.isChecked()
+    assert not comm.whatsapp.isVisibleTo(page)
     page.tabs.bar.setCurrentIndex(6)
     assert page.tool_search.isHidden()
+    comm.configure.click()
+    assert comm.whatsapp.isVisibleTo(page)
     assert comm.whatsapp_messages.isChecked() and not comm.send.isChecked()
     assert not comm.lookup.isEnabled()
     assert not comm.calls.agent.button.isChecked()
     comm.send.click()
     assert comm.lookup.isEnabled()
+    comm.back.click()
+    assert comm.configure.isVisibleTo(comm) and not comm.whatsapp.isVisibleTo(page)
     comm.calls.enabled.click()
+    comm.configure.click()
     assert comm.lookup.isEnabled()
-    assert comm.send.isVisibleTo(comm)
+    assert comm.send.isVisibleTo(page)
     comm.whatsapp_messages.click()
-    assert not comm.send.isVisibleTo(comm)
+    assert not comm.send.isVisibleTo(page)
     assert not comm.lookup.isEnabled()
     comm.whatsapp_messages.click()
     page.tabs.bar.setCurrentIndex(3)
@@ -67,14 +78,33 @@ def test_one_link_and_independent_controls_survive_tab_changes(qtbot, linked):
     linked.send_text.assert_not_called()
 
 
+def test_search_can_focus_unlink_without_starting_it(qtbot, qapp, linked):
+    linked.account = "15550002222"
+    save_settings({"whatsapp_enabled": True})
+    panel = SettingsPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.activateWindow()
+    panel.resize(panel.minimumSize())
+    panel._search.setText("changer de compte WhatsApp")
+    panel._search_results.activate_current()
+    qapp.processEvents()
+    link = panel.page("integrations").communications.whatsapp
+    assert link.unlink_button.hasFocus()
+    assert link._dialog is None
+    linked.unlink.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("query", "target"),
     [
-        ("QR WhatsApp", "whatsapp.button"),
+        ("QR WhatsApp", "whatsapp_enabled"),
+        ("dissocier WhatsApp", "whatsapp_enabled"),
+        ("groupes WhatsApp", "whatsapp_enabled"),
         ("compte SIP", "sip.fields.phone_host"),
         ("appels", "calls.enabled"),
         ("agent téléphonique", "calls.profiles.choice"),
-        ("message WhatsApp", "whatsapp_messages"),
+        ("message WhatsApp", "whatsapp_enabled"),
         ("contacts", "contacts"),
     ],
 )
@@ -94,6 +124,7 @@ def test_search_finds_communications_without_granting_access(qtbot, qapp, linked
     assert panel._resolve(page.communications, target).hasFocus()
     assert panel._scrolls["integrations"].horizontalScrollBar().maximum() == 0
     assert page.communications.calls.enabled.isChecked() == calls
+    assert page.communications.whatsapp_enabled.isChecked() == calls
     assert not page.communications.whatsapp_messages.isChecked()
     linked.pair.assert_not_called()
     panel._search.setText("Tool search")

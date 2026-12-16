@@ -49,6 +49,7 @@ _PROVIDER_KEYS = frozenset(
 
 _SECRET_KEYS = _PROVIDER_KEYS | {
     "phone_password",
+    "whatsapp_owner_number",
     "openweathermap_api_key",
     "graphhopper_api_key",
     "twelve_data_api_key",
@@ -60,6 +61,11 @@ _DEFAULTS = {
     "phone_sip_enabled": True,
     "phone_whatsapp_enabled": True,
     "phone_whatsapp_messages_enabled": False,
+    "whatsapp_enabled": False,
+    "whatsapp_groups": "{}",
+    "whatsapp_access": "",
+    "whatsapp_owner_number": "",
+    "whatsapp_owner_alerts": False,
     "whatsapp_self_chat_account": "",  # Empty until approved for a specific linked account.
     "phone_host": "",
     "phone_port": "5060",
@@ -608,7 +614,18 @@ def load_settings() -> dict:
             val = hydrate_cli_tool_secrets(val, qs, store)
         val = _coerce_loaded(key, default, val)
         out[key] = val
+    if not qs.contains("room/whatsapp_enabled"):
+        out["whatsapp_enabled"] = _legacy_whatsapp(out.get)
     return out
+
+
+def _legacy_whatsapp(read: Callable[[str], Any]) -> bool:
+    """Preserve existing permissions when upgrading from per-feature settings."""
+    return (
+        (read("phone_enabled") is True and read("phone_whatsapp_enabled") is True)
+        or read("phone_whatsapp_messages_enabled") is True
+        or bool(read("whatsapp_self_chat_account"))
+    )
 
 
 def load_setting(key: str) -> Any:
@@ -619,8 +636,11 @@ def load_setting(key: str) -> Any:
     """
     if key in _SECRET_KEYS:
         raise ValueError(f"{key} is a secret: read it with load_settings()")
+    qs = QSettings()
+    if key == "whatsapp_enabled" and not qs.contains("room/whatsapp_enabled"):
+        return _legacy_whatsapp(load_setting)
     default = _DEFAULTS[key]
-    return _coerce_loaded(key, default, QSettings().value(f"room/{key}", default))
+    return _coerce_loaded(key, default, qs.value(f"room/{key}", default))
 
 
 def save_settings(settings: dict) -> None:
