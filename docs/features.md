@@ -946,47 +946,55 @@ changes future conversations. Use **Automations** to stop existing rules.
    was it checked and at what price?” The saved result remains available
    after restart. It describes the earlier check, even if the price has changed.
 
-#### Try a daily rental digest
+#### Try a daily job or rental digest
 
 1. Use a build of `roomkit-tools` with `AutomationTool`. With the two repositories
    side by side, run `uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant`.
 2. In **Settings → Integrations → Skills**, add the local [skills folder](../skills/)
-   as described above if necessary. Enable [rental-watch](../skills/rental-watch/SKILL.md).
-   Under **Tools**, enable **Scheduled skills**, **Assistant cards**, **Search the web**
-   and **Read web pages**. Choose a working model under **Conversation → Tasks**.
-3. In a personal conversation ask for a daily digest of new rental listings.
-   Specify the city and region, currency, monthly limit, utilities, minimum
-   room count, pet and furnishing requirements and local time. Review the
-   public query and filters in the dialog or the full-screen card. Choose
-   **Start search** to authorize the initial lookup and daily checks.
-4. The first successful search silently establishes the inventory. Leave
-   Assistant open for subsequent checks. **Automations → Scheduled searches**
-   shows the last outcome and next check. Select **Details** to see the
-   public links, monthly totals, history and removal control. **Check now**
-   runs one extra check. Pause and resume here or ask the assistant. A
-   changed filter set starts a new silent inventory.
-5. Each check with new matches creates one local notification. Open
-   **Activity → Events → View listings** for links and prices, or ask the
+   if needed. Enable [job-watch](../skills/job-watch/SKILL.md),
+   [rental-watch](../skills/rental-watch/SKILL.md) or both. Under **Tools**, enable
+   **Scheduled skills**, **Assistant cards**, **Search the web** and **Read web pages**.
+   Choose a working model under **Conversation → Tasks**.
+3. In a personal conversation, try one of these requests.
+   - “Every morning at 8 my time, show me new remote data engineering jobs
+     open to applicants in my country. Ask where I live. Python is required.”
+   - “Help me find a home to rent. Ask for my area, monthly budget including
+     fees, utilities, minimum size and other requirements. Send new matches at 9.”
+4. Review the public query, filters and delivery time zone in the dialog or
+   full-screen card. The delivery time zone can differ from the search area.
+   Choose **Start search** to authorize the initial lookup and daily checks.
+5. The first successful search silently establishes the inventory. Keep Assistant
+   open for subsequent checks. **Automations → Scheduled searches** shows the last
+   outcome and next check. Select **Details** for results and history. **Check now**
+   runs one extra check. Pause and resume here or ask the assistant. A changed
+   filter set starts a new silent inventory.
+6. Each check with new matches creates one local notification. Open
+   **Activity → Events → View results** for details and links, or ask the
    assistant about the last search. Empty and failed checks stay silent.
-   Disabling the skill, scheduled skills or either web tool pauses the task.
-   Re-enable them and resume explicitly to continue.
+   Disabling a skill pauses its searches. Disabling scheduled skills or either
+   web tool pauses all scheduled searches. Resume explicitly after re-enabling.
+
+Job results include the role, employer, location, link and pay when quoted.
+The posting must mention the agreed location and required terms. Broader areas,
+aliases and translations can be missed. The app never applies or contacts employers.
+Rentals use the requested currency and size unit. The app checks quoted amounts
+and the monthly total locally and never contacts landlords.
 
 The search service receives the reviewed query. The Tasks model receives the
 matching criteria and text from up to five public HTTPS pages per check.
 Provider charges may apply. Search coverage is limited. The app cannot check
-private listings, scripted pages or terms that are missing. The model can
-misread details, so verify the offer before making decisions. The app checks
-quoted amounts and the budget locally and never contacts landlords.
+private listings, scripted pages or terms that are missing. Verify the details
+on the original page before relying on a result.
 
 The app stores approved criteria, URL hashes for deduplication and the last
 32 check reports with delivered links in `skill-tasks.sqlite3`. It identifies
-a match by its final URL after removing tracking parameters. The same unit
+a match by its final URL after removing tracking parameters. The same listing
 advertised at two different URLs can appear twice. Results can be shared
 with the conversation model when requested. Remove the search to delete
 its inventory and history. Activity entries last until dismissed or quit.
 
-See the [isolated test scenario](../tests/scenarios/README.md) to try five
-mornings with fictional pages and no real schedule.
+Try the [isolated scenarios](../tests/scenarios/README.md) with fictional job
+and rental listings and no real schedule.
 
 ### Local model management
 

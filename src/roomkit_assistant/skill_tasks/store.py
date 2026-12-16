@@ -10,11 +10,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from pydantic import TypeAdapter
-
-from roomkit_assistant.skill_tasks.rentals import Match
-
-_DIGEST = TypeAdapter(list[Match])
+from roomkit_assistant.skill_tasks.registry import DIGEST
+from roomkit_assistant.skill_tasks.search import SearchResult
 
 type Row = dict[str, Any]
 
@@ -87,7 +84,10 @@ class TaskStore:
                 ).rowcount
                 == 1
             )
-            if changed and before["proposal"]["instructions"] != after["proposal"]["instructions"]:
+            # Existing searches may serialize the same fields in a different order.
+            if changed and json.loads(before["proposal"]["instructions"]) != json.loads(
+                after["proposal"]["instructions"]
+            ):
                 db.execute("DELETE FROM seen WHERE job=?", (key,))
             if changed and before.get("history"):
                 retained = {run["started"] for run in after.get("history", [])}
@@ -98,18 +98,18 @@ class TaskStore:
                         )
             return changed
 
-    def messages(self, key: str) -> dict[str, list[Match]]:
+    def messages(self, key: str) -> dict[str, list[SearchResult]]:
         with self._open() as db:
             return {
-                stamp: _DIGEST.validate_json(body)
+                stamp: list(DIGEST.validate_json(body))
                 for stamp, body in db.execute(
                     "SELECT started,body FROM messages WHERE job=? ORDER BY rowid DESC", (key,)
                 )
             }
 
     def finish(
-        self, tool: Any, running: Row, matches: list[Match], failed: int
-    ) -> tuple[Row, list[Match]]:
+        self, tool: Any, running: Row, matches: list[SearchResult], failed: int
+    ) -> tuple[Row, list[SearchResult]]:
         """No await while the native finish operation calls back into replace."""
         key = running["automation_id"]
         with self._open() as db:
@@ -125,10 +125,14 @@ class TaskStore:
                     fresh.append(match)
             summary = "Initial inventory saved" if first else "No new matches"
             if fresh:
-                summary = "1 new listing" if len(fresh) == 1 else f"{len(fresh)} new listings"
+                summary = "1 new match" if len(fresh) == 1 else f"{len(fresh)} new matches"
                 db.execute(
                     "INSERT INTO messages VALUES(?,?,?)",
-                    (key, running["started"], _DIGEST.dump_json(fresh).decode()),
+                    (
+                        key,
+                        running["started"],
+                        json.dumps([m.model_dump(mode="json") for m in fresh]),
+                    ),
                 )
             if failed:
                 summary += (

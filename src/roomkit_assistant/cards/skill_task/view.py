@@ -28,7 +28,7 @@ def explain(card: TaskReview) -> str:
     }[card.action]
     return (
         f"{timing} Keep the app open. One notification per batch of new matches. "
-        "See Activity → Events for links and prices.\n\n"
+        "See Activity → Events for results and links.\n\n"
         f"Search query  ·  {criteria(card.rule).query}\n"
         "Your search service receives the query. Up to five public pages and matching "
         f"criteria go to the Tasks model ({model_label()}). Charges may apply. "
@@ -59,14 +59,14 @@ class TaskButton(Panel):
 
     def summary(self) -> str:
         label = self.outcome or "Review required"
-        return f"{criteria(self.data.rule).target}. {daily(self.data.rule)}. {label}"
+        return f"{criteria(self.data.rule).preview.target}. {daily(self.data.rule)}. {label}"
 
     def draw(self, c: Canvas) -> None:
-        rule = criteria(self.data.rule)
+        rule = criteria(self.data.rule).preview
         timing = daily(self.data.rule, compact=True)
-        c.text(f"{timing} · {rule.city}", 0.06, 0.32, 0.88, 0.95, MUTED)
-        c.text(rule.budget, 0.06, 0.51, 0.88, 1.24, bold=True)
-        c.text(" · ".join([*rule.policies, "Fees included"]), 0.06, 0.70, 0.88, 0.9, MUTED)
+        c.text(f"{timing} · {rule.location}", 0.06, 0.32, 0.88, 0.95, MUTED)
+        c.text(rule.headline, 0.06, 0.51, 0.88, 1.24, bold=True)
+        c.text(rule.caption, 0.06, 0.70, 0.88, 0.9, MUTED)
         c.text(
             self.outcome or f"Review  ·  {ACTIONS[self.data.action]}  ›",
             0.06,
@@ -91,7 +91,7 @@ class TaskButton(Panel):
         if self.dialog or self.outcome or not self.manager:
             return
         card = self.data
-        rule = criteria(card.rule)
+        rule = criteria(card.rule).preview
         self.dialog = box = QMessageBox(self)
         box.setAttribute(Qt.WA_DeleteOnClose)
         box.setWindowTitle("Review scheduled search")

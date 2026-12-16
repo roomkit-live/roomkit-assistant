@@ -27,7 +27,7 @@ from roomkit_assistant.follow_ups.store import SQLiteFollowUpStore
 from roomkit_assistant.paths import data_dir
 from roomkit_assistant.providers.llamacpp import release_unused
 from roomkit_assistant.settings import load_setting, load_settings
-from roomkit_assistant.skill_tasks.rentals import Match
+from roomkit_assistant.skill_tasks.search import SearchResult
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.skill_tasks.store import TaskStore
 from roomkit_assistant.stt_engine import STTEngine
@@ -158,7 +158,7 @@ class MainWindow(QMainWindow):
         self.skill_tasks = SkillTasks(TaskStore(data_dir() / "skill-tasks.sqlite3"))
         self._engine.skill_tasks = self.skill_tasks
         self.settings_saved.connect(self.skill_tasks.settings_changed)
-        self.skill_tasks.digest.connect(self._rental_digest)
+        self.skill_tasks.digest.connect(self._search_digest)
         self._automations = Automations(
             central, self._saved_rooms, self.follow_ups, self.skill_tasks
         )
@@ -360,13 +360,13 @@ class MainWindow(QMainWindow):
             return
         self._agent_activity.close_form(task_id)
 
-    def _rental_digest(self, key: str, title: str, matches: list[Match]) -> None:
+    def _search_digest(self, key: str, title: str, matches: list[SearchResult]) -> None:
         detail = "\n\n".join(f"{m.label}\n{m.url}" for m in matches)
         self.event_sources.observed.emit(
             Observation("skill_task", title, detail, "", watch_id=key)
         )
         self.event_sources.notification.emit(
-            "New rental listings", "See Activity → Events for prices and links."
+            "New search results", "See Activity → Events for details and links."
         )
 
     def _follow_up_matched(self, item: FollowUp) -> None:
@@ -404,7 +404,7 @@ class MainWindow(QMainWindow):
         if event.channel == DEVICE:
             text = "A new device appeared on my network. Can you help me set it up?"
         elif event.channel == "skill_task":
-            text = f"Can you show me the latest listings for scheduled search {event.watch_id}?"
+            text = f"Can you show me the latest results for scheduled search {event.watch_id}?"
         elif event.channel == "follow_up":
             title = json.dumps(event.title, ensure_ascii=False)
             text = f"Can you help me check this result for {title} ({label})?"

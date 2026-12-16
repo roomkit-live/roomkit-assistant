@@ -13,13 +13,13 @@ from PySide6.QtCore import QLockFile, QObject, Signal
 from roomkit_assistant.follow_ups.service import wait_until
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.skill_tasks.model import TaskReview, criteria, enabled
-from roomkit_assistant.skill_tasks.rentals import SKILL, Criteria, Match
+from roomkit_assistant.skill_tasks.search import Search, SearchResult
 from roomkit_assistant.skill_tasks.store import Row, TaskStore
 from roomkit_assistant.skill_tasks.web import scan
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
 logger = logging.getLogger(__name__)
-type Reader = Callable[[Criteria, dict], Awaitable[tuple[list[Match], int]]]
+type Reader = Callable[[Search, dict], Awaitable[tuple[list[SearchResult], int]]]
 
 
 def available() -> bool:
@@ -55,7 +55,10 @@ class SkillTasks(QObject):
     def tool(self) -> Any:
         from roomkit_tools import AutomationTool
 
-        return AutomationTool(skills={SKILL: list(WEB_TOOL_NAMES)}, store=self.store)
+        return AutomationTool(
+            skills={name: list(WEB_TOOL_NAMES) for name in enabled(load_settings())},
+            store=self.store,
+        )
 
     def start(self) -> None:
         if self._running or not available():
@@ -70,7 +73,7 @@ class SkillTasks(QObject):
             permitted = enabled(load_settings())
             for row in self.store.entries():
                 key = row["automation_id"]
-                if not permitted:
+                if row["proposal"]["skill"] not in permitted:
                     if worker := self._workers.pop(key, None):
                         worker.cancel()
                     if row["state"] == "active":
@@ -92,8 +95,8 @@ class SkillTasks(QObject):
         if not self._running:
             raise RuntimeError("Scheduling unavailable")
         if review.action not in ("pause", "remove"):
-            if not enabled(load_settings()):
-                raise ValueError("Enable rental-watch and both web tools")
+            if review.rule["skill"] not in enabled(load_settings()):
+                raise ValueError("Enable the scheduled skill and both web tools")
             criteria(review.rule)
         if review.action == "create" and any(
             item["proposal"] == review.rule for item in self.store.entries()
@@ -129,7 +132,7 @@ class SkillTasks(QObject):
                             row = tool.finish(row, False, "Interrupted before completion")
                             if not row:
                                 return
-                        if not enabled(load_settings()):
+                        if row["proposal"]["skill"] not in enabled(load_settings()):
                             tool.commit(local_change(row, "pause"), key)
                             return
                         if recovered:
@@ -159,16 +162,16 @@ class SkillTasks(QObject):
         try:
             async with asyncio.timeout(180):
                 matches, failures = await self.reader(criteria(rule), load_settings())
-            if not self._running or not enabled(load_settings()):
+            if not self._running or rule["skill"] not in enabled(load_settings()):
                 raise asyncio.CancelledError
             row, fresh = self.store.finish(tool, running, matches, failures)
         except asyncio.CancelledError:
             stopped = tool.finish(running, False, "Check interrupted")
-            if stopped and not enabled(load_settings()):
+            if stopped and rule["skill"] not in enabled(load_settings()):
                 tool.commit(local_change(stopped, "pause"), key)
             raise
         except Exception as exc:
-            logger.debug("Rental check failed (%s)", type(exc).__name__)
+            logger.debug("Scheduled search failed (%s)", type(exc).__name__)
             failed: Row | None = tool.finish(
                 running, False, "Check failed. Verify web access and Tasks model."
             )

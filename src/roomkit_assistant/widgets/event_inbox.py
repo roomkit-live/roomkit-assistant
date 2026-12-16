@@ -155,7 +155,7 @@ class EventInbox(QWidget):
         if item := self.items.currentItem():
             event = item.data(Qt.UserRole)
             self.edit.setText(
-                "View listings"
+                "View results"
                 if event.channel == "skill_task"
                 else "View follow-up"
                 if event.watch_id

@@ -13,7 +13,8 @@ from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.skill_tasks import tools, web
 from roomkit_assistant.skill_tasks.model import TaskReview
-from roomkit_assistant.skill_tasks.rentals import Criteria, canonical
+from roomkit_assistant.skill_tasks.rentals import Criteria
+from roomkit_assistant.skill_tasks.search import canonical
 from roomkit_assistant.skill_tasks.service import SkillTasks, local_change
 from roomkit_assistant.skill_tasks.store import TaskStore
 from roomkit_assistant.widgets.main_window import MainWindow
@@ -73,6 +74,7 @@ def test_search_results_are_canonical_https_links():
         {"rent": dict(amount=700, quote="700 CAD")},
         {"coverage_quote": "All fees included"},
         {"size": 6.5},
+        {"size_unit": "bedrooms"},
         {"currency": "USD"},
         {"pets_allowed": False},
         {"extras": [dict(amount=101, quote="Fees 101 CAD")]},
@@ -82,6 +84,34 @@ async def test_reject_unverified_fields(wrong):
     model = AsyncMock()
     model.generate.return_value = SimpleNamespace(content=json.dumps(AD | wrong))
     assert await web.extract(model, Criteria(**REQUEST["criteria"]), URL, PAGE) is None
+
+
+def test_area_without_administrative_region():
+    filters = REQUEST["criteria"] | dict(
+        city="Osaka",
+        currency="JPY",
+        minimum_size=120,
+        size_unit="m²",
+        monthly_limit=320000,
+        query="大阪 賃貸 120㎡",
+    )
+    del filters["region"]
+    search = Criteria(**filters)
+    ad = AD | dict(
+        city="Osaka",
+        region="",
+        currency="JPY",
+        size=125,
+        size_unit="m²",
+        size_quote="125 m²",
+        rent=dict(amount=220000, quote="220000 JPY"),
+        extras=[],
+    )
+    page = "Osaka 125 m². 220000 JPY. Hot water included. Pets welcome. Unfurnished."
+    result = search.read(json.dumps(ad), URL, page)
+    assert result.total == 220000
+    assert "120+ m²" in search.preview.target and "None" not in search.preview.target
+    assert not search.read(json.dumps(ad | {"size_unit": "ft²"}), URL, page)
 
 
 async def test_read_web_uses_public_pages_and_tasks_provider(monkeypatch):
@@ -116,6 +146,16 @@ async def test_read_web_uses_public_pages_and_tasks_provider(monkeypatch):
     assert PAGE in context.messages[0].content and not context.tools
     assert "2800" not in context.messages[0].content
 
+    # An unreadable response must not count as a successful empty search.
+    search.search.return_value["data"]["payload"]["results"] = [{"url": URL}]
+    fetch.fetch.side_effect = None
+    fetch.fetch.return_value = {"data": {"http_ok": True, "content": PAGE, "final_url": URL}}
+    provider.generate.return_value = SimpleNamespace(content=json.dumps(REQUEST["criteria"]))
+    with pytest.raises(ValueError, match="No listing pages"):
+        await web.scan(rule, load_settings())
+    provider.generate.return_value = SimpleNamespace(content="null")
+    assert await web.scan(rule, load_settings()) == ([], 0)
+
 
 @pytest.fixture
 async def service(tmp_path):
@@ -131,6 +171,7 @@ async def proposal(manager):
     cards = []
     result = json.loads(await tools.call(manager, REQUEST, frozenset(), cards.append))
     assert result["approval_required"]
+    assert "silent scan" in result["instruction"]
     return cards[0]
 
 
@@ -155,6 +196,62 @@ async def test_schema_permissions_and_gemini(service):
     ):
         assert "error" in await tools.call(service, REQUEST | change, frozenset(), cards.append)
     assert not cards and not service.store.entries()
+
+
+async def test_gemini_exposes_only_enabled_search_fields(service):
+    from roomkit.providers.gemini.realtime_config import build_live_config
+
+    def parameters(*names):
+        spec = tools.definition({"enabled_skills": json.dumps(names)}, frozenset())
+        cfg = build_live_config("gemini-4-live", tools=[spec])
+        declaration = cfg.tools[0].function_declarations[0]
+        return declaration.model_dump(mode="json", exclude_none=True)["parameters"]["properties"]
+
+    both = parameters("job-watch", "rental-watch")
+    assert set(both["skill"]["enum"]) == {"job-watch", "rental-watch"}
+    assert both["criteria"]["required"] == ["query"]
+    assert {"role", "work_mode", "size_unit", "monthly_limit"} <= both["criteria"][
+        "properties"
+    ].keys()
+    jobs = parameters("job-watch")
+    assert jobs["skill"]["enum"] == ["job-watch"]
+    assert set(jobs["criteria"]["required"]) == {"query", "location", "role"}
+    assert "monthly_limit" not in jobs["criteria"]["properties"]
+    assert "location" not in parameters("rental-watch")["criteria"]["properties"]
+
+
+async def test_skills_do_not_share_authorization(service):
+    save_settings({"enabled_skills": '["job-watch", "rental-watch"]'})
+    rental = await proposal(service)
+    service.commit(rental)
+    jobs = REQUEST | dict(
+        title="New jobs",
+        skill="job-watch",
+        criteria=dict(role="Designer", location="Accra", query="Accra design jobs"),
+    )
+    cards = []
+
+    async def call(**args):
+        return json.loads(await tools.call(service, args, frozenset(), cards.append))
+
+    assert "error" in await call(**(REQUEST | {"skill": "job-watch"}))
+    assert "error" in await call(action="update", automation_id=rental.key, skill="job-watch")
+    assert not cards
+    assert (await call(**jobs))["approval_required"]
+    job = cards.pop()
+    service.commit(job)
+    await until(lambda: all(row.get("history") for row in service.store.entries()))
+    assert len((await call(action="list"))["automations"]) == 2
+    assert (await call(**jobs))["automation_id"] == job.key
+    save_settings({"enabled_skills": '["job-watch"]'})
+    service.settings_changed()
+    states = {row["automation_id"]: row["state"] for row in service.store.entries()}
+    assert states == {rental.key: "paused", job.key: "active"}
+    (visible,) = (await call(action="list"))["automations"]
+    assert visible["automation_id"] == job.key
+    for action in ("status", "history", "run_now", "resume", "remove"):
+        assert "error" in await call(action=action, automation_id=rental.key)
+    assert not cards
 
 
 async def test_disabled_during_review_then_during_lookup(service):
@@ -227,7 +324,12 @@ async def test_overdue_once_after_relaunch_and_no_second_initial_inventory(servi
     await until(lambda: bool(service.store.entries()[0].get("history")))
     await service.stop()
     (active,) = service.store.entries()
-    overdue = dict(active, next_run="2023-01-01T08:00:00Z")
+    # Earlier versions wrote query last. Field order must not reset the inventory.
+    rule = active["proposal"].copy()
+    fields = json.loads(rule["instructions"])
+    fields["query"] = fields.pop("query")
+    rule["instructions"] = json.dumps(fields)
+    overdue = dict(active, proposal=rule, next_run="2023-01-01T08:00:00Z")
     assert service.store.replace(active, overdue)
     service.start()
     await until(lambda: len(service.store.entries()[0]["history"]) == 2)

@@ -4,41 +4,75 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from roomkit_assistant.cards.schema import Data, Detail, Label
 from roomkit_assistant.follow_ups.reading import quoted_number
+from roomkit_assistant.skill_tasks.search import Preview, Search, SearchResult, supported
 
-SKILL = "rental-watch"
+type SizeUnit = Literal["rooms", "bedrooms", "m²", "ft²"]
 
 
-class Criteria(Data):
+class Criteria(Search):
+    skill = "rental-watch"
+    prompt = """Extract the facts for one rental listing.
+Return null for an index, multiple units, unavailable or ambiguous offers, or if
+the location, monthly rent, currency, size, or required costs cannot be verified.
+Use the specified city and region spelling only when the listing is in that exact area.
+Report size_unit as rooms, bedrooms, m² or ft² as stated. Reject other units.
+Never infer bedrooms from rooms or convert area units.
+Use decimal numbers for fractional sizes. Use an empty region when none was requested.
+Use false and an empty quote for a missing pet or furnishing policy. Restrictions
+on species or conditional acceptance do not establish a general pet policy.
+All mandatory costs and requested utilities must be explicitly included or have
+a stated fixed monthly price. Unknown, variable or estimated costs mean null.
+Return the monthly rent and each additional mandatory monthly charge exactly once.
+Use short verbatim quotes from the page for each amount and property, including
+coverage_quote for the terms covering costs. Do not compute totals.
+Return only JSON in this shape, or null:
+{"city":"...","region":"...","currency":"...","size":5.5,"size_unit":"rooms","pets_allowed":true,
+"unfurnished":true,"rent":{"amount":1000,"quote":"..."},
+"extras":[{"amount":25,"quote":"..."}],"coverage_quote":"...","size_quote":"...",
+"pets_quote":"...","furnishing_quote":"..."}"""
+
     city: Label
-    region: Label
+    region: Label | None = None
     currency: str = Field(pattern="^[A-Z]{3}$")
     monthly_limit: int = Field(gt=0, le=100_000_000)
-    minimum_size: float = Field(gt=0, le=100, description="Local room count, e.g. 5.5 for 5½.")
+    minimum_size: float = Field(gt=0, description="Minimum in the requested unit.")
+    size_unit: SizeUnit = "rooms"
     pets_required: bool
     unfurnished_required: bool
     included_costs: list[Label] = Field(
         max_length=8, description="Utilities to include in the ceiling."
     )
-    query: Detail = Field(
-        description="Public rental search query in the local language. No personal details."
-    )
+
+    def page_request(self) -> str:
+        return self.model_dump_json(exclude={"query", "monthly_limit", "minimum_size"})
+
+    def read(self, raw: str, url: str, page: str) -> Match | None:
+        return Listing.model_validate_json(raw).match(self, url, page)
+
+    @property
+    def preview(self) -> Preview:
+        place = ", ".join(filter(None, (self.city, self.region)))
+        return Preview(
+            self.city,
+            self.budget,
+            " · ".join([*self.policies, "Fees included"]),
+            f"{place} · {self.budget}",
+            self.details,
+        )
 
     @property
     def budget(self) -> str:
         size = f"{self.minimum_size:g}"
         if size.endswith(".5"):
             size = size[:-2] + "½"
-        return f"{size}+ rooms · ≤ {self.monthly_limit} {self.currency}/month"
-
-    @property
-    def target(self) -> str:
-        return f"{self.city}, {self.region} · {self.budget}"
+        return f"{size}+ {self.size_unit} · ≤ {self.monthly_limit} {self.currency}/month"
 
     @property
     def policies(self) -> list[str]:
@@ -54,33 +88,9 @@ class Criteria(Data):
         return " · ".join(["All mandatory fees", *self.included_costs, *self.policies])
 
 
-def canonical(url: str) -> str:
-    """Keep listing-specific parameters but discard tracking and fragment variants."""
-    if not url or len(url) > 2048 or "\\" in url or any(c.isspace() or ord(c) < 32 for c in url):
-        raise ValueError("Invalid page URL")
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
-        raise ValueError("Expected a public HTTPS page")
-    excluded = {"fbclid", "gclid", "msclkid"}
-    args = [
-        (k, v)
-        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
-        if not k.lower().startswith("utm_") and k.lower() not in excluded
-    ]
-    return parsed._replace(
-        netloc=parsed.netloc.lower(), query=urlencode(args), fragment=""
-    ).geturl()
-
-
-class Match(Data):
-    url: str
+class Match(SearchResult):
     total: Decimal = Field(gt=0, decimal_places=2)
     currency: str = Field(pattern="^[A-Z]{3}$")
-
-    @field_validator("url")
-    @classmethod
-    def validate_link(cls, value: str) -> str:
-        return canonical(value)
 
     @property
     def label(self) -> str:
@@ -103,9 +113,10 @@ class Listing(Data):
     """Single listing extracted from one fetched page. URLs never come from a model."""
 
     city: Label
-    region: Label
+    region: str = ""
     currency: Label
     size: float
+    size_unit: SizeUnit = "rooms"
     pets_allowed: bool
     unfurnished: bool
     rent: Charge
@@ -118,8 +129,9 @@ class Listing(Data):
     def match(self, rule: Criteria, url: str, page: str) -> Match | None:
         if (
             self.city.casefold() != rule.city.casefold()
-            or self.region.casefold() != rule.region.casefold()
+            or (rule.region and self.region.casefold() != rule.region.casefold())
             or self.currency != rule.currency
+            or self.size_unit != rule.size_unit
             or self.size < rule.minimum_size
         ):
             return None
@@ -135,8 +147,7 @@ class Listing(Data):
             if not self.unfurnished:
                 return None
             quotes.append(self.furnishing_quote)
-        normalized = " ".join(page.split())
-        if any(not q.strip() or " ".join(q.split()) not in normalized for q in quotes):
+        if not supported(page, *quotes):
             return None
         total = Decimal(0)
         for charge in [self.rent, *self.extras]:

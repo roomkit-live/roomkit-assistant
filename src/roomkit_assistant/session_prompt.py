@@ -92,8 +92,8 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
             prompt += f"\n\n{ANSWER_GUIDANCE}"
         if "manage_automations" in names:
             prompt += (
-                "\n\nFor recurring rental searches and saved results use rental-watch and "
-                "manage_automations. Only the local review can approve changes."
+                "\n\nFor recurring searches, activate the matching skill. Ask only for missing "
+                "details, then use manage_automations. Wait for local approval."
             )
         if "manage_watches" in names:
             prompt += (

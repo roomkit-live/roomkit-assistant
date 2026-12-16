@@ -7,7 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from roomkit_assistant.skill_tasks.model import criteria, daily, local_time
-from roomkit_assistant.skill_tasks.rentals import Match
+from roomkit_assistant.skill_tasks.search import SearchResult
 from roomkit_assistant.skill_tasks.store import Row
 from roomkit_assistant.widgets.buttons import KeyboardButton
 
@@ -23,7 +23,7 @@ def _label(text: str, style: str = "hint") -> QLabel:
 class SkillTaskRow(QFrame):
     change_requested = Signal(object, str, object)
 
-    def __init__(self, row: Row, messages: dict[str, list[Match]]) -> None:
+    def __init__(self, row: Row, messages: dict[str, list[SearchResult]]) -> None:
         super().__init__()
         self.setObjectName("ruleCard")
         self.row = row
@@ -33,7 +33,7 @@ class SkillTaskRow(QFrame):
         layout = QVBoxLayout(self)
         layout.setSpacing(6)
         layout.addWidget(_label(f"{state.capitalize()}  ·  {rule['title']}", "ruleTitle"))
-        layout.addWidget(_label(filters.target, "ruleAction"))
+        layout.addWidget(_label(filters.preview.target, "ruleAction"))
         layout.addWidget(_label(daily(rule)))
         if state == "active" and row["next_run"]:
             stamp = "Queued" if row["run_requested"] else local_time(row["next_run"])
@@ -58,13 +58,14 @@ class SkillTaskRow(QFrame):
         self.more.toggled.connect(panel.setVisible)
         details = QVBoxLayout(panel)
         details.setContentsMargins(0, 4, 0, 0)
-        details.addWidget(_label(filters.details))
+        details.addWidget(_label(filters.preview.details))
         details.addWidget(_label(filters.query))
         for attempt in reversed(history):
             stamp = local_time(attempt["finished"])
             details.addWidget(_label(f"{stamp}  ·  {attempt['summary']}"))
             for match in messages.get(attempt["started"], []):
-                link = KeyboardButton(f"{match.label}  ↗")
+                details.addWidget(_label(match.label, "ruleAction"))
+                link = KeyboardButton("Open listing  ↗")
                 link.setToolTip(match.url)
                 link.setObjectName("listingLink")
                 link.clicked.connect(

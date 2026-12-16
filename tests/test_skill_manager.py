@@ -277,7 +277,7 @@ async def test_install_well_known_rejects_unsafe_legacy_paths(skills_root):
         )
 
 
-@pytest.mark.parametrize("name", ["price-watch", "stock-watch", "rental-watch"])
+@pytest.mark.parametrize("name", ["price-watch", "stock-watch", "rental-watch", "job-watch"])
 async def test_watch_skill_is_opt_in_and_loadable_from_a_local_source(qapp, name):
     import json
     from pathlib import Path

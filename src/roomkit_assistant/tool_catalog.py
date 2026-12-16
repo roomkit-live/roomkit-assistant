@@ -47,7 +47,7 @@ CATALOG: tuple[ToolEntry, ...] = (
         "manage_automations",
         "Conversation",
         "Scheduled skills",
-        "Review daily searches and saved results. Enable rental-watch in Skills.",
+        "Review daily searches and saved results. Choose searches in Skills.",
     ),
     ToolEntry(
         "manage_watches",

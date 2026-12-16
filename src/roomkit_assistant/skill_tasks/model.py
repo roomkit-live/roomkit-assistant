@@ -7,7 +7,8 @@ import re
 from datetime import datetime
 
 from roomkit_assistant.cards.schema import Snapshot
-from roomkit_assistant.skill_tasks.rentals import SKILL, Criteria
+from roomkit_assistant.skill_tasks.registry import SEARCHES
+from roomkit_assistant.skill_tasks.search import Search
 from roomkit_assistant.skill_tasks.store import Row
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
@@ -23,23 +24,22 @@ ACTIONS = {
 }
 
 
-def enabled(settings: dict) -> bool:
+def enabled(settings: dict, off: frozenset[str] = frozenset()) -> tuple[str, ...]:
+    if (off | disabled_tools(settings)).intersection({NAME, *WEB_TOOL_NAMES}):
+        return ()
     try:
         skills = json.loads(settings.get("enabled_skills") or "[]")
     except (TypeError, ValueError):
-        return False
-    return (
-        isinstance(skills, list)
-        and SKILL in skills
-        and not disabled_tools(settings).intersection({NAME, *WEB_TOOL_NAMES})
-    )
+        return ()
+    return tuple(name for name in SEARCHES if isinstance(skills, list) and name in skills)
 
 
-def criteria(rule: Row) -> Criteria:
-    if rule["skill"] != SKILL or sorted(rule["allowed_tools"]) != sorted(WEB_TOOL_NAMES):
+def criteria(rule: Row) -> Search:
+    search = SEARCHES.get(rule["skill"])
+    if search is None or sorted(rule["allowed_tools"]) != sorted(WEB_TOOL_NAMES):
         raise ValueError("Unexpected skill or tools")
     daily(rule)
-    return Criteria.model_validate_json(rule["instructions"])
+    return search.model_validate_json(rule["instructions"])
 
 
 def daily(rule: Row, *, compact: bool = False) -> str:

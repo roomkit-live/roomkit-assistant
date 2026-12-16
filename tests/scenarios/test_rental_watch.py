@@ -1,6 +1,5 @@
 """Replay real Assistant approvals, scheduling, filtering and inbox with fictional web data."""
 
-import asyncio
 import json
 import os
 from pathlib import Path
@@ -18,6 +17,19 @@ from roomkit_assistant.skill_tasks.rentals import Listing
 from roomkit_assistant.skill_tasks.service import local_change
 from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.main_window import MainWindow
+
+from . import wait_for_checks
+
+TURNS = [
+    "Demande-moi la zone, le budget charges comprises et mes critères. Chaque matin, "
+    "envoie-moi les liens et les prix des nouvelles annonces de location qui correspondent. "
+    "Envoie-moi un message uniquement s’il y a un résultat.",
+    "levis, quebec, budget 2800 dollars, 5 et demi plus, animaux, non meublé",
+    "Tous les matins à 8 h, heure de Lévis. En dollars canadiens, chauffage, électricité, "
+    "eau chaude et tous les frais obligatoires compris. Les animaux doivent être acceptés. "
+    "Pour la taille, je veux au moins 5,5 pièces. Choisis les mots-clés.",
+]
+
 
 SKILL = "rental-watch"
 CREATE = {
@@ -59,15 +71,6 @@ def listing(key, rent, extras=0, **changes):
         "5½ 6½ Pets allowed. Unfurnished."
     )
     return Listing(**(ad | changes)), f"https://rentals.example/{key}", page
-
-
-async def wait_for_checks(service, count):
-    async with asyncio.timeout(3):
-        while True:
-            rows = service.store.entries()
-            if rows and len(rows[0].get("history", [])) == count:
-                return rows[0]
-            await asyncio.sleep(0.01)
 
 
 async def test_rental_watch(qtbot, tmp_path):
@@ -135,9 +138,18 @@ async def test_rental_watch(qtbot, tmp_path):
     assert adapter.definition
     try:
         if port := os.getenv("ROOMKIT_RENTAL_PORT"):
-            from .rental_model import propose
+            from .search_model import propose
 
-            await propose(port, registry, adapter, pending)
+            await propose(
+                port,
+                os.environ["ROOMKIT_RENTAL_MODEL"],
+                registry,
+                adapter,
+                pending,
+                SKILL,
+                "America/Toronto",
+                TURNS,
+            )
         else:
             result = json.loads(await adapter.handler("manage_automations", CREATE))
             assert result["approval_required"]

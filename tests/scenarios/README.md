@@ -1,13 +1,21 @@
-# Morning rental digest
+# Daily search scenarios
 
-This test loads [rental-watch](../../skills/rental-watch/SKILL.md) through
-the Assistant skill registry. It clicks the local review button, runs the
-actual scheduler against fictional listings, then checks the Activity inbox
-and Automations controls. Test settings and SQLite data stay isolated.
+The tests load [job-watch](../../skills/job-watch/SKILL.md) and
+[rental-watch](../../skills/rental-watch/SKILL.md) through the Assistant
+skill registry. They approve searches locally, run the scheduler against
+fictional listings and check the Activity inbox. Settings and SQLite data stay isolated.
 No real search, system notification or persistent task leaves the test.
-For real setup see the [feature guide](../../docs/features.md#try-a-daily-rental-digest).
+For real setup see the [feature guide](../../docs/features.md#try-a-daily-job-or-rental-digest).
 
-## Conversation to try
+## Remote jobs
+
+With both skills enabled, request new remote Data Engineer jobs open to
+applicants in Portugal. Require Python and choose 08:00 in Tokyo for delivery.
+The first scan is silent. A new opening triggers one alert even if the page
+appears twice. An opening restricted to Japan must be excluded. The same
+result stays available through the assistant's search history.
+
+## Rental conversation to try
 
 1. **User** — « Demande-moi la zone, le budget charges comprises et mes critères.
    Chaque matin, envoie-moi les liens et les prix des nouvelles annonces
@@ -20,7 +28,8 @@ For real setup see the [feature guide](../../docs/features.md#try-a-daily-rental
    the search area. Treat the pet and furnishing requirements as mandatory.
 5. **User** — « Tous les matins à 8 h, heure de Lévis. En dollars canadiens,
    chauffage, électricité, eau chaude et tous les frais obligatoires compris.
-   Les animaux doivent être acceptés. »
+   Les animaux doivent être acceptés. Pour la taille, je veux au moins 5,5 pièces.
+   Choisis les mots-clés. »
 6. **Assistant** — Submit one pending proposal, daily including weekends.
    Only local approval can activate it.
 
@@ -48,17 +57,18 @@ a scripted proposal and fictional listing data. It needs no model or API keys.
 
 ```sh
 QT_QPA_PLATFORM=offscreen uv run --no-sync --with ../roomkit-tools \
-  python -m pytest -q -s tests/scenarios/test_rental_watch.py
+  python -m pytest -q -s tests/scenarios
 ```
 
 To also check the French exchange and the model's interpretation of the
 criteria, use a local OpenAI-compatible server supporting tool calls and
 nested object parameters. Set its loopback port and served model name before the same
-command. The model proposes the schedule and extracts the filters once.
-The test checks them before approval. Filtering and delivery stay local.
+command. The model proposes the schedules and reads two fictional job pages.
+Set just one pair of model variables to exercise one scenario with the model.
 
 ```sh
-ROOMKIT_RENTAL_PORT=8080 ROOMKIT_RENTAL_MODEL=trial QT_QPA_PLATFORM=offscreen \
+ROOMKIT_JOB_PORT=8080 ROOMKIT_JOB_MODEL=trial \
+  ROOMKIT_RENTAL_PORT=8080 ROOMKIT_RENTAL_MODEL=trial QT_QPA_PLATFORM=offscreen \
   uv run --no-sync --with ../roomkit-tools \
-  python -m pytest -q -s tests/scenarios/test_rental_watch.py
+  python -m pytest -q -s tests/scenarios
 ```
