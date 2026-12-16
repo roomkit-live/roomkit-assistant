@@ -1,0 +1,208 @@
+<div class="viz-dotted-background" id="rk-mcp-vision" lang="fr">
+  <section class="roomkit" aria-label="Catalogue des serveurs MCP dans les réglages RoomKit">
+    <header>
+      <div class="crumb"><i data-lucide="layout-grid" aria-hidden="true"></i>RoomKit<i data-lucide="chevron-right" aria-hidden="true"></i>Intégrations</div>
+      <span class="demo">Simulation</span>
+    </header>
+    <div class="content">
+      <div class="titleline">
+        <h2>Serveurs MCP</h2>
+        <div class="switcher" role="group" aria-label="Affichage des serveurs">
+          <button type="button" data-view="mine" aria-pressed="false">Mes serveurs <span id="rk-count">1</span></button>
+          <button type="button" data-view="discover" aria-pressed="true">Découvrir</button>
+        </div>
+      </div>
+      <div id="rk-find">
+        <label class="find"><i data-lucide="search" aria-hidden="true"></i><input type="search" id="rk-query" autocomplete="off" aria-label="Rechercher une application ou un usage" placeholder="Rechercher une app, un usage…"></label>
+      </div>
+      <div id="rk-stage"></div>
+      <div class="announce" id="rk-announcement" aria-live="polite"></div>
+    </div>
+  </section>
+</div>
+<style>
+#rk-mcp-vision{container-type:inline-size;padding:12px 0}
+#rk-mcp-vision .roomkit{
+  --rk-panel:light-dark(#fff,#201f28);--rk-deeper:light-dark(#f9f9fb,#1a1922);
+  --rk-line:light-dark(#e6e4ed,#393642);--rk-soft:light-dark(#f6f5fa,#292732);
+  --rk-ink:light-dark(#272433,#f1eff7);--rk-dim:light-dark(#646174,#b9b3c7);
+  --rk-lilac:light-dark(#6044ac,#c1abf9);--rk-tint:light-dark(#f0eafa,#392e50);
+  --rk-brand:light-dark(#694bbb,#beacf4);--rk-onbrand:light-dark(#fff,#221c30);
+  --rk-ok:light-dark(#226643,#9adab1);--rk-okbg:light-dark(#eaf6ee,#263a30);
+  --rk-warning:light-dark(#85580d,#e7c980);--rk-wash:light-dark(#fbf4e6,#3b3222);
+  width:100%;font:400 14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--rk-ink);background:var(--rk-panel);border:1px solid var(--rk-line);border-radius:16px;
+  overflow:hidden;letter-spacing:normal;text-align:left
+}
+#rk-mcp-vision .roomkit * ,#rk-mcp-vision .roomkit{box-sizing:border-box}
+#rk-mcp-vision :is(h2,h3,p){margin:0;padding:0;color:inherit;letter-spacing:normal}
+#rk-mcp-vision .roomkit button,#rk-mcp-vision .roomkit input{font:inherit;color:inherit;margin:0;box-shadow:none;min-width:0}
+#rk-mcp-vision .roomkit button{background:transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 13px;border:1px solid var(--rk-line);border-radius:8px;font-weight:500;font-size:13px;white-space:nowrap}
+#rk-mcp-vision button:hover{background:var(--rk-soft);border-color:var(--rk-lilac)}
+#rk-mcp-vision button:focus-visible,#rk-mcp-vision .find:focus-within{outline:2px solid var(--rk-lilac);outline-offset:2px}
+#rk-mcp-vision .roomkit svg{width:16px;height:16px;flex-shrink:0}
+#rk-mcp-vision header,#rk-mcp-vision .titleline,#rk-mcp-vision .rowhead,#rk-mcp-vision .controls,#rk-mcp-vision .line,#rk-mcp-vision .crumb{display:flex;align-items:center;gap:10px}
+#rk-mcp-vision header,#rk-mcp-vision .titleline{justify-content:space-between;flex-wrap:wrap}
+#rk-mcp-vision header{padding:14px 22px;background:var(--rk-deeper);border-bottom:1px solid var(--rk-line);font-size:13px;color:var(--rk-dim)}
+#rk-mcp-vision .crumb svg:first-child{color:var(--rk-lilac);height:19px;width:19px}
+#rk-mcp-vision .crumb svg:last-child{width:13px}
+#rk-mcp-vision .demo{font-size:12px;border:1px solid var(--rk-line);padding:2px 9px;border-radius:99px}
+#rk-mcp-vision .content{padding:21px 22px 22px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#rk-mcp-vision h2{font-size:21px;font-weight:600;line-height:1.25}
+#rk-mcp-vision .switcher{display:flex;gap:3px;padding:3px;border-radius:10px;background:var(--rk-soft)}
+#rk-mcp-vision .switcher button{padding:6px 12px;border:0;color:var(--rk-dim);min-height:32px}
+#rk-mcp-vision .switcher button[aria-pressed=true]{color:var(--rk-lilac);background:var(--rk-tint)}
+#rk-mcp-vision #rk-count{font-size:12px;font-weight:600;min-width:18px;line-height:18px;border-radius:10px;background:var(--rk-panel)}
+#rk-mcp-vision .find{display:flex;align-items:center;gap:9px;border:1px solid var(--rk-line);padding:0 12px;border-radius:9px;color:var(--rk-dim);background:var(--rk-deeper)}
+#rk-mcp-vision .find input{border:0;outline:0;flex:1;height:40px;background:transparent;color:var(--rk-ink);padding:0}
+#rk-mcp-vision .find input::placeholder{color:var(--rk-dim);opacity:1}
+#rk-mcp-vision .list{border:1px solid var(--rk-line);border-radius:12px;overflow:hidden}
+#rk-mcp-vision .row{display:grid;align-items:center;grid-template-columns:40px minmax(0,1fr) auto;gap:15px;padding:18px 16px}
+#rk-mcp-vision .row+.row,#rk-mcp-vision .spec+.spec{border-top:1px solid var(--rk-line)}
+#rk-mcp-vision .ico{width:40px;height:40px;border-radius:11px;background:var(--rk-tint);color:var(--rk-lilac);display:grid;place-items:center}
+#rk-mcp-vision .ico svg{width:22px;height:22px;stroke-width:1.75}
+#rk-mcp-vision .blender{background:light-dark(#fff0e1,#453022);color:light-dark(#b5550b,#ffa862)}
+#rk-mcp-vision .notion{background:light-dark(#eef0f3,#34323d);color:var(--rk-ink)}
+#rk-mcp-vision .rowhead{flex-wrap:wrap;gap:5px 9px}
+#rk-mcp-vision h3{font-size:15px;line-height:1.4;font-weight:600}
+#rk-mcp-vision .muted,#rk-mcp-vision .sample{font-size:13px;color:var(--rk-dim)}
+#rk-mcp-vision .sample{margin-top:5px}
+#rk-mcp-vision .badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;font-size:12px;color:var(--rk-dim);background:var(--rk-soft);font-weight:500}
+#rk-mcp-vision .badge svg{width:13px;height:13px}
+#rk-mcp-vision .on{color:var(--rk-ok);background:var(--rk-okbg)}
+#rk-mcp-vision .off{color:var(--rk-warning);background:var(--rk-wash)}
+#rk-mcp-vision .row button{min-width:106px}
+#rk-mcp-vision button.primary{background:var(--rk-brand);border-color:transparent;color:var(--rk-onbrand);font-weight:600}
+#rk-mcp-vision button.primary:hover{filter:brightness(1.06)}
+#rk-mcp-vision button.quiet{border:0;padding:5px 0;color:var(--rk-lilac);justify-self:start}
+#rk-mcp-vision .view{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+#rk-mcp-vision .review{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);padding:17px}
+#rk-mcp-vision .review .line{gap:13px}
+#rk-mcp-vision .review .ico{flex-shrink:0}
+#rk-mcp-vision .spec{display:grid;grid-template-columns:126px 1fr;gap:10px;padding:10px 0;font-size:13px}
+#rk-mcp-vision .spec span:last-child{overflow-wrap:anywhere}
+#rk-mcp-vision .note{display:flex;gap:10px;align-items:start;border-radius:9px;background:var(--rk-tint);color:var(--rk-lilac);padding:12px 14px;font-size:13px}
+#rk-mcp-vision .note svg{margin-top:1px}
+#rk-mcp-vision .controls{justify-content:flex-end;flex-wrap:wrap}
+#rk-mcp-vision .controls button{min-width:125px}
+#rk-mcp-vision .empty{padding:22px 16px;display:grid;justify-items:center;gap:13px;text-align:center}
+#rk-mcp-vision .announce{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#rk-mcp-vision [hidden]{display:none!important}
+@container(max-width:535px){
+ #rk-mcp-vision header{padding:12px 13px;gap:4px}
+ #rk-mcp-vision .crumb{gap:6px;font-size:12px}
+ #rk-mcp-vision .content{padding:16px 13px;gap:13px}
+ #rk-mcp-vision .switcher{width:100%}
+ #rk-mcp-vision .switcher button{flex:1;padding:6px 8px}
+ #rk-mcp-vision .row{grid-template-columns:36px 1fr;gap:9px 12px;padding:15px 13px}
+ #rk-mcp-vision .row button{grid-column:2;justify-self:start}
+ #rk-mcp-vision .ico{width:36px;height:36px;align-self:start}
+ #rk-mcp-vision .spec{grid-template-columns:1fr;gap:3px}
+ #rk-mcp-vision .review{padding:13px;gap:10px}
+ #rk-mcp-vision .controls button{min-width:0;flex:1;padding:9px}
+ #rk-mcp-vision .find input{font-size:13px}
+}
+@media (pointer:coarse){#rk-mcp-vision .roomkit button{min-height:44px}#rk-mcp-vision .find input{height:44px;font-size:16px}}
+</style>
+<script>
+(()=>{
+  const app=document.getElementById('rk-mcp-vision');
+  const get=id=>app.querySelector('#rk-'+id);
+  const stage=get('stage'),query=get('query');
+  const products=[
+    {id:'blender',name:'Blender',icon:'box',by:'Blender Lab',local:true,topic:'3d objet maillage rendu dessin animation scène projet',sample:'Quels objets de ma scène 3D utilisent cette texture ?',access:'Le serveur peut lire la scène et exécuter du code Python dans Blender.',needs:'uv et le module complémentaire MCP de Blender',provider:'blender-1.0.3.mcpb'},
+    {id:'notion',name:'Notion',icon:'book-open',by:'Notion',topic:'pages documents recherche notes réunion compte rendu équipe',sample:'Retrouve les décisions prises à la dernière réunion.',access:'Le serveur peut consulter et modifier les pages accessibles à ton compte.',needs:'Autorisation de ton espace de travail Notion',provider:'mcp.notion.com'},
+    {id:'github',name:'GitHub',icon:'git-pull-request',by:'GitHub',topic:'code dépôt tickets issues avis pull request revue développeur',sample:'Quelles pull requests attendent ma revue ?',access:'Les dépôts et les actions disponibles dépendent des droits accordés à GitHub.',needs:'Autorisation du compte GitHub',provider:'api.githubcopilot.com'}
+  ];
+  const defaults=()=>({view:'discover',detail:'',added:{github:true},term:''});
+  let state=defaults();
+  const prefs={examples:true};
+  const known=id=>products.some(p=>p.id===id);
+  const has=p=>Object.hasOwn(state.added,p.id);
+  const icon=name=>'<i data-lucide="'+name+'" aria-hidden="true"></i>';
+  const logo=p=>'<div class="ico '+p.id+'">'+icon(p.icon)+'</div>';
+  const normalized=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const badge=p=>has(p)?(state.added[p.id]?'<span class="badge on">'+icon('check')+'Actif</span>':'<span class="badge off">Désactivé</span>'):'';
+  const location=p=>p.local?'Sur ce Mac':'En ligne';
+  const channel=p=>'<span class="badge">'+icon(p.local?'laptop':'cloud')+location(p)+'</span>';
+  const act=(what,id,label,cls='')=>'<button type="button" class="'+cls+'" data-op="'+what+'" data-id="'+id+'">'+label+'</button>';
+  function row(p){
+    const mine=state.view==='mine';
+    const action=has(p)?'Gérer':p.local?'Installer…':'Connecter…';
+    const text=mine?(p.local?'Blender Lab · Version 1.0.3 · Sur ce Mac':p.by+' · En ligne'):('« '+p.sample+' »');
+    return '<div class="row">'+logo(p)+'<div><div class="rowhead"><h3>'+p.name+'</h3>'+(mine?badge(p):channel(p)+(has(p)?'<span class="badge on">'+icon('check')+'Ajouté</span>':''))+'</div>'+(mine||prefs.examples?'<p class="sample">'+text+'</p>':'')+'</div>'+act('detail',p.id,action)+'</div>';
+  }
+  function spec(title,value){return '<div class="spec"><span class="muted">'+title+'</span><span>'+value+'</span></div>'}
+  function detail(p){
+    const installed=has(p),active=state.added[p.id];
+    const action=installed?(active?'Désactiver':'Activer'):(p.local?'Installer':'Autoriser');
+    const note=installed?(active?'Ce serveur est actif pour les conversations. Le désactiver conserve ses réglages.':'Le serveur est ajouté. Active-le pour le rendre disponible dans tes conversations.'):(p.local?'RoomKit récupérerait le fichier chez Blender Lab. Le serveur resterait désactivé après installation.':'Une fenêtre du fournisseur te permettrait de choisir les accès. La connexion est simulée ici.');
+    const back=state.view==='mine'?'Mes serveurs':'Découvrir';
+    return '<div class="view">'+act('back',p.id,icon('arrow-left')+back,'quiet')+
+      '<div class="list review"><div class="line">'+logo(p)+'<div><div class="rowhead"><h3>'+p.name+'</h3>'+channel(p)+badge(p)+'</div><p class="muted">'+(p.local?'Blender Lab · Version 1.0.3':'Serveur hébergé par '+p.by)+'</p></div></div>'+
+      '<div>'+spec('Exemple','« '+p.sample+' »')+spec(p.local?'Fichier':'Serveur',p.provider)+spec('Prérequis',p.needs)+spec('Accès',p.access)+'</div></div>'+
+      '<div class="note">'+icon('info')+'<span>'+note+'</span></div><div class="controls">'+
+      act(installed?'remove':'back',p.id,installed?'Retirer':'Annuler')+act(installed?'toggle':'add',p.id,action,'primary')+'</div></div>';
+  }
+  function render(){
+    const selected=products.find(p=>p.id===state.detail);
+    const mine=state.view==='mine';
+    for(const button of app.querySelectorAll('[data-view]'))button.setAttribute('aria-pressed',String(button.dataset.view===state.view));
+    get('count').textContent=String(Object.keys(state.added).length);
+    get('find').hidden=mine||!!selected;
+    if(query.value!==state.term)query.value=state.term;
+    if(selected)stage.innerHTML=detail(selected);
+    else{
+      const words=normalized(state.term).split(/\s+/);
+      const items=products.filter(p=>mine?has(p):words.every(w=>normalized([p.name,p.topic,p.by,p.sample,location(p)].join(' ')).includes(w)));
+      let body=items.map(row).join('');
+      if(!items.length)body='<div class="empty">'+(mine?'Aucun serveur ajouté.'+act('discover','','Découvrir les serveurs'):'Aucune intégration trouvée.'+act('clear','','Effacer la recherche'))+'</div>';
+      stage.innerHTML='<div class="view"><div class="list">'+body+'</div>'+(mine&&items.some(p=>!state.added[p.id])?'<div class="note">'+icon('info')+'<span>Un serveur désactivé reste indisponible dans tes conversations. Choisis « Gérer » pour l’activer.</span></div>':'')+'</div>';
+    }
+    if(globalThis.lucide)lucide.createIcons({attrs:{width:16,height:16}});
+  }
+  function save(){
+    if(window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{maquette:'Catalogue MCP',vue:state.view,fiche:state.detail,serveursSimules:state.added},privateContent:{view:state.view,detail:state.detail,added:state.added}}).catch(()=>{});
+  }
+  function restore(snapshot){
+    const s=snapshot?.privateContent;
+    state=defaults();
+    if(s&&s.added&&typeof s.added==='object'){
+      state.added=Object.fromEntries(Object.entries(s.added).filter(([id,v])=>known(id)&&typeof v==='boolean'));
+      state.view=s.view==='mine'?'mine':'discover';
+      state.detail=known(s.detail)?s.detail:'';
+    }
+    render();
+  }
+  query.addEventListener('input',()=>{state.term=query.value;render();get('announcement').textContent=stage.querySelectorAll('.row').length+' résultats';});
+  app.addEventListener('click',event=>{
+    const b=event.target.closest('button');
+    if(!b)return;
+    const {op,id,view}=b.dataset;
+    let spoken='';
+    if(view){state.view=view;state.detail='';state.term='';}
+    else if(op==='clear'||op==='discover'){state.view='discover';state.term='';}
+    else if(op==='detail'){state.detail=id;}
+    else if(op==='back'){state.detail='';}
+    else if(known(id)){
+      const p=products.find(item=>item.id===id);
+      if(op==='remove'){delete state.added[id];spoken=p.name+' retiré.';}
+      if(op==='toggle'){state.added[id]=!state.added[id];spoken=p.name+(state.added[id]?' activé.':' désactivé.');}
+      if(op==='add'){state.added[id]=!p.local;spoken=p.name+(p.local?' ajouté et désactivé.':' connecté.');}
+      state.view='mine';state.detail='';state.term='';
+    }
+    render();save();
+    get('announcement').textContent=spoken||stage.querySelector('h3')?.textContent||'';
+    if(!view){
+      const next=op==='clear'?query:stage.querySelector('button[data-id="'+id+'"]')||stage.querySelector('button');
+      next?.focus({preventScroll:true});
+    }
+  });
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals&&'widgetState' in e.detail.globals)restore(e.detail.globals.widgetState);});
+  if(globalThis.Tweak){
+    const tweak=new Tweak({container:app.querySelector('.roomkit'),onChange:render});
+    tweak.addToggle(prefs,'examples',{label:'Exemples de demandes'});
+  }
+})();
+</script>

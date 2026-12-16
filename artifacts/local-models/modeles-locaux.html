@@ -1,0 +1,227 @@
+<div id="rk-local-library" lang="fr" class="viz-dotted-background">
+  <section class="panel" aria-label="Modèles locaux de RoomKit Assistant">
+    <header><i data-lucide="layers" aria-hidden="true"></i> Modèles et composants <span>›</span> LLM</header>
+    <main>
+      <div class="top"><h2>Modèles locaux</h2><span class="demo">Simulation</span></div>
+      <nav aria-label="Bibliothèque">
+        <button data-page="browse" aria-pressed="true">Découvrir</button>
+        <button data-page="installed" aria-pressed="false">Installés <span id="rk-installed"></span></button>
+        <button data-page="downloads" aria-pressed="false">Téléchargements <span id="rk-downloads"></span></button>
+      </nav>
+      <div id="rk-browser">
+        <div class="sources" role="group" aria-label="Catalogue">
+          <button data-shop="hf" aria-pressed="false">
+            <i data-lucide="boxes" aria-hidden="true"></i>
+            <span><strong>Hugging Face</strong><small>GGUF · llama.cpp</small></span>
+          </button>
+          <button data-shop="mirai" aria-pressed="true">
+            <i data-lucide="cpu" aria-hidden="true"></i>
+            <span><strong>Mirai</strong><small>Uzu · Metal</small></span>
+          </button>
+        </div>
+        <label class="search"><i data-lucide="search" aria-hidden="true"></i><input type="search" aria-label="Rechercher un modèle" placeholder="Rechercher dans Mirai…"></label>
+      </div>
+      <div id="rk-list"></div>
+      <div id="rk-news" role="status" aria-live="polite"></div>
+    </main>
+  </section>
+</div>
+<style>
+#rk-local-library{container-type:inline-size;padding:10px 0}
+#rk-local-library .panel{
+ --paper:light-dark(#fff,#201f28);--wash:light-dark(#f8f7fb,#292732);--line:light-dark(#e2e0e9,#433f4f);
+ --ink:light-dark(#282533,#f1eef8);--dim:light-dark(#646073,#c1bccd);--accent:light-dark(#6243ae,#c6b0ff);
+ --tint:light-dark(#f3efff,#392e50);--green:light-dark(#256a4d,#95dfb6);--danger:light-dark(#ab393e,#ffaaa8);
+ --fill:light-dark(#6b4cb5,#c5afff);--on:light-dark(#fff,#231739);--gap:15px;
+ font:400 14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;
+ background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:16px;overflow:hidden;text-align:left
+}
+#rk-local-library :is(header,.top,nav,.search,.item,.action,.buttons,footer,[data-shop]){display:flex;align-items:center;gap:9px}
+#rk-local-library [hidden]{display:none!important}
+#rk-local-library header{padding:14px 74px 14px 21px;font-size:12px;color:var(--dim);background:var(--wash);border-bottom:1px solid var(--line)}
+#rk-local-library main{padding:20px 22px 12px}
+#rk-local-library .top{justify-content:space-between;flex-wrap:wrap}
+#rk-local-library h2{font-family:inherit;font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-.45px;margin:0}
+#rk-local-library .demo{font-size:11px;color:var(--dim);background:var(--wash);padding:3px 9px;border-radius:6px}
+#rk-local-library :is(button,input,select){font:inherit;color:inherit;min-width:0;max-width:100%;box-sizing:border-box}
+#rk-local-library :is(button,select){font-size:13px;line-height:1.4;font-weight:500;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:7px 12px}
+#rk-local-library button:hover{background:var(--wash)}
+#rk-local-library button:disabled{opacity:.62}
+#rk-local-library nav{margin:13px 0 17px;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+#rk-local-library nav button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 10px;color:var(--dim)}
+#rk-local-library nav button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+#rk-local-library nav span:not(:empty){font-size:11px;font-variant-numeric:tabular-nums;background:var(--wash);padding:2px 5px;border-radius:5px}
+#rk-local-library .sources{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#rk-local-library [data-shop]{text-align:left;padding:13px;gap:12px;font-size:14px}
+#rk-local-library [data-shop] svg{width:22px;height:22px;flex:none}
+#rk-local-library [data-shop][aria-pressed=true]{border-color:var(--accent);background:var(--tint);color:var(--accent)}
+#rk-local-library [data-shop][aria-pressed=true]:after{content:"✓";font-weight:600;margin-left:auto}
+#rk-local-library strong{font-weight:600;overflow-wrap:anywhere}
+#rk-local-library small{font-size:12px;display:block;color:var(--dim);margin-top:3px;overflow-wrap:anywhere}
+#rk-local-library .search{margin:15px 0 3px;padding:8px 12px;color:var(--dim);border:1px solid var(--line);border-radius:9px;background:var(--wash)}
+#rk-local-library input{background:transparent;border:0;width:100%;color:var(--ink)}
+#rk-local-library input::placeholder{color:var(--dim)}
+#rk-local-library article+article{border-top:1px solid var(--line)}
+#rk-local-library .item{padding:var(--gap) 1px;justify-content:space-between;flex-wrap:wrap;gap:9px 15px}
+#rk-local-library .body{flex:1 1 220px;min-width:0}
+#rk-local-library .action{flex-wrap:wrap;justify-content:flex-end;margin-left:auto;gap:12px}
+#rk-local-library .size{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+#rk-local-library .ok{color:var(--green);font-weight:500}
+#rk-local-library .primary{background:var(--fill);color:var(--on);border-color:transparent}
+#rk-local-library .primary:hover{filter:brightness(.94)}
+#rk-local-library .danger{color:var(--danger)}
+#rk-local-library .detail{background:var(--wash);border-radius:10px;padding:14px;margin:0 0 14px}
+#rk-local-library .buttons{flex-wrap:wrap;margin-top:10px;gap:8px}
+#rk-local-library .buttons select{flex:1 1 150px}
+#rk-local-library footer{justify-content:space-between;flex-wrap:wrap}
+#rk-local-library .track{margin-top:8px;height:5px;background:var(--line);border-radius:5px;overflow:hidden}
+#rk-local-library .bar{height:100%;background:var(--accent)}
+#rk-local-library #rk-news{color:var(--accent);font-size:13px}
+#rk-local-library #rk-news:not(:empty){padding:10px 0;border-top:1px solid var(--line)}
+@container (max-width:475px){
+ #rk-local-library main{padding:15px 13px 8px}
+ #rk-local-library .sources{gap:7px}
+ #rk-local-library [data-shop]{padding:10px;font-size:13px;gap:2px}
+ #rk-local-library [data-shop] svg{display:none}
+ #rk-local-library nav button{font-size:12px;padding:7px 4px}
+ #rk-local-library .action{margin-left:0;width:100%;justify-content:space-between}
+}
+@media(pointer:coarse){#rk-local-library :is(button,select){min-height:44px}#rk-local-library :is(input,select){font-size:16px}}
+</style>
+<script>
+(()=>{
+ const root=document.getElementById('rk-local-library')
+ const find=q=>root.querySelector(q)
+ const rows=find('#rk-list'), input=find('input'), news=find('#rk-news')
+ const roles=['Chat écrit','Voix','Tâches écrites','Délégation vocale']
+ const models=[
+  ['mirai','Qwen3.5 0.8B','Édition M · Outils · Raisonnement',459,'411d1d5c'],
+  ['mirai','LFM2.5 1.2B Instruct','Édition M · Outils',639,'3a8da2bc'],
+  ['mirai','Qwen3.5 9B','Édition M · Outils · Vision · Raisonnement',6132,'bb68dbd8'],
+  ['mirai','Qwen4 35B A3B','Édition M · Outils · Vision · Raisonnement',31536,'4d3b9b02'],
+  ['hf','Qwen3 4B Instruct 2507','Unsloth · Q4_K_M · Équilibré',2497,''],
+  ['hf','LFM2.5 1.2B Instruct','Liquid AI · Q4_K_M · Équilibré',731,''],
+  ['hf','Qwen3 8B','Qwen · Q4_K_M · Équilibré',5028,''],
+  ['hf','gpt-oss 20B','ggml-org · MXFP4',12110,'']
+ ]
+ const size=mb=>mb>=1000?(mb/1000).toLocaleString('fr-FR',{maximumFractionDigits:2})+' Go':Math.round(mb)+' Mo'
+ const engine=i=>models[i][0]==='mirai'?'Uzu':'llama.cpp'
+ const valid=i=>Number.isInteger(i)&&i>=0&&i<models.length
+ const btn=(act,i,text,cls='')=>'<button class="'+cls+'" data-action="'+act+'" data-i="'+i+'" aria-label="'+text+' · '+models[i][1]+'">'+text+'</button>'
+ let page,shop,installed,chosen,recent,open=-1,mode='',jobs=new Map(),paused=new Map()
+ const users=i=>roles.filter((r,n)=>chosen[n]===i)
+ function save(){
+  const state={page,shop,installed:[...installed],chosen,recent,open,paused:[...paused]}
+  window.openai?.setWidgetState?.({modelContent:{simulation:roles.map((r,n)=>[r,models[chosen[n]]?.[1]||'Par défaut'])},privateContent:state})?.catch(()=>{})
+ }
+ function load(snapshot){
+  const s=snapshot?.privateContent||{}
+  page=['installed','downloads'].includes(s.page)?s.page:'browse'
+  shop=s.shop==='hf'?'hf':'mirai'
+  installed=new Set(Array.isArray(s.installed)?s.installed.filter(valid):[0,4])
+  chosen=roles.map((r,n)=>installed.has(s.chosen?.[n])?s.chosen[n]:-1)
+  recent=Array.isArray(s.recent)?s.recent.filter(valid):[]
+  open=installed.has(s.open)?s.open:-1
+  mode='choose'
+  paused=new Map(Array.isArray(s.paused)?s.paused.filter(x=>Array.isArray(x)&&valid(x[0])&&Number.isInteger(x[1])&&x[1]>=0&&x[1]<100):[])
+  input.value=''
+  draw()
+ }
+ function controls(i){
+  const selected=installed.has(i)
+  if(jobs.has(i))return btn('cancel',i,'Annuler')
+  if(paused.has(i)&&!selected)return btn('download',i,'Reprendre')
+  if(!selected)return btn('download',i,'Télécharger')
+  if(i===open)return btn('close',i,'Fermer')
+  return btn('choose',i,'Utiliser pour…','primary')
+ }
+ function detail(i){
+  if(i!==open||!installed.has(i))return ''
+  if(mode==='delete')return '<div class="detail"><strong>Retirer '+models[i][1]+' du cache partagé ?</strong><small>Les autres applications qui utilisent ce modèle devront aussi le télécharger à nouveau.</small><div class="buttons">'+btn('choose',i,'Conserver')+btn('remove',i,'Supprimer du disque','danger')+'</div></div>'
+  const names=users(i)
+  const ref=models[i][4]
+  return '<div class="detail"><footer><strong>'+engine(i)+(ref?' · Révision '+ref:' · GGUF')+'</strong>'+(!names.length?btn('delete',i,'Supprimer…','danger'):'')+'</footer><div class="buttons"><select aria-label="Rôle du modèle">'+roles.map((r,n)=>'<option value="'+n+'">'+r+'</option>').join('')+'</select>'+btn('apply',i,'Appliquer','primary')+'</div><small>Les rôles qui héritent de ce choix suivront le changement.</small></div>'
+ }
+ function draw(){
+  root.querySelectorAll('[data-page]').forEach(el=>el.setAttribute('aria-pressed',String(page===el.dataset.page)))
+  root.querySelectorAll('[data-shop]').forEach(el=>el.setAttribute('aria-pressed',String(shop===el.dataset.shop)))
+  find('#rk-installed').textContent=installed.size
+  find('#rk-downloads').textContent=jobs.size||''
+  find('#rk-browser').hidden=page!=='browse'
+  input.placeholder='Rechercher dans '+(shop==='hf'?'Hugging Face':'Mirai')+'…'
+  const query=input.value.trim().toLowerCase()
+  const ids=page==='downloads'?[...new Set([...jobs.keys(),...recent])]:models.map((_,i)=>i).filter(i=>page==='installed'?installed.has(i):models[i][0]===shop&&models[i].slice(1,3).join(' ').toLowerCase().includes(query))
+  rows.innerHTML=ids.map(i=>{
+   const [source,name,caps,mb]=models[i], active=jobs.get(i), present=installed.has(i), assigned=users(i)
+   const origin=page==='browse'?'':(source==='hf'?'Hugging Face · llama.cpp':'Mirai · Uzu')+' · '
+   const status=present?'<small class="ok">✓ Installé'+(assigned.length?' · '+assigned.join(', '):'')+'</small>':page==='downloads'&&!active?'<small>Interrompu</small>':''
+   const track=active?'<div class="track"><div class="bar" style="width:'+active.p+'%"></div></div>':''
+   return '<article data-model="'+i+'"><div class="item"><div class="body"><strong>'+name+'</strong><small>'+origin+caps+'</small>'+status+track+'</div><div class="action"><span class="size">'+(active?size(mb*active.p/100)+' / ':'')+size(mb)+'</span>'+controls(i)+'</div></div>'+detail(i)+'</article>'
+  }).join('')||'<small>'+(page==='downloads'?'Aucun transfert récent.':page==='installed'?'Aucun modèle installé.':'Aucun modèle dans cet extrait du catalogue.')+'</small>'
+ }
+ function download(i){
+  const job={p:paused.get(i)||0}
+  paused.delete(i)
+  jobs.set(i,job)
+  recent=[i,...recent.filter(x=>x!==i)]
+  job.timer=setInterval(()=>{
+   job.p+=4
+   const row=find('[data-model="'+i+'"]')
+   if(job.p<100){
+    if(row){
+     row.querySelector('.bar').style.width=job.p+'%'
+     row.querySelector('.size').textContent=size(models[i][3]*job.p/100)+' / '+size(models[i][3])
+    }
+    return
+   }
+   clearInterval(job.timer)
+   jobs.delete(i)
+   installed.add(i)
+   news.textContent=models[i][1]+' installé. Les rôles restent inchangés.'
+   draw()
+   save()
+  },240)
+ }
+ input.addEventListener('input',()=>{open=-1;draw()})
+ root.addEventListener('click',event=>{
+  const button=event.target.closest('button')
+  if(!button)return
+  const {action,page:tab,shop:source}=button.dataset,i=Number(button.dataset.i)
+  news.textContent=''
+  open=-1
+  if(tab||source){page=tab||'browse';shop=source||shop;input.value=''}
+  if(action==='choose'||action==='delete'){open=i;mode=action}
+  if(action==='apply'){
+   const idx=Number(find('select').value)
+   chosen[idx]=i
+   news.textContent=roles[idx]+' · '+models[i][1]+' avec '+engine(i)
+  }
+  if(action==='download')download(i)
+  if(action==='cancel'){
+   paused.set(i,jobs.get(i).p)
+   clearInterval(jobs.get(i).timer)
+   jobs.delete(i)
+   news.textContent='Téléchargement interrompu.'
+  }
+  if(action==='remove'&&!users(i).length){
+   installed.delete(i)
+   recent=recent.filter(n=>n!==i)
+   news.textContent=models[i][1]+' retiré de la simulation.'
+  }
+  draw()
+  if(open===i&&valid(i))find('select, [data-action="choose"][data-i="'+i+'"]')?.focus()
+  if(action!=='delete')save()
+ })
+ load(window.openai?.widgetState)
+ window.addEventListener('openai:set_globals',event=>{
+  const state=event.detail?.globals?.widgetState
+  if(state!==undefined&&!jobs.size)load(state)
+ })
+ const design={spacing:15}
+ if(globalThis.Tweak){
+  const panel=find('.panel')
+  const tweaks=new Tweak({container:panel,onChange:()=>panel.style.setProperty('--gap',design.spacing+'px')})
+  tweaks.addSlider(design,'spacing',{label:'Espacement des modèles',min:8,max:22,unit:'px'})
+ }
+})()
+</script>
