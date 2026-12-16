@@ -813,6 +813,25 @@ full utterance to produce the final transcript. Turn off previews to run
 only the final pass. Keep each turn within 30 seconds. This selection
 applies to Voice Channel conversations. Dictation has its own settings.
 
+#### Measure local voice latency without an LLM
+
+On Apple silicon, install Cohere Nano and Phonon 40M French with the
+Noémie voice. Use the isolated command above, replacing its last line with
+the following command for a single French utterance in a mono 16 kHz
+PCM16 WAV of up to 30 seconds.
+
+```bash
+  python scripts/voice_latency.py utterance.wav --runs 3 --silence-ms 800 600 400
+```
+
+Each run opens a new voice session and replays the file in real time with
+live previews. The final transcript triggers the same spoken reply every
+time. The script measures from the last active input frame to the first
+voiced block played by a simulated device and reports buffer underruns.
+It skips silence thresholds that split the utterance. The microphone,
+hardware playback and model loading time are outside the measurement.
+The script leaves your settings unchanged.
+
 ### Phonon local speech
 
 On macOS 26 or later with Apple silicon and on Linux x86-64, Phonon runs
