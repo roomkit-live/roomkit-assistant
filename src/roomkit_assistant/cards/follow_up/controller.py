@@ -1,7 +1,8 @@
-"""Report a local decision once to the personal conversation that proposed it."""
+"""Send local decisions and requested search outcomes to the originating conversation."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ from roomkit_assistant.skill_tasks.model import TaskReview
 
 if TYPE_CHECKING:
     from roomkit_assistant.engine import Engine
+    from roomkit_assistant.skill_tasks.store import Row
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +25,9 @@ _SAVED = {
     "remove": "Follow-up removed.",
 }
 _TASK_SAVED = {
-    "create": "Scheduled search approved.",
+    "create": "Scheduled search approved. Checking now…",
     "update": "Scheduled search updated.",
-    "run_now": "Extra search requested.",
+    "run_now": "Checking for new matches…",
     "pause": "Search paused.",
     "resume": "Search resumed.",
     "remove": "Search removed.",
@@ -37,7 +39,12 @@ _UNSAVED = {
 }
 
 
-def reviewed(engine: Engine, card: FollowUpCard | TaskReview, outcome: str) -> None:
+def reviewed(
+    engine: Engine,
+    card: FollowUpCard | TaskReview,
+    outcome: str,
+    report: asyncio.Future[Row] | None = None,
+) -> None:
     services = engine._services
     if isinstance(card, TaskReview):
         if services.task_review is not card:
@@ -82,14 +89,14 @@ def reviewed(engine: Engine, card: FollowUpCard | TaskReview, outcome: str) -> N
         "Do not repeat the request or infer a reading from approval."
     )
 
-    async def deliver() -> None:
+    async def deliver(text: str) -> None:
         if not current():
             return
         realtime = not engine.is_text and engine._ai_channel is None
         try:
             result = await engine._kit.deliver(
                 room,
-                instruction,
+                text,
                 channel_id="text" if engine.is_text else "voice",
                 addressed_to=None if realtime else ["ai"],
                 session_id=session.id if realtime else None,
@@ -99,8 +106,39 @@ def reviewed(engine: Engine, card: FollowUpCard | TaskReview, outcome: str) -> N
             if result.status in ("sent", "queued", "unknown"):
                 return
         except Exception as exc:
-            logger.debug("Follow-up decision delivery failed (%s)", type(exc).__name__)
+            logger.debug("Follow-up delivery failed (%s)", type(exc).__name__)
         if current():
             engine.session_notice.emit("Could not notify the assistant. Check Automations.")
 
-    engine.create_session_task(deliver(), name="follow_up_review")
+    async def respond() -> None:
+        await deliver(instruction)
+        if not isinstance(card, TaskReview) or report is None or not current():
+            return
+        check = await report
+        if not current():
+            return
+        # The scheduler writes this summary. Keep untrusted listing text and links
+        # in tool results, never in a system instruction.
+        summary = check["summary"]
+        engine.session_notice.emit(summary)
+        if check["success"]:
+            if engine.is_text:
+                services.search_reports[card.key] = check["started"]
+            guidance = (
+                f"Use manage_automations action=history automation_id={card.key} now. "
+                f"Report only the check started at {check['started']}. "
+                "Include direct links in text. For voice, summarize and say where to find links. "
+                "If there are no matches, say so. Do not start another search."
+            )
+        else:
+            guidance = "Explain the failed check. Do not claim there were no matches or retry."
+        try:
+            await deliver(
+                f"The requested search finished. {summary}. {guidance} "
+                "Answer briefly in the user's language."
+            )
+        finally:
+            if services.search_reports.get(card.key) == check["started"]:
+                services.search_reports.pop(card.key)
+
+    engine.create_session_task(respond(), name="follow_up_review")

@@ -21,23 +21,23 @@ def explain(card: TaskReview) -> str:
     if card.action == "pause":
         return "Stop searching until you resume."
     timing = {
-        "create": "Check now to establish a silent baseline, then check daily.",
-        "run_now": "Check once now. Keep the daily schedule.",
+        "create": "Search now and share the first results in this conversation. Then check daily.",
+        "run_now": "Report new results in this conversation. Keep the daily schedule.",
         "resume": "Resume daily checks.",
         "update": "Replace this schedule. New criteria start with a silent baseline.",
     }[card.action]
     return (
-        f"{timing} Keep the app open. One notification per batch of new matches. "
-        "See Activity → Events for results and links.\n\n"
+        f"{timing} Keep the app open. View all results in Automations. "
+        "Only new matches trigger daily notifications.\n\n"
         f"Search query  ·  {criteria(card.rule).query}\n"
         "Your search service receives the query. Up to five public pages and matching "
         f"criteria go to the Tasks model ({model_label()}). Charges may apply. "
-        "The last 32 checks are saved locally and available to the assistant on request."
+        "The last 32 checks are saved locally. The conversation model can read saved results."
     )
 
 
 class TaskButton(Panel):
-    reviewed = Signal(object, str)
+    reviewed = Signal(object, str, object)
     data: TaskReview
     private = True
     header_icon = "clock"
@@ -113,10 +113,11 @@ class TaskButton(Panel):
                 or (not compact and (not self.current or not self.isVisible()))
             ):
                 return
+            report = None
             outcome = "cancelled"
             if box.clickedButton() is confirm:
                 try:
-                    self.manager.commit(card)
+                    report = self.manager.commit(card)
                     outcome = "approved"
                 except (OSError, sqlite3.Error, RuntimeError, ValueError):
                     outcome = "failed"
@@ -126,7 +127,7 @@ class TaskButton(Panel):
                 "failed": "Change failed. Check Automations.",
             }[outcome]
             self.present(self.current)
-            self.reviewed.emit(card, outcome)
+            self.reviewed.emit(card, outcome, report)
 
         box.finished.connect(finish)
         open_dialog(box)

@@ -170,6 +170,8 @@ async def test_rental_watch(qtbot, tmp_path):
         saved = await wait_for_checks(service, 1)
         assert not notifications
         key = saved["automation_id"]
+        (initial,) = service.store.messages(key)[saved["history"][0]["started"]]
+        assert initial.url.endswith("/100") and initial.total == 2400
         engine._set_state(EngineState.IDLE)
         for day in range(1, 6):
             if day == 2:
@@ -189,7 +191,7 @@ async def test_rental_watch(qtbot, tmp_path):
         window._automations.open_rules("skill_task", watch_id=key)
         qtbot.waitUntil(window._automations.isVisible)
         row = window._automations._skill_rows[key]
-        assert len(row.findChildren(KeyboardButton, "listingLink")) == 3
+        assert len(row.findChildren(KeyboardButton, "listingLink")) == 4
         engine._set_state(EngineState.ACTIVE)
         history = json.loads(
             await adapter.handler(
@@ -197,7 +199,7 @@ async def test_rental_watch(qtbot, tmp_path):
             )
         )
         checks = history["automations"][0]["history"]
-        assert [len(check["listings"]) for check in checks] == [0, 2, 0, 0, 0, 1]
+        assert [len(check["listings"]) for check in checks] == [1, 2, 0, 0, 0, 1]
         assert checks[-1]["listings"][0]["url"].endswith("/103")
         row.toggle.click()
         assert service.store.entries()[0]["state"] == "paused"

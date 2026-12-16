@@ -963,14 +963,15 @@ changes future conversations. Use **Automations** to stop existing rules.
 4. Review the public query, filters and delivery time zone in the dialog or
    full-screen card. The delivery time zone can differ from the search area.
    Choose **Start search** to authorize the initial lookup and daily checks.
-5. The first successful search silently establishes the inventory. Keep Assistant
-   open for subsequent checks. **Automations → Scheduled searches** shows the last
-   outcome and next check. Select **Details** for results and history. **Check now**
-   runs one extra check. Pause and resume here or ask the assistant. A changed
-   filter set starts a new silent inventory.
-6. Each check with new matches creates one local notification. Open
-   **Activity → Events → View results** for details and links, or ask the
-   assistant about the last search. Empty and failed checks stay silent.
+5. Approval starts one search immediately. The assistant reports the outcome
+   in the conversation that requested it, including links in text chat. If you
+   leave the conversation, find the results in **Automations → Scheduled searches
+   → Details**. The first check sends no separate desktop notification.
+6. Keep Assistant open for daily checks. Only new matches trigger a notification.
+   See **Activity → Events → View results** for links. Empty or failed daily checks
+   stay in history. **Check now** runs one extra check. Ask the assistant to check
+   now to get the outcome in that conversation. Changing the filters resets the
+   inventory. Pause and resume in Automations or ask the assistant.
    Disabling a skill pauses its searches. Disabling scheduled skills or either
    web tool pauses all scheduled searches. Resume explicitly after re-enabling.
 
@@ -990,7 +991,7 @@ The app stores approved criteria, URL hashes for deduplication and the last
 32 check reports with delivered links in `skill-tasks.sqlite3`. It identifies
 a match by its final URL after removing tracking parameters. The same listing
 advertised at two different URLs can appear twice. Results can be shared
-with the conversation model when requested. Remove the search to delete
+with the conversation model after approval and when requested. Remove the search to delete
 its inventory and history. Activity entries last until dismissed or quit.
 
 Try the [isolated scenarios](../tests/scenarios/README.md) with fictional job

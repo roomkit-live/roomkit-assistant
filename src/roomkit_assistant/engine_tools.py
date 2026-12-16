@@ -96,6 +96,7 @@ class ToolMixin:
     _search_results: SearchResults | None
     card_control: Callable[[CardCommand], dict] | None = None
     _event_started: bool
+    _text_ready: bool
     _services: SessionTools
     follow_ups: FollowUps | None = None
     skill_tasks: SkillTasks | None = None
@@ -489,7 +490,25 @@ class ToolMixin:
         if name == "manage_automations":
             from roomkit_assistant.skill_tasks.tools import call as review_task
 
-            if self.skill_tasks is None or self._event_started or not allowed(name):
+            if self.skill_tasks is None or self._event_started:
+                return '{"error":"Scheduled skills require a personal conversation"}'
+            if not allowed(name):
+                from roomkit.tools.context import current_tool_room_id
+
+                from roomkit_assistant.skill_tasks.tools import read_report
+
+                # An idle chat can consume only its own requested check, once.
+                key = arguments.get("automation_id")
+                if (
+                    self._state == EngineState.READY
+                    and self._text_ready
+                    and not self.in_call
+                    and current_tool_room_id() == self._room_id
+                    and arguments.get("action") == "history"
+                    and isinstance(key, str)
+                    and (started := services.search_reports.pop(key, None))
+                ):
+                    return read_report(self.skill_tasks, key, started, self._disabled_tools)
                 return '{"error":"Scheduled skills require a personal conversation"}'
             return await review_task(
                 self.skill_tasks,

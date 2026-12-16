@@ -171,7 +171,7 @@ async def proposal(manager):
     cards = []
     result = json.loads(await tools.call(manager, REQUEST, frozenset(), cards.append))
     assert result["approval_required"]
-    assert "silent scan" in result["instruction"]
+    assert "Results will follow here" in result["instruction"]
     return cards[0]
 
 
@@ -349,7 +349,13 @@ async def test_live_review_reports_the_decision_only_to_the_original_session(
     qtbot.addWidget(window)
     engine = window._engine
     monkeypatch.setattr(engine, "_finalize_event_loop", AsyncMock())
-    window.skill_tasks.reader = AsyncMock(return_value=([], 0))
+    release = asyncio.Event()
+
+    async def read(rule, _settings):
+        await release.wait()
+        return [rule.read(json.dumps(AD), URL, PAGE)], 0
+
+    window.skill_tasks.reader = AsyncMock(side_effect=read)
     window.skill_tasks.start()
     window.show()
     qtbot.waitExposed(window)
@@ -381,6 +387,22 @@ async def test_live_review_reports_the_decision_only_to_the_original_session(
         assert (sid, intent) == (session.id, "system")
         assert "manage_automations" in message and "approved" in message
         assert "2800" not in message and "Lévis" not in message
+        await provider.simulate_response_start(session)
+        release.set()
+        await until(lambda: bool(window.skill_tasks.store.entries()[0].get("history")))
+        await provider.simulate_response_end(session)
+        await until(lambda: len(provider.injected_texts) == 2)
+        sid, report, intent = provider.injected_texts[-1]
+        assert (sid, intent) == (session.id, "system")
+        key = window.skill_tasks.store.entries()[0]["automation_id"]
+        assert f"action=history automation_id={key}" in report
+        assert URL not in report and "2800" not in report
+        await provider.simulate_tool_call(
+            session, "2", "manage_automations", {"action": "history", "automation_id": key}
+        )
+        await until(lambda: len(provider.tool_results) == 2)
+        assert URL in provider.tool_results[-1][2]
+        window.skill_tasks.reader.assert_awaited_once()
     finally:
         await window.shutdown()
 

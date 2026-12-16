@@ -84,12 +84,17 @@ class SkillTasks(QObject):
         except Exception:
             logger.exception("Could not restore scheduled skills")
 
-    def _arm(self, row: Row) -> None:
+    def _arm(self, row: Row, report: asyncio.Future[Row] | None = None) -> None:
         if self._running and row["state"] in ("active", "running"):
             key = row["automation_id"]
-            self._workers[key] = asyncio.ensure_future(self._work(row))
+            worker = asyncio.ensure_future(self._work(row, report))
+            self._workers[key] = worker
+            if report is not None:
+                # Also release a waiting conversation if cancelled before the worker starts.
+                worker.add_done_callback(lambda _: report.cancel())
 
-    def commit(self, review: TaskReview) -> None:
+    def commit(self, review: TaskReview) -> asyncio.Future[Row] | None:
+        """Return a receipt for this immediate check, independent of later daily runs."""
         from roomkit_tools import ToolError
 
         if not self._running:
@@ -109,11 +114,15 @@ class SkillTasks(QObject):
             raise ValueError("Task changed during review") from exc
         if old := self._workers.pop(key, None):
             old.cancel()
+        report: asyncio.Future[Row] | None = None
         if row:
-            self._arm(row)
+            if review.action in ("create", "run_now"):
+                report = asyncio.get_event_loop().create_future()
+            self._arm(row, report)
         self.changed.emit()
+        return report
 
-    async def _work(self, row: Row) -> None:
+    async def _work(self, row: Row, report: asyncio.Future[Row] | None) -> None:
         key = row["automation_id"]
         tool = self.tool()
         try:
@@ -147,6 +156,9 @@ class SkillTasks(QObject):
                         if not updated:
                             return
                         row = updated
+                        if report is not None and not report.done():
+                            report.set_result(updated["history"][-1])
+                            report = None
                     finally:
                         lock.unlock()
                         self.changed.emit()

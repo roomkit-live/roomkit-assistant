@@ -55,6 +55,7 @@ class Snapshots(QObject):
     home_tapped = Signal(object)
     photo_requested = Signal(object)
     follow_up_reviewed = Signal(object, str)
+    search_reviewed = Signal(object, str, object)
 
     def __init__(
         self,
@@ -91,7 +92,7 @@ class Snapshots(QObject):
                 view.reviewed.connect(self.follow_up_reviewed)
             if isinstance(view, TaskButton):
                 view.manager = self._skill_tasks
-                view.reviewed.connect(self.follow_up_reviewed)
+                view.reviewed.connect(self.search_reviewed)
             if isinstance(view, CaptureButton):
                 view.requested.connect(self.photo_requested)
             if isinstance(view, ChecklistButton):

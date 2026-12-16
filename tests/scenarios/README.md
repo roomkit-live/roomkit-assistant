@@ -11,7 +11,7 @@ For real setup see the [feature guide](../../docs/features.md#try-a-daily-job-or
 
 With both skills enabled, request new remote Data Engineer jobs open to
 applicants in Portugal. Require Python and choose 08:00 in Tokyo for delivery.
-The first scan is silent. A new opening triggers one alert even if the page
+An empty first scan sends no alert. A new opening triggers one alert even if the page
 appears twice. An opening restricted to Japan must be excluded. The same
 result stays available through the assistant's search history.
 
@@ -36,7 +36,10 @@ result stays available through the assistant's search history.
 The fifth line supplies test assumptions. The test treats "animaux" as
 requiring an explicit pet-friendly policy, without assuming a species.
 The host adds rent and extra charges using integer CAD amounts. CAD 2,800
-qualifies, CAD 2,801 and unknown costs do not. The initial inventory stays silent.
+qualifies, CAD 2,801 and unknown costs do not. The first check saves listing 100
+in history without a desktop alert. The chat delivery test in
+[test_search_reply.py](../test_search_reply.py) verifies that a single approval
+returns the first job link without another user turn.
 Each subsequent check uses an approved `run_now` so the test finishes in seconds.
 The test restarts the scheduler after day one. The SQLite inventory
 deduplicates links independently of the last 32 check reports.

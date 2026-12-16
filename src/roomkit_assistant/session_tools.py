@@ -47,6 +47,7 @@ _LOOKUPS: dict[str, LookupFactory] = {
 class SessionTools:
     watch_review: FollowUpCard | None = None
     task_review: TaskReview | None = None
+    search_reports: dict[str, str] = field(default_factory=dict)
     files: FileTools | None = None
     web: WebTools | None = None
     network: dict[str, Any] = field(default_factory=dict)

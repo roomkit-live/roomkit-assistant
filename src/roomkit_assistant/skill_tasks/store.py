@@ -118,14 +118,12 @@ class TaskStore:
             fresh = []
             for match in matches:
                 identity = sha256(match.url.encode()).hexdigest()
-                if (
-                    db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (key, identity)).rowcount
-                    and not first
-                ):
+                if db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (key, identity)).rowcount:
                     fresh.append(match)
-            summary = "Initial inventory saved" if first else "No new matches"
+            count = len(fresh)
+            kind = "initial" if first else "new"
+            summary = f"{count or 'No'} {kind} {'match' if count == 1 else 'matches'}"
             if fresh:
-                summary = "1 new match" if len(fresh) == 1 else f"{len(fresh)} new matches"
                 db.execute(
                     "INSERT INTO messages VALUES(?,?,?)",
                     (
@@ -145,4 +143,5 @@ class TaskStore:
                     raise ValueError("Stale result")
             finally:
                 self._transaction = None
-            return updated, fresh
+            # First results stay in history without generating a daily notification.
+            return updated, [] if first else fresh

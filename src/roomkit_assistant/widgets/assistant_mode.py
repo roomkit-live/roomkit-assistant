@@ -57,6 +57,9 @@ class AssistantMode(QWidget):
         self.snapshots.follow_up_reviewed.connect(
             lambda card, outcome: reviewed(window._engine, card, outcome)
         )
+        self.snapshots.search_reviewed.connect(
+            lambda card, outcome, report: reviewed(window._engine, card, outcome, report)
+        )
         self.snapshots.photo_requested.connect(
             lambda previous: retake(window._engine, self.snapshots, previous)
         )
