@@ -8,7 +8,7 @@ from typing import Any
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
-from roomkit_assistant import phone_tools, tool_catalog, whatsapp_groups
+from roomkit_assistant import phone_tools, tool_catalog, whatsapp_groups, whatsapp_guests
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.message_tools import SEND
 from roomkit_assistant.phone_contacts import LOOKUP
@@ -30,6 +30,7 @@ from roomkit_assistant.widgets.settings.sip_section import SipAccount
 from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink, WhatsAppSelfChat
 from roomkit_assistant.widgets.settings.whatsapp_access import WhatsAppAccess
 from roomkit_assistant.widgets.settings.whatsapp_groups import WhatsAppGroups
+from roomkit_assistant.widgets.settings.whatsapp_guests import WhatsAppGuests
 
 
 def _layout(widget: QWidget) -> QVBoxLayout:
@@ -43,6 +44,7 @@ def _layout(widget: QWidget) -> QVBoxLayout:
 class _Account:
     access: WhatsAppAccess
     groups: WhatsAppGroups
+    guests: WhatsAppGuests
     notes: WhatsAppSelfChat
     calls: bool
     messages: bool
@@ -52,6 +54,7 @@ class _Account:
             {
                 **self.access.get_settings(),
                 whatsapp_groups.SETTING: self.groups.serialize(),
+                whatsapp_guests.SETTING: self.guests.serialize(),
                 SELF_CHAT: self.notes.grant,
                 CALLS: self.calls,
                 WHATSAPP_MESSAGES: self.messages,
@@ -145,6 +148,7 @@ class CommunicationsPage(QWidget):
         account = _layout(permissions)
         self._access_stack = DetailStack()
         self._groups_stack = DetailStack()
+        self._guests_stack = DetailStack()
         self._notes_stack = DetailStack()
         self._accounts: dict[Slot, _Account] = {}
         for slot in Slot:
@@ -152,6 +156,7 @@ class CommunicationsPage(QWidget):
             entry = _Account(
                 WhatsAppAccess(scoped, slot),
                 WhatsAppGroups(scoped, slot),
+                WhatsAppGuests(settings, slot),
                 WhatsAppSelfChat(scoped, slot),
                 scoped.get(CALLS, slot is Slot.PRIMARY) is True,
                 scoped.get(WHATSAPP_MESSAGES) is True,
@@ -159,12 +164,18 @@ class CommunicationsPage(QWidget):
             self._accounts[slot] = entry
             self._access_stack.addWidget(entry.access)
             self._groups_stack.addWidget(entry.groups)
+            self._guests_stack.addWidget(entry.guests)
             self._notes_stack.addWidget(entry.notes)
             entry.access.changed.connect(self._role_changed)
+            entry.guests.waiting_changed.connect(self._guest_count)
         self._slot = Slot.PRIMARY
         self._activate(self._slot)
         self.views = SettingsTabs(
-            [("Account & permissions", permissions), ("Groups", self._groups_stack)]
+            [
+                ("Account & permissions", permissions),
+                ("Groups", self._groups_stack),
+                ("Guests", self._guests_stack),
+            ]
         )
         details.addWidget(self.views)
         details.addStretch()
@@ -225,7 +236,13 @@ class CommunicationsPage(QWidget):
         self._slot = slot
         entry = self._accounts[slot]
         self.access, self.groups, self.self_chat = entry.access, entry.groups, entry.notes
-        for stack in (self._access_stack, self._groups_stack, self._notes_stack):
+        self.guests = entry.guests
+        for stack in (
+            self._access_stack,
+            self._groups_stack,
+            self._guests_stack,
+            self._notes_stack,
+        ):
             stack.setCurrentIndex(int(slot is Slot.SECOND))
 
     def _save_active(self) -> None:
@@ -277,6 +294,7 @@ class CommunicationsPage(QWidget):
         self.access.refresh(device)
         self.self_chat.refresh(device)
         self.groups.refresh(device)
+        self.guests.refresh(self.access.access, device)
         other = self._accounts[self._slot.other]
         try:
             peer = self._slot.other.device()
@@ -362,6 +380,10 @@ class CommunicationsPage(QWidget):
                     self.accounts.setCurrentIndex(self.accounts.count() - 1)
         self.accounts.setEnabled(self.accounts.count() > 1)
 
+    def _guest_count(self, count: int) -> None:
+        if self.sender() is self.guests:
+            self.views.bar.setTabText(2, f"Guests ({count})" if count else "Guests")
+
     def _role_changed(self) -> None:
         self.groups.set_access(self.access.raw)
         self._show_permissions(reset=True)
@@ -372,6 +394,10 @@ class CommunicationsPage(QWidget):
             self.whatsapp_calls.setChecked(False)
             self.whatsapp_messages.setChecked(False)
             self.self_chat.toggle.setChecked(False)
+        dedicated = bool(self.access.access and self.access.access.role == "assistant")
+        if not dedicated and self.views.bar.currentIndex() == 2:
+            self.views.bar.setCurrentIndex(0)
+        self.views.bar.setTabVisible(2, dedicated)
         self.whatsapp_calls_row.setVisible(self.access.personal)
         self.whatsapp_calls.setEnabled(self.access.personal)
         self.private_messages.setVisible(self.access.personal)
@@ -394,16 +420,21 @@ class CommunicationsPage(QWidget):
                 "communications.whatsapp.",
                 "communications.access.",
                 "communications.groups.",
+                "communications.guests.",
             )
         )
         if detail and self.whatsapp_enabled.isChecked():
             other = self._accounts[self._slot.other].access
+            guests = control.startswith("communications.guests.")
             owner_chat = control.startswith("communications.access.private_chat.")
-            if owner_chat and other.access and other.access.role == "assistant":
+            if (guests or owner_chat) and other.access and other.access.role == "assistant":
                 self._switch(self._slot.other)
             if personal and not self.access.personal and other.personal:
                 self._switch(self._slot.other)
-            self.views.bar.setCurrentIndex(int(control.startswith("communications.groups.")))
+            if guests and self.views.bar.isTabVisible(2):
+                self.views.bar.setCurrentIndex(2)
+            else:
+                self.views.bar.setCurrentIndex(int(control.startswith("communications.groups.")))
         self.detail_requested.emit(detail and self.whatsapp_enabled.isChecked())
 
     @property
@@ -412,6 +443,8 @@ class CommunicationsPage(QWidget):
             return self.whatsapp_enabled
         if self.views.bar.currentIndex() == 1:
             return self.groups.status
+        if self.views.bar.currentIndex() == 2:
+            return self.guests.status
         return self.whatsapp.status
 
     def _update_contact_access(self) -> None:

@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from roomkit.models import InboundMessage, TextContent
@@ -90,6 +90,11 @@ class Sender:
             return None
         return cls(number, lid)
 
+    @classmethod
+    def from_number(cls, number: str) -> Sender | None:
+        number = re.sub(r"[\s().-]", "", number)
+        return cls(number, "") if _PHONE.fullmatch(number) else None
+
     @property
     def phone_key(self) -> str:
         return _hash(self.number[1:]) if self.number else ""
@@ -105,7 +110,7 @@ class Sender:
         )
 
 
-class Owner(BaseModel):
+class Identity(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     phone: Digest | None
@@ -113,7 +118,7 @@ class Owner(BaseModel):
     suffix: str = Field(pattern=r"^[0-9]{1,4}$")
 
     @classmethod
-    def from_sender(cls, sender: Sender) -> Owner:
+    def from_sender(cls, sender: Sender) -> Self:
         return cls(
             phone=sender.phone_key or None,
             lid=sender.lid_key or None,
@@ -128,6 +133,24 @@ class Owner(BaseModel):
             if expected and actual
         ]
         return bool(shared) and all(shared)
+
+    def overlaps(self, other: Identity) -> bool:
+        return bool(
+            (self.phone and self.phone == other.phone) or (self.lid and self.lid == other.lid)
+        )
+
+    def recipient(self, sender: Sender) -> str:
+        if not self.matches(sender):
+            return ""
+        if self.phone and sender.phone_key == self.phone:
+            return sender.number
+        if self.lid and sender.lid_key == self.lid:
+            return sender.lid
+        return ""
+
+
+class Owner(Identity):
+    """The verified person who controls a dedicated assistant."""
 
 
 class Access(BaseModel):
@@ -166,6 +189,10 @@ class Access(BaseModel):
             f"owner-chat/{self.account}/{self.revision}/{self.owner.phone}/{self.owner.lid}"
         )
 
+    @property
+    def guest_grant(self) -> str:
+        return _hash(f"guests/{self.chat_grant}") if self.chat_grant else ""
+
     def private_recipient(self, message: InboundMessage) -> str:
         """Reply only to an address authenticated both at verification and on this text."""
         if (
@@ -175,13 +202,9 @@ class Access(BaseModel):
         ):
             return ""
         sender = Sender.read(message)
-        if not sender or sender.phone_key == self.account or not self.owner.matches(sender):
+        if not sender or sender.phone_key == self.account:
             return ""
-        if self.owner.phone and sender.phone_key == self.owner.phone:
-            return sender.number
-        if self.owner.lid and sender.lid_key == self.owner.lid:
-            return sender.lid
-        return ""
+        return self.owner.recipient(sender)
 
     def route(self, device: Any, number: str) -> tuple[str, str]:
         """Return the only possible alert destination and a revocable consent fingerprint."""

@@ -16,6 +16,7 @@ from roomkit.sources import SourceStatus
 from roomkit_assistant import (
     phone_tools,
     whatsapp_groups,
+    whatsapp_guests,
     whatsapp_media,
     whatsapp_search,
 )
@@ -49,6 +50,7 @@ class _Permissions:
     groups: whatsapp_groups.Grants | None
     access: Access | None
     owner_chat: OwnerChat | None
+    guests: whatsapp_guests.Guests | None
 
     @classmethod
     def read(cls, slot: Slot) -> _Permissions | None:
@@ -61,11 +63,13 @@ class _Permissions:
         if (raw != "" and access is None) or slot.conflicts():
             return None
         owner_chat = None
+        guests = None
         if access and access.role == "assistant":
             if not access.owner:
                 return None
             personal = ""
             owner_chat = OwnerChat.read(slot.read(OWNER_CHAT), access)
+            guests = whatsapp_guests.Guests.read(slot.read(whatsapp_guests.SETTING), access)
         if groups and groups.access_revision != (access.revision if access else ""):
             groups = None
         # Do not let two sources answer in the same room, even with stale settings.
@@ -74,9 +78,9 @@ class _Permissions:
             if peer and groups.profiles.keys() & peer.profiles.keys():
                 unique = {k: v for k, v in groups.profiles.items() if k not in peer.profiles}
                 groups = groups.model_copy(update={"profiles": unique}) if unique else None
-        if not (personal or groups or owner_chat):
+        if not (personal or groups or owner_chat or guests):
             return None
-        return cls(personal, groups, access, owner_chat)
+        return cls(personal, groups, access, owner_chat, guests)
 
 
 def source_type() -> Any:
@@ -121,22 +125,32 @@ async def _answer(
     host_settings = settings
     settings = llm_settings(settings, "text")
     name = settings.get("vc_llm_provider", "anthropic")
-    prompt = compose_attitude_prompt(settings.get("system_prompt", ""), resolve_attitude(settings))
+    if turn.guest_name:
+        # Never compose an owner's personal instructions or attitude for another person.
+        prompt = (
+            f"Your name is {turn.guest_name!r}. You are an AI assistant in a private WhatsApp "
+            "conversation with a guest. Only this conversation is available. "
+            "You have no tools, private owner information or access to other chats."
+        )
+    else:
+        prompt = compose_attitude_prompt(
+            settings.get("system_prompt", ""), resolve_attitude(settings)
+        )
+        if turn.owner_chat:
+            prompt += (
+                f"\n\nYour name is {turn.owner_chat.name!r}. You are the dedicated assistant "
+                "in a private WhatsApp chat with your verified owner."
+            )
+        else:
+            prompt += "\n\nYou are RoomKit Assistant in the user's private WhatsApp self-chat."
     provider = create_ai_provider(name, settings, role=role)
     try:
         async with asyncio.timeout(120):
             await start_local_llm(provider, lambda _: None)
-            channel = (
-                f"Your name is {turn.owner_chat.name!r}. You are the dedicated assistant "
-                "in a private WhatsApp chat with your verified owner."
-                if turn.owner_chat
-                else "You are RoomKit Assistant in the user's private WhatsApp self-chat."
-            )
             context = AIContext(
                 system_prompt=prompt
                 + (
-                    f"\n\n{channel} "
-                    "Reply briefly in the user's language. "
+                    " Reply briefly in the user's language. "
                     "Only this text conversation is available. "
                     "You cannot access desktop conversations, files, contacts or other chats. "
                     "Only use the tools explicitly offered in this conversation."
@@ -144,7 +158,7 @@ async def _answer(
                 messages=messages,
                 **reasoning_options(settings, name),
             )
-            controls = tools_enabled(settings, name)
+            controls = not turn.guest_name and tools_enabled(settings, name)
             search_allowed = turn.owner_chat is None or turn.owner_chat.web_search
             web = (
                 whatsapp_search.configured(host_settings) if controls and search_allowed else None
@@ -165,6 +179,7 @@ class _Session:
         permissions: _Permissions,
         profiles: dict[str, whatsapp_groups.Profile],
         slot: Slot,
+        requests: whatsapp_guests.Requests,
     ) -> None:
         self.slot = slot
         self.device = device
@@ -180,6 +195,13 @@ class _Session:
         self.personal = permissions.personal == self.grant
         self.check: OwnerCheck | None = None
         self.notes = whatsapp_groups.Inbox(self._note)
+        self.guests = (
+            whatsapp_guests.GuestChats(
+                permissions.access, permissions.guests, requests, source, self.allowed, _answer
+            )
+            if permissions.access and permissions.guests
+            else None
+        )
         media_lock = asyncio.Lock()
         self.groups = {
             key: whatsapp_groups.GroupRoom(
@@ -217,6 +239,8 @@ class _Session:
             key = whatsapp_groups.group_key(message.metadata.get("group_jid"))
             if room := self.groups.get(key):
                 room.receive(message, account_sender=self.recipient)
+        elif self.guests and (self.check or self.guests.consume(message)):
+            return InboundResult()
         elif not self.groups:
             return await self._note(message)
         elif self._private_recipient(message):
@@ -250,6 +274,8 @@ class _Session:
     async def close(self) -> None:
         self.closed = True
         inboxes = [self.notes, *(room.inbox for room in self.groups.values())]
+        if self.guests:
+            inboxes.extend(self.guests.inboxes.values())
         tasks = [inbox.task for inbox in inboxes if inbox.task and not inbox.task.done()]
         for task in tasks:
             task.cancel()
@@ -333,6 +359,7 @@ class WhatsAppChat:
         self._changes: set[asyncio.Task[None]] = set()
         self._lock = asyncio.Lock()
         self._verification: asyncio.Task[Any] | None = None
+        self.requests = whatsapp_guests.Requests()
         self.problem = ""
 
     def for_slot(self, slot: Slot) -> WhatsAppChat:
@@ -368,6 +395,21 @@ class WhatsAppChat:
             and self._session is not None
             and self._session.permissions.owner_chat is not None
         )
+
+    @property
+    def guest_status(self) -> str:
+        if self.problem:
+            return self.problem
+        if self._session and self._session.guests:
+            for inbox in self._session.guests.inboxes.values():
+                if inbox.problem:
+                    return inbox.problem
+            if not self.connected:
+                return "Connecting to WhatsApp…"
+            if self._session.guests.policy.requests:
+                return "Listening for private requests and approved guests."
+            return "Listening for approved guests."
+        return ""
 
     @property
     def group_status(self) -> str:
@@ -417,6 +459,7 @@ class WhatsAppChat:
         if self._other:
             self._other.apply()
         permissions = _Permissions.read(self.slot)
+        self.requests.sync(permissions.guests if permissions else None)
         if self._session and self._session.permissions != permissions:
             self._session.closed = True
         if not permissions and not self._session:
@@ -511,6 +554,7 @@ class WhatsAppChat:
                 raise
 
             # Unlink takes effect immediately, even if Settings is dismissed.
+            self.requests.sync(None)
             save_settings(self.slot.store(WHATSAPP_ACCOUNT_DEFAULTS))
             self.problem = ""
 
@@ -560,7 +604,7 @@ class WhatsAppChat:
                         options["group_media"] = True
                     else:
                         self.problem = whatsapp_media.UPDATE
-                if not personal and not profiles and not permissions.owner_chat:
+                if not (personal or profiles or permissions.owner_chat or permissions.guests):
                     self.problem = self.problem or (
                         RELINK
                         if permissions.personal
@@ -568,12 +612,16 @@ class WhatsAppChat:
                     )
                     return
                 if text_chat_unavailable(load_settings()):
-                    self.problem = "Configure a model in Conversation → Text chat."
-                    return
+                    if not permissions.guests or not permissions.guests.requests:
+                        self.problem = "Configure a model in Conversation → Text chat."
+                        return
+                    self.problem = "Listening for requests. Configure Text chat for AI replies."
                 source = factory(
                     device, groups=bool(profiles), live_only=True, self_chat=personal, **options
                 )
-                self._session = _Session(device, source, permissions, profiles, self.slot)
+                self._session = _Session(
+                    device, source, permissions, profiles, self.slot, self.requests
+                )
                 self._listener = asyncio.create_task(self._listen(self._session))
             except Exception:
                 self.problem = FAILED
@@ -591,6 +639,7 @@ class WhatsAppChat:
 
     async def stop(self) -> None:
         self._running = False
+        self.requests.sync(None)
         if self._session:
             self._session.closed = True
         if self._other:

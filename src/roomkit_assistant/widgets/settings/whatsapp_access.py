@@ -190,8 +190,8 @@ class _OwnerChatSettings(QWidget):
         layout.addWidget(
             SettingRow(
                 title,
-                "Only the verified owner can chat with this number. New texts go to your "
-                "Text chat model while Assistant is running. No desktop tools or group history.",
+                "Reply to texts from the verified owner using your Text chat model. "
+                "Manage other people separately under Guests.",
                 self.toggle,
             )
         )

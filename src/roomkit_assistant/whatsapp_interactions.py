@@ -259,15 +259,17 @@ class Turn:
     note_id: str | None
     allowed: Callable[[], bool]
     owner_chat: OwnerChat | None = None
+    guest_name: str = ""
+    guest_typing: bool = True
 
     @cached_property
     def activity(self) -> Activity:
         return Activity(
             self.source,
             self.recipient,
-            self.note_id if self.owner_chat is None else None,
+            self.note_id if self.owner_chat is None and not self.guest_name else None,
             self.allowed,
-            typing_enabled=self.owner_chat is None or self.owner_chat.typing,
+            typing_enabled=self.owner_chat.typing if self.owner_chat else self.guest_typing,
         )
 
     async def generate(
@@ -280,6 +282,8 @@ class Turn:
     ) -> str | Choice | Reaction:
         # This channel has no access to Assistant's tool registry. The model
         # cannot choose an account, recipient, message ID or executable action.
+        if self.guest_name:
+            controls = False
         tools = []
         if (
             controls

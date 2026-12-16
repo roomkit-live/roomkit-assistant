@@ -455,6 +455,9 @@ enrolled with this model) it answers no one, and the chat says why.
   gives only the verified owner a direct text conversation with the dedicated
   assistant. Choose its name, typing indicator and web search independently
   of groups, alerts and Message yourself.
+- **[WhatsApp guests](../README.md#manage-whatsapp-guests)** lets you approve
+  a number, review private `!access` requests and revoke a guest. Each guest
+  gets a separate text conversation without the owner's profile or tools.
 - **[WhatsApp groups](../README.md#add-an-assistant-to-a-whatsapp-group)** let members
   address an assistant by mention, quoted reply, name or command. Each enabled group
   has its own instructions, memory and optional context from the discussion.

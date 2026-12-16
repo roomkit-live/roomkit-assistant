@@ -229,8 +229,8 @@ one account on its own or link one account of each role.
 
 - **My personal account** supports calls, contact lookup, approved messages
   to contacts, Message yourself and explicitly enabled groups.
-- **Dedicated assistant** supports approved groups, optional private replies
-  to the verified owner and optional automation alerts. It cannot place
+- **Dedicated assistant** supports approved groups, optional private chats
+  with the verified owner and approved guests, and alerts to the owner. It cannot place
   personal calls, search or message contacts, or use Message yourself.
   Approval for a group never grants a member access to private replies.
 
@@ -391,16 +391,43 @@ To remove group permissions, turn off replies for a group or click **Disable all
    conversation with the assistant's number and send “Are you there?”
    No mention or keyword is needed. Leave RoomKit Assistant running.
 
-Only live texts from the verified owner can start a private reply. A verified
-hidden WhatsApp ID also works in this chat. The assistant ignores other
-senders, its own messages and offline deliveries. Linking another personal
-account does not grant that account access. Replacing the owner or unlinking
-the assistant clears the permission.
+Only live texts from the verified owner enter this conversation. A verified
+hidden WhatsApp ID also works. Linking another personal account does not
+grant it access. Replacing the owner or unlinking the assistant clears the
+permission. The assistant ignores its own messages and offline deliveries.
 
 The chat uses the Text chat model and keeps up to six recent exchanges in
 memory, separate from groups and Message yourself. It can offer reply
 buttons and links. It cannot use desktop tools, call people or send messages
 to contacts. Photos, voice notes and incoming calls are unavailable here.
+
+#### Manage WhatsApp guests
+
+In **Configure WhatsApp**, select the dedicated assistant, verify the owner
+and open **Guests**. Guest access starts empty. It works independently of
+your own private replies, group permissions and alerts.
+
+- **Add someone you know.** Enter their international number with the
+  country code, such as `+14165550123`, and click **Allow number**.
+- **Review a request.** Turn on **Accept access requests**, then click
+  **Done**. With Assistant running, ask the person to send `!access`
+  privately to the assistant. Reopen **Guests**, select the request and
+  verify their number or WhatsApp ID with them. Choose **Approve** or
+  **Dismiss**. This also works when WhatsApp hides their phone number.
+- **Remove access.** Select the guest under **Approved guests** and choose
+  **Remove**. Turning off requests leaves existing approvals in place.
+
+Click **Done** to apply changes. The assistant sends no invitation or
+automatic acknowledgement. After approval, ask the guest to send a new
+text. Each guest has a separate conversation with the Text chat model.
+Choose an assistant name and typing preference for these chats. Guests
+cannot use your personal instructions, history, web search or desktop tools.
+
+Requests stay in memory for up to one hour and expire when Assistant quits.
+Only the first 32 pending requests are kept. You can approve up to 64 guests
+per assistant. Settings store hashed WhatsApp identifiers and the last four
+digits for display. Removing the verified owner, changing roles or unlinking
+the assistant clears guest access.
 
 #### Message yourself on your personal account
 

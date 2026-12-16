@@ -263,6 +263,21 @@ exchanges outside group histories. Web search needs both a local opt-in and
 the global tool permission. Polls and self-reactions remain exclusive to
 Message yourself.
 
+[Guest access](../src/roomkit_assistant/whatsapp_guests.py) binds a separate
+approval list to the dedicated account and owner verification. A guest must
+match exactly one approved identity. Conflicting phone and hidden ID matches
+are discarded before typing, queuing or model work. Each guest has a bounded
+inbox, message ID window and six exchanges of in-memory history. The model
+runs with a guest prompt and no tools or owner instructions. The listener
+checks current permissions before processing and sending. Guest replies use
+only an address that matched that guest's approval.
+
+When requests are enabled, a live private `!access` message can register a
+sender for local review. Pending entries contain the authenticated address
+and expiry, with no message body or sender-supplied display name. Only local
+approval enables subsequent messages. The listener can collect requests
+before a text model is configured.
+
 Self-chat uses RoomKit's text AI provider with a separate bounded
 `AIContext`. A [channel skill](../src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
 guides reactions to the current note, reply buttons, links and single-choice
