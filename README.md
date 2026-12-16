@@ -931,8 +931,8 @@ Xcode command line tools. The isolated launch preserves your usual environment.
 
 ```bash
 uv run --isolated --locked --python 3.12 --extra all \
-  --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@7cfbb1b1dcaa6a4e1ac02f7c153647dc671cab62' \
-  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@c189a1f0c5bca4891807d7b8158f0edc5ce8da84' \
+  --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@b284fc196cb32c34955a014e4e593a52dd277c21' \
+  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@4a5c82c745577f2c358121679940ad987e344052' \
   python -m roomkit_assistant
 ```
 
@@ -964,6 +964,20 @@ Turn off previews for a single pass at speech end. Keep previewed turns
 and all Cohere turns within 30 seconds. This setting applies to Voice
 Channel conversations and phone calls. Dictation has its own settings.
 
+#### When the assistant starts speaking
+
+With the RoomKit revision above, **Conversation → Voice Channel → Speak · TTS**
+offers **Start speaking before the full reply is ready** for Phonon, Pocket,
+Qwen3 and Gradium. It is on by default. Gradium accepts a text stream.
+RoomKit sends each approved sentence to Phonon, Pocket or Qwen3 as soon as
+it is ready. This also applies to the Rust version of Phonon with the
+revisions above. Turn the option off to wait for the whole reply in
+conversations and phone calls. The engine can still play audio in chunks.
+
+ElevenLabs keeps its own streaming switch. Vui, Gemini and Azure MAI wait for
+the complete reply. Older RoomKit releases keep their previous behavior and
+hide the new switch.
+
 #### Measure local voice latency without an LLM
 
 On Apple silicon, install Cohere Nano and Phonon 40M French with the
@@ -983,6 +997,11 @@ voiced block played by a simulated device and reports buffer underruns.
 It skips silence thresholds that split the utterance. The microphone,
 hardware playback and model loading time are outside the measurement.
 The script leaves your settings unchanged.
+
+Add `--stream-reply` to deliver two sentences through the voice channel.
+The second sentence finishes 750 ms after the first piece of text is consumed.
+A positive `voice lead` means playback began before the last words arrived.
+Without this flag the benchmark calls `say()` with one complete sentence.
 
 ### Phonon local speech
 

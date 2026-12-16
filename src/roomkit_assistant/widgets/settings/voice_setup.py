@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFormLayout,
     QFrame,
@@ -19,6 +20,7 @@ from roomkit_assistant.features import (
     TTS_PROVIDER_FEATURES,
 )
 from roomkit_assistant.providers import LLM_PROVIDERS as VC_LLM_PROVIDERS
+from roomkit_assistant.tts import supports_tts_modes, uses_tts_preference
 from roomkit_assistant.widgets.settings.choice_cards import ChoiceCards
 from roomkit_assistant.widgets.settings.controls import SettingsTabs, label, navigation_link
 from roomkit_assistant.widgets.settings.feature_hints import offer_install, populate_provider_combo
@@ -194,6 +196,13 @@ class VoiceSetup(QWidget):
         )
         self._local.add_tts_fields(tts_form)
         self._cloud.add_tts_fields(tts_form)
+        self.vc_tts_streaming = QCheckBox("Start speaking before the full reply is ready")
+        self.vc_tts_streaming.setChecked(settings.get("vc_tts_streaming", True))
+        self.vc_tts_streaming.setToolTip(
+            "When supported, the voice starts as soon as a sentence is ready. "
+            "Turn this off to wait for the whole reply."
+        )
+        tts_form.addRow(self.vc_tts_streaming)
 
         # -- Page 3: Agent (turn-taking) --
         self._agent = VCAgentPage(settings)
@@ -265,6 +274,7 @@ class VoiceSetup(QWidget):
 
     def _on_vc_tts_provider_changed(self, index: int) -> None:
         prov = VC_TTS_PROVIDERS[index][1]
+        self.vc_tts_streaming.setVisible(supports_tts_modes() and uses_tts_preference(prov))
         self._local.update_tts_visibility(prov)
         self._cloud.update_tts_visibility(prov)
         self._cloud.update_gradium_visibility(self._current_stt_provider(), prov)
@@ -323,6 +333,7 @@ class VoiceSetup(QWidget):
             **self._realtime.get_settings(),
             "vc_stt_provider": VC_STT_PROVIDERS[self.vc_stt_provider.currentIndex()][1],
             "vc_interruption_mode": self.vc_interruption_mode.currentData() or "off",
+            "vc_tts_streaming": self.vc_tts_streaming.isChecked(),
             "vc_tts_provider": VC_TTS_PROVIDERS[self.vc_tts_provider.currentIndex()][1],
             **self._local.get_settings(),
             **self._cloud.get_settings(),

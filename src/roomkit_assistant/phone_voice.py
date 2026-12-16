@@ -25,6 +25,7 @@ from roomkit_assistant.realtime_providers import (
     build_realtime_provider,
     realtime_sample_rate,
 )
+from roomkit_assistant.tts import synthesis_options
 from roomkit_assistant.vc_stt import recognition_options, streams_words
 
 logger = logging.getLogger(__name__)
@@ -385,6 +386,7 @@ async def _attach_voice_channels(
         tts_filter=build_tts_filter(settings),
         tts_context=tts_context(tts),
         **recognition_options(settings, stt),
+        **synthesis_options(settings, tts),
     )
     kit.register_channel(channel)
     kit.register_channel(

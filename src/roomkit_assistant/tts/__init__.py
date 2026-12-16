@@ -46,6 +46,27 @@ def create_tts_provider(name: str, settings: dict) -> tuple[Any, int]:
     return result
 
 
+def supports_tts_modes() -> bool:
+    """Older RoomKit builds choose delivery internally."""
+    import roomkit.voice.tts as tts
+
+    return hasattr(tts, "TTSMode")
+
+
+def uses_tts_preference(provider: str) -> bool:
+    """ElevenLabs has its own socket switch. Vui, Gemini and Azure take whole replies."""
+    return provider not in {"elevenlabs", "vui", "gemini", "azure"}
+
+
+def synthesis_options(settings: dict, tts: Any) -> dict[str, Any]:
+    """Keep RoomKit's automatic selection unless the user wants the full reply."""
+    if tts is None or not uses_tts_preference(settings.get("vc_tts_provider", "")):
+        return {}
+    if not settings.get("vc_tts_streaming", True) and supports_tts_modes():
+        return {"tts_mode": "batch"}
+    return {}
+
+
 def is_cached_tts(name: str) -> bool:
     """Whether the engine keeps this provider's TTS across sessions."""
     return name in _CACHED

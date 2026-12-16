@@ -211,6 +211,7 @@ _DEFAULTS = {
     "vc_chatgpt_model": "",
     "vc_gemini_model": "gemini-3.8-flash",
     "vc_stt_provider": "local",  # voice_setup.VC_STT_PROVIDERS
+    "vc_tts_streaming": True,
     "vc_tts_provider": "pocket",  # voice_setup.VC_TTS_PROVIDERS
     "elevenlabs_api_key": "",
     "elevenlabs_voice_id": "",  # Empty = Rachel default (21m00Tcm4TlvDq8ikWAM)
