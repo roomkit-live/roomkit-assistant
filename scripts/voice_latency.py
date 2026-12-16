@@ -22,7 +22,7 @@ from roomkit.voice.utils import pcm16_rms
 from roomkit_assistant import mlx_stt
 from roomkit_assistant.engine_vc import VoiceChannelMixin
 from roomkit_assistant.model_cache import ModelCache
-from roomkit_assistant.vc_stt import build_turn_vad
+from roomkit_assistant.vc_stt import build_turn_vad, recognition_options
 
 BLOCK_MS = 20
 BLOCK_S = BLOCK_MS / 1000
@@ -139,7 +139,9 @@ async def replay(backend, session, frames: list[bytes], final: asyncio.Future[fl
     return end
 
 
-async def measure(frames: list[bytes], silence_ms: int, runs: int) -> None:
+async def measure(
+    frames: list[bytes], silence_ms: int, runs: int, *, previews: bool = True
+) -> None:
     if reason := check_turn(frames, silence_ms):
         print(f"{silence_ms} ms skipped ({reason})")
         return
@@ -147,7 +149,7 @@ async def measure(frames: list[bytes], silence_ms: int, runs: int) -> None:
     settings = dict(
         vc_stt_provider="mlx_audio",
         vc_mlx_model=mlx_stt.NANO.id,
-        vc_mlx_previews=True,
+        vc_stt_previews=previews,
         stt_language="fr",
         vc_tts_provider="phonon",
         vc_phonon_model="phonon-40m-fr",
@@ -166,10 +168,24 @@ async def measure(frames: list[bytes], silence_ms: int, runs: int) -> None:
         kit = RoomKit(stt=stt, voice=backend)
         stack.push_async_callback(kit.close)
         pipeline = AudioPipelineConfig(vad=build_turn_vad(settings, "cpu"))
-        channel = VoiceChannel("voice", stt=stt, tts=tts, backend=backend, pipeline=pipeline)
+        channel = VoiceChannel(
+            "voice",
+            stt=stt,
+            tts=tts,
+            backend=backend,
+            pipeline=pipeline,
+            **recognition_options(settings, stt),
+        )
         kit.register_channel(channel)
         room = await kit.create_room()
         await kit.attach_channel(room.id, "voice")
+
+        @kit.hook(HookTrigger.ON_PARTIAL_TRANSCRIPTION)
+        async def on_preview(event, ctx):
+            nonlocal preview_count
+            if event.text.strip() and not final.done():
+                preview_count += 1
+            return HookResult.allow()
 
         @kit.hook(HookTrigger.ON_TRANSCRIPTION)
         async def on_final(event, ctx):
@@ -179,6 +195,7 @@ async def measure(frames: list[bytes], silence_ms: int, runs: int) -> None:
 
         totals = []
         for run in range(1, runs + 1):
+            preview_count = 0
             final = asyncio.get_running_loop().create_future()
             session = await kit.connect_voice(room.id, f"replay-{run}", "voice")
             channel.set_stt_language(session, "fr-CA")
@@ -192,7 +209,7 @@ async def measure(frames: list[bytes], silence_ms: int, runs: int) -> None:
             print(
                 f"{silence_ms} ms run {run}  end → final {(final.result() - end) * 1000:.1f} ms"
                 f"  final → voice {(backend.voice_at - final.result()) * 1000:.1f} ms"
-                f"  total {total:.1f} ms  underruns {backend.underruns}",
+                f"  total {total:.1f} ms  previews {preview_count}  underruns {backend.underruns}",
                 flush=True,
             )
             await kit.disconnect_voice(session)
@@ -203,6 +220,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav", type=Path, help="one French utterance, mono PCM16 at 16 kHz")
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--no-previews", action="store_true", help="Run only the final STT pass")
     parser.add_argument("--silence-ms", type=int, nargs="+", default=[800, 600, 400])
     args = parser.parse_args()
     if args.runs < 1 or any(not 1 <= ms <= 5000 for ms in args.silence_ms):
@@ -212,7 +230,7 @@ async def main() -> None:
     except (ValueError, OSError, wave.Error, EOFError) as exc:
         parser.error(str(exc) or "Invalid WAV.")
     for ms in args.silence_ms:
-        await measure(frames, ms, args.runs)
+        await measure(frames, ms, args.runs, previews=not args.no_previews)
 
 
 if __name__ == "__main__":

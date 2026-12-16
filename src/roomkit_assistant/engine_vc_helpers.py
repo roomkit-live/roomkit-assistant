@@ -63,7 +63,7 @@ def build_interruption(settings: dict, *, stt_streams: bool) -> Any:
     """The barge-in policy of ``vc_interruption_mode``: off, immediate or semantic.
 
     *stt_streams* says whether the STT hears words while the user speaks
-    (``supports_streaming``), which the semantic mode depends on.
+    through its own stream or RoomKit's preview adapter.
     """
     from roomkit.voice import InterruptionConfig, InterruptionStrategy
 
@@ -85,8 +85,8 @@ def _semantic_interruption(stt_streams: bool) -> Any:
     ``PhraseBackchannelDetector`` reads the words the STT hears while the
     assistant speaks ("ok", "mm", "d'accord", "merci" — English and French).
     With a streaming STT, sound without words (echo the AEC left, a cough)
-    never cuts in.  An STT that does not stream (a Whisper-type local model)
-    has no words before the speech ends, so there wordless speech must still
+    never cuts in. A recognizer in batch mode has no words before the
+    speech ends, so there wordless speech must still
     cut in once it lasts — as CONFIRMED does — or nothing could stop the
     assistant at all.
     """

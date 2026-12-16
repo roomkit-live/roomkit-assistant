@@ -25,6 +25,7 @@ from roomkit_assistant.realtime_providers import (
     build_realtime_provider,
     realtime_sample_rate,
 )
+from roomkit_assistant.vc_stt import recognition_options, streams_words
 
 logger = logging.getLogger(__name__)
 
@@ -372,9 +373,7 @@ async def _attach_voice_channels(
     await start_local_llm(llm, engine.loading_status.emit)
     pipeline = AudioPipelineConfig(
         vad=engine._build_vc_vad(settings, stt_name, device),
-        interruption=build_interruption(
-            settings, stt_streams=bool(getattr(stt, "supports_streaming", False))
-        ),
+        interruption=build_interruption(settings, stt_streams=streams_words(settings, stt)),
     )
     channel = VoiceChannel(
         "phone",
@@ -385,6 +384,7 @@ async def _attach_voice_channels(
         close_providers=False,
         tts_filter=build_tts_filter(settings),
         tts_context=tts_context(tts),
+        **recognition_options(settings, stt),
     )
     kit.register_channel(channel)
     kit.register_channel(

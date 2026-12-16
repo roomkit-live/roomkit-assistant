@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QCheckBox, QComboBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QPushButton, QVBoxLayout, QWidget
 
 from roomkit_assistant import mlx_runtime, mlx_stt
 from roomkit_assistant.model_licenses import MODEL_LICENSES
@@ -41,16 +41,6 @@ class MLXSTTFields(QWidget):
         self.status = label("", "settingsHint")
         self.status.setTextFormat(Qt.PlainText)
         layout.addWidget(self.status)
-        self.previews = QCheckBox("Show live previews while I speak")
-        self.previews.setChecked(settings.get("vc_mlx_previews", True))
-        layout.addWidget(self.previews)
-        layout.addWidget(
-            label(
-                "The full turn is transcribed after a pause. Previews may change. "
-                "Each turn can last up to 30 seconds.",
-                "settingsHint",
-            )
-        )
         self.model.currentIndexChanged.connect(self.refresh)
         self.runner.changed.connect(self._changed)
         self.refresh()
@@ -96,5 +86,4 @@ class MLXSTTFields(QWidget):
     def get_settings(self) -> dict:
         return {
             "vc_mlx_model": self.model.currentData(),
-            "vc_mlx_previews": self.previews.isChecked(),
         }

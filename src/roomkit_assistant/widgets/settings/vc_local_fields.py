@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant.vc_stt import offline_sherpa, supports_stt_modes
 from roomkit_assistant.widgets.settings.mlx_stt_fields import MLXSTTFields
 from roomkit_assistant.widgets.settings.phonon_fields import PhononFields
 
@@ -47,6 +49,16 @@ class VCLocalFields:
         form.addRow("", self._vc_stt_no_models)
         self.mlx = MLXSTTFields(self._settings)
         form.addRow(self.mlx)
+        self.previews = QCheckBox("Show live previews while I speak")
+        self.previews.setChecked(self._settings.get("vc_stt_previews", True))
+        form.addRow(self.previews)
+        self.preview_hint = QLabel(
+            "Previews may change. The full turn is transcribed after a pause. "
+            "Live previews support turns up to 30 seconds."
+        )
+        self.preview_hint.setObjectName("settingsHint")
+        self.preview_hint.setWordWrap(True)
+        form.addRow(self.preview_hint)
         self._vc_saved_stt = self._settings.get("vc_stt_model", "")
 
     def add_tts_fields(self, form: QFormLayout) -> None:
@@ -137,6 +149,13 @@ class VCLocalFields:
         self._vc_stt_model_label.setVisible(is_local and self.vc_stt_model.count() > 0)
         self.vc_stt_model.setVisible(is_local and self.vc_stt_model.count() > 0)
         missing = bool(self.vc_stt_model.currentData(_MODEL_MISSING_ROLE))
+        show_previews = provider == "mlx_audio" or (
+            not missing
+            and offline_sherpa(provider, self.vc_stt_model.currentData())
+            and supports_stt_modes()
+        )
+        self.previews.setVisible(show_previews)
+        self.preview_hint.setVisible(show_previews)
         self._vc_stt_no_models.setText(
             "Download the selected STT model in Models & components."
             if missing
@@ -212,6 +231,7 @@ class VCLocalFields:
     def get_settings(self) -> dict:
         return {
             **self.mlx.get_settings(),
+            "vc_stt_previews": self.previews.isChecked(),
             "vc_stt_model": self.vc_stt_model.currentData() or "",
             "vc_tts_ref_audio": self.vc_tts_ref_audio.text().strip(),
             "vc_tts_ref_text": self.vc_tts_ref_text.text().strip(),

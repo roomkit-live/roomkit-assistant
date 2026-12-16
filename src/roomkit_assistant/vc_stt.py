@@ -236,9 +236,49 @@ CLOUD_STT_BUILDERS: dict[str, Callable[[dict, Callable[[str], None]], Any]] = {
 _TURNLESS_STT = frozenset({"azure_mai", "mlx_audio"})
 
 
-def stt_needs_turn_vad(stt_provider_name: str) -> bool:
-    """Whether this STT finds no turns itself and must have a pipeline VAD."""
-    return stt_provider_name in _TURNLESS_STT
+def offline_sherpa(provider: str, model_id: str) -> bool:
+    from roomkit_assistant.model_catalog import STT_MODELS
+
+    return provider == "local" and any(
+        m.id == model_id and m.type == "offline" for m in STT_MODELS
+    )
+
+
+def stt_needs_turn_vad(stt_provider_name: str, model_id: str = "") -> bool:
+    """Offline models and providers without endpointing need a local VAD."""
+    return stt_provider_name in _TURNLESS_STT or offline_sherpa(stt_provider_name, model_id)
+
+
+def supports_stt_modes() -> bool:
+    """The locked RoomKit release predates automatic preview selection."""
+    import roomkit.voice.stt as stt
+
+    return hasattr(stt, "STTMode")
+
+
+def recognition_options(settings: dict, stt: Any) -> dict[str, Any]:
+    """Leave native streams alone. The user controls previews for local batch models."""
+    provider = settings.get("vc_stt_provider", "local")
+    if provider != "mlx_audio" and not offline_sherpa(provider, settings.get("vc_stt_model", "")):
+        return {}
+    if not supports_stt_modes() or getattr(stt, "supports_streaming", False) is True:
+        return {}
+    if not settings.get("vc_stt_previews", True):
+        return {"stt_mode": "batch"}
+    # Older MLX Audio wheels can decode prefixes but do not declare it yet.
+    if provider == "mlx_audio" and not getattr(stt, "supports_batch_previews", False):
+        return {"stt_mode": "adapted"}
+    return {"stt_mode": "auto"}
+
+
+def streams_words(settings: dict, stt: Any) -> bool:
+    """Keep semantic interruption in step with the channel's actual recognition mode."""
+    if getattr(stt, "supports_streaming", False) is True:
+        return True
+    mode = recognition_options(settings, stt).get("stt_mode")
+    return mode == "adapted" or (
+        mode == "auto" and getattr(stt, "supports_batch_previews", False) is True
+    )
 
 
 def build_turn_vad(settings: dict, inference_device: str) -> Any:

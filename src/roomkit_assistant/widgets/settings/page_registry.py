@@ -120,7 +120,7 @@ PAGE_SPECS = (
             SearchTarget(
                 "Listen · STT",
                 "transcription speech recognition reconnaissance vocale "
-                "Sherpa-ONNX MLX Audio Cohere Transcribe Nano",
+                "Sherpa-ONNX Whisper Parakeet MLX Audio Cohere Transcribe Nano live previews",
                 "voice.vc_stt_provider",
                 (("tabs", 0), ("voice.pipeline_tabs", 0)),
                 fallback="voice.mode_picker",
@@ -259,7 +259,7 @@ PAGE_SPECS = (
                 (("tabs", 0),),
                 "processing.vad_advanced",
                 "processing.vad_model",
-                "Select a voice detection model or use MLX Audio or Azure MAI-Transcribe.",
+                "Choose a VAD or use offline Sherpa-ONNX, MLX Audio or Azure MAI-Transcribe.",
             ),
             SearchTarget(
                 "Voice detection threshold",

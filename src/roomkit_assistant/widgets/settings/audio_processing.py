@@ -189,7 +189,9 @@ class AudioSettings(QWidget):
         self.vad_advanced = AdvancedSection("Voice detection tuning", self._vad_adv_container)
         proc_form.addRow(self.vad_advanced)
 
-        self._automatic_vad = stt_needs_turn_vad(settings.get("vc_stt_provider", "local"))
+        self._automatic_vad = stt_needs_turn_vad(
+            settings.get("vc_stt_provider", "local"), settings.get("vc_stt_model", "")
+        )
         self.vad_model.currentIndexChanged.connect(self._update_vad_fields)
 
         self._add_turn_detector_fields(proc_form, settings)
@@ -301,8 +303,8 @@ class AudioSettings(QWidget):
             combo.blockSignals(False)
             combo.currentIndexChanged.emit(combo.currentIndex())
 
-    def set_stt_provider(self, provider: str) -> None:
-        self._automatic_vad = stt_needs_turn_vad(provider)
+    def set_stt_provider(self, provider: str, model_id: str) -> None:
+        self._automatic_vad = stt_needs_turn_vad(provider, model_id)
         self._update_vad_fields()
 
     def _update_vad_fields(self) -> None:

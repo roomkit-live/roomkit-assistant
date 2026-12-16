@@ -76,7 +76,13 @@ from roomkit_assistant.tts import (
     tts_prompt_note,
 )
 from roomkit_assistant.vc_agent import BACKGROUND_WORKER, build_vc_agent, warm_up_worker
-from roomkit_assistant.vc_stt import CLOUD_STT_BUILDERS, build_turn_vad, stt_needs_turn_vad
+from roomkit_assistant.vc_stt import (
+    CLOUD_STT_BUILDERS,
+    build_turn_vad,
+    recognition_options,
+    streams_words,
+    stt_needs_turn_vad,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +191,9 @@ class VoiceChannelMixin:
                 automatic=self._capture_since is not None
                 or getattr(self, "_event_started", False),
             )
-            voice = _build_voice_channel(stt, tts, backend, pipeline, tts_filter, ending)
+            voice = _build_voice_channel(
+                stt, tts, backend, pipeline, tts_filter, ending, settings=settings
+            )
             self._channel = voice  # type: ignore[attr-defined]
 
             # 8-9. Skills, tools, then the AIChannel that takes their options
@@ -262,9 +270,7 @@ class VoiceChannelMixin:
                 vad_available=vad is not None,
                 inference_device=inference_device,
             )
-        interruption = build_interruption(
-            settings, stt_streams=bool(getattr(stt, "supports_streaming", False))
-        )
+        interruption = build_interruption(settings, stt_streams=streams_words(settings, stt))
         turn_detector = await self._build_turn_detector(settings, inference_device)
         recorder, recording_config = build_recorder(settings)
         return AudioPipelineConfig(
@@ -595,7 +601,7 @@ class VoiceChannelMixin:
     @staticmethod
     def _build_vc_vad(settings: dict, stt_provider_name: str, inference_device: str) -> Any:
         """Build a VAD provider: for local STT, or for a cloud STT that finds no turns."""
-        if stt_needs_turn_vad(stt_provider_name):
+        if stt_needs_turn_vad(stt_provider_name, settings.get("vc_stt_model", "")):
             return build_turn_vad(settings, inference_device)
         vad_model_id = settings.get("vc_vad_model", "") if stt_provider_name == "local" else ""
         if not vad_model_id:
@@ -657,7 +663,14 @@ def _voice_note(settings: dict) -> str:
 
 
 def _build_voice_channel(
-    stt: Any, tts: Any, backend: Any, pipeline: Any, tts_filter: Any, ending: Any = None
+    stt: Any,
+    tts: Any,
+    backend: Any,
+    pipeline: Any,
+    tts_filter: Any,
+    ending: Any = None,
+    *,
+    settings: dict | None = None,
 ) -> Any:
     """The session's VoiceChannel.
 
@@ -686,6 +699,7 @@ def _build_voice_channel(
         close_providers=False,
         pipeline_speakers=pipeline.diarization is not None,
         session_ending=ending,
+        **recognition_options(settings or {}, stt),
     )
 
 

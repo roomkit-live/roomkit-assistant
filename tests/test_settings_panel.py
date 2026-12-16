@@ -419,6 +419,40 @@ def test_silence_follows_pending_stt_changes_without_losing_edits(panel, first):
     assert processing.get_settings()["vad_silence_ms"] == ""
 
 
+def test_previews_and_automatic_vad_follow_the_selected_model(
+    open_panel, all_models_downloaded, monkeypatch
+):
+    from roomkit_assistant.widgets.settings import vc_local_fields
+
+    monkeypatch.setattr(vc_local_fields, "supports_stt_modes", lambda: True)
+    models = all_models_downloaded.STT_MODELS
+    offline = next(m for m in models if m.type == "offline")
+    native = next(m for m in models if m.type == "streaming")
+    save_settings(
+        {
+            "conversation_mode": "voice_channel",
+            "vc_stt_provider": "local",
+            "vc_stt_model": native.id,
+            "vc_vad_model": "",
+        }
+    )
+    panel = open_panel()
+    voice = panel.page("conversation").voice
+    local = voice._local
+    tuning = panel.page("audio").processing.vad_advanced
+    assert local.previews.isHidden() and tuning.isHidden()
+    _pick(local.vc_stt_model, offline.id)
+    assert not local.previews.isHidden() and not tuning.isHidden()
+    local.previews.setChecked(False)
+    _pick(local.vc_stt_model, native.id)
+    assert local.previews.isHidden() and tuning.isHidden()
+    providers = [value for _, value in VC_STT_PROVIDERS]
+    voice.vc_stt_provider.setCurrentIndex(providers.index("mlx_audio"))
+    assert not local.previews.isHidden() and not local.previews.isChecked()
+    panel.reject()
+    assert load_settings()["vc_stt_previews"] is False
+
+
 def test_all_search_destinations_resolve_to_live_controls(panel):
     from PySide6.QtWidgets import QWidget
 

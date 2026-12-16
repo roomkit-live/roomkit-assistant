@@ -164,7 +164,7 @@ def _fetch(model: Checkpoint, token: str, progress: Progress) -> None:
 class Recognition:
     model: str
     language: str
-    previews: bool
+    wrap_previews: bool
 
 
 def selection(settings: dict) -> tuple[Checkpoint, Path, Recognition]:
@@ -197,14 +197,22 @@ def selection(settings: dict) -> tuple[Checkpoint, Path, Recognition]:
         "zh",
     }:
         raise ValueError("Cohere does not support this language. Choose Auto-detect in General.")
-    return model, python, Recognition(model.name, language, settings.get("vc_mlx_previews", True))
+    from roomkit_assistant.vc_stt import supports_stt_modes
+
+    # Current channels choose a mode per session. Toggling it must not evict
+    # the warmed model. Only older versions keep a wrapper in the cache.
+    wrap = not supports_stt_modes() and settings.get("vc_stt_previews", True)
+    return model, python, Recognition(model.name, language, wrap)
 
 
 def build(model: Checkpoint, python: Path, config: Recognition) -> Any:
     # Imported only after the feature probes have passed.
-    from roomkit.voice.stt import StreamingSTTAdapter
     from roomkit_providers.stt.mlx_audio import MLXAudioSTTProvider
 
-    recognizer = MLXAudioSTTProvider(model.directory, python, language=config.language)
-    stt = StreamingSTTAdapter(recognizer) if config.previews else recognizer
+    stt = MLXAudioSTTProvider(model.directory, python, language=config.language)
+    if config.wrap_previews:
+        # Compatibility with the first adapter release, before VoiceChannel chose it.
+        from roomkit.voice.stt import StreamingSTTAdapter
+
+        stt = StreamingSTTAdapter(stt)
     return built_with(stt, config)

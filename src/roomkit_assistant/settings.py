@@ -234,7 +234,7 @@ _DEFAULTS = {
     "gradium_rewrite_rules": "",  # "en","fr","de","es","pt" or custom rules
     "vc_stt_model": "",
     "vc_mlx_model": "",
-    "vc_mlx_previews": True,
+    "vc_stt_previews": True,
     "vc_vad_model": "",
     "vad_threshold": "",  # 0.0–1.0 (empty = 0.35)
     "vad_silence_ms": "",  # empty uses DEFAULT_VAD_SILENCE_MS
@@ -444,6 +444,7 @@ _DEFAULTS = {
 
 # Keys renamed since a release shipped: new key → (old key, old value → new value).
 _RENAMED_KEYS: dict[str, tuple[str, Callable[[Any], Any]]] = {
+    "vc_stt_previews": ("vc_mlx_previews", lambda value: value),
     "vc_interruption_mode": (
         "vc_interruption",
         lambda old: "immediate" if str(old).lower() in ("true", "1", "yes") else "off",

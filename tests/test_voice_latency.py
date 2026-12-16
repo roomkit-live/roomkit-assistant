@@ -66,3 +66,21 @@ async def test_replay_feeds_silence_until_the_final(benchmark):
     async with asyncio.timeout(2):
         await benchmark.replay(backend, None, [speech], final)
     assert received == [speech, bytes(640), bytes(640)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("options", "enabled"), [([], True), (["--no-previews"], False)])
+async def test_replay_can_compare_the_same_file_with_and_without_previews(
+    benchmark, monkeypatch, options, enabled
+):
+    from unittest.mock import AsyncMock
+
+    frames = [b"audio"]
+    measure = AsyncMock()
+    monkeypatch.setattr(benchmark, "read_clip", lambda path: frames)
+    monkeypatch.setattr(benchmark, "measure", measure)
+    monkeypatch.setattr(
+        "sys.argv", ["voice_latency.py", "turn.wav", "--silence-ms", "600", *options]
+    )
+    await benchmark.main()
+    measure.assert_awaited_once_with(frames, 600, 3, previews=enabled)

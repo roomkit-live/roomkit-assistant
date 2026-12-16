@@ -793,8 +793,8 @@ Xcode command line tools. The isolated launch preserves your usual environment.
 
 ```bash
 uv run --isolated --locked --python 3.12 --extra all \
-  --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@5ff704d9c704dfb80d9b6b028a1556ee2f21dec8' \
-  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@61e066011b33d226b071818e5cc763e47f7061f4' \
+  --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@7cfbb1b1dcaa6a4e1ac02f7c153647dc671cab62' \
+  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@c189a1f0c5bca4891807d7b8158f0edc5ce8da84' \
   python -m roomkit_assistant
 ```
 
@@ -811,12 +811,20 @@ uv run --isolated --locked --python 3.12 --extra all \
    (local)** and your model. Set your spoken language in **General**.
    You can also download the selected model here.
 
-With live previews enabled, RoomKit transcribes the growing utterance at
-intervals of at least 600 ms. Each preview replaces the previous one.
-A local voice activity detector ends the turn, then the model reads the
-full utterance to produce the final transcript. Turn off previews to run
-only the final pass. Keep each turn within 30 seconds. This selection
-applies to Voice Channel conversations. Dictation has its own settings.
+**Show live previews while I speak** is shared by Cohere, offline Sherpa-ONNX
+Whisper and Parakeet on the RoomKit builds above. Assistant keeps your
+previous MLX Audio preference. Native streaming models use their own stream.
+
+With previews enabled, RoomKit decodes the growing utterance every 600 ms
+of new audio when the model can keep up. Each preview replaces the previous
+one. The local voice activity detector (VAD) ends the turn and the model
+reads the full utterance for the final transcript. The VAD silence delay is
+a separate setting under **Devices & processing → Voice detection tuning**.
+Offline models use the energy detector when no VAD model is selected.
+
+Turn off previews for a single pass at speech end. Keep previewed turns
+and all Cohere turns within 30 seconds. This setting applies to Voice
+Channel conversations and phone calls. Dictation has its own settings.
 
 #### Measure local voice latency without an LLM
 
@@ -830,8 +838,9 @@ PCM16 WAV of up to 30 seconds.
 ```
 
 Each run opens a new voice session and replays the file in real time with
-live previews. The final transcript triggers the same spoken reply every
-time. The script measures from the last active input frame to the first
+live previews. Add `--no-previews` to measure a single final pass instead.
+The script counts nonempty previews before the final transcript triggers
+the same spoken reply every time. It measures from the last active input frame to the first
 voiced block played by a simulated device and reports buffer underruns.
 It skips silence thresholds that split the utterance. The microphone,
 hardware playback and model loading time are outside the measurement.

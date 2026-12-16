@@ -180,9 +180,12 @@ class SettingsPanel(QDialog):
             voice = conversation.voice
 
             def sync_vad() -> None:
-                audio.processing.set_stt_provider(voice._current_stt_provider())
+                audio.processing.set_stt_provider(
+                    voice._current_stt_provider(), voice._local.vc_stt_model.currentData() or ""
+                )
 
             voice.vc_stt_provider.currentIndexChanged.connect(sync_vad)
+            voice._local.vc_stt_model.currentIndexChanged.connect(sync_vad)
             sync_vad()
         privacy = self._page_widgets.get("privacy")
         integrations = self._page_widgets.get("integrations")

@@ -148,7 +148,7 @@ def test_listen_keeps_the_two_local_models_and_refreshes_after_deletion(qapp, mo
             "vc_stt_model": "kroko-streaming-fr",
             "vc_llm_provider": "uzu",
             "vc_tts_provider": "phonon",
-            "vc_mlx_previews": False,
+            "vc_stt_previews": False,
         }
     )
     try:
@@ -157,11 +157,11 @@ def test_listen_keeps_the_two_local_models_and_refreshes_after_deletion(qapp, mo
         assert not fields.isHidden() and page._local.vc_stt_model.isHidden()
         assert fields.model.currentData() == mlx_stt.LARGE.id
         assert fields.download.isHidden()
-        assert not fields.previews.isChecked()
+        assert not page._local.previews.isChecked()
         (mlx_stt.LARGE.directory / "tokenizer.json").unlink()
         page.refresh_vc_model_combos()
         assert not fields.download.isHidden()
-        fields.previews.setChecked(True)
+        page._local.previews.setChecked(True)
         page.vc_stt_provider.setCurrentIndex(
             VC_STT_PROVIDERS.index(("Sherpa-ONNX (local)", "local"))
         )
@@ -170,7 +170,7 @@ def test_listen_keeps_the_two_local_models_and_refreshes_after_deletion(qapp, mo
         saved = page.get_settings()
         assert saved["vc_stt_model"] == "kroko-streaming-fr"
         assert saved["vc_mlx_model"] == mlx_stt.LARGE.id
-        assert saved["vc_mlx_previews"] is True
+        assert saved["vc_stt_previews"] is True
     finally:
         shiboken6.delete(page)
 
@@ -185,6 +185,7 @@ async def test_voice_channel_uses_roomkit_previews_and_owns_the_models(monkeypat
     import roomkit.voice.stt
 
     _bridge(monkeypatch)
+    monkeypatch.setattr("roomkit_assistant.vc_stt.supports_stt_modes", lambda: False)
     monkeypatch.setenv(mlx_runtime.OVERRIDE, sys.executable)
     _add(mlx_stt.NANO)
     settings = {"vc_stt_provider": "mlx_audio", "stt_language": "fr-CA"}
@@ -208,7 +209,7 @@ async def test_voice_channel_uses_roomkit_previews_and_owns_the_models(monkeypat
     fresh = await build(fresh=True)
     assert fresh is not stt and not cache.owns("stt", fresh)
     await fresh.close()
-    settings["vc_mlx_previews"] = False
+    settings["vc_stt_previews"] = False
     final = await build()
     assert wrapped.call_count == 2
     stt.close.assert_awaited_once()
@@ -222,6 +223,30 @@ async def test_voice_channel_uses_roomkit_previews_and_owns_the_models(monkeypat
     final.close.assert_awaited_once()
 
 
+async def test_modern_channels_reuse_the_warm_model_when_previews_change(monkeypatch):
+    _bridge(monkeypatch)
+    monkeypatch.setattr("roomkit_assistant.vc_stt.supports_stt_modes", lambda: True)
+    monkeypatch.setenv(mlx_runtime.OVERRIDE, sys.executable)
+    _add(mlx_stt.NANO)
+    provider = SimpleNamespace(warmup=AsyncMock(), close=AsyncMock())
+    factory = Mock(return_value=provider)
+    monkeypatch.setitem(
+        sys.modules,
+        "roomkit_providers.stt.mlx_audio",
+        SimpleNamespace(MLXAudioSTTProvider=factory),
+    )
+    owner = SimpleNamespace(_model_cache=ModelCache(), loading_status=Mock())
+    for enabled in [True, False, True]:
+        settings = {"vc_stt_provider": "mlx_audio", "vc_stt_previews": enabled}
+        stt, _ = await VoiceChannelMixin._build_stt(owner, settings, "cpu")
+        assert stt is provider
+    factory.assert_called_once()
+    provider.warmup.assert_awaited_once()
+    provider.close.assert_not_awaited()
+    await owner._model_cache.close()
+    provider.close.assert_awaited_once()
+
+
 def test_session_inventory_reports_the_selected_checkpoint_and_language(monkeypatch):
     _add(mlx_stt.NANO)
     monkeypatch.setenv(mlx_runtime.OVERRIDE, sys.executable)
@@ -232,3 +257,51 @@ def test_session_inventory_reports_the_selected_checkpoint_and_language(monkeypa
     )[0]
     assert row["model"] == mlx_stt.NANO.name
     assert row["description"] == "Language · fr"
+
+
+def test_the_preview_preference_moves_to_all_offline_models():
+    from PySide6.QtCore import QSettings
+
+    from roomkit_assistant.settings import load_settings
+
+    qs = QSettings()
+    qs.setValue("room/vc_mlx_previews", False)
+    assert load_settings()["vc_stt_previews"] is False
+    qs.setValue("room/vc_mlx_previews", True)
+    assert load_settings()["vc_stt_previews"] is False
+
+
+@pytest.mark.parametrize("model", ["whisper-small", "parakeet-offline"])
+def test_offline_sherpa_uses_local_vad_and_shared_previews(model, monkeypatch):
+    from roomkit_assistant import vc_stt
+
+    monkeypatch.setattr(vc_stt, "supports_stt_modes", lambda: True)
+    settings = {"vc_stt_provider": "local", "vc_stt_model": model}
+    stt = SimpleNamespace(supports_streaming=False, supports_batch_previews=True)
+    vad = VoiceChannelMixin._build_vc_vad(settings, "local", "cpu")
+    assert type(vad).__name__ == "EnergyVADProvider"
+    assert vc_stt.recognition_options(settings, stt) == {"stt_mode": "auto"}
+    assert vc_stt.streams_words(settings, stt)
+    settings["vc_stt_previews"] = False
+    assert vc_stt.recognition_options(settings, stt) == {"stt_mode": "batch"}
+    assert not vc_stt.streams_words(settings, stt)
+    settings["vc_stt_model"] = "kroko-streaming-fr"
+    assert VoiceChannelMixin._build_vc_vad(settings, "local", "cpu") is None
+    assert vc_stt.recognition_options(settings, stt) == {}
+
+
+def test_channel_selects_mlx_previews_for_current_and_previous_provider_wheels(monkeypatch):
+    from roomkit_assistant import vc_stt
+
+    monkeypatch.setattr(vc_stt, "supports_stt_modes", lambda: True)
+    settings = {"vc_stt_provider": "mlx_audio"}
+    stt = SimpleNamespace(supports_streaming=False)
+    assert vc_stt.recognition_options(settings, stt) == {"stt_mode": "adapted"}
+    assert vc_stt.streams_words(settings, stt)
+    stt.supports_batch_previews = True
+    assert vc_stt.recognition_options(settings, stt) == {"stt_mode": "auto"}
+    settings["vc_stt_previews"] = False
+    assert vc_stt.recognition_options(settings, stt) == {"stt_mode": "batch"}
+    assert not vc_stt.streams_words(settings, stt)
+    monkeypatch.setattr(vc_stt, "supports_stt_modes", lambda: False)
+    assert vc_stt.recognition_options(settings, stt) == {}
