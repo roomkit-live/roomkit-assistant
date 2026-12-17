@@ -335,8 +335,10 @@ def test_secondary_account_cannot_inherit_legacy_access():
 
 async def test_real_provider_borrows_only_its_own_live_connection(monkeypatch, tmp_path):
     storage = pytest.importorskip("roomkit_providers.whatsapp.personal.device")
-    if not chat.source_type():
+    source = chat.source_type()
+    if not source:
         pytest.skip("Live-only source required")
+    group_replies = callable(getattr(source, "reply_text", None))
     monkeypatch.setattr("roomkit_assistant.paths.data_dir", lambda: tmp_path)
     service = chat.WhatsAppChat()
     monkeypatch.setattr(chat, "chat_service", lambda: service)
@@ -355,19 +357,25 @@ async def test_real_provider_borrows_only_its_own_live_connection(monkeypatch, t
         directory.mkdir()
         (directory / "device.db").touch()
         (directory / "account").write_text(number)
-    configure({slot: slot.device() for slot in Slot})
+    role, _ = configure({slot: slot.device() for slot in Slot})
+    if not group_replies:
+        # The published provider can keep the verified owner's private chat open.
+        owner = access.OwnerChat(grant=role.chat_grant)
+        save_settings({access.OWNER_CHAT: owner.model_dump_json()})
     service.start()
     try:
         async with asyncio.timeout(2):
             while not all(service.for_slot(slot).connected for slot in Slot):
                 await asyncio.sleep(0.01)
         assert len(sessions) == 2
+        if not group_replies:
+            assert service.for_slot(Slot.PRIMARY).problem == groups.UPDATE
         for slot in Slot:
             device = slot.device()
             assert device is service.for_slot(slot)._session.device
             session, options = sessions[device.directory]
             assert session.account == device.account and options["live_only"]
-            assert options["text_groups"] is (slot is Slot.PRIMARY)
+            assert options["text_groups"] is (group_replies and slot is Slot.PRIMARY)
             assert options["self_chat"] is (slot is Slot.SECOND)
         save_settings({"whatsapp_enabled": False})
         service.apply()
