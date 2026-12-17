@@ -11,14 +11,30 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
 ### Added
+- **[Agent profiles](README.md#agent-profiles)** bring names, instructions,
+  voices and tool permissions together in Settings. Choose a profile beside
+  **New conversation** and keep it when switching between chat and Live.
+  You can choose a different default for outgoing SIP and WhatsApp calls.
+- **[WhatsApp agents](README.md#choose-a-whatsapp-agent)** can be assigned
+  to the owner's private chat, individual guests and groups. Set a default
+  for guests or keep local WhatsApp settings. Guests and groups receive
+  separate WhatsApp instructions. Desktop tools stay private.
+- **[Gemini Live 1, Duplex 1 and Fish Audio](README.md#gemini-live-1-duplex-1-and-fish-audio)**
+  are available in Realtime and Agent profiles on supported platforms.
+  Use your Google key for either Gemini model. Duplex 1 lets you speak
+  while the assistant replies. Fish Audio uses its own key and offers
+  automatic language detection, French (Canada) and an optional voice ID.
 - [Follow-ups and scheduled skills](docs/features.md#try-a-price-alert-with-a-local-skill)
   check prices, stocks, listings, jobs, news, deals and events or prepare
   a morning briefing while Assistant is open. Approve each schedule, review
   recent checks in Automations and find alerts in Activity. Choose desktop,
   voice or authorized WhatsApp delivery. Install the optional skills from
   `roomkit-assistant-skills.zip` on the matching release.
-- Set photo, voice, call and web permissions separately for each WhatsApp guest.
+- WhatsApp guests start with text only. For each guest, choose whether
+  to allow photos, voice notes, voice replies, calls and web search.
 - **Uzu** runs Mirai models locally. Browse Mirai and Hugging Face in
   **Models & components → LLMs**, resume downloads and assign installed
   models to conversations, chat, tasks or voice delegation.
@@ -37,8 +53,11 @@ Each released section is the source for that version's GitHub release notes.
   immediately and see the welcome message status while Settings stays open.
   Ongoing calls and chats keep their connection.
 - [Call your WhatsApp assistant](README.md#call-your-whatsapp-assistant)
-  from the verified owner's account. Opt in to automatic pickup for private
-  audio calls and continue the conversation by text after hanging up.
+  from the verified owner's account or as a guest with call access.
+  Opt in to automatic pickup for private audio calls and continue the
+  conversation by text after hanging up. With permission, the assistant
+  can search the web and text details such as an address or a link to
+  the caller's private chat while you talk.
 - [WhatsApp voice replies](README.md#whatsapp-voice-replies) use the
   configured voice for the verified owner's private chat. Choose Text,
   Adaptive, Voice or Voice + text. In voice modes, `/voice` and `/text`
@@ -95,7 +114,11 @@ Each released section is the source for that version's GitHub release notes.
   camera. Screenshots stay out of Chat and the image editor.
 
 ### Changed
-- Assistant now uses `roomkit-providers` 0.1.0a4 on supported platforms.
+- Existing phone profiles migrate automatically to **Agent profiles**.
+  Existing WhatsApp chats keep their local settings until you assign an
+  agent. Switching agents clears the owner's saved private chat memory.
+- **Done** in Settings returns directly to the main window.
+- Assistant now uses `roomkit-providers` 0.1.0 on supported platforms.
   WhatsApp groups, incoming calls and voice notes work with the published
   package. On Apple silicon it also includes the MLX Audio bridge and Uzu
   model management.
@@ -105,6 +128,9 @@ Each released section is the source for that version's GitHub release notes.
   and speech delivery settings no longer require a development build of RoomKit.
 
 ### Fixed
+- Fish Audio keeps each question before its reply in Live, saved
+  conversations and call transcripts when the words you spoke arrive
+  after the answer. WhatsApp follow-ups use the same ordering.
 - Removing a source from a briefing also restricts what the model can read
   from past notifications. Local history retains the title saved at check time.
 - Scheduled searches notify on the first new match after a failed preview
@@ -1456,7 +1482,8 @@ phone numbers, QR codes, private messages and account details.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/roomkit-live/roomkit-ui/compare/v0.4.0...v0.5.0
