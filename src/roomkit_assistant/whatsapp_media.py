@@ -1,4 +1,4 @@
-"""Prepare one addressed WhatsApp group attachment in memory."""
+"""Prepare an authorized WhatsApp attachment in memory for one turn."""
 
 from __future__ import annotations
 
@@ -71,10 +71,20 @@ def _recognizer(settings: dict) -> Any:
 
 
 async def prepare(
-    settings: dict, source: Any, message: InboundMessage, allowed: Callable[[], bool]
+    settings: dict,
+    source: Any,
+    message: InboundMessage,
+    allowed: Callable[[], bool],
+    *,
+    private: bool = False,
 ) -> tuple[str, ImageAttachment | None]:
-    kind = message.metadata["group_media"]
-    if not isinstance(message.content, TextContent) or kind not in ("photo", "voice"):
+    group = not private
+    kind = message.metadata.get("group_media" if group else "private_media")
+    if (
+        message.metadata.get("is_group") is not group
+        or not isinstance(message.content, TextContent)
+        or kind not in ("photo", "voice")
+    ):
         raise MediaError("Unsupported WhatsApp attachment.")
     if kind == "photo" and image_chat_unavailable(settings):
         raise MediaError(VISION)
@@ -87,7 +97,8 @@ async def prepare(
     if not allowed():
         return "", None
     try:
-        data = await source.download_group_media(message)
+        download = source.download_private_media if private else source.download_group_media
+        data = await download(message)
     except Exception:
         raise MediaError("Could not download the WhatsApp attachment. Check the link.") from None
     if not allowed():

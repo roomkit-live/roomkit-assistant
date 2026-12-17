@@ -253,7 +253,7 @@ the alert to the SDK. An ID alone cannot authorize a phone destination.
 
 The dedicated account's [private chat](../README.md#message-the-dedicated-assistant)
 is an independent opt-in. Its grant binds the account, verification revision
-and owner fingerprints. Only live inbound private text with an authenticated
+and owner fingerprints. Only live inbound private messages with an authenticated
 owner address can enter the private inbox. Group approval, contact names
 and the other linked device confer no rights. The host replies to a phone
 number or hidden ID that matched verification. A newly observed alternate
@@ -262,6 +262,16 @@ current grant again before model work and delivery. It keeps six recent
 exchanges outside group histories. Web search needs both a local opt-in and
 the global tool permission. Polls and self-reactions remain exclusive to
 Message yourself.
+
+Private photos and voice notes have separate owner permissions, both off
+for existing grants. The listener enables `private_media` only for an
+opted-in owner chat. It checks the verified sender, media type and active
+grant before requesting bytes through `download_private_media`. Captions
+cannot grant guest access or verify an owner. Private and group media use
+the same [bounded processing](../src/roomkit_assistant/whatsapp_media.py)
+and one lock per account. A direct voice note needs no quoted reply.
+Only the current turn gets an image. The short history retains text,
+including captions and transcripts. Older providers keep text replies.
 
 [Guest access](../src/roomkit_assistant/whatsapp_guests.py) binds a separate
 approval list to the dedicated account and owner verification. A guest must

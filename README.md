@@ -387,11 +387,15 @@ To remove group permissions, turn off replies for a group or click **Disable all
 3. Optionally set a **Private chat name** such as Matcha. This name is
    independent of any group profile. Choose whether to show **Typing indicator**.
    **Allow web search** starts off and also requires **Search the web** in Tools.
-4. Click **Done**. From your verified personal WhatsApp, open a direct
+4. Enable **Photos** or **Voice notes** if you want to send media. Both
+   start off and apply only to the verified owner. If the switches are
+   disabled, update `roomkit-providers` to a build with
+   [private attachment support](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#private-attachments).
+5. Click **Done**. From your verified personal WhatsApp, open a direct
    conversation with the assistant's number and send “Are you there?”
    No mention or keyword is needed. Leave RoomKit Assistant running.
 
-Only live texts from the verified owner enter this conversation. A verified
+Only live messages from the verified owner enter this conversation. A verified
 hidden WhatsApp ID also works. Linking another personal account does not
 grant it access. Replacing the owner or unlinking the assistant clears the
 permission. The assistant ignores its own messages and offline deliveries.
@@ -399,7 +403,21 @@ permission. The assistant ignores its own messages and offline deliveries.
 The chat uses the Text chat model and keeps up to six recent exchanges in
 memory, separate from groups and Message yourself. It can offer reply
 buttons and links. It cannot use desktop tools, call people or send messages
-to contacts. Photos, voice notes and incoming calls are unavailable here.
+to contacts. Incoming voice calls are unavailable.
+
+- With **Photos**, send a normal WhatsApp JPEG (up to 8 MiB) to your
+  Text chat vision model. Add a question in the caption or send the
+  photo alone for a short description.
+- With **Voice notes**, the speech recognizer selected under
+  **Conversation → Listen** receives the recording. Text chat receives
+  the transcript. Record up to two minutes (4 MiB encoded). You can
+  send a voice note directly without replying to an earlier message.
+
+Cloud models process the corresponding data remotely. Replies stay in
+text. Only captions, transcripts and replies remain in the short chat
+history. View-once and disappearing media, audio files, videos and
+documents are ignored. Group media permissions remain independent and
+guests can only send text.
 
 #### Manage WhatsApp guests
 

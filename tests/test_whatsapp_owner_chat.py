@@ -10,8 +10,9 @@ from roomkit.providers.ai.mock import MockAIProvider
 from test_whatsapp_access import GROUP, LID, MATCHA, OTHER, OWNER, message, settings_for, verified
 from test_whatsapp_accounts import DualSource, configure, make_device, open_page
 from test_whatsapp_chat import action, interactions, until
+from test_whatsapp_groups import jpeg
 
-from roomkit_assistant import phone_tools, whatsapp_search
+from roomkit_assistant import phone_tools, whatsapp_guests, whatsapp_media, whatsapp_search
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_groups as groups
@@ -122,6 +123,8 @@ async def test_only_live_authenticated_owner_text_reaches_typing_or_model(privat
         message("Poll", poll_id="unknown"),
         message("Button", button_message_id="unknown", callback_data="0"),
         message("Photo", group_media="photo"),
+        message("Caption", private_media="photo"),
+        message("", private_media="voice"),
         message(""),
         message(" " * 16),
         message("x" * 4097),
@@ -360,3 +363,295 @@ async def test_real_source_private_owner_with_hidden_number(tmp_path, monkeypatc
     finally:
         await service.stop()
     peer.close.assert_called_once()
+
+
+def test_existing_private_chat_grants_keep_media_off(pair):
+    role = verified(Slot.PRIMARY.device())
+    old = access.OwnerChat(grant=role.chat_grant).model_dump_json(
+        exclude={"photos", "voice_notes"}
+    )
+    restored = access.OwnerChat.read(old, role)
+    assert restored and not restored.photos and not restored.voice_notes
+
+
+class MediaSource(DualSource):
+    def __init__(self, device, *, private_media=False, **kwargs):
+        super().__init__(device, **kwargs)
+        self.private_media = private_media
+        self.download_private_media = AsyncMock()
+
+    async def download_private_media(self, message):
+        raise AssertionError("No private download expected")
+
+
+@pytest.mark.parametrize("slot", list(Slot))
+def test_media_permissions_are_independent_per_owner_and_provider(qtbot, pair, slot, monkeypatch):
+    role, _ = configure(pair, slot)
+    monkeypatch.setattr(chat, "source_type", lambda: MediaSource)
+    page = open_page(qtbot)
+    ui = page.communications
+    ui.reveal_search_target("communications.access.private_chat.toggle")
+    widget = ui.access.private_chat
+    widget.toggle.click()
+    assert not widget.photos.isChecked() and not widget.voice_notes.isChecked()
+    widget.voice_notes.click()
+    save_settings(ui.get_settings())
+    assert slot.other.read(access.OWNER_CHAT) == "{}"
+    saved = access.OwnerChat.read(slot.read(access.OWNER_CHAT), role)
+    assert saved.voice_notes and not saved.photos
+    monkeypatch.setattr(chat, "source_type", lambda: DualSource)
+    reopened = open_page(qtbot)
+    older = reopened.communications
+    older.reveal_search_target("communications.access.private_chat.toggle")
+    options = older.access.private_chat
+    assert not options.photos.isEnabled() and not options.voice_notes.isEnabled()
+    assert options.voice_notes.isChecked()
+    assert access.OwnerChat.read(older.get_settings()[slot.key(access.OWNER_CHAT)], role) == saved
+    older.access.remove.click()
+    assert not options.voice_notes.isChecked()
+
+
+@pytest.fixture
+async def media_chat(private, monkeypatch):
+    service, previous, _, role = private
+    monkeypatch.setattr(chat, "source_type", lambda: MediaSource)
+    monkeypatch.setattr(whatsapp_media, "image_chat_unavailable", lambda _: "")
+    model = MockAIProvider(responses=["Une tasse.", "Oui."], vision=True)
+    model.close = AsyncMock()
+    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    guest = access.Identity.from_sender(access.Sender(OTHER, "876543@lid"))
+    guests = whatsapp_guests.Guests(grant=role.guest_grant, requests=True, approved=(guest,))
+    save_settings(
+        {
+            access.OWNER_CHAT: opt_in(role, photos=True, voice_notes=True),
+            whatsapp_guests.SETTING: guests.model_dump_json(),
+            "vc_stt_provider": "deepgram",
+        }
+    )
+    service.apply()
+    await until(
+        lambda: service.listening_to_owner and Slot.PRIMARY.device().source is not previous
+    )
+    source = Slot.PRIMARY.device().source
+    assert source.private_media and not source.groups
+    return service, source, model, role
+
+
+@pytest.mark.parametrize("caption", ["", "Que vois-tu ?"])
+async def test_owner_photo_only_reaches_the_current_turn(media_chat, caption):
+    service, source, model, _ = media_chat
+    source.download_private_media.return_value = jpeg()
+    photo = message(caption, private_media="photo")
+    await source.receive(photo)
+    await source.receive(photo)
+    source.download_private_media.assert_awaited_once_with(photo)
+    source.send_text.assert_awaited_once_with(OWNER, "Une tasse.")
+    parts = model.calls[0].messages[-1].content
+    assert parts[0].text == (caption or "📷")
+    assert parts[1].url.startswith("data:image/")
+    assert "data:image/" not in str(service._session.history)
+    await source.receive(message("Et ensuite ?", mid="next"))
+    assert [m.content for m in model.calls[-1].messages] == [
+        caption or "📷",
+        "Une tasse.",
+        "Et ensuite ?",
+    ]
+
+
+async def test_owner_voice_needs_no_mention_or_quoted_reply(media_chat, monkeypatch):
+    service, source, model, _ = media_chat
+    pcm = bytes(32000)
+    source.download_private_media.return_value = pcm
+    stt = SimpleNamespace(
+        transcribe=AsyncMock(return_value=SimpleNamespace(text="  Quel thé ? ")),
+        close=AsyncMock(),
+    )
+    monkeypatch.setattr(whatsapp_media, "_recognizer", lambda _: stt)
+    note = message("", sender=LID, private_media="voice")
+    await source.receive(note)
+    source.download_private_media.assert_awaited_once_with(note)
+    frame = stt.transcribe.await_args.args[0]
+    assert frame.sample_rate == 16000 and frame.channels == 1 and frame.data == pcm
+    stt.close.assert_awaited_once()
+    assert model.calls[0].messages[0].content == "Quel thé ?"
+    assert [m.content for m in service._session.history] == ["Quel thé ?", "Une tasse."]
+    source.send_text.assert_awaited_once_with(LID, "Une tasse.")
+
+
+async def test_private_media_never_grants_guest_or_unverified_access(media_chat):
+    service, source, model, role = media_chat
+    for item in (
+        message("Hello", sender=OTHER, raw="876543@lid", private_media="photo"),
+        message("", sender=OTHER, raw="876543@lid", private_media="voice"),
+        message("!access", sender="+14165559999", raw="9988@lid", private_media="photo"),
+        message("Hello", sender=OTHER, private_media="photo"),
+        message("Hello", raw="876543@lid", private_media="photo"),
+        message("", is_offline=True, private_media="voice"),
+        message("", is_from_me=True, private_media="voice"),
+        message("", private_media="voice", poll_id="p"),
+        message("", private_media="photo", callback_data="1"),
+        message("", private_media="photo", group_media="voice"),
+        message("Caption", private_media="voice"),
+        message("Caption", private_media="unknown"),
+        message("x" * 4097, private_media="photo"),
+        message("", group=GROUP, private_media="voice"),
+    ):
+        await source.receive(item)
+    assert not service.requests.pending(role.guest_grant)
+    assert not service._session.guests.inboxes and not service._session.history
+    assert not model.calls
+    source.download_private_media.assert_not_awaited()
+    source.send_text.assert_not_awaited()
+    source.send_typing.assert_not_awaited()
+
+
+@pytest.mark.parametrize("photos", [False, True])
+async def test_disabled_kind_is_ignored_even_if_other_kind_is_active(media_chat, photos):
+    service, previous, model, role = media_chat
+    save_settings({access.OWNER_CHAT: opt_in(role, photos=photos, voice_notes=not photos)})
+    service.apply()
+    await until(
+        lambda: service.listening_to_owner and Slot.PRIMARY.device().source is not previous
+    )
+    source = Slot.PRIMARY.device().source
+    assert source.private_media
+    await source.receive(message("", private_media="voice" if photos else "photo"))
+    source.download_private_media.assert_not_awaited()
+    source.send_typing.assert_not_awaited()
+    assert not model.calls
+
+
+@pytest.mark.parametrize("stage", ["download", "stt"])
+async def test_media_revocation_interrupts_processing(media_chat, monkeypatch, stage):
+    service, source, model, _ = media_chat
+
+    async def download(_):
+        if stage == "download":
+            save_settings({access.OWNER_CHAT: "{}"})
+        return bytes(32000)
+
+    async def transcribe(_):
+        save_settings({access.OWNER_CHAT: "{}"})
+        return SimpleNamespace(text="Private transcript")
+
+    stt = SimpleNamespace(transcribe=AsyncMock(side_effect=transcribe), close=AsyncMock())
+    monkeypatch.setattr(whatsapp_media, "_recognizer", lambda _: stt)
+    source.download_private_media.side_effect = download
+    await source.receive(message("", private_media="voice"))
+    assert stt.transcribe.await_count == stt.close.await_count == int(stage == "stt")
+    assert not model.calls and not service._session.history
+    source.send_text.assert_not_awaited()
+
+
+async def test_private_media_errors_are_local_and_sanitized(media_chat, monkeypatch):
+    service, source, model, _ = media_chat
+    monkeypatch.setattr(whatsapp_media, "image_chat_unavailable", lambda _: "no vision")
+    await source.receive(message("Test", private_media="photo"))
+    assert service.status == whatsapp_media.VISION
+    source.download_private_media.assert_not_awaited()
+    source.download_private_media.side_effect = RuntimeError("secret data")
+    await source.receive(message("", mid="two", private_media="voice"))
+    assert "download" in service.status and "secret data" not in service.status
+    assert not service._session.history and not model.calls
+    source.send_text.assert_not_awaited()
+
+
+async def test_private_photo_cannot_enter_a_group_even_with_both_options_on(media_chat):
+    service, previous, model, role = media_chat
+    save_settings({groups.SETTING: settings_for(role)[groups.SETTING]})
+    service.apply()
+    await until(
+        lambda: service.listening_to_owner and Slot.PRIMARY.device().source is not previous
+    )
+    source = Slot.PRIMARY.device().source
+    assert source.groups and source.private_media
+    source.download_private_media.return_value = jpeg()
+    room = service._session.groups[groups.group_key(GROUP)]
+    await source.receive(
+        message("Matcha ?", group=GROUP, group_media="photo", private_media="photo")
+    )
+    assert room.inbox.task is None
+    await source.receive(message("Mon thé ?", private_media="photo"))
+    await service._session.notes.task
+    assert not room.history and not source.sent
+    assert len(model.calls) == 1
+    source.send_text.assert_awaited_once_with(OWNER, "Une tasse.")
+
+
+async def test_older_provider_can_still_serve_owner_text(private):
+    service, previous, _, role = private
+    save_settings({access.OWNER_CHAT: opt_in(role, photos=True)})
+    service.apply()
+    await until(
+        lambda: service.listening_to_owner and Slot.PRIMARY.device().source is not previous
+    )
+    assert service.status == whatsapp_media.UPDATE
+    source = Slot.PRIMARY.device().source
+    await source.receive(message("Salut"))
+    source.send_text.assert_awaited_once_with(OWNER, "Bonjour")
+
+
+async def test_provider_delivers_only_authorized_private_media_without_groups(
+    tmp_path, monkeypatch
+):
+    storage = pytest.importorskip("roomkit_providers.whatsapp.personal.device")
+    if not chat.supports_private_media(chat.source_type()):
+        pytest.skip("Private media requires the updated provider")
+    monkeypatch.setattr("roomkit_assistant.paths.data_dir", lambda: tmp_path)
+    directory = tmp_path / Slot.PRIMARY.value
+    directory.mkdir()
+    (directory / "account").write_text(MATCHA)
+    (directory / "device.db").touch()
+    service = chat.WhatsAppChat()
+    monkeypatch.setattr(chat, "chat_service", lambda: service)
+    monkeypatch.setattr(chat, "text_chat_unavailable", lambda _: "")
+    monkeypatch.setattr(whatsapp_media, "image_chat_unavailable", lambda _: "")
+    model = MockAIProvider(responses=["Une tasse."], vision=True)
+    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    role = verified(Slot.PRIMARY.device())
+    save_settings(
+        {
+            "whatsapp_enabled": True,
+            access.SETTING: role.model_dump_json(),
+            access.OWNER_CHAT: opt_in(role, photos=True),
+        }
+    )
+
+    def photo(number, raw, mid):
+        return SimpleNamespace(
+            sender_id=number,
+            raw_jid=raw,
+            chat_jid=raw,
+            message_id=mid,
+            is_group=False,
+            is_from_me=False,
+            is_offline=False,
+            timestamp=123,
+            poll_id=None,
+            button_reply=None,
+            body="",
+            media_kind="photo",
+            push_name="Owner",
+        )
+
+    peer = Mock(state="ready", finished=True, account=MATCHA)
+    inbox = iter([photo(OTHER, "876543@lid", "other"), photo(OWNER, LID, "owner")])
+    peer.read_text.side_effect = lambda: next(inbox, None)
+    peer.download_private_media.return_value.poll.return_value = jpeg()
+    peer.send_text.return_value.poll.return_value = ("acknowledged", "out")
+    peer.send_typing.return_value.poll.return_value = ("sent", None)
+    peer.send_typing.return_value.typing_route = "pn"
+    factory = Mock(return_value=peer)
+    monkeypatch.setattr(storage, "Session", factory)
+    service.start()
+    try:
+        await until(lambda: peer.send_text.called)
+        options = factory.call_args.kwargs
+        assert options["private_media"] and not options["text_groups"] and not options["self_chat"]
+        assert not options["group_media"]
+        peer.download_private_media.assert_called_once_with(LID, LID, "owner", "photo")
+        peer.download_group_media.assert_not_called()
+        assert peer.send_typing.call_args_list == [call(OWNER, True), call(OWNER, False)]
+        peer.send_text.assert_called_once_with(OWNER, "Une tasse.")
+    finally:
+        await service.stop()

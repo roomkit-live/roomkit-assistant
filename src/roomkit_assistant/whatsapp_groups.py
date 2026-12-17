@@ -167,6 +167,7 @@ class GroupRoom:
             or not self.profile.accepts(message, account_sender, self.owner)
             or meta.get("is_offline") is not False
             or meta.get("chat_jid") != meta.get("group_jid")
+            or "private_media" in meta
             or group_key(meta.get("group_jid")) != self.room.id
             or not meta.get("raw_jid")
             or not mid

@@ -130,12 +130,13 @@ class GuestChats:
         self._model = asyncio.Lock()
 
     def consume(self, message: InboundMessage) -> bool:
-        """Only an unambiguous owner text may continue into the owner's inbox."""
+        """Only an unambiguous owner message may continue into the owner's inbox."""
         meta = message.metadata
+        media = "private_media" in meta
         if (
             meta.get("is_group") is not False
             or not isinstance(message.content, TextContent)
-            or not message.content.body.strip()
+            or (not media and not message.content.body.strip())
             or len(message.content.body) > 4096
             or any(key in meta for key in ("poll_id", "group_media"))
         ):
@@ -145,10 +146,14 @@ class GuestChats:
             return True
         identity = Identity.from_sender(sender)
         matches = [key for key in self.policy.approved if key.overlaps(identity)]
-        request = message.content.body.strip().casefold() in {"!access", "!accès", "!acces"}
+        request = not media and message.content.body.strip().casefold() in {
+            "!access",
+            "!accès",
+            "!acces",
+        }
         if self.access.owner and self.access.owner.overlaps(identity):
             return request or bool(matches) or not self.access.owner.matches(sender)
-        if any(k in meta for k in ("button_message_id", "callback_data")):
+        if media or any(k in meta for k in ("button_message_id", "callback_data")):
             return True
         if request:
             if self.policy.requests and not matches and self.allowed():

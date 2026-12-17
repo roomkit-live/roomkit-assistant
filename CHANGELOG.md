@@ -23,6 +23,9 @@ Each released section is the source for that version's GitHub release notes.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
   `roomkit-providers` reuses downloaded models and saved voices.
+- Send [private photos and voice notes](README.md#message-the-dedicated-assistant)
+  to a dedicated WhatsApp assistant from your verified number. Choose each
+  media type separately. The assistant replies in text.
 - [Manage WhatsApp guests](README.md#manage-whatsapp-guests) on a dedicated
   assistant. Allow specific numbers or review private `!access` requests.
   Each guest has a separate text chat without the owner's personal tools.

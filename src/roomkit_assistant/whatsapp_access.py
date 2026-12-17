@@ -231,6 +231,8 @@ class OwnerChat(BaseModel):
     name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
     typing: bool = True
     web_search: bool = False
+    photos: bool = False
+    voice_notes: bool = False
 
     @classmethod
     def read(cls, raw: object, access: Access | None) -> OwnerChat | None:
@@ -286,7 +288,14 @@ class OwnerCheck:
             or self.sender is not None
             or message.metadata.get("is_group") is not False
             or any(
-                k in message.metadata for k in ("button_message_id", "callback_data", "poll_id")
+                k in message.metadata
+                for k in (
+                    "button_message_id",
+                    "callback_data",
+                    "poll_id",
+                    "private_media",
+                    "group_media",
+                )
             )
             or not isinstance(message.content, TextContent)
             or len(message.content.body) > 64

@@ -615,7 +615,8 @@ PAGE_SPECS = (
             SearchTarget(
                 "WhatsApp private replies to owner",
                 "communications messages privés propriétaire vérifié assistant dédié "
-                "matcha réponses conversation personnelle saisie typing owner chat",
+                "matcha réponses conversation personnelle saisie typing owner chat "
+                "photos images notes vocales vocaux audio voice notes",
                 "communications.access.private_chat.toggle",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

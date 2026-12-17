@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from roomkit_assistant import whatsapp_access, whatsapp_chat
+from roomkit_assistant import whatsapp_access, whatsapp_chat, whatsapp_media
 from roomkit_assistant.whatsapp_access import Access, OwnerChat, OwnerCheck, account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.controls import (
@@ -190,7 +190,7 @@ class _OwnerChatSettings(QWidget):
         layout.addWidget(
             SettingRow(
                 title,
-                "Reply to texts from the verified owner using your Text chat model. "
+                "Reply to the verified owner using your Text chat model. "
                 "Manage other people separately under Guests.",
                 self.toggle,
             )
@@ -221,6 +221,31 @@ class _OwnerChatSettings(QWidget):
                 "Typing indicator", "Show when the assistant is preparing a reply.", self.typing
             )
         )
+        supported = whatsapp_chat.supports_private_media(whatsapp_chat.source_type())
+        if not supported:
+            update = FeedbackLabel()
+            update.setContentsMargins(20, 8, 20, 8)
+            rows.addWidget(update)
+            update.set_status(whatsapp_media.UPDATE)
+        self.photos = SettingsToggle("Photos", chat.photos if chat else False)
+        self.photos.setEnabled(supported)
+        rows.addWidget(
+            SettingRow(
+                "Photos",
+                "Send your photos to the Text chat vision model. A caption is optional.",
+                self.photos,
+            )
+        )
+        self.voice_notes = SettingsToggle("Voice notes", chat.voice_notes if chat else False)
+        self.voice_notes.setEnabled(supported)
+        rows.addWidget(
+            SettingRow(
+                "Voice notes",
+                "Transcribe up to 2 minutes with the speech service in Conversation → Listen. "
+                "Replies stay in text.",
+                self.voice_notes,
+            )
+        )
         self.web_search = SettingsToggle("Allow web search", chat.web_search if chat else False)
         rows.addWidget(
             SettingRow(
@@ -240,6 +265,8 @@ class _OwnerChatSettings(QWidget):
         self.toggle.setChecked(False)
         self.name.clear()
         self.typing.setChecked(True)
+        self.photos.setChecked(False)
+        self.voice_notes.setChecked(False)
         self.web_search.setChecked(False)
 
     def refresh(self, ready: bool) -> None:
@@ -274,6 +301,8 @@ class _OwnerChatSettings(QWidget):
             grant=access.chat_grant,
             name=" ".join(self.name.text().split()) or "Assistant",
             typing=self.typing.isChecked(),
+            photos=self.photos.isChecked(),
+            voice_notes=self.voice_notes.isChecked(),
             web_search=self.web_search.isChecked(),
         ).model_dump_json()
 

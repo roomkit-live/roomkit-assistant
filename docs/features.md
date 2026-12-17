@@ -452,9 +452,10 @@ enrolled with this model) it answers no one, and the chat says why.
   It disables personal calls, contact searches, contact sends and self-chat.
   A group needs explicit approval and starts with **Only me**.
 - **[Reply to my private messages](../README.md#message-the-dedicated-assistant)**
-  gives only the verified owner a direct text conversation with the dedicated
-  assistant. Choose its name, typing indicator and web search independently
-  of groups, alerts and Message yourself.
+  gives the verified owner a private conversation with the dedicated
+  assistant. Choose its name, typing indicator, photo analysis, voice note
+  transcription and web search independently of groups, alerts and Message
+  yourself. Responses stay in text.
 - **[WhatsApp guests](../README.md#manage-whatsapp-guests)** lets you approve
   a number, review private `!access` requests and revoke a guest. Each guest
   gets a separate text conversation without the owner's profile or tools.

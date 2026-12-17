@@ -138,6 +138,8 @@ def test_one_use_private_challenge_rejects_other_routes_and_replay(device):
         message(code, sender="Owner"),
         message(code, sender=OTHER, raw=OWNER[1:] + "@s.whatsapp.net"),
         message(code, poll_id="id"),
+        message(code, private_media="photo"),
+        message(code, group_media="photo"),
         message(code, mid=""),
         message("not " + code),
     ):
