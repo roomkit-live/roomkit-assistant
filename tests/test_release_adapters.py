@@ -12,7 +12,8 @@ import pytest
         ("roomkit.voice.tts", "TTSMode"),
         (
             "roomkit_tools",
-            "NetworkEventSource ScheduleEventSource Schedule ChecklistTool HomeControlTool",
+            "NetworkEventSource ScheduleEventSource Schedule ChecklistTool HomeControlTool "
+            "WatchTool AutomationTool",
         ),
         ("roomkit_tools.agenda", "AppleCalendar AppleReminders"),
         ("roomkit_tools.clock", "SystemClock"),
@@ -20,7 +21,11 @@ import pytest
         ("roomkit_tools.maps", "GraphHopper Osrm"),
         ("roomkit_tools.recipe", "RecipeTool MemoryRecipeBackend"),
         ("roomkit_tools.weather", "OpenMeteo OpenWeatherMap"),
-        ("roomkit_tools.roomkit", "GetWeather GetRoute ManageChecklist ManageRecipe"),
+        ("roomkit_tools.watches", "WebWatch WeatherWatch TwelveDataWatch"),
+        (
+            "roomkit_tools.roomkit",
+            "GetWeather GetRoute ManageChecklist ManageRecipe ManageWatches ManageAutomations",
+        ),
         ("roomkit_tools.roomkit_telephony", "RoomKitTelephonyBackend"),
     ],
 )

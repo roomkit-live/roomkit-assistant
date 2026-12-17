@@ -13,7 +13,7 @@ System context lives in [architecture.md](architecture.md); feature-to-code mapp
 | GUI | PySide6-Essentials (Qt 6); the PySide6 metapackage (Addons, WebEngine) via the `mcp-apps` extra; PySide6-Addons via `camera` | 6.12.1 |
 | Async/Qt bridge | qasync | 0.28.0 |
 | Voice/AI framework | roomkit (core: `acp`, `local-audio`, `webrtc-aec`; every backend through an app extra) | 0.124.0 |
-| Desktop, conversation and event tools | roomkit-tools | 0.5.0 |
+| Desktop, conversation and event tools | roomkit-tools | 0.6.0 |
 | Tool protocol | mcp (2.2.0 or later) | 2.3.0 |
 | HTTP | httpx (the app's own requests); httpx2 (roomkit, mcp) | 0.28.1; 2.18.1 |
 | Secrets | keyring | 25.7.0 |

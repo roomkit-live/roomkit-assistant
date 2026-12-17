@@ -2,7 +2,7 @@
 
 ## Essayer la conversation dans l’application
 
-Depuis la racine du projet, lancer `uv run --no-sync python -m roomkit_assistant`. Appuyer sur **F11** ou cliquer sur l’icône plein écran, puis démarrer **Live** avec le bouton central.
+Depuis la racine du projet, lancer `uv run --locked --extra all python -m roomkit_assistant`. Appuyer sur **F11** ou cliquer sur l’icône plein écran, puis démarrer **Live** avec le bouton central.
 
 Demander « Quel est le meilleur moment pour voir les étoiles ? ». La question apparaît, puis la réponse se déroule au rythme de **Chat**. Interrompre l’assistant avec « Et si je reste en ville ? ». Après la réponse, l’horloge reprend sa place au bout de cinq secondes si aucune carte n’est affichée. Live reste ouvert.
 
@@ -24,7 +24,7 @@ Demander « Lance un minuteur de cinq minutes pour le thé », puis « Ajoute un
 
 ## Essayer la météo
 
-Avec `roomkit-tools` et `roomkit-assistant` côte à côte, lancer `uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant` depuis le dossier de l’assistant. Dans **Settings → Integrations → Tools → Weather**, choisir **Open-Meteo** sans clé ou **OpenWeatherMap** avec une clé. Saisir une ville par défaut permet de demander « Quel temps fait-il ? » sans la nommer.
+Dans **Settings → Integrations → Tools → Weather**, choisir **Open-Meteo** sans clé ou **OpenWeatherMap** avec une clé. Saisir une ville par défaut permet de demander « Quel temps fait-il ? » sans la nommer.
 
 ## Essayer les nouvelles cartes
 

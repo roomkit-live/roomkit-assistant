@@ -4567,7 +4567,7 @@ requires-dist = [
     { name = "roomkit-providers", marker = "implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'mlx-audio'", specifier = ">=0.1.0a3,<0.1.0a5" },
     { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'phonon') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'phonon')", specifier = ">=0.1.0a3,<0.1.0a5" },
     { name = "roomkit-providers", marker = "implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '26' and sys_platform == 'darwin' and extra == 'uzu'", specifier = ">=0.1.0a3,<0.1.0a5" },
-    { name = "roomkit-tools", specifier = ">=0.5.0" },
+    { name = "roomkit-tools", specifier = ">=0.6.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "sherpa-onnx", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
     { name = "sherpa-onnx-core", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
@@ -4625,13 +4625,13 @@ wheels = [
 
 [[package]]
 name = "roomkit-tools"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e1/6f/22b5212d8a990192ac28690b7efc63b1254bda46fed61850ce86a01d064b/roomkit_tools-0.5.0.tar.gz", hash = "sha256:6cb8c1e024fca30d3ba7fb7f3c29c957242ddac08f33f1548020ba7132af0ffe", size = 1031402, upload-time = "2026-12-15T13:41:34.198Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c8/3f/dc6e2823f9089deb9c7ef91c6fdbf733ba96c6135ac30c333ca2146d9d2b/roomkit_tools-0.6.0.tar.gz", hash = "sha256:230e197e0e9646c128efd1d51b9c51958bac48a9945cff11ff31045c59e94a2e", size = 1060757, upload-time = "2026-12-17T02:26:46.769Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/af/13e5bdd4ae4d82d4c110324f1032286b7778682e4b90d68104e5585a90f9/roomkit_tools-0.5.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:e7ccc5f337706e00776a99aa4ea1ef9a8b3100c4fddd528a3622e8101ded472a", size = 14313138, upload-time = "2026-12-15T13:41:27.135Z" },
-    { url = "https://files.pythonhosted.org/packages/44/77/2ccd1e1880bf7ae05c59aaacdba268890b37fadcb4741483f0e3d4c119da/roomkit_tools-0.5.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:b5bccc2f1bba4efe73ef3880dfb6bee8d231092722e709907ee62a83a51912f8", size = 16558565, upload-time = "2026-12-15T13:41:29.617Z" },
-    { url = "https://files.pythonhosted.org/packages/c6/4c/95906ba346134a70d3e99d3228b31c5988c8cff9668c4ffaf6e2688f7f9d/roomkit_tools-0.5.0-cp312-abi3-win_amd64.whl", hash = "sha256:7e73ededf6bb0c7e670a6b0871d29e5872696b7b3c0140ee5f421f40b5675fe5", size = 16140857, upload-time = "2026-12-15T13:41:32.005Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/16/e0f0fbbc1e2ca197f576592d03871f94ffcf4707cd8ac42ac91ee2d16e10/roomkit_tools-0.6.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:20d3ae441e2cc474cb9377d8a11260ddba3490bbc4b839be003be2027c9a59ae", size = 14508111, upload-time = "2026-12-17T02:26:33.268Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/72/3837e2e77f82d980545a82094092cce98da8bdee8b3c8ecc4aba83b3fed6/roomkit_tools-0.6.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:1573c5bf856bf4d2eec178b7dab0f4b40a763e0c1087f9bc5d043f006dd463f4", size = 16761560, upload-time = "2026-12-17T02:26:38.79Z" },
+    { url = "https://files.pythonhosted.org/packages/25/0e/efff0acd64e5a90ca08b7fc03811dd80cd3abb84dc27fd3dc539c5f4fd6d/roomkit_tools-0.6.0-cp312-abi3-win_amd64.whl", hash = "sha256:222a1185d449e25ae3b3073cdd8c6c8c4536d924087c98e7f3ebfe3d3e59026e", size = 16362163, upload-time = "2026-12-17T02:26:44.494Z" },
 ]
 
 [[package]]

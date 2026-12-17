@@ -89,6 +89,8 @@ Each released section is the source for that version's GitHub release notes.
   camera. Screenshots stay out of Chat and the image editor.
 
 ### Changed
+- Assistant now requires roomkit-tools 0.6.0 or later. Follow-ups, stock
+  alerts and scheduled skills work with the published package.
 - Assistant now requires RoomKit 0.124.0 or later. Live transcription previews
   and speech delivery settings no longer require a development build of RoomKit.
 

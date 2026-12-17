@@ -928,7 +928,7 @@ lock screen if you choose notifications.
 
 Network arrivals and reminders offer **Keep in Activity**, **Notify me**, **Save silently**,
 **Save and notify** and **Run a task**. Only an audio format can open Live. These
-event sources are included in `roomkit-tools` 0.5.0.
+event sources are included in `roomkit-tools`.
 
 ### Images the assistant draws (Settings → Conversation → Images)
 
@@ -968,9 +968,8 @@ offers Save image…. The file is the image as the chat keeps it (PNG or JPEG).
 
 #### Try a price alert with a local skill
 
-Follow-ups require a build of `roomkit-tools` that includes `WatchTool`.
-When developing with both repositories side by side, run
-`uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant`.
+Assistant includes `WatchTool` from `roomkit-tools` 0.6.0. From a source
+checkout, run `uv run --locked --extra all python -m roomkit_assistant`.
 
 1. In **Settings → Integrations → Skills**, select **+ Add skill source**.
    Choose **Local folder**, browse to the [skills folder](../skills/) in a
@@ -1039,8 +1038,8 @@ changes future conversations. Use **Automations** to stop existing rules.
 
 #### Try a stock alert
 
-1. Use a build of `roomkit-tools` with `TwelveDataWatch`. Under **Settings →
-   Integrations → Tools**, enable **Follow-ups** and **Assistant cards**.
+1. Under **Settings → Integrations → Tools**, enable **Follow-ups**
+   and **Assistant cards**.
    Under **Stock follow-ups**, select **Twelve Data** and enter your personal
    API key in the password field. Keep the key out of conversations.
    For a quick test with Apple, you can use Twelve Data's
@@ -1065,8 +1064,8 @@ changes future conversations. Use **Automations** to stop existing rules.
 
 #### Try a daily job or rental digest
 
-1. Use a build of `roomkit-tools` with `AutomationTool`. With the two repositories
-   side by side, run `uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant`.
+1. Open Assistant. From a source checkout, run
+   `uv run --locked --extra all python -m roomkit_assistant`.
 2. In **Settings → Integrations → Skills**, add the local [skills folder](../skills/)
    if needed. Enable [job-watch](../skills/job-watch/SKILL.md),
    [rental-watch](../skills/rental-watch/SKILL.md) or both. Under **Tools**, enable

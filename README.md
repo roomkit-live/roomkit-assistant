@@ -169,7 +169,7 @@ the dialog links to **System Settings → Privacy & Security → Camera**.
 ### Direct weather forecasts
 
 Assistant includes the weather adapters from
-[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.5.0.
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.6.0.
 From a source checkout, launch with the locked dependencies and voice backends.
 
 ```bash

@@ -55,12 +55,11 @@ deduplicates links independently of the last 32 check reports.
 
 ## Replay
 
-Run from the Assistant checkout with its development environment and a sibling
-`roomkit-tools` checkout containing `AutomationTool`. The default run uses
+Run from the Assistant checkout. The default run uses
 a scripted proposal and fictional listing data. It needs no model or API keys.
 
 ```sh
-QT_QPA_PLATFORM=offscreen uv run --no-sync --with ../roomkit-tools \
+QT_QPA_PLATFORM=offscreen uv run --locked --extra dev \
   python -m pytest -q -s tests/scenarios
 ```
 
@@ -73,6 +72,6 @@ Set just one pair of model variables to exercise one scenario with the model.
 ```sh
 ROOMKIT_JOB_PORT=8080 ROOMKIT_JOB_MODEL=trial \
   ROOMKIT_RENTAL_PORT=8080 ROOMKIT_RENTAL_MODEL=trial QT_QPA_PLATFORM=offscreen \
-  uv run --no-sync --with ../roomkit-tools \
+  uv run --locked --extra dev \
   python -m pytest -q -s tests/scenarios
 ```
