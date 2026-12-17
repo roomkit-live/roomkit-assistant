@@ -214,5 +214,5 @@ def build(model: Checkpoint, python: Path, config: Recognition) -> Any:
         # Compatibility with the first adapter release, before VoiceChannel chose it.
         from roomkit.voice.stt import StreamingSTTAdapter
 
-        stt = StreamingSTTAdapter(stt)
+        return built_with(StreamingSTTAdapter(stt), config)
     return built_with(stt, config)
