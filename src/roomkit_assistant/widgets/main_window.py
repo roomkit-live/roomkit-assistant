@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDialog, QMainWindow, QStackedWidget, QVBoxLayout
 
 from roomkit_assistant.alert_delivery import AlertDelivery
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
@@ -435,15 +435,21 @@ class MainWindow(QMainWindow):
         self.settings_opened.emit()
         if guests:
             QTimer.singleShot(0, dlg, dlg.review_whatsapp_requests)
-        dlg.exec()
+        done = dlg.exec() == QDialog.DialogCode.Accepted
         # Built fresh on every open: without this each closed dialog stays
         # alive under the window, its pages, players and models included.
         dlg.deleteLater()
+        # Done exits navigation. Escape and the window close button keep the history search.
+        return_to_chat = done and not self._history.drawer.isHidden()
+        if return_to_chat:
+            self._history.drawer.dismiss(immediate=True)
         settings = load_settings()
         self._call_relay.apply(settings)
         if self._engine.state in (EngineState.IDLE, EngineState.ERROR):
             release_unused(settings)
         self.settings_saved.emit()
+        if return_to_chat:
+            self._controls.focus_input()
 
     def _finish_text_session(self, then: Callable[[], None]) -> bool:
         """Close a waiting text session before changing its thread or settings."""

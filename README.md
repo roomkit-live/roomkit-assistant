@@ -876,7 +876,9 @@ writes, so a CUDA wheel of another version mixes two builds' libraries.
 2. Add your provider's API key in **Providers & keys**, or configure a local model.
    For text and images, select your LLM under **Conversation → Voice Channel → Think · LLM**;
    for Live, choose **Realtime** or your **Voice Channel** pipeline
-3. Close **Settings** to save, Esc included; the light/dark theme applies immediately
+3. Click **Done** to save and return directly to your conversation. **Esc** and
+   the window close button also save your changes and keep the conversation list
+   open. Theme changes apply immediately.
 4. Type a message and press **Enter** or the send arrow. **Shift+Enter** adds a line;
    the input grows to eight visual lines, then scrolls. Use **+** to choose images or
    take a photo, paste a copied image, or drop image files into the input. Review up to

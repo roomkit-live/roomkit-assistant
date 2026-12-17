@@ -4,7 +4,7 @@ import asyncio
 import sqlite3
 from unittest.mock import AsyncMock
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QInputDialog
 
@@ -248,20 +248,30 @@ def test_settings_live_in_drawer_and_keyboard_rename_keeps_the_thread(qtbot, mon
     history.save()
     conversation_id = history.current.id
     old_date = history.current.updated_at
+    window._controls._input.setPlainText("Unsent draft")
     history.show()
     qtbot.waitUntil(lambda: history.drawer.pos().x() == 0)
     assert not hasattr(window._header, "_settings")
-    opened = []
+    saves = []
+    window.settings_saved.connect(lambda: saves.append(True))
 
-    class Settings(QDialog):
+    class Settings(main_module.SettingsPanel):
         def exec(self):
-            opened.append(True)
-            return QDialog.Accepted
+            QTimer.singleShot(0, self._done_button.click)
+            return super().exec()
 
     monkeypatch.setattr(main_module, "SettingsPanel", Settings)
     QTest.keyClick(history.drawer._settings, Qt.Key_Space)
-    assert opened == [True]
-    assert not history.drawer.isHidden()
+    assert saves == [True]
+    assert history.drawer.isHidden()
+    assert window._controls.isEnabled()
+    assert history.current.id == conversation_id
+    assert window._controls._input.toPlainText() == "Unsent draft"
+
+    # The offscreen Qt platform does not reactivate the parent after a modal closes.
+    window.activateWindow()
+    history.show()
+    qtbot.waitUntil(lambda: history.drawer.pos().x() == 0)
 
     class Rename(QInputDialog):
         def exec(self):
