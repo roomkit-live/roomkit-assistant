@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant import agent_whatsapp_permissions, desktop_profiles
+from roomkit_assistant import agent_assignments, agent_whatsapp_permissions, desktop_profiles
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.task_model import model_label
@@ -213,6 +214,12 @@ class SettingsPanel(QDialog):
             page.return_chat.clicked.connect(self._return_whatsapp)
             self._scrolls[key].viewport().installEventFilter(self)
             page.editor.permissions.navigate.connect(self._open_permission)
+            page.assignments.change_requested.connect(self._assign_whatsapp)
+            page.assignments.open_requested.connect(
+                lambda target: self._open_permission(
+                    agent_whatsapp_permissions.CHAT, "agent_id", target
+                )
+            )
             page.editor.tabs.current_changed.connect(self._profile_tab_changed)
             page.default_requested.connect(self._set_call_default)
             page.chat_requested.connect(self._set_chat_default)
@@ -235,6 +242,8 @@ class SettingsPanel(QDialog):
             )
         if key in ("integrations", "agent_profiles") and integrations and profiles:
             picker = integrations.communications.calls.profiles
+            for choice in integrations.communications.agent_pickers:
+                choice.set_profiles(profiles.profiles)
             profiles.profiles_changed.connect(picker.set_profiles)
             picker.selected.connect(profiles.set_default)
             if profiles.profiles:
@@ -251,6 +260,9 @@ class SettingsPanel(QDialog):
     def _profile_tab_changed(self, index: int) -> None:
         if index == 4:
             self._preview_permissions()
+        if index == 5:
+            self._show_assignments()
+            QTimer.singleShot(0, self, self._reveal_profile_tabs)
         if index == 1:
             # Wait until SettingsTabs has laid out the list and its toolbar.
             QTimer.singleShot(0, self, self._reveal_agent_tools)
@@ -262,15 +274,45 @@ class SettingsPanel(QDialog):
             if page := self._page_widgets.get(key):
                 pending.update(page.get_settings())
         self._page_widgets["agent_profiles"].preview_permissions(pending)
-        QTimer.singleShot(0, self, self._reveal_permissions)
+        QTimer.singleShot(0, self, self._reveal_profile_tabs)
 
-    def _reveal_permissions(self) -> None:
-        editor = self._page_widgets["agent_profiles"].editor
-        if editor.permissions.isVisible():
+    def _reveal_profile_tabs(self) -> None:
+        page = self._page_widgets["agent_profiles"]
+        editor = page.editor
+        if editor.permissions.isVisible() or editor.assignments.isVisible():
             scroll = self._scrolls["agent_profiles"]
-            bar = editor.tabs.bar
+            bar = page.back if editor.assignments.isVisible() else editor.tabs.bar
             scroll.verticalScrollBar().setValue(
-                bar.mapTo(scroll.widget(), bar.rect().topLeft()).y()
+                bar.mapTo(scroll.widget(), bar.rect().topLeft()).y() - 6
+            )
+
+    def _show_assignments(self, *, reset: bool = True) -> None:
+        page = self._page_widgets["agent_profiles"]
+        integrations = self._page_widgets.get("integrations")
+        comm = integrations.communications if integrations else None
+        settings = comm.agent_assignments() if comm else self._settings
+        page.update_assignments(settings)
+        page.assignments.refresh(settings, comm.group_title if comm else None, reset=reset)
+
+    def _assign_whatsapp(self, binding: agent_assignments.Binding, key: str | None) -> None:
+        page = self._page_widgets["agent_profiles"]
+        integrations = self._page_widgets.get("integrations")
+        comm = integrations.communications if integrations else None
+        settings = comm.agent_assignments() if comm else self._settings
+        patch = {}
+        if not key or (key != CONVERSATION and key in page.profiles):
+            patch = agent_assignments.reassign(settings, binding, key)
+        if patch:
+            if comm:
+                comm.set_agent(binding.target, key)
+            else:
+                # Keep the draft available to a Communications page built later.
+                self._pending_profiles.update(patch)
+                self._settings.update(patch)
+        self._show_assignments(reset=False)
+        if not patch:
+            page.assignments.problem.set_status(
+                "Assignment changed. Review the current WhatsApp settings.", "error"
             )
 
     def _open_permission(
@@ -479,6 +521,8 @@ class SettingsPanel(QDialog):
             page.editor.refresh(pending)
             if page.editor.tabs.bar.currentIndex() == 4:
                 self._preview_permissions()
+            if page.editor.tabs.bar.currentIndex() == 5:
+                self._show_assignments()
         if key == "integrations" and (conversation := self._page_widgets.get("conversation")):
             page.events.set_task_model(model_label(conversation.get_settings()))
         self._breadcrumb.setText(f"Settings  /  {spec.group}  /  {spec.title}")

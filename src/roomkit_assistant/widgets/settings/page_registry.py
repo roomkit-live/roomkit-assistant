@@ -210,7 +210,8 @@ PAGE_SPECS = (
                 "Manage agent profiles",
                 "profil agent profils agents phone agents "
                 "voice model voix modèle instructions duplicate dupliquer "
-                "agent tools outils personnalité effective permissions droits accès WhatsApp",
+                "agent tools outils personnalité effective permissions droits accès WhatsApp "
+                "used in assignments affectations réaffecter invités groupes",
                 "catalog.search",
             ),
         ),

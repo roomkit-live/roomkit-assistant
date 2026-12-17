@@ -161,7 +161,37 @@ share pending edits in Settings. The one-call override in the approval
 dialog leaves the saved selection unchanged. The library stores no line
 credentials, call permissions or conversation history.
 
-## WhatsApp assignments
+## Managing assignments
+
+Open **Settings → Agent profiles → Manage → Used in**. The two defaults are
+independent. **Use this agent** assigns the open profile to new desktop
+conversations or outgoing calls. Use the dropdown to switch back to
+**Conversation** or to choose another agent. Existing desktop threads keep
+their profile and each outgoing call still requires approval.
+
+For a custom profile, **This agent** shows its WhatsApp assignments across
+both accounts. Choose **All chats** to include other approved chats and
+the guest default. Search by agent, group or the last four digits of a
+guest's identifier. Choose the agent directly on a row. **Open** takes you
+to the corresponding permission settings.
+
+- **Verified owner** controls private messages and permitted incoming calls.
+  Changing the owner's agent clears saved private chat memory on save.
+- **Guest default** applies to new approvals and the indicated number of
+  guests who follow it. For an individual guest, **Default** follows future
+  changes, selecting an agent pins that choice, and **WhatsApp settings**
+  uses the local configuration independently of the guest default.
+- **Groups** show the account, group number and local assistant name.
+  To identify a group by its actual title, choose **Open → Load groups**
+  and return to **Agent profiles**. Titles stay in the open Settings window.
+
+**Used in** and **Communications** share edits. Close Settings to save.
+Reassignment leaves approvals, local instructions, triggers and permission
+switches intact. The new agent can have a different model and tools. Review
+**Permissions** before closing Settings. To remove an agent, reassign its
+defaults and WhatsApp uses first.
+
+### WhatsApp assignments
 
 WhatsApp stores an agent ID in each account-bound owner chat, guest policy
 and approved group. A guest can inherit the guest default, select a profile
@@ -172,9 +202,8 @@ Voice notes retain Conversation's transcription and synthesis settings.
 
 Owner instructions and custom personalities stay private. Groups and guests
 receive the profile's shared WhatsApp instructions and a standard preset.
-A group keeps its local name, trigger and instructions. **Used in** counts
-explicit assignments. **Permissions** also includes approved guests who
-inherit this profile from their account.
+A group keeps its local name, trigger and instructions. **Used in** and
+**Permissions** include guests who inherit the default for their account.
 
 The listener checks referenced profiles along with account grants. A changed
 assignment or profile invalidates the old session, including calls. Private

@@ -124,6 +124,18 @@ class GuestPermissionsEditor(SettingsSection):
         self.call_text.setEnabled(selected.incoming_calls)
         self.call_text.setCurrentIndex(self.call_text.findData(selected.call_text))
 
+    def set_agent(self, guest: Identity, key: str | None) -> None:
+        if guest == self._guest:
+            self.agent.select(key)
+            self._save()
+            return
+        base = GuestPermissions(guest=guest)
+        updated = self._options.get(guest, base).model_copy(update={"agent_id": key})
+        if updated == base:
+            self._options.pop(guest, None)
+        else:
+            self._options[guest] = updated
+
     def forget(self, guest: Identity | None = None) -> None:
         if guest is None:
             self._options.clear()

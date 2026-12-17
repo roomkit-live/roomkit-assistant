@@ -20,6 +20,7 @@ from roomkit_assistant.constants import ATTITUDE_PRESETS
 from roomkit_assistant.native_realtime import FISH_MODEL
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings import realtime_catalogs as catalogs
+from roomkit_assistant.widgets.settings.agent_assignments import AgentAssignments
 from roomkit_assistant.widgets.settings.agent_permissions import PermissionPreview
 from roomkit_assistant.widgets.settings.agent_text_model import AgentTextModel
 from roomkit_assistant.widgets.settings.agent_tools import AgentTools
@@ -191,6 +192,7 @@ class ProfileEditor(QWidget):
             self.call_text,
         )
         self.permissions = PermissionPreview()
+        self.assignments = AgentAssignments()
         self.tabs = SettingsTabs(
             [
                 ("Profile", general),
@@ -198,6 +200,7 @@ class ProfileEditor(QWidget):
                 ("Outgoing calls", calls),
                 ("WhatsApp", whatsapp),
                 ("Permissions", self.permissions),
+                ("Used in", self.assignments),
             ]
         )
         layout.addWidget(self.tabs)

@@ -485,6 +485,8 @@ class CommunicationsPage(QWidget):
             self.views.bar.setCurrentIndex(1)
             if not self.groups.reveal_approved(assignment.group):
                 return self.groups.load
+            if key == "agent_id":
+                return self.groups.agent.choice
             if key == "voice_notes" and not self.groups.replies.isChecked():
                 return self.groups.replies
             return getattr(self.groups, key, self.groups.choice)
@@ -517,12 +519,31 @@ class CommunicationsPage(QWidget):
             self.access.personal and self.whatsapp_enabled.isChecked() and (calls or messages)
         )
 
+    def group_title(self, target: wa.Assignment) -> str:
+        return self._accounts[target.slot].groups.approved_title(target.group)
+
+    def set_agent(self, target: wa.Assignment, key: str | None) -> None:
+        """Update a validated assignment without switching the visible account or guest."""
+        entry = self._accounts[target.slot]
+        if target.group:
+            entry.groups.set_agent(target.group, key or "")
+        elif target.guest:
+            entry.guests.permissions.set_agent(target.guest, key)
+        else:
+            picker = (
+                entry.access.private_chat.agent if target.role == wa.OWNER else entry.guests.agent
+            )
+            picker.select(key)
+            picker.changed.emit()
+
     def agent_assignments(self) -> dict:
-        return {
+        settings = {
             key: value
             for entry in self._accounts.values()
             for key, value in entry.settings().items()
         }
+        settings["whatsapp_enabled"] = self.whatsapp_enabled.isChecked()
+        return settings
 
     def get_settings(self) -> dict:
         self._save_active()

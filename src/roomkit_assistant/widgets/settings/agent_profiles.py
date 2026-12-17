@@ -30,7 +30,6 @@ from roomkit_assistant.widgets.settings.agent_presets import NewProfileDialog, T
 from roomkit_assistant.widgets.settings.agent_profile_editor import ProfileEditor
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
-    SettingsSection,
     label,
     navigation_link,
     page_layout,
@@ -125,27 +124,11 @@ class AgentProfilesPage(QWidget):
         self.editor.tools.configure_requested.connect(self.navigate_requested)
         self.editor.tools.sets_button.clicked.connect(self._sets)
         body.addWidget(self.editor)
-        usage = SettingsSection("Used in")
-        self.chat_default = QPushButton()
-        self.chat_default.setAutoDefault(False)
-        self.chat_default.clicked.connect(lambda: self.chat_requested.emit(self._active))
-        usage.add_row(
-            "Chat and Live",
-            "New conversations use this default. Existing conversations keep their agent.",
-            self.chat_default,
-        )
-        self.make_default = QPushButton()
-        self.make_default.setAutoDefault(False)
-        self.make_default.clicked.connect(lambda: self.default_requested.emit(self._active))
-        usage.add_row(
-            "Outgoing calls",
-            "You can choose another agent when approving a call.",
-            self.make_default,
-        )
-        self.wa_usage = label("", "settingsHint")
-        self.wa_usage.setContentsMargins(16, 14, 16, 14)
-        usage.add_widget(self.wa_usage)
-        body.addWidget(usage)
+        self.assignments = self.editor.assignments
+        self.chat_default = self.assignments.chat_default
+        self.make_default = self.assignments.make_default
+        self.assignments.chat_requested.connect(self.chat_requested)
+        self.assignments.call_requested.connect(self.default_requested)
         self.stack.addWidget(detail)
 
         try:
@@ -187,22 +170,7 @@ class AgentProfilesPage(QWidget):
     def _usage(self) -> None:
         if current := self.profiles.get(self._active):
             self.current_name.setText(current.name)
-        count = self._whatsapp[self._active]
-        self.wa_usage.setVisible(bool(count))
-        self.wa_usage.setText(
-            f"WhatsApp · {count} assignment{'s' if count != 1 else ''}. "
-            "Reassign in WhatsApp before removing this agent."
-        )
-        self.chat_default.setText("Chat default" if self._active == self._chat else "Make default")
-        self.chat_default.setEnabled(self._active in self.profiles and self._active != self._chat)
-        selected = self._active == self._default
-        self.make_default.setText("Call default" if selected else "Make default")
-        self.make_default.setEnabled(
-            not selected
-            and self._active in self.profiles
-            and len(self.profiles[self._active].call_instructions.strip())
-            <= PHONE_INSTRUCTION_LIMIT
-        )
+            self.assignments.defaults(self.profiles, self._active, self._chat, self._default)
 
     def _refresh_rows(self) -> None:
         for index, profile in enumerate(self.profiles.values()):
@@ -233,7 +201,7 @@ class AgentProfilesPage(QWidget):
             assigned = default or profile.id == self._chat or profile.id in self._whatsapp
             row.remove_button.setEnabled(not assigned)
             row.remove_button.setToolTip(
-                "Reassign this profile in WhatsApp before removing it."
+                "Reassign this profile in Used in before removing it."
                 if profile.id in self._whatsapp
                 else "Choose another default before removing this profile."
                 if assigned
@@ -332,7 +300,6 @@ class AgentProfilesPage(QWidget):
             updated = updated.model_copy(update={"revision": revision + 1})
         if updated != current:
             self.profiles[current.id] = updated
-            self._usage()
             # The picker only displays the name, voice and instruction length warning.
             if (
                 current.name != updated.name
@@ -340,6 +307,7 @@ class AgentProfilesPage(QWidget):
                 or (len(current.call_instructions.strip()) > PHONE_INSTRUCTION_LIMIT)
                 != (len(updated.call_instructions.strip()) > PHONE_INSTRUCTION_LIMIT)
             ):
+                self._usage()
                 self.profiles_changed.emit(self.profiles)
 
     def _remove(self, index: int) -> None:

@@ -160,6 +160,30 @@ def _private(
     return result
 
 
+def group_problem(
+    raw: str,
+    access: Access | None,
+    groups: whatsapp_groups.Grants,
+    peer: whatsapp_groups.Grants | None,
+    key: str,
+) -> str:
+    """Use the same account checks in Permissions and Used in."""
+    if (
+        (raw and not access)
+        or groups.access_revision != (access.revision if access else "")
+        or (access and access.account != groups.account)
+        or (
+            access
+            and access.role == "assistant"
+            and (not access.owner or groups.profiles[key].audience == "others")
+        )
+    ):
+        return "Review this account and approve the group again."
+    if peer and key in peer.profiles:
+        return "This group is enabled on both accounts. Keep only one."
+    return ""
+
+
 def previews(settings: dict, agent: AgentProfile) -> list[Preview]:
     """Resolve each slot against its own approvals, including inherited guest choices."""
     result: list[Preview] = []
@@ -218,15 +242,8 @@ def previews(settings: dict, agent: AgentProfile) -> list[Preview]:
             if group.agent_id != agent.id:
                 continue
             problem = issue
-            if (
-                (raw and not access)
-                or groups.access_revision != (access.revision if access else "")
-                or (access and access.account != groups.account)
-                or (dedicated and access and (not access.owner or group.audience == "others"))
-            ):
-                problem = off("Review this account and approve the group again.", CHAT)
-            elif peer and key in peer.profiles:
-                problem = off("This group is enabled on both accounts. Keep only one.", CHAT)
+            if reason := group_problem(raw, access, groups, peer, key):
+                problem = off(reason, CHAT)
             elif not callable(getattr(source, "reply_text", None)):
                 problem = off(whatsapp_groups.UPDATE, "models")
             elif (

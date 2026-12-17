@@ -767,8 +767,10 @@ conversation and integration settings.
 5. In **[Permissions](docs/agent-profiles.md#effective-permissions)**, compare
    Chat, Live and the WhatsApp chats assigned to this agent. Select a result
    to see what controls it and open the relevant setting.
-6. In **Used in**, choose **Make default** for chat and Live, outgoing calls,
-   or both. Close Settings to save.
+6. In **[Used in](docs/agent-profiles.md#managing-assignments)**, choose the
+   defaults for new conversations and outgoing calls. Switch between **This
+   agent** and **All chats** to review or reassign approved WhatsApp chats.
+   Close Settings to save.
 
 **Settings → Conversation** also lets you select the default agent for
 new chats. For a single thread, open **Conversations**, pick an agent and

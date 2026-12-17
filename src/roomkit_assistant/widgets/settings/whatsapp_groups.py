@@ -423,6 +423,18 @@ class WhatsAppGroups(QWidget):
         self.choice.setCurrentIndex(self.choice.findData(key))
         return self._current == key
 
+    def approved_title(self, key: str) -> str:
+        """Only show names the user already loaded during this visit."""
+        return self._titles.get(key, "") if key in self._profiles else ""
+
+    def set_agent(self, group: str, key: str) -> None:
+        self._save_current()
+        if group in self._profiles:
+            updated = self._profiles[group].model_copy(update={"agent_id": key})
+            self._profiles[group] = self._drafts[group] = updated
+            if group == self._current:
+                self.agent.select(key)
+
     def _filter(self) -> None:
         self._save_current()
         previous, self._current = self._current, ""

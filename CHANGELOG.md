@@ -12,6 +12,10 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- [Used in](docs/agent-profiles.md#managing-assignments) lets you change
+  chat and call defaults and reassign WhatsApp chats from an agent profile.
+  See which approved guests follow the guest default and which have their
+  own selection.
 - Each [agent profile](docs/agent-profiles.md#choosing-a-text-model) can choose
   its own text provider and model for desktop and assigned WhatsApp chats.
   Existing agents continue to follow **Conversation → Text chat**.
