@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -167,11 +168,16 @@ class _VerifyOwner(QDialog):
             self.adjustSize()
 
     def _confirm(self) -> None:
+        sender = self.check.sender
         try:
             self.result_access = self.check.confirm(self.slot.device())
         except ValueError:
             self._failed("Check the account and start verification again.")
             return
+        access, _ = self.result_access
+        if sender and access.owner and not sender.number:
+            service = whatsapp_chat.chat_service().for_slot(self.slot)
+            service.welcomes.stage(access.chat_grant, access.owner, sender)
         self.accept()
 
 
@@ -190,8 +196,8 @@ class _OwnerChatSettings(QWidget):
         layout.addWidget(
             SettingRow(
                 title,
-                "Reply to the verified owner using your Text chat model. "
-                "Manage other people separately under Guests.",
+                "When you turn this on and close Settings, the assistant sends you a private "
+                "welcome, then replies using your Text chat model.",
                 self.toggle,
             )
         )
@@ -221,7 +227,22 @@ class _OwnerChatSettings(QWidget):
                 "Typing indicator", "Show when the assistant is preparing a reply.", self.typing
             )
         )
-        supported = whatsapp_chat.supports_private_media(whatsapp_chat.source_type())
+        source = whatsapp_chat.source_type()
+        reaction_supported = callable(getattr(source, "react_to_private", None))
+        self.thinking_reaction = SettingsToggle(
+            "Thinking reaction", chat.thinking_reaction if chat else True
+        )
+        self.thinking_reaction.setEnabled(reaction_supported)
+        rows.addWidget(
+            SettingRow(
+                "Thinking reaction",
+                "Show 👀 on your message after 5 seconds. Remove it after the reply."
+                if reaction_supported
+                else "Update roomkit-providers for the temporary 👀 reaction.",
+                self.thinking_reaction,
+            )
+        )
+        supported = whatsapp_chat.supports_private_media(source)
         if not supported:
             update = FeedbackLabel()
             update.setContentsMargins(20, 8, 20, 8)
@@ -232,8 +253,7 @@ class _OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Photos",
-                "The Text chat vision model can see up to 2 recent photos for follow-ups. "
-                "Assistant keeps them in memory for this session only.",
+                "The Text chat vision model can see up to 2 recent photos for follow-ups.",
                 self.photos,
             )
         )
@@ -255,6 +275,29 @@ class _OwnerChatSettings(QWidget):
                 self.web_search,
             )
         )
+        self.remember = SettingsToggle("Remember private chat", chat.remember if chat else False)
+        rows.addWidget(
+            SettingRow(
+                "Remember private chat",
+                "Restore 12 exchanges after restart, including transcripts and up to 2 photos. "
+                "Saved encrypted on this device using the system keyring. "
+                "Turning this off or changing media permissions clears saved memory.",
+                self.remember,
+            )
+        )
+        self.clear_memory = QPushButton("Clear memory…")
+        self.clear_memory.setAutoDefault(False)
+        self.clear_memory.clicked.connect(self._clear_memory)
+        rows.addWidget(
+            SettingRow(
+                "Private chat history",
+                "Forget this conversation in Assistant. Messages stay in WhatsApp.",
+                self.clear_memory,
+            )
+        )
+        self.memory_status = FeedbackLabel()
+        self.memory_status.setContentsMargins(20, 0, 20, 10)
+        rows.addWidget(self.memory_status)
         layout.addWidget(self.options)
         self._ready = False
         self.timer = QTimer(self)
@@ -262,8 +305,31 @@ class _OwnerChatSettings(QWidget):
         self.toggle.toggled.connect(self._status)
         self._status()
 
+    def _clear_memory(self) -> None:
+        buttons = QMessageBox.StandardButton
+        if (
+            QMessageBox.question(
+                self,
+                "Clear private chat memory?",
+                "Forget this owner's current and saved private chat immediately? "
+                "New messages can start a new history. This cannot be undone.",
+                buttons.Yes | buttons.Cancel,
+                buttons.Cancel,
+            )
+            != buttons.Yes
+        ):
+            return
+        service = whatsapp_chat.chat_service().for_slot(self.slot)
+        if service.clear_memory():
+            self.memory_status.set_status("Private chat memory cleared.")
+        else:
+            self.memory_status.set_status(service.memory_problem, "error")
+
     def reset(self) -> None:
         self.toggle.setChecked(False)
+        self.remember.setChecked(False)
+        self.thinking_reaction.setChecked(True)
+        self.memory_status.set_status("")
         self.name.clear()
         self.typing.setChecked(True)
         self.photos.setChecked(False)
@@ -284,7 +350,7 @@ class _OwnerChatSettings(QWidget):
             if not self.timer.isActive():
                 self.timer.start(1000)
             text = (
-                service.status
+                service.memory_problem or service.status
                 if service.listening_to_owner
                 else (service.problem or "Close Settings to start private replies.")
             )
@@ -302,6 +368,8 @@ class _OwnerChatSettings(QWidget):
             grant=access.chat_grant,
             name=" ".join(self.name.text().split()) or "Assistant",
             typing=self.typing.isChecked(),
+            thinking_reaction=self.thinking_reaction.isChecked(),
+            remember=self.remember.isChecked(),
             photos=self.photos.isChecked(),
             voice_notes=self.voice_notes.isChecked(),
             web_search=self.web_search.isChecked(),

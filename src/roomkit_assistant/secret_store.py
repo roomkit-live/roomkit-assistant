@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import secrets
 from typing import Any
 
 from PySide6.QtCore import QSettings
@@ -93,6 +94,20 @@ class SecretStore:
         if self._set_in_keyring(name, value):
             self._qs.remove(self._fallback_key(name))
             self._qs.sync()
+
+    def encryption_key(self, name: str, *, create: bool) -> bytes:
+        """Read or initialize a 256-bit key. Never use the settings fallback for it."""
+        value = self._get_from_keyring(name)
+        if value is None:
+            if not create or name in self._unread or self._keyring is None:
+                raise RuntimeError("Keyring unavailable")
+            value = secrets.token_hex(32)
+            if not self._set_in_keyring(name, value) or self._get_from_keyring(name) != value:
+                raise RuntimeError("Keyring unavailable")
+        key = bytes.fromhex(value)
+        if len(key) != 32:
+            raise ValueError("Invalid encryption key")
+        return key
 
     def set_secret(self, name: str, value: str) -> None:
         """Store *value* for *name*.

@@ -606,7 +606,7 @@ PAGE_SPECS = (
             SearchTarget(
                 "WhatsApp guests",
                 "communications invités utilisateurs autorisés demandes accès contacts privés "
-                "guest access requests approbation autoriser",
+                "guest access requests approbation autoriser accueil bienvenue welcome",
                 "communications.guests.number",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",
@@ -616,7 +616,8 @@ PAGE_SPECS = (
                 "WhatsApp private replies to owner",
                 "communications messages privés propriétaire vérifié assistant dédié "
                 "matcha réponses conversation personnelle saisie typing owner chat "
-                "photos images notes vocales vocaux audio voice notes",
+                "photos images notes vocales vocaux audio voice notes réaction yeux thinking "
+                "mémoire memory remember history effacer historique accueil bienvenue welcome",
                 "communications.access.private_chat.toggle",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

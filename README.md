@@ -385,15 +385,26 @@ To remove group permissions, turn off replies for a group or click **Disable all
    if needed. Turn on **Reply to my private messages**. Private replies
    start off, even if you already receive alerts or use the assistant in groups.
 3. Optionally set a **Private chat name** such as Matcha. This name is
-   independent of any group profile. Choose whether to show **Typing indicator**.
+   independent of any group profile. **Thinking reaction** adds 👀 to your
+   message after five seconds of processing and removes it after the reply.
+   It starts on and works independently of **Typing indicator**. Update
+   `roomkit-providers` if the reaction switch is disabled.
    **Allow web search** starts off and also requires **Search the web** in Tools.
 4. Enable **Photos** or **Voice notes** if you want to send media. Both
    start off and apply only to the verified owner. If the switches are
    disabled, update `roomkit-providers` to a build with
    [private attachment support](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#private-attachments).
-5. Click **Done**. From your verified personal WhatsApp, open a direct
-   conversation with the assistant's number and send “Are you there?”
-   No mention or keyword is needed. Leave RoomKit Assistant running.
+5. Click **Done**. When you enable private replies, the dedicated account
+   sends a short introduction to your verified WhatsApp once it connects.
+   It uses the private chat name and lists the available ways to chat.
+   Reply directly, without a mention or keyword. Leave RoomKit Assistant running.
+
+The welcome is separate from alerts. It requires a configured Text chat model
+and a verified address. If WhatsApp hides your number, enable private replies
+in the same settings visit as verification to use the temporary WhatsApp ID.
+Existing chats receive no welcome on upgrade, restart or rename. The welcome
+uses **General → Spoken language**, or the system language with Auto-detect.
+The template is in French for French speakers and in English otherwise.
 
 Only live messages from the verified owner enter this conversation. A verified
 hidden WhatsApp ID also works. Linking another personal account does not
@@ -418,8 +429,21 @@ For follow-ups, Assistant keeps up to two recent photos in the owner's
 chat history in memory. Each request can send those photos again to the
 same Text chat model. If you change models, earlier photos are omitted.
 Captions, voice transcripts and replies remain within the 12-exchange
-window. Stopping the listener, changing permissions or restarting Assistant
-clears this history. Resend a photo if you need it in a new session.
+window. By default this history ends when the listener stops.
+
+Turn on **Remember private chat** to restore that window across restarts.
+Assistant encrypts it on this device with a key kept in the system keyring.
+Only confirmed exchanges are saved. Voice notes contribute their transcripts
+only. If the keyring is unavailable, Assistant shows a warning and chat can
+continue in memory. Guests, groups and Message yourself have separate sessions
+and never use this saved history.
+
+**Clear memory…** erases both the active and saved owner conversation
+immediately after confirmation. It leaves messages on WhatsApp and allows a
+new history to begin. Turning off memory or private replies, changing photo
+or voice note permissions, replacing the verified owner or unlinking also
+removes the saved conversation. Turning WhatsApp off globally pauses access
+and keeps opted-in memory.
 
 Cloud models process the corresponding data remotely. Replies stay in
 text. View-once and disappearing media, audio files, videos and documents
@@ -442,9 +466,12 @@ your own private replies, group permissions and alerts.
 - **Remove access.** Select the guest under **Approved guests** and choose
   **Remove**. Turning off requests leaves existing approvals in place.
 
-Click **Done** to apply changes. The assistant sends no invitation or
-automatic acknowledgement. After approval, ask the guest to send a new
-text. Each guest has a separate conversation with the Text chat model.
+Click **Done** to apply changes. The assistant sends each newly approved
+guest a private welcome with the guest-facing name and text examples.
+Use only numbers whose owners have agreed to be contacted. A request alone
+gets no reply. Pending welcomes expire after one minute. An unconfirmed
+welcome is never automatically retried.
+Each guest has a separate conversation with the Text chat model.
 Choose an assistant name and typing preference for these chats. Guests
 cannot use your personal instructions, history, web search or desktop tools.
 

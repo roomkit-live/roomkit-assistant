@@ -18,7 +18,9 @@ from roomkit_assistant import (
     whatsapp_groups,
     whatsapp_guests,
     whatsapp_media,
+    whatsapp_memory,
     whatsapp_search,
+    whatsapp_welcome,
 )
 from roomkit_assistant.providers import (
     create_ai_provider,
@@ -33,7 +35,7 @@ from roomkit_assistant.settings import (
     save_settings,
 )
 from roomkit_assistant.text_chat import text_chat_unavailable
-from roomkit_assistant.whatsapp_access import OWNER_CHAT, Access, OwnerChat, OwnerCheck
+from roomkit_assistant.whatsapp_access import NUMBER, OWNER_CHAT, Access, OwnerChat, OwnerCheck
 from roomkit_assistant.whatsapp_access import account_key as account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
@@ -210,9 +212,13 @@ class _Session:
         self.grant = account_key(device)
         self.recipient = f"+{device.account}"
         self.source = source
-        exchanges = 12 if permissions.owner_chat else 6
+        exchanges = whatsapp_memory.EXCHANGES if permissions.owner_chat else 6
         self.history: deque[AIMessage] = deque(maxlen=2 * exchanges)
         self._photo_target: whatsapp_media.PhotoTarget | None = None
+        self._memory: whatsapp_memory.Memory | None = None
+        self.memory_problem = ""
+        self._memory_blocked = False
+        self._generation = 0
         self.seen: deque[str] = deque(maxlen=256)
         self.pending: tuple[str, Choice] | None = None
         self.problem = ""
@@ -313,6 +319,34 @@ class _Session:
             return self.permissions.access.private_recipient(message)
         return ""
 
+    async def restore(self) -> None:
+        chat = self.permissions.owner_chat
+        if not chat or not chat.remember or not self.allowed():
+            return
+        generation = self._generation
+        try:
+            memory = whatsapp_memory.Memory(self.slot, chat)
+            history, target = await asyncio.to_thread(memory.read)
+        except Exception:
+            # Never overwrite unreadable history with a new or partial session.
+            if generation == self._generation:
+                self._memory_blocked = True
+                self.memory_problem = whatsapp_memory.UNAVAILABLE
+            return
+        if self.allowed() and generation == self._generation:
+            self.history.extend(history)
+            self._photo_target = target
+            self._memory = memory
+
+    def forget(self) -> None:
+        self._generation += 1
+        self.history.clear()
+        self.notes.clear_pending()
+        self.pending = None
+        self._photo_target = None
+        self._memory_blocked = False
+        self.memory_problem = ""
+
     async def close(self) -> None:
         self.closed = True
         inboxes = [self.notes, *(room.inbox for room in self.groups.values())]
@@ -322,8 +356,8 @@ class _Session:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        self.history.clear()
-        self._photo_target = None
+        self.forget()
+        self._memory = None
 
     async def _note(self, message: InboundMessage) -> InboundResult:
         meta = message.metadata
@@ -345,6 +379,11 @@ class _Session:
                 return InboundResult()
         self.seen.append(mid)
         self.pending = None
+        generation = self._generation
+
+        def active() -> bool:
+            return generation == self._generation and self.allowed()
+
         try:
             settings = load_settings()
             if text_chat_unavailable(settings):
@@ -355,8 +394,9 @@ class _Session:
                 self.source,
                 recipient,
                 None if selection else mid,
-                self.allowed,
+                active,
                 owner_chat=self.permissions.owner_chat,
+                owner_message=message if self.permissions.owner_chat and not selection else None,
             )
             async with turn.activity.show() as pause_typing:
                 photo = None
@@ -364,12 +404,12 @@ class _Session:
                     try:
                         async with asyncio.timeout(120), self.media_lock:
                             text, photo = await whatsapp_media.prepare(
-                                settings, self.source, message, self.allowed, private=True
+                                settings, self.source, message, active, private=True
                             )
                     except TimeoutError:
                         self.problem = "WhatsApp media processing timed out."
                         return InboundResult()
-                    if not self.allowed() or not text:
+                    if not active() or not text:
                         return InboundResult()
                 current = AIMessage(role="user", content=text)
                 if photo:
@@ -391,7 +431,7 @@ class _Session:
                     history = list(self.history)
                 answer = await _answer(settings, [*history, current], turn)
                 await pause_typing()
-                if not self.allowed():
+                if not active():
                     return InboundResult()
                 if isinstance(answer, Choice):
                     body = answer.transcript
@@ -407,7 +447,7 @@ class _Session:
                 else:
                     body = answer
                     result = await self.source.send_text(recipient, body)
-            if not self.allowed():
+            if not active():
                 return InboundResult()
             if not result.success or not result.provider_message_id:
                 self.problem = "Reply unconfirmed. Check WhatsApp before trying again."
@@ -422,6 +462,16 @@ class _Session:
                 target if any(isinstance(m.content, list) for m in self.history) else None
             )
             self.problem = ""
+            chat = self.permissions.owner_chat
+            if chat and chat.remember and not self._memory_blocked:
+                try:
+                    if self._memory is None:
+                        self._memory = whatsapp_memory.Memory(self.slot, chat)
+                    await self._memory.save(self.history, self._photo_target, active)
+                    self.memory_problem = ""
+                except Exception:
+                    if active():
+                        self.memory_problem = whatsapp_memory.WRITE_FAILED
         except whatsapp_media.MediaError as exc:
             self.problem = str(exc)
         except Exception:
@@ -443,6 +493,8 @@ class WhatsAppChat:
         self._lock = asyncio.Lock()
         self._verification: asyncio.Task[Any] | None = None
         self.requests = whatsapp_guests.Requests()
+        self.welcomes = whatsapp_welcome.Welcomes()
+        self._erase_problem = ""
         self.problem = ""
 
     def for_slot(self, slot: Slot) -> WhatsAppChat:
@@ -484,6 +536,8 @@ class WhatsAppChat:
         if self.problem:
             return self.problem
         if self._session and self._session.guests:
+            if self.welcomes.guest_problem:
+                return self.welcomes.guest_problem
             for inbox in self._session.guests.inboxes.values():
                 if inbox.problem:
                     return inbox.problem
@@ -521,6 +575,7 @@ class WhatsAppChat:
                 return (
                     session.problem
                     or session.notes.problem
+                    or self.welcomes.owner_problem
                     or (
                         "Listening for private messages from the verified owner."
                         if session.permissions.owner_chat
@@ -529,6 +584,19 @@ class WhatsAppChat:
                 )
             return "Connecting to WhatsApp…"
         return ""
+
+    @property
+    def memory_problem(self) -> str:
+        return self._erase_problem or (self._session.memory_problem if self._session else "")
+
+    def clear_memory(self) -> bool:
+        """Forget this slot's private owner conversation, including work in flight."""
+        if self._session and self._session.permissions.owner_chat:
+            self._session.forget()
+        self._erase_problem = (
+            "" if whatsapp_memory.prune(self.slot) else whatsapp_memory.DELETE_FAILED
+        )
+        return not self._erase_problem
 
     def start(self) -> None:
         self._running = True
@@ -541,7 +609,18 @@ class WhatsAppChat:
             return
         if self._other:
             self._other.apply()
+        # Turning WhatsApp off pauses the listener. Only revoking the private
+        # grant, its media permissions or memory removes the owner's snapshot.
+        access = Access.read(self.slot.raw())
+        owner = OwnerChat.read(self.slot.read(OWNER_CHAT), access)
+        guests = whatsapp_guests.Guests.read(self.slot.read(whatsapp_guests.SETTING), access)
+        self.welcomes.sync(access, owner, guests)
+        self._erase_problem = (
+            "" if whatsapp_memory.prune(self.slot, owner) else whatsapp_memory.DELETE_FAILED
+        )
         permissions = _Permissions.read(self.slot)
+        if not permissions:
+            self.welcomes.expire()
         self.requests.sync(permissions.guests if permissions else None)
         if self._session and self._session.permissions != permissions:
             self._session.closed = True
@@ -638,7 +717,9 @@ class WhatsAppChat:
 
             # Unlink takes effect immediately, even if Settings is dismissed.
             self.requests.sync(None)
+            self.welcomes.sync(None, None, None)
             save_settings(self.slot.store(WHATSAPP_ACCOUNT_DEFAULTS))
+            self.clear_memory()
             self.problem = ""
 
     async def _sync(self) -> None:
@@ -715,13 +796,38 @@ class WhatsAppChat:
             except Exception:
                 self.problem = FAILED
 
+    async def _welcome(self, session: _Session) -> None:
+        access = session.permissions.access
+        if not access or not session.allowed():
+            return
+        settings = load_settings()
+        if text_chat_unavailable(settings):
+            return
+        number, _ = access.route(session.device, settings.get(self.slot.key(NUMBER), ""))
+        await self.welcomes.deliver(
+            session.source,
+            session.allowed,
+            session.permissions.owner_chat,
+            session.permissions.guests,
+            number,
+            settings,
+            media=supports_private_media(type(session.source)),
+        )
+
     async def _listen(self, session: _Session) -> None:
+        welcome = None
         try:
+            await session.restore()
             if not session.closed:
+                if self.welcomes.pending:
+                    welcome = asyncio.create_task(self._welcome(session))
                 await session.source.start(session.receive)
         except Exception:
             self.problem = FAILED
         finally:
+            if welcome:
+                welcome.cancel()
+                await asyncio.gather(welcome, return_exceptions=True)
             await session.close()
             self._session = None
             self._listener = None
@@ -729,6 +835,8 @@ class WhatsAppChat:
     async def stop(self) -> None:
         self._running = False
         self.requests.sync(None)
+        self.welcomes.expire()
+        self.welcomes = whatsapp_welcome.Welcomes()
         if self._session:
             self._session.closed = True
         if self._other:

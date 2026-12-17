@@ -763,6 +763,17 @@ async def test_provider_delivers_only_authorized_private_media_without_groups(
     peer.read_text.side_effect = lambda: next(inbox, None)
     peer.download_private_media.return_value.poll.return_value = jpeg()
     peer.send_text.return_value.poll.return_value = ("acknowledged", "out")
+    reactions = hasattr(chat.source_type(), "react_to_private")
+    if reactions:
+        monkeypatch.setattr("roomkit_assistant.whatsapp_activity._EYES_SECONDS", 0.01)
+        peer.react_to_private.return_value.poll.return_value = ("acknowledged", "reaction")
+        generate = model.generate
+
+        async def slow(ctx):
+            await until(lambda: peer.react_to_private.called)
+            return await generate(ctx)
+
+        monkeypatch.setattr(model, "generate", slow)
     peer.send_typing.return_value.poll.return_value = ("sent", None)
     peer.send_typing.return_value.typing_route = "pn"
     factory = Mock(return_value=peer)
@@ -777,5 +788,13 @@ async def test_provider_delivers_only_authorized_private_media_without_groups(
         peer.download_group_media.assert_not_called()
         assert peer.send_typing.call_args_list == [call(OWNER, True), call(OWNER, False)]
         peer.send_text.assert_called_once_with(OWNER, "Une tasse.")
+        if reactions:
+            await until(lambda: peer.react_to_private.call_count == 2)
+            assert peer.react_to_private.call_args_list == [
+                call(LID, LID, "owner", "👀"),
+                call(LID, LID, "owner", ""),
+            ]
+            peer.react_to_self.assert_not_called()
+            peer.react_to_group.assert_not_called()
     finally:
         await service.stop()

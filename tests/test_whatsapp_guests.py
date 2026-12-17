@@ -204,9 +204,17 @@ async def test_request_review_approval_fresh_message_and_revocation(
         await asyncio.gather(*listener._changes)
         await until(lambda: listener.connected)
         assert not listener.requests.pending(role.guest_grant)
+        await until(lambda: bot.source.send_text.await_count == 1)
+        recipient, welcome = bot.source.send_text.await_args.args
+        assert recipient == OTHER and "Matcha" in welcome and "👋" in welcome
+        assert not any(item in welcome for item in ("personal", "personnel", "📷", "🎙", "🔎"))
+        assert not model.calls and not listener._session.guests.inboxes
         await bot.source.receive(text(A, "Bonjour"))
         await listener._session.guests.inboxes[FIRST].task
-        bot.source.send_text.assert_awaited_once_with(OTHER, "Bonjour")
+        assert bot.source.send_text.await_args_list == [
+            call(OTHER, welcome),
+            call(OTHER, "Bonjour"),
+        ]
         bot.source.send_typing.assert_not_awaited()
         await bot.source.receive(text(B, "!access"))
         assert not listener.requests.pending(role.guest_grant)

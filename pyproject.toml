@@ -43,6 +43,7 @@ dependencies = [
     # Root certificates where the macOS build's OpenSSL has none (ca_bundle).
     "certifi>=2024.2.2",
     "keyring>=25.0",
+    "cryptography>=44",
     # The desktop tools: screen, clipboard and paste (dictation's too), the
     # window in front, volume and media keys, timers, applications.
     "roomkit-tools>=0.5.0",

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from roomkit.models import ProviderResult, RichContent
+from roomkit.models import InboundMessage, ProviderResult, RichContent
 from roomkit.providers.ai import AIContext, AIResponse, AITool
 
 from roomkit_assistant.web_tools import WebTools
@@ -261,6 +261,7 @@ class Turn:
     owner_chat: OwnerChat | None = None
     guest_name: str = ""
     guest_typing: bool = True
+    owner_message: InboundMessage | None = None
 
     @cached_property
     def activity(self) -> Activity:
@@ -270,6 +271,11 @@ class Turn:
             self.note_id if self.owner_chat is None and not self.guest_name else None,
             self.allowed,
             typing_enabled=self.owner_chat.typing if self.owner_chat else self.guest_typing,
+            private_message=(
+                self.owner_message
+                if self.owner_chat and self.owner_chat.thinking_reaction and not self.guest_name
+                else None
+            ),
         )
 
     async def generate(
@@ -310,7 +316,7 @@ class Turn:
             context.system_prompt = f"{context.system_prompt}\n\n{instructions()}"
             if self.owner_chat:
                 context.system_prompt += (
-                    "\nThis direct chat has no reactions or native polls. "
+                    "\nYou cannot choose reactions or native polls in this direct chat. "
                     "Use text or the offered reply buttons instead."
                 )
         context.tools = tools

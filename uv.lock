@@ -4333,6 +4333,7 @@ version = "0.7.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
+    { name = "cryptography" },
     { name = "httpx" },
     { name = "keyring" },
     { name = "markdown-it-py", extra = ["linkify"] },
@@ -4497,6 +4498,7 @@ requires-dist = [
     { name = "aiosipua", extras = ["rtp"], marker = "extra == 'sip'", specifier = ">=0.7.1" },
     { name = "bandit", marker = "extra == 'dev'", specifier = ">=1.7" },
     { name = "certifi", specifier = ">=2024.2.2" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "huggingface-hub", marker = "extra == 'mlx-audio'", specifier = ">=0.34" },
     { name = "huggingface-hub", marker = "extra == 'phonon'", specifier = ">=0.34" },

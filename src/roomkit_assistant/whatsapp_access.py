@@ -230,6 +230,8 @@ class OwnerChat(BaseModel):
     grant: Digest
     name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
     typing: bool = True
+    thinking_reaction: bool = True
+    remember: bool = False
     web_search: bool = False
     photos: bool = False
     voice_notes: bool = False

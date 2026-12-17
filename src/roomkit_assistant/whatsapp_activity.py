@@ -1,4 +1,4 @@
-"""Typing and reactions scoped to a private note or a verified group message."""
+"""Typing and reactions scoped to the current authorized WhatsApp message."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ class Activity:
     allowed: Callable[[], bool]
     group_message: InboundMessage | None = None
     typing_enabled: bool = True
+    private_message: InboundMessage | None = None
     _chosen: bool = field(default=False, init=False)
     _temporary: bool = field(default=False, init=False)
 
@@ -62,6 +63,8 @@ class Activity:
                     receipt: ProviderResult = await self.source.react_to_group(
                         self.group_message, emoji
                     )
+                elif self.private_message is not None:
+                    receipt = await self.source.react_to_private(self.private_message, emoji)
                 elif self.note_id:
                     receipt = await self.source.react_to_self(self.note_id, emoji)
                 else:
@@ -136,9 +139,16 @@ class Activity:
             paused = await write(False) if initial != "disabled" else "disabled"
 
         if (
-            self.group_message is not None
-            and callable(getattr(self.source, "react_to_group", None))
-        ) or (self.note_id and callable(getattr(self.source, "react_to_self", None))):
+            (
+                self.group_message is not None
+                and callable(getattr(self.source, "react_to_group", None))
+            )
+            or (
+                self.private_message is not None
+                and callable(getattr(self.source, "react_to_private", None))
+            )
+            or (self.note_id and callable(getattr(self.source, "react_to_self", None)))
+        ):
             tasks.append(asyncio.create_task(self._eyes()))
         try:
             if (

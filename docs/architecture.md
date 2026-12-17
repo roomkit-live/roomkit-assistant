@@ -275,9 +275,17 @@ their original messages. Requests include at most two images, including
 any new photo. Acknowledged replies advance the window. When an image
 expires before its caption, a marker preserves the fact that a photo was
 sent. Switching models, local endpoints or ChatGPT accounts excludes prior
-images from the request. The listener clears the history on close. No
-images are written to the desktop conversation database. Voice notes
-contribute only transcripts. Older providers keep text replies.
+images from the request. The listener clears its active history on close.
+Voice notes contribute only transcripts. Older providers keep text replies.
+
+[Optional private memory](../src/roomkit_assistant/whatsapp_memory.py)
+stores one encrypted snapshot per slot outside the desktop conversation
+database. AES-GCM authenticates the slot, owner grant and media permissions.
+The key stays in the system keyring with no settings fallback. Restoring
+requires the same live grant. Only confirmed exchanges are written, with
+no raw audio, pending actions, system instructions or tool metadata.
+Clearing memory invalidates pending work before deleting the snapshot.
+An unreadable snapshot stays untouched until explicitly cleared.
 
 [Guest access](../src/roomkit_assistant/whatsapp_guests.py) binds a separate
 approval list to the dedicated account and owner verification. A guest must
@@ -294,6 +302,16 @@ and expiry, with no message body or sender-supplied display name. Only local
 approval enables subsequent messages. The listener can collect requests
 before a text model is configured.
 
+[Welcome messages](../src/roomkit_assistant/whatsapp_welcome.py) compare
+saved private permissions per slot against the previous settings. The initial
+load establishes a baseline. Only new activations and approvals can trigger a
+private introduction. The saved owner number must match the current verified
+owner. Guest addresses and newly verified hidden owner IDs are held only
+in memory for the approval. The listener checks the active account and grant
+again before sending on its existing connection. It consumes the welcome
+before submission to avoid retries after an ambiguous acknowledgement.
+The message uses a local template and never enters model history.
+
 Self-chat uses RoomKit's text AI provider with a separate bounded
 `AIContext`. A [channel skill](../src/roomkit_assistant/channel_skills/whatsapp-chat/SKILL.md)
 guides reactions to the current note, reply buttons, links and single-choice
@@ -302,8 +320,11 @@ and `callback_data` or `url` fields as Telegram. A link never creates a
 pending reply or opens a browser on the host. The host fixes the target and verifies the
 question ID, selection type and label before passing a choice to the model.
 [Activity](../src/roomkit_assistant/whatsapp_activity.py) renews typing and
-adds a temporary 👀 to a note after five seconds. Cleanup preserves deliberate
-reactions. Typing logs report local write status and timing only.
+adds a temporary 👀 to a note after five seconds. For a dedicated assistant,
+the owner's thinking reaction uses the original private message authenticated
+by the provider. It has its own switch and never exposes a reaction tool to
+the model. Cleanup preserves deliberate reactions. Typing logs report local
+write status and timing only.
 
 [Web search](../src/roomkit_assistant/whatsapp_search.py) follows the Tools
 settings. It sends up to two independent queries in one round through the

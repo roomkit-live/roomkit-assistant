@@ -23,6 +23,13 @@ Each released section is the source for that version's GitHub release notes.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
   `roomkit-providers` reuses downloaded models and saved voices.
+- A dedicated WhatsApp assistant introduces itself privately when you
+  enable owner replies or approve a new guest. Each welcome uses the name
+  and capabilities for that conversation.
+- [Private WhatsApp chats](README.md#message-the-dedicated-assistant) with
+  the verified owner now show 👀 after five seconds and remove it after
+  replying. Optional encrypted memory restores the last 12 exchanges across
+  restarts. Clear it from Account & permissions.
 - Send [private photos and voice notes](README.md#message-the-dedicated-assistant)
   to a dedicated WhatsApp assistant from your verified number. Choose each
   media type separately. The assistant replies in text and can revisit

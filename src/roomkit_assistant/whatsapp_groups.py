@@ -126,6 +126,9 @@ class Inbox:
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._drain())
 
+    def clear_pending(self) -> None:
+        self._queue.clear()
+
     async def _drain(self) -> None:
         while self._queue:
             try:
