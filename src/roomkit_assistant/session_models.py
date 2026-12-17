@@ -239,6 +239,8 @@ def realtime_models(
         turn = {"semantic_vad": "Semantic VAD", "server_vad": "Server VAD", None: "Manual"}.get(
             provider_config.get("turn_detection_type", "server_vad"), "Managed by provider"
         )
+    elif provider_name == "gemini" and getattr(provider, "full_duplex", False):
+        turn = "Full duplex"
     elif provider_name == "xai":
         turn = "Server VAD"
     elif provider_name == "openai_live":

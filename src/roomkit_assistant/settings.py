@@ -40,6 +40,7 @@ _PROVIDER_KEYS = frozenset(
         "deepgram_api_key",
         "gradium_api_key",
         "xai_api_key",
+        "fish_audio_api_key",
         "azure_speech_api_key",
         "meta_api_key",
         "typesafe_api_key",
@@ -315,6 +316,10 @@ _DEFAULTS = {
     "elevenlabs_agent_id": "",  # required — agent from the ElevenLabs dashboard
     # xAI Grok realtime
     "xai_api_key": "",
+    "fish_audio_api_key": "",
+    "fish_audio_voice": "",
+    "fish_audio_model": "realtime-1-mini",
+    "fish_audio_language": "",
     "xai_model": "grok-2-audio",
     "xai_voice": "eve",  # eve | ara | rex | sal | leo
     # xAI advanced (server-VAD tuning, wire-compatible with OpenAI's)

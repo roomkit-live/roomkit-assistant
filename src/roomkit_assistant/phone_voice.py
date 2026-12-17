@@ -19,6 +19,7 @@ from roomkit_assistant.engine_vc_helpers import (
     start_local_llm,
     tts_context,
 )
+from roomkit_assistant.native_realtime import channel_rates, gemini_duplex
 from roomkit_assistant.providers import create_ai_provider
 from roomkit_assistant.realtime_providers import (
     build_provider_config,
@@ -347,8 +348,7 @@ def realtime_channel(
         # This adapter maps the line's PCM frames to realtime sessions.
         # It uses the codec rate from the line and needs no SIP stack.
         transport=SIPRealtimeTransport(line),
-        input_sample_rate=rate,
-        output_sample_rate=rate,
+        **channel_rates(provider, rate),
         **channel_options,
     )
 
@@ -422,6 +422,11 @@ async def voice_agent(
             tool_handler=mission.serve,
             tool_timeouts={"telephony_blind_transfer": 55},
         )
+        if realtime and gemini_duplex(settings):
+            # Duplex only accepts the initial prompt, before the call connects.
+            channel_options["system_prompt"] += (
+                "\nIntroduce yourself briefly when the recipient answers."
+            )
         if realtime:
             channel, metadata, greeting = _realtime_channel(
                 mission, line, settings, stack, channel_options, hangup
@@ -464,9 +469,10 @@ async def voice_agent(
                     )
             elif realtime:
                 joined = await kit.join(call_id, "phone", connection=session, metadata=metadata)
-                await channel.inject_text(
-                    joined, "Begin the call.", role="user", start_audio_stream=True
-                )
+                if not gemini_duplex(settings):
+                    await channel.inject_text(
+                        joined, "Begin the call.", role="user", start_audio_stream=True
+                    )
             else:
                 await kit.join(call_id, "phone", session=session)
                 await kit.deliver(

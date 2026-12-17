@@ -34,6 +34,7 @@ from roomkit_assistant.hooks import register_realtime_hooks
 from roomkit_assistant.live_backend import describe_tools
 from roomkit_assistant.mcp_config import has_enabled_mcp_servers
 from roomkit_assistant.missing_key import MissingKeyError
+from roomkit_assistant.native_realtime import FISH_MODEL, GEMINI_DUPLEX_1, channel_rates
 from roomkit_assistant.realtime_providers import (
     build_provider_config,
     build_realtime_provider,
@@ -473,8 +474,7 @@ class RealtimeMixin:
                 # ElevenLabs has no per-session voice override (agent-defined) —
                 # its builder returns "" and the channel must see None.
                 voice=voice or None,
-                input_sample_rate=sample_rate,
-                output_sample_rate=sample_rate,
+                **channel_rates(provider, sample_rate),
                 tools=tools,
                 tool_handler=tool_handler,
                 pipeline=pipeline,
@@ -610,8 +610,8 @@ def _build_realtime_pipeline(
 ) -> Any:
     """Assemble the realtime ``AudioPipelineConfig`` (or ``None`` if nothing to do).
 
-    Every stage runs at the transport's sample rate, which is the rate the
-    provider is told it receives.  No VAD or diarization: see
+    The channel handles any sample rate conversion between the transport
+    and the provider. No VAD or diarization: see
     ``REALTIME_DIARIZATION_NOTICE``.  No user denoiser in realtime — see
     ``_build_realtime_media``.
     """
@@ -635,5 +635,9 @@ def _injects_images(provider: Any) -> bool:
     OpenAI Realtime)."""
     from roomkit.voice.realtime import RealtimeVoiceProvider
 
+    # The native bridge shares one interface. Fish has no image input,
+    # and Duplex accepts only silent JPEG frames without a prompt.
+    if getattr(provider, "model_name", None) in (FISH_MODEL, GEMINI_DUPLEX_1):
+        return False
     injects = getattr(type(provider), "inject_image", None)
     return injects is not None and injects is not RealtimeVoiceProvider.inject_image

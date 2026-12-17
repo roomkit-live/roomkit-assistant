@@ -15,6 +15,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox
 
+from roomkit_assistant.native_realtime import NATIVE_GEMINI
 from roomkit_assistant.realtime_providers import GEMINI_4_LIVE
 
 PROVIDERS = [
@@ -24,6 +25,7 @@ PROVIDERS = [
     ("ElevenLabs (Conversational AI)", "elevenlabs"),
     ("xAI Grok", "xai"),
     ("OpenAI GPT-Live (full-duplex)", "openai_live"),
+    ("Fish Audio", "fish_audio"),
 ]
 
 # Fallback STS model ids, used only when the realtime provider's catalog cannot
@@ -33,6 +35,7 @@ PROVIDERS = [
 GEMINI_MODELS = [
     "gemini-2.5-flash-native-audio-preview-12-2025",
     GEMINI_4_LIVE,
+    *NATIVE_GEMINI,
     "gemini-3.8-live",
     "gemini-3.8-live-extended-thinking",
     "gemini-2.0-flash-live-001",
@@ -193,8 +196,9 @@ def sts_model_options(provider: ProviderClass, fallback: list[str]) -> list[str]
         ids = [m.id for m in models if not m.deprecated]
         # Keep both menus working with the RoomKit release bundled in Assistant.
         # A newer catalog may explicitly retire this id, which takes precedence.
-        if provider is gemini_live and ids and not any(m.id == GEMINI_4_LIVE for m in models):
-            ids.insert(0, GEMINI_4_LIVE)
+        if provider is gemini_live and ids:
+            known = {m.id for m in models}
+            ids[:0] = [mid for mid in (GEMINI_4_LIVE, *NATIVE_GEMINI) if mid not in known]
         return ids or fallback
     except Exception:
         return fallback

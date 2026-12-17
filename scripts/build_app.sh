@@ -72,6 +72,8 @@ uv run --no-sync pyinstaller \
     --hidden-import=roomkit_providers.stt.mlx_audio \
     --hidden-import=roomkit_providers.llm.uzu \
     --hidden-import=roomkit_providers.tts.phonon \
+    --hidden-import=roomkit_providers.realtime.gemini \
+    --hidden-import=roomkit_providers.realtime.fish_audio \
     --hidden-import=ptts._ptts \
     --hidden-import=websockets \
     --hidden-import=tiktoken_ext \

@@ -306,11 +306,15 @@ def test_component_filters_survive_refresh_and_clear_to_the_same_rows(qapp, monk
     try:
         row = _row(page, "gemini")
         page.search.setText("gemini")
+        native = _row(page, "native-realtime")
+        assert not row.isHidden() and not native.isHidden()
         page.availability.setCurrentIndex(1)
+        assert row.isHidden() and not native.isHidden()
+        page.search.setText("google gemini")
         assert row.isHidden() and not page.empty.isHidden()
         page.refresh()
-        assert page.search.text() == "gemini"
-        assert row.isHidden()
+        assert page.search.text() == "google gemini"
+        assert row.isHidden() and native.isHidden()
         page.availability.setCurrentIndex(2)
         assert not row.isHidden()
         page.reset.click()

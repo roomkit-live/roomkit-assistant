@@ -37,6 +37,7 @@ from roomkit_assistant.features import (
     EXCLUSIVE_EXTRAS,
     FEATURES,
     is_available,
+    native_realtime_unsupported,
     uzu_unsupported,
 )
 from roomkit_assistant.install_env import (
@@ -57,7 +58,7 @@ _NOTES = {
 
 # Components a running app only picks up once restarted: Qt modules it
 # probed at start (MCP App views, sounds), and the global hotkeys it set up.
-_RESTART = frozenset({"mcp-apps", "camera", "dictation", "uzu"})
+_RESTART = frozenset({"mcp-apps", "camera", "dictation", "uzu", "native-realtime"})
 
 
 class Installer(StrEnum):
@@ -154,6 +155,8 @@ def install_plan(component: Component) -> InstallPlan:
                 note="Install MLX Audio in a separate Python 3.12 environment.",
             )
     conflicts = _conflicts(component)
+    if component.extra == "native-realtime" and (reason := native_realtime_unsupported()):
+        return InstallPlan(Installer.NONE, note=reason)
     if component.extra == "uzu" and (reason := uzu_unsupported()):
         return InstallPlan(Installer.NONE, note=reason)
     refused = _python_refused(component)

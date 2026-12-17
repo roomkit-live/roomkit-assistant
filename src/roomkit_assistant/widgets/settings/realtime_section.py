@@ -1,9 +1,7 @@
 """Realtime (speech-to-speech) provider settings.
 
-Six providers: Gemini Live, OpenAI Realtime, Deepgram Voice Agent,
-ElevenLabs Conversational AI, xAI Grok and OpenAI GPT-Live.  Each provider's widgets are
-registered in ``self._provider_widgets`` so switching the provider combo
-shows exactly one group.
+Each provider's widgets are registered in ``self._provider_widgets`` so switching
+the provider combo shows exactly one group.
 """
 
 from __future__ import annotations
@@ -20,8 +18,18 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant.features import REALTIME_PROVIDER_FEATURES
+from roomkit_assistant.native_realtime import (
+    FISH_MODEL,
+    GEMINI_DUPLEX_1,
+    NATIVE_GEMINI,
+    check_fish_voice,
+)
 from roomkit_assistant.widgets.settings.controls import AdvancedSection, SettingsSection
-from roomkit_assistant.widgets.settings.feature_hints import offer_install, populate_provider_combo
+from roomkit_assistant.widgets.settings.feature_hints import (
+    offer_install,
+    populate_provider_combo,
+    refresh_provider_combo,
+)
 from roomkit_assistant.widgets.settings.realtime_catalogs import (
     DEEPGRAM_LANGUAGES,
     DEEPGRAM_LISTEN_MODELS,
@@ -76,6 +84,7 @@ class RealtimeSection(QWidget):
         self._add_deepgram_fields(settings, rt_form)
         self._add_elevenlabs_fields(settings, rt_form)
         self._add_xai_fields(settings, rt_form)
+        self._add_fish_fields(settings, rt_form)
         self._add_openai_live_fields(settings, rt_form)
         section.content.addLayout(rt_form)
         self._add_gemini_advanced(settings, rt_layout)
@@ -90,23 +99,24 @@ class RealtimeSection(QWidget):
             self._on_openai_turn_detection_changed
         )
         self.deepgram_think_provider.currentIndexChanged.connect(self._on_think_provider_changed)
-        self.gemini_model.currentTextChanged.connect(self._gemini_generation.update_for_model)
+        self.gemini_model.currentTextChanged.connect(self._on_gemini_model_changed)
 
         # Initial state
         self._on_provider_changed(self.provider.currentIndex())
-        self._gemini_generation.update_for_model(self.gemini_model.currentText())
 
     def _add_provider_selector(self, settings: dict, rt_form: QFormLayout) -> None:
         """The provider combo, set to the saved provider."""
         self.provider = QComboBox()
-        populate_provider_combo(self.provider, PROVIDERS, REALTIME_PROVIDER_FEATURES)
+        self._features = REALTIME_PROVIDER_FEATURES.copy()
+        populate_provider_combo(self.provider, PROVIDERS, self._features)
         current_provider = settings.get("provider", "gemini")
         for i, (_, val) in enumerate(PROVIDERS):
             if val == current_provider:
                 self.provider.setCurrentIndex(i)
                 break
         rt_form.addRow("Provider", self.provider)
-        rt_form.addRow("", offer_install(self.provider, PROVIDERS, REALTIME_PROVIDER_FEATURES))
+        self._install = offer_install(self.provider, PROVIDERS, self._features)
+        rt_form.addRow("", self._install)
 
     def _add_models_and_voices(self, settings: dict, rt_form: QFormLayout) -> None:
         """Gemini and OpenAI model and voice combos, fed by roomkit's catalogs."""
@@ -139,6 +149,10 @@ class RealtimeSection(QWidget):
         )
         self._gemini_voice_label = QLabel("Voice")
         rt_form.addRow(self._gemini_voice_label, self.gemini_voice)
+        self._native_note = QLabel()
+        self._native_note.setWordWrap(True)
+        self._native_note.setObjectName("settingsHint")
+        rt_form.addRow(self._native_note)
 
         # Voice (OpenAI)
         self.openai_voice = QComboBox()
@@ -199,6 +213,44 @@ class RealtimeSection(QWidget):
         self._elevenlabs_note.setObjectName("settingsHint")
         rt_form.addRow("", self._elevenlabs_note)
 
+    def _add_fish_fields(self, settings: dict, form: QFormLayout) -> None:
+        self.fish_model = QComboBox()
+        self.fish_model.addItem(FISH_MODEL)
+        self.fish_voice = QLineEdit(settings.get("fish_audio_voice", ""))
+        self.fish_voice.setPlaceholderText(
+            "Optional 32-character ID · leave blank for default voice"
+        )
+        self.fish_language = QComboBox()
+        for title, tag in [*GEMINI_LANGUAGES, ("French (Canada)", "fr-CA")]:
+            self.fish_language.addItem(title, tag)
+        selected = self.fish_language.findData(settings.get("fish_audio_language", ""))
+        self.fish_language.setCurrentIndex(max(0, selected))
+        self._fish_widgets: list[QWidget] = []
+        for title, field in (
+            ("Model", self.fish_model),
+            ("Language", self.fish_language),
+            ("Voice ID", self.fish_voice),
+        ):
+            label = QLabel(title)
+            form.addRow(label, field)
+            self._fish_widgets.extend((label, field))
+        note = QLabel()
+        note.setWordWrap(True)
+        note.setObjectName("settingsHint")
+        self._fish_widgets.append(note)
+        form.addRow(note)
+
+        def update_note() -> None:
+            try:
+                check_fish_voice(self.fish_voice.text().strip())
+            except ValueError as error:
+                note.setText(str(error))
+            else:
+                note.setText("Fish Audio counts connected time, including silence.")
+
+        self.fish_voice.textChanged.connect(update_note)
+        update_note()
+
     def _add_xai_fields(self, settings: dict, rt_form: QFormLayout) -> None:
         """xAI Grok model and voice."""
 
@@ -227,7 +279,7 @@ class RealtimeSection(QWidget):
     def _add_gemini_advanced(self, settings: dict, rt_layout: QVBoxLayout) -> None:
         """Gemini Advanced (collapsible)."""
         self._gemini_adv_container = QWidget()
-        adv_form = QFormLayout(self._gemini_adv_container)
+        self._gemini_form = adv_form = QFormLayout(self._gemini_adv_container)
         adv_form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         adv_form.setSpacing(10)
         adv_form.setLabelAlignment(Qt.AlignLeft)
@@ -530,6 +582,7 @@ class RealtimeSection(QWidget):
                 self.elevenlabs_agent_id,
                 self._elevenlabs_note,
             ],
+            "fish_audio": self._fish_widgets,
             "xai": [
                 self._xai_model_label,
                 self.xai_model,
@@ -561,6 +614,36 @@ class RealtimeSection(QWidget):
             if name != current:
                 section.set_expanded(False)
         self._on_openai_turn_detection_changed(self.openai_turn_detection.currentIndex())
+        self._on_gemini_model_changed(self.gemini_model.currentText())
+
+    def _on_gemini_model_changed(self, model: str) -> None:
+        self._gemini_generation.update_for_model(model)
+        native = model in NATIVE_GEMINI
+        for field in (
+            self.gemini_language,
+            self.gemini_no_interruption,
+            self.gemini_affective_dialog,
+            self.gemini_proactive_audio,
+            self.gemini_start_sensitivity,
+            self.gemini_end_sensitivity,
+            self.gemini_silence_duration,
+        ):
+            self._gemini_form.setRowVisible(field, not native)
+        # The two native models work independently of the Google SDK.
+        feature = "native-realtime" if native else "gemini"
+        current = PROVIDERS[self.provider.currentIndex()][1]
+        if self._features["gemini"] != feature:
+            self._features["gemini"] = feature
+            refresh_provider_combo(self.provider, PROVIDERS, self._features)
+            if current == "gemini":
+                self._install.set_feature(feature)
+        self._native_note.setVisible(native and current == "gemini")
+        self._native_note.setText(
+            "Duplex 1 listens while speaking. Use headphones. Connected time includes silence. "
+            "You may need to speak first. Text and photo prompts are unavailable."
+            if model == GEMINI_DUPLEX_1
+            else "Gemini Live 1 lets you speak and share photos during a live session."
+        )
 
     def _on_think_provider_changed(self, _index: int) -> None:
         # The old model id belongs to the previous vendor \u2014 start clean.
@@ -615,6 +698,9 @@ class RealtimeSection(QWidget):
             "deepgram_agent_speak_speed": self.deepgram_speak_speed.text().strip(),
             "deepgram_agent_greeting": self.deepgram_greeting.text().strip(),
             "elevenlabs_agent_id": self.elevenlabs_agent_id.text().strip(),
+            "fish_audio_model": self.fish_model.currentText(),
+            "fish_audio_voice": self.fish_voice.text().strip(),
+            "fish_audio_language": self.fish_language.currentData() or "",
             "xai_model": self.xai_model.currentText().strip(),
             "xai_voice": self.xai_voice.currentData() or "",
             "xai_vad_threshold": self.xai_vad_threshold.text().strip(),

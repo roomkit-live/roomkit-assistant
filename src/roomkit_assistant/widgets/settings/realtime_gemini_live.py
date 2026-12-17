@@ -14,6 +14,7 @@ from typing import Any
 
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QLabel, QLineEdit, QWidget
 
+from roomkit_assistant.native_realtime import NATIVE_GEMINI
 from roomkit_assistant.realtime_providers import GEMINI_4_LIVE, gemini_live_profile
 
 THINKING_LEVELS = [
@@ -86,20 +87,26 @@ class GeminiGenerationFields:
 
     def update_for_model(self, model: str) -> None:
         """Show, enable or explain each row for what *model* accepts."""
-        profile = _live_profile(model)
-        pre_38 = _is_pre_38(profile)
+        native = model in NATIVE_GEMINI
+        profile = None if native else _live_profile(model)
+        pre_38 = not native and _is_pre_38(profile)
         self._proactive.setEnabled(pre_38)
         self._proactive.setToolTip(self._proactive_tip if pre_38 else _PROACTIVE_ALWAYS_ON)
         self._affective.setEnabled(pre_38)
         self._affective.setToolTip(self._affective_tip if pre_38 else _AFFECTIVE_REMOVED)
 
-        thinking = bool(profile is not None and profile.thinking_level)
+        thinking = native or bool(profile is not None and profile.thinking_level)
         self.thinking_level.setItemText(
-            0, "Default (minimal)" if model == GEMINI_4_LIVE else THINKING_LEVELS[0][0]
+            0,
+            "Provider default"
+            if native
+            else "Default (minimal)"
+            if model == GEMINI_4_LIVE
+            else THINKING_LEVELS[0][0],
         )
         self._set_rows_visible(thinking, self._thinking_label, self.thinking_level)
         self._set_rows_visible(
-            not pre_38,
+            not native and not pre_38,
             self.language_auto,
             self._hints_label,
             self.language_hints,

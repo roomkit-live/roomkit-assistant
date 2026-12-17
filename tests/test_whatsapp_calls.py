@@ -143,6 +143,26 @@ async def test_lid_only_owner_never_authorizes_an_unverified_phone(live, caplog)
     assert all(value not in caplog.text for value in (LID, "8888@lid", OWNER))
 
 
+async def test_duplex_starts_with_greeting_in_prompt_and_accepts_audio(live):
+    model = "gemini-live-duplex-1"
+    live.configure(incoming_calls=True)
+    save_settings({"provider": "gemini", "model": model})
+    provider = MockRealtimeProvider(model=model, full_duplex=True)
+    live.voice.return_value = (provider, "Aoede", model)
+    live.service.start()
+    await until(lambda: live.service.listening_to_owner)
+    live.offers.append((1, OWNER))
+    await until(lambda: provider._sessions)
+    live.peer.audio.append(PCM)
+    await until(lambda: provider.sent_audio)
+    request = next(call.args for call in provider.calls if call.method == "connect")
+    assert "Greet them briefly" in request["system_prompt"]
+    assert request["input_sample_rate"] == 16000 and request["output_sample_rate"] == 24000
+    assert not provider.injected_texts
+    live.service.hangup()
+    await until(lambda: live.peer.finished)
+
+
 @pytest.mark.parametrize(("caller", "slot"), [(OWNER, Slot.PRIMARY), (LID, Slot.SECOND)])
 async def test_real_voice_bridge_owner_only_and_follow_up_after_hangup(live, caller, slot):
     live.configure(slot, incoming_calls=True, photos=True, remember=True)

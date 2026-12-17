@@ -6,6 +6,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from roomkit_assistant.native_realtime import FISH_MODEL, check_fish_voice
+
 CONVERSATION = "conversation"
 # Empty keeps the existing settings of the WhatsApp conversation.
 WhatsAppAgentId = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{32})?$")]
@@ -17,6 +19,7 @@ VOICE_KEYS = {
     "openai": ("openai_model", "openai_voice"),
     "gemini": ("model", "voice"),
     "xai": ("xai_model", "xai_voice"),
+    "fish_audio": ("fish_audio_model", "fish_audio_voice"),
 }
 
 
@@ -54,7 +57,7 @@ class AgentProfile(BaseModel):
     def voice_summary(self) -> str:
         if not self.provider:
             return "Follows Conversation voice settings"
-        return f"{self.model} · {self.voice}"
+        return f"{self.model} · {self.voice or 'Default voice'}"
 
     @model_validator(mode="after")
     def _validate(self) -> Self:
@@ -72,7 +75,11 @@ class AgentProfile(BaseModel):
                 raise ValueError("Conversation follows the global defaults")
         elif not valid_name(self.name):
             raise ValueError("Invalid agent name")
-        if self.provider:
+        if self.provider == "fish_audio":
+            if self.model != FISH_MODEL:
+                raise ValueError("Invalid Fish Audio realtime model")
+            check_fish_voice(self.voice)
+        elif self.provider:
             if self.provider not in VOICE_KEYS or not all(
                 value and value.isprintable() and len(value) <= 256
                 for value in (self.model, self.voice)

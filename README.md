@@ -112,7 +112,7 @@ Grant microphone permission when prompted.
 - **Text and images** — streaming replies, an input that grows to eight lines, image files, camera capture, clipboard paste and drag-and-drop; review attachments before sending
 - **Dictate a message** — speak into the input, edit the transcript, then send when ready
 - **Two conversation modes** — Speech-to-Speech (realtime) or Voice Channel (STT → LLM → TTS)
-- **Realtime providers** — Gemini Live (Gemini 3.8 Live options follow the selected model), OpenAI Realtime, OpenAI GPT-Live (full-duplex), Deepgram Voice Agent, ElevenLabs Conversational AI, xAI Grok
+- **Realtime providers** — Gemini Live (including Live 1 and Duplex 1), Fish Audio, OpenAI Realtime, OpenAI GPT-Live (full-duplex), Deepgram Voice Agent, ElevenLabs Conversational AI, xAI Grok
 - **Voice Channel providers** — LLM: Anthropic (Claude Sonnet 5.5 by default), OpenAI, Gemini, local vLLM / Ollama, llama.cpp or Uzu; STT: Sherpa-ONNX, [MLX Audio](#mlx-audio-setup), Deepgram, Gradium, Azure MAI-Transcribe, Meta Muse Voice Transcribe; TTS: Phonon, Pocket TTS, Vui, Qwen3-TTS, ElevenLabs, Gradium, Azure MAI-Voice. Model lists come from roomkit's catalogs
 - **Local model library** — discover, install and assign Hugging Face GGUF models for llama.cpp or Mirai models for Uzu. llama.cpp can also download a pinned `llama-server` and GGUF model at first use.
 - **Local TTS** — offline text-to-speech with Phonon (French and English, CPU), Pocket TTS (seven languages, voice clone), Vui (English, NVIDIA GPU, replies inside the conversation, voice clone), and Qwen3-TTS (voice clone)
@@ -166,6 +166,27 @@ photo returns directly to your draft, without a temporary photo file. Camera acc
 is requested on opening the camera, not at startup. If you previously refused it,
 the dialog links to **System Settings → Privacy & Security → Camera**.
 
+### Gemini Live 1, Duplex 1 and Fish Audio
+
+Open **Settings → Providers & keys** to add your Google Gemini or Fish Audio key.
+Under **Conversation → Voice setup → Realtime**, select a provider and model.
+You can also select them for individual agents under **Agent profiles**.
+
+| Provider | Model | During a conversation |
+| --- | --- | --- |
+| Google Gemini | `gemini-live-1` | Speak and share photos. The provider also accepts text instructions. |
+| Google Gemini | `gemini-live-duplex-1` | Speak while the assistant is talking. Give instructions before connecting. Use headphones to reduce echo. |
+| Fish Audio | `realtime-1-mini` | Choose automatic language detection or a language such as French (Canada). Leave Voice ID blank for the default voice or enter a 32-character lowercase hexadecimal ID. |
+
+Duplex and Fish Audio count connected time, including silence. Disconnect when
+finished. Assistant disables photo prompts on both. The Duplex greeting is part
+of the initial instructions, so you may need to speak first.
+
+These options use `roomkit-providers` 0.1.0 or later. The `native-realtime`
+extra is included with `gemini` and `all`. Published wheels support CPython
+on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
+Other Gemini models continue to use the existing Google adapter.
+
 ### Direct weather forecasts
 
 Assistant includes the weather adapters from
@@ -186,8 +207,8 @@ appears as soon as the tool returns. [Weather settings and data](docs/features.m
 The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
-The `all` and `dev` extras include the experimental
-[roomkit-providers 0.1.0a4](https://pypi.org/project/roomkit-providers/0.1.0a4/)
+The `all` and `dev` extras include the
+[roomkit-providers 0.1.0](https://pypi.org/project/roomkit-providers/0.1.0/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -722,8 +743,9 @@ conversation and integration settings.
 2. In **Profile**, choose the name people see, a personality and instructions
    for chat and Live. Text uses your **Text chat** model. Voice can follow
    Conversation or use a realtime model and voice from OpenAI GPT-Live,
-   OpenAI Realtime, Gemini Live or Grok. A voice override applies to Live
-   and outgoing calls using this profile. Credentials stay in **Providers & keys**.
+   OpenAI Realtime, Gemini Live, Fish Audio or Grok. A voice override applies
+   to Live, outgoing calls and incoming WhatsApp calls using this profile.
+   Credentials stay in **Providers & keys**.
 3. In **Tools**, choose which tools the agent can use on the desktop.
    Global permissions, model capabilities and approvals still apply.
    Enabling an MCP server allows the tools, instructions and skills it makes
@@ -815,6 +837,7 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `sip` | Outbound calls via SIP with G.722 and G.711 audio |
 | `openai` | OpenAI Realtime, OpenAI GPT-Live, xAI Grok, the OpenAI LLM, and local vLLM / Ollama |
 | `gemini` | Gemini Live and the Gemini LLM |
+| `native-realtime` | [Gemini Live 1, Duplex 1 and Fish Audio](#gemini-live-1-duplex-1-and-fish-audio) |
 | `deepgram` | Deepgram Voice Agent, transcription and dictation |
 | `elevenlabs` | ElevenLabs Conversational AI and TTS |
 | `gradium` | Gradium STT and TTS |

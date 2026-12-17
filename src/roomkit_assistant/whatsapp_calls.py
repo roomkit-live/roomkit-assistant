@@ -15,6 +15,7 @@ from roomkit.models import ProviderResult
 from roomkit.providers.ai import AIMessage
 
 from roomkit_assistant import phone_voice, whatsapp_media
+from roomkit_assistant.native_realtime import gemini_duplex
 from roomkit_assistant.settings import (
     DEFAULT_PHONE_DURATION,
     MAX_PHONE_DURATION,
@@ -141,6 +142,9 @@ class Call:
         options: dict[str, Any] = {
             "system_prompt": _prompt(settings, chat, history, actions.instructions),
         }
+        duplex = realtime and gemini_duplex(settings)
+        if duplex:
+            options["system_prompt"] += "\n" + _BEGIN
         if actions.tools:
             options.update(
                 tools=[
@@ -198,9 +202,10 @@ class Call:
                             joined = await kit.join(
                                 room, "phone", connection=session, metadata=metadata
                             )
-                            await channel.inject_text(
-                                joined, _BEGIN, role="user", start_audio_stream=True
-                            )
+                            if not duplex:
+                                await channel.inject_text(
+                                    joined, _BEGIN, role="user", start_audio_stream=True
+                                )
                         else:
                             await kit.join(room, "phone", session=session)
                             await kit.deliver(

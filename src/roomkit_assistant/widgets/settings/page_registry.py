@@ -82,7 +82,7 @@ PAGE_SPECS = (
             ),
             SearchTarget(
                 "Conversation mode",
-                "AI provider realtime voice channel intelligence",
+                "AI provider realtime voice channel intelligence Fish Audio Gemini Live Duplex",
                 "voice.mode_picker",
                 (("tabs", 0),),
             ),

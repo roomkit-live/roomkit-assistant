@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from roomkit_assistant.features import REALTIME_PROVIDER_FEATURES, require
 from roomkit_assistant.live_backend import BACKEND_INSTRUCTIONS, delegation_policy
 from roomkit_assistant.missing_key import MissingKeyError
+from roomkit_assistant.native_realtime import FISH_MODEL, NATIVE_GEMINI, check_fish_voice
 from roomkit_assistant.session_models import built_with
 
 if TYPE_CHECKING:
@@ -46,12 +47,14 @@ def build_realtime_provider(
 ) -> tuple[Any, str, str]:
     """Instantiate the realtime provider. Returns (provider, voice, model).
 
-    ``voice`` may be ``""`` (ElevenLabs — the agent defines it); callers must
+    ``voice`` may be ``""`` (ElevenLabs or Fish Audio default); callers must
     map that to ``None`` before handing it to the channel.  *backend_tools*
     serves GPT-Live alone, whose live model sees no tool; it is read when the
     session opens, so a list may be filled in until then.
     """
     feature = REALTIME_PROVIDER_FEATURES.get(provider_name)
+    if provider_name == "gemini" and settings.get("model") in NATIVE_GEMINI:
+        feature = "native-realtime"
     if feature is not None:
         require(feature)
 
@@ -74,6 +77,9 @@ def build_realtime_provider(
     if provider_name == "xai":
         return _build_xai_realtime(settings)
 
+    if provider_name == "fish_audio":
+        return _build_fish_audio(settings)
+
     if provider_name == "openai_live":
         return _build_openai_live(
             settings, backend_tools, backend_instructions, live_factory, live_policy
@@ -84,9 +90,41 @@ def build_realtime_provider(
         raise MissingKeyError("Google API key is required. Open Settings to enter it.")
     model = settings.get("model", _GEMINI_DEFAULT_MODEL)
     voice = settings.get("voice", "Aoede")
+    if model in NATIVE_GEMINI:
+        from roomkit_providers.realtime.gemini import GeminiLiveConfig
+        from roomkit_providers.realtime.gemini import (
+            GeminiLiveProvider as NativeGeminiLiveProvider,
+        )
+
+        return (
+            NativeGeminiLiveProvider(GeminiLiveConfig(api_key=api_key, model=model)),
+            voice,
+            model,
+        )
+
     from roomkit.providers.gemini import GeminiLiveProvider
 
     return GeminiLiveProvider(api_key=api_key, model=model), voice, model
+
+
+def _build_fish_audio(settings: dict) -> tuple[Any, str, str]:
+    api_key = settings.get("fish_audio_api_key", "")
+    if not api_key:
+        raise MissingKeyError("Fish Audio API key is required. Open Settings to enter it.")
+    voice = (settings.get("fish_audio_voice") or "").strip()
+    check_fish_voice(voice)
+    model = settings.get("fish_audio_model") or FISH_MODEL
+    from roomkit_providers.realtime.fish_audio import (
+        FishAudioRealtimeConfig,
+        FishAudioRealtimeProvider,
+    )
+
+    config = FishAudioRealtimeConfig(
+        api_key=api_key,
+        model=model,
+        language=settings.get("fish_audio_language") or None,
+    )
+    return FishAudioRealtimeProvider(config), voice, model
 
 
 def _deepgram_listen_stage(settings: dict) -> tuple[str, str | None, str | None]:
@@ -383,6 +421,9 @@ def _gemini_provider_config(settings: dict) -> dict[str, Any]:
     """Gemini Live's provider_config: speech language, turn taking, and the
     options that depend on the model's generation."""
     provider_config: dict[str, Any] = {}
+    if settings.get("model") in NATIVE_GEMINI:
+        level = (settings.get("gemini_thinking_level") or "").upper()
+        return {"thinking_level": level} if level in ("LOW", "MEDIUM", "HIGH") else {}
     lang = settings.get("gemini_language", "")
     if lang:
         provider_config["language"] = lang

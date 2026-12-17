@@ -38,6 +38,7 @@ PROVIDERS = (
     ("deepgram_api_key", "Deepgram", "Voice Agent, transcription and dictation"),
     ("elevenlabs_api_key", "ElevenLabs", "Conversational AI and speech synthesis"),
     ("gradium_api_key", "Gradium", "Transcription and speech synthesis"),
+    ("fish_audio_api_key", "Fish Audio", "Realtime voice conversations"),
     ("xai_api_key", "xAI", "Grok realtime conversations and images"),
     ("azure_speech_api_key", "Microsoft Azure", "MAI transcription and speech synthesis"),
     ("meta_api_key", "Meta", "Muse Voice transcription, speaker identification and images"),
@@ -55,7 +56,7 @@ PROVIDERS = (
 )
 
 
-_SYMBOLS = ("◎", "✦", "A", "D", "Ⅱ", "G", "x", "Az", "M", "T", "HF", ">_")
+_SYMBOLS = ("◎", "✦", "A", "D", "Ⅱ", "G", "F", "x", "Az", "M", "T", "HF", ">_")
 # Rows of the "Local providers" section; the others are cloud providers.
 _LOCAL = ("huggingface_token", "vc_local_api_key")
 # A key some rows may go without, and what to call it.
@@ -78,6 +79,7 @@ _COMPONENTS = {
     "elevenlabs_api_key": ("elevenlabs",),
     "gradium_api_key": ("gradium",),
     "xai_api_key": ("openai-realtime",),
+    "fish_audio_api_key": ("native-realtime",),
     "azure_speech_api_key": ("azure-stt", "azure-tts"),
     "meta_api_key": ("meta-stt",),
     "typesafe_api_key": ("typesafe",),

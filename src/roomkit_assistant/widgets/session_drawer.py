@@ -31,6 +31,7 @@ _PROVIDER_NAMES = {
     "deepgram": "Deepgram",
     "elevenlabs": "ElevenLabs",
     "xai": "xAI Grok",
+    "fish_audio": "Fish Audio",
     "anthropic": "Anthropic",
     "openai_live": "OpenAI GPT-Live",
     "llamacpp": "llama.cpp",

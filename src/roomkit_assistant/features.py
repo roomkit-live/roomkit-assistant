@@ -91,6 +91,11 @@ FEATURES: dict[str, Feature] = {
     # roomkit-auth's account and tokens.
     "chatgpt": Feature("openai", "ChatGPT sign-in", ("openai", "roomkit_auth")),
     "gemini": Feature("gemini", "Google Gemini", ("google.genai",)),
+    "native-realtime": Feature(
+        "native-realtime",
+        "Gemini Live 1, Duplex 1 and Fish Audio",
+        ("roomkit_providers.realtime.gemini", "roomkit_providers.realtime.fish_audio"),
+    ),
     "deepgram": Feature("deepgram", "Deepgram transcription", ("deepgram",)),
     "deepgram-agent": Feature("deepgram", "Deepgram Voice Agent", ("websockets",)),
     "elevenlabs": Feature("elevenlabs", "ElevenLabs", ("elevenlabs",)),
@@ -197,6 +202,7 @@ REALTIME_PROVIDER_FEATURES: dict[str, str] = {
     "deepgram": "deepgram-agent",
     "elevenlabs": "elevenlabs",
     "xai": "openai-realtime",
+    "fish_audio": "native-realtime",
     # GPT-Live rides the same websocket transport; tiktoken (in the extra)
     # only sizes context appends, and roomkit falls back to bytes without it.
     "openai_live": "openai-realtime",
@@ -294,6 +300,20 @@ def install_command(key: str) -> str:
     return f"pip install '{DISTRIBUTION}[{FEATURES[key].extra}]'"
 
 
+def native_realtime_unsupported() -> str | None:
+    """Keep the component installer aligned with the wheel markers."""
+    if sys.implementation.name == "cpython":
+        if sys.platform == "darwin" and platform.machine() == "arm64":
+            if int(platform.release().split(".")[0]) >= 25:
+                return None
+        elif sys.platform == "linux" and platform.machine() == "x86_64":
+            return None
+    return (
+        "Gemini Live 1, Duplex 1 and Fish Audio require CPython on macOS 26+ "
+        "(Apple Silicon) or Linux x86-64."
+    )
+
+
 def unavailable_reason(key: str) -> str | None:
     """A sentence explaining what is missing, or ``None`` if the feature works.
 
@@ -301,6 +321,8 @@ def unavailable_reason(key: str) -> str | None:
     """
     if is_available(key):
         return None
+    if key == "native-realtime" and (reason := native_realtime_unsupported()):
+        return reason
     if key == "mlx-audio" and (reason := mlx_runtime.unavailable(missing_modules(key))):
         return reason
     if key == "uzu" and (reason := uzu_unsupported()):

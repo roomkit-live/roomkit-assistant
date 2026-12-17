@@ -55,7 +55,11 @@ anthropic = ["roomkit[anthropic]>=0.124.0"]
 # Also covers the "Local (vLLM / Ollama)" LLM provider and xAI Grok realtime,
 # both of which speak the OpenAI wire protocol through the `openai` SDK.
 openai = ["roomkit[openai,realtime-openai]>=0.124.0", "roomkit-auth>=0.2.0"]
-gemini = ["roomkit[gemini,realtime-gemini]>=0.124.0"]
+gemini = ["roomkit[gemini,realtime-gemini]>=0.124.0", "roomkit-assistant[native-realtime]"]
+# Gemini Live 1, Gemini Live Duplex 1 and Fish Audio use the same native bridge.
+native-realtime = [
+    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
+]
 # `deepgram` is the STT SDK (dictation + Voice Channel), `realtime-deepgram`
 # the websocket transport for the Voice Agent.  Both ship in this extra.
 deepgram = ["roomkit[deepgram,realtime-deepgram]>=0.124.0"]
@@ -86,7 +90,7 @@ local-voice = [
 # interpreter installed from Components, outside the app's transformers graph.
 mlx-audio = [
     "huggingface-hub>=0.34",
-    "roomkit-providers>=0.1.0a4,<0.1.0a5 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0'",
+    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0'",
 ]
 
 # Voice-cloning TTS, deliberately outside `all`: qwen-tts pulls torch, several
@@ -102,7 +106,7 @@ llamacpp = ["roomkit[llamacpp]>=0.124.0"]
 
 # Mirai model management uses Uzu on macOS 27+ (Darwin 26+) Apple silicon.
 uzu = [
-    "roomkit-providers>=0.1.0a4,<0.1.0a5 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '26.0'",
+    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '26.0'",
 ]
 
 # Phonon and WhatsApp Personal share the native wheels on macOS 26+
@@ -110,7 +114,7 @@ uzu = [
 # original Phonon runtime. Both reuse the Hub cache.
 phonon = [
     "huggingface-hub>=0.34",
-    "roomkit-providers>=0.1.0a4,<0.1.0a5 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
+    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
     "ptts>=0.9.0 ; implementation_name != 'cpython' or ((sys_platform != 'darwin' or platform_machine != 'arm64' or platform_release < '25.0') and (sys_platform != 'linux' or platform_machine != 'x86_64'))",
 ]
 
@@ -300,6 +304,7 @@ module = [
     "roomkit_providers.whatsapp.personal",
     "roomkit_providers.tts.phonon",
     "roomkit_providers.stt.mlx_audio",
+    "roomkit_providers.realtime.*",
     "roomkit_providers.llm.uzu",
     "ptts",
 ]

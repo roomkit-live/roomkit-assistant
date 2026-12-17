@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from roomkit_assistant.agent_profiles import CONVERSATION, VOICE_KEYS, AgentProfile
 from roomkit_assistant.constants import ATTITUDE_PRESETS
+from roomkit_assistant.native_realtime import FISH_MODEL
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings import realtime_catalogs as catalogs
 from roomkit_assistant.widgets.settings.agent_tools import AgentTools
@@ -200,6 +201,7 @@ class ProfileEditor(QWidget):
         self.instructions.textChanged.connect(self._changed)
         self.model.currentIndexChanged.connect(self._changed)
         self.voice.currentIndexChanged.connect(self._changed)
+        self.voice.editTextChanged.connect(self._changed)
 
     def refresh(self, settings: dict) -> None:
         self.tools.refresh(settings)
@@ -276,14 +278,25 @@ class ProfileEditor(QWidget):
         for combo in (self.model, self.voice):
             combo.clear()
             combo.setEnabled(bool(key))
+        self.voice.setEditable(key == "fish_audio")
         if not key:
             for combo in (self.model, self.voice):
                 combo.addItem("From Conversation")
             return
-        models, voices = _choices(key)
         model_key, voice_key = VOICE_KEYS[key]
         model = profile.model if profile else self._saved[model_key]
         voice = profile.voice if profile else self._saved[voice_key]
+        if key == "fish_audio":
+            self.model.addItem(FISH_MODEL)
+            self.voice.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            line = self.voice.lineEdit()
+            if line is not None:
+                line.setPlaceholderText("Optional Fish Audio voice ID")
+            if self._saved[voice_key]:
+                self.voice.addItem(self._saved[voice_key])
+            self.voice.setEditText(voice)
+            return
+        models, voices = _choices(key)
         catalogs.populate_model_combo(self.model, models, model)
         if voice and all(vid != voice for vid, _ in voices):
             voices = [(voice, ""), *voices]
@@ -291,6 +304,9 @@ class ProfileEditor(QWidget):
 
     def values(self) -> dict:
         provider = self.provider.currentData()
+        voice = self.voice.currentData() or ""
+        if provider == "fish_audio":
+            voice = self.voice.currentText().strip()
         return {
             "name": self.name.text().strip(),
             "display_name": self.display_name.text().strip(),
@@ -301,6 +317,6 @@ class ProfileEditor(QWidget):
             "whatsapp_call_text": self.call_text.isChecked(),
             "provider": provider,
             "model": self.model.currentText() if provider else "",
-            "voice": self.voice.currentData() if provider else "",
+            "voice": voice,
             "call_instructions": self.instructions.toPlainText(),
         }

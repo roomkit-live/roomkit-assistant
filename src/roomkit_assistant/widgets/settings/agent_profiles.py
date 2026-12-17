@@ -22,6 +22,7 @@ from roomkit_assistant.agent_profiles import (
     AgentProfile,
     valid_name,
 )
+from roomkit_assistant.native_realtime import check_fish_voice
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings.agent_profile_editor import ProfileEditor
 from roomkit_assistant.widgets.settings.controls import (
@@ -280,6 +281,13 @@ class AgentProfilesPage(QWidget):
             values["name"] = current.name
         else:
             self.editor.name_warning.set_status("")
+        if values["provider"] == "fish_audio":
+            try:
+                check_fish_voice(values["voice"])
+            except ValueError as error:
+                # Keep the last valid voice while editing a partial ID.
+                self.editor.name_warning.set_status(str(error), "error")
+                values.update(provider=current.provider, model=current.model, voice=current.voice)
         original = self._original.get(current.id)
         revision = original.revision if original else 1
         updated = AgentProfile(id=current.id, revision=revision, **values)
