@@ -55,6 +55,7 @@ class WhatsAppGroups(QWidget):
         self._drafts: dict[str, Profile] = {}
         self._titles: dict[str, str] = {}
         self._current = ""
+        self._requested_group = ""
         self._loading: asyncio.Future[None] | None = None
         self._reason = ""
         self._supports_own = False
@@ -295,6 +296,7 @@ class WhatsAppGroups(QWidget):
             self.choice.setItemText(i, self._titles[self.choice.itemData(i)])
 
     def clear_account(self) -> None:
+        self._requested_group = ""
         self._account = ""
         self._profiles.clear()
         self._drafts.clear()
@@ -405,6 +407,22 @@ class WhatsAppGroups(QWidget):
             self.search.clear()
         self.load.setText("Refresh groups")
         self._filter()
+        if self._requested_group:
+            key, self._requested_group = self._requested_group, ""
+            if key in self._profiles:
+                self.choice.setCurrentIndex(self.choice.findData(key))
+
+    def reveal_approved(self, key: str) -> bool:
+        """Respect the explicit Load groups action when names are not loaded."""
+        self._requested_group = ""
+        if key not in self._profiles:
+            return False
+        if key not in self._titles:
+            self._requested_group = key
+            return False
+        self.search.clear()
+        self.choice.setCurrentIndex(self.choice.findData(key))
+        return self._current == key
 
     def _filter(self) -> None:
         self._save_current()

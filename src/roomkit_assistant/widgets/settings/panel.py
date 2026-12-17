@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant import desktop_profiles
+from roomkit_assistant import agent_whatsapp_permissions, desktop_profiles
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.task_model import model_label
@@ -211,6 +211,8 @@ class SettingsPanel(QDialog):
         profiles = self._page_widgets.get("agent_profiles")
         if key == "agent_profiles":
             page.return_chat.clicked.connect(self._return_whatsapp)
+            self._scrolls[key].viewport().installEventFilter(self)
+            page.editor.permissions.navigate.connect(self._open_permission)
             page.editor.tabs.current_changed.connect(self._profile_tab_changed)
             page.default_requested.connect(self._set_call_default)
             page.chat_requested.connect(self._set_chat_default)
@@ -247,9 +249,61 @@ class SettingsPanel(QDialog):
             diagnostics.set_recording_directory(privacy.output_dir.text())
 
     def _profile_tab_changed(self, index: int) -> None:
+        if index == 4:
+            self._preview_permissions()
         if index == 1:
             # Wait until SettingsTabs has laid out the list and its toolbar.
             QTimer.singleShot(0, self, self._reveal_agent_tools)
+
+    def _preview_permissions(self) -> None:
+        # Only read existing drafts. Building Communications would inspect linked devices.
+        pending = self._settings.copy()
+        for key in ("providers", "privacy", "conversation", "integrations"):
+            if page := self._page_widgets.get(key):
+                pending.update(page.get_settings())
+        self._page_widgets["agent_profiles"].preview_permissions(pending)
+        QTimer.singleShot(0, self, self._reveal_permissions)
+
+    def _reveal_permissions(self) -> None:
+        editor = self._page_widgets["agent_profiles"].editor
+        if editor.permissions.isVisible():
+            scroll = self._scrolls["agent_profiles"]
+            bar = editor.tabs.bar
+            scroll.verticalScrollBar().setValue(
+                bar.mapTo(scroll.widget(), bar.rect().topLeft()).y()
+            )
+
+    def _open_permission(
+        self, target: str, key: str, assignment: agent_whatsapp_permissions.Assignment | None
+    ) -> None:
+        editor = self._page_widgets["agent_profiles"].editor
+        focus = None
+        if target == "profile:tools":
+            editor.tabs.bar.setCurrentIndex(1)
+            editor.tools.filters.setCurrentIndex(0)
+            editor.tools.search.setText("web_search" if key == "call_search" else key)
+            focus = editor.tools.search
+        elif target == "profile:whatsapp":
+            editor.tabs.bar.setCurrentIndex(3)
+            focus = editor.call_text
+        elif target == agent_whatsapp_permissions.CHAT:
+            self._navigate("integrations:communications")
+            focus = self.page("integrations").communications.open_assignment(assignment, key)
+        else:
+            self._navigate(target)
+            page, _, section = target.partition(":")
+            if page == "conversation":
+                self.page(page).tabs.bar.setCurrentIndex(
+                    {"voice": 0, "text": 1, "images": 2}[section]
+                )
+            elif target == "integrations:tools":
+                tools = self.page(page).tools
+                focus = tools.toggles.get("web_search" if key == "call_search" else key)
+                if focus and not focus.isVisibleTo(tools):
+                    focus = None
+        if focus is not None:
+            self._pending_target = focus
+            self._focus_timer.start(0)
 
     def _reveal_agent_tools(self) -> None:
         editor = self._page_widgets["agent_profiles"].editor
@@ -416,6 +470,8 @@ class SettingsPanel(QDialog):
                 ):
                     pending.update(source.get_settings())
             page.editor.refresh(pending)
+            if page.editor.tabs.bar.currentIndex() == 4:
+                self._preview_permissions()
         if key == "integrations" and (conversation := self._page_widgets.get("conversation")):
             page.events.set_task_model(model_label(conversation.get_settings()))
         self._breadcrumb.setText(f"Settings  /  {spec.group}  /  {spec.title}")
@@ -529,6 +585,8 @@ class SettingsPanel(QDialog):
         self._highlight_timer.stop()
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Resize and watched is self._scrolls["agent_profiles"].viewport():
+            self._page_widgets["agent_profiles"].editor.permissions.fit_table()
         if event.type() == QEvent.KeyPress:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self._search_results.activate_current()

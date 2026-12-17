@@ -161,6 +161,12 @@ class AgentProfilesPage(QWidget):
         self._refresh_rows()
         self._usage()
 
+    def preview_permissions(self, settings: dict) -> None:
+        if self.editor.tabs.bar.currentIndex() == 4 and self._active in self.profiles:
+            self.editor.permissions.refresh(
+                settings, self.profiles[self._active], self.editor.tools.choices()
+            )
+
     def open_whatsapp(self, key: str) -> None:
         self.return_chat.show()
         if key and key in self.profiles:
@@ -312,6 +318,9 @@ class AgentProfilesPage(QWidget):
                 self.editor.name_warning.set_status(str(error), "error")
                 values.update(provider=current.provider, model=current.model, voice=current.voice)
         original = self._original.get(current.id)
+        # Undo must also restore the stored order. A new revision restarts live chats.
+        if original and set(values["tools"]) == set(original.tools):
+            values["tools"] = original.tools
         revision = original.revision if original else 1
         updated = AgentProfile(id=current.id, revision=revision, **values)
         if original and updated != original:

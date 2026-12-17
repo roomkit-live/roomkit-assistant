@@ -40,21 +40,25 @@ def search_model(settings: dict[str, Any]) -> str:
     return str(settings.get(MODEL_SETTING) or settings.get("vc_openai_model") or "").strip()
 
 
+def search_unavailable(settings: dict[str, Any]) -> str:
+    """Check the required fields without creating a client or sending a query."""
+    if settings.get(PROVIDER_SETTING) == "openai":
+        if not str(settings.get("openai_api_key") or "").strip():
+            return "OpenAI web search needs an OpenAI key (Settings → Providers)."
+        if not search_model(settings):
+            return "OpenAI web search needs a model (Integrations → Tools)."
+    return ""
+
+
 def search_backend(settings: dict[str, Any]) -> Any:
     """The roomkit-tools search backend the settings choose."""
     from roomkit_tools.search import ExaSearch, OpenAISearch
 
-    provider = settings.get(PROVIDER_SETTING) or "exa"
-    if provider == "openai":
+    if reason := search_unavailable(settings):
+        raise SearchUnavailableError(reason)
+    if settings.get(PROVIDER_SETTING) == "openai":
         key = str(settings.get("openai_api_key") or "").strip()
-        if not key:
-            raise SearchUnavailableError(
-                "OpenAI web search needs an OpenAI key (Settings → Providers)."
-            )
-        model = search_model(settings)
-        if not model:
-            raise SearchUnavailableError("OpenAI web search needs a model (Integrations → Tools).")
-        return OpenAISearch(api_key=key, model=model)
+        return OpenAISearch(api_key=key, model=search_model(settings))
     return ExaSearch()
 
 

@@ -282,6 +282,22 @@ def settings_stylesheet(theme: str) -> str:
         QDialog#settingsPanel QTabBar#settingsTabs::tab:focus {{
             background: {c["selected"]};
         }}
+        QDialog#settingsPanel QTableWidget#agentPermissions {{
+            border: 1px solid {c["border"]}; border-radius: 8px;
+            alternate-background-color: {c["soft"]}; font-size: 12px;
+            selection-background-color: {c["selected"]}; selection-color: {c["accent"]};
+        }}
+        QDialog#settingsPanel QTableWidget#agentPermissions QHeaderView::section {{
+            background: {c["soft"]}; color: {c["muted"]}; font-size: 12px;
+            padding: 8px 2px; font-weight: 600; border: none;
+            border-bottom: 1px solid {c["border"]};
+        }}
+        QDialog#settingsPanel QTableWidget#agentPermissions::item {{
+            border: 1px solid transparent; padding: 2px;
+        }}
+        QDialog#settingsPanel QTableWidget#agentPermissions::item:selected {{
+            background: {c["selected"]}; border: 1px solid {c["accent"]}; border-radius: 5px;
+        }}
         QDialog#settingsPanel QTreeWidget#agentToolCategories {{
             background: {c["sidebar"]}; color: {c["text"]}; border: none;
             font-size: 12px; outline: none;

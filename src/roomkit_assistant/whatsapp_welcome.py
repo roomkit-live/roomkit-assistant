@@ -35,7 +35,7 @@ _APPROVAL = tuple[str, Identity]
 _UNCONFIRMED = "Welcome unconfirmed. Check WhatsApp. It won't be sent again automatically."
 
 
-def _speech_configured(settings: dict) -> bool:
+def speech_configured(settings: dict) -> bool:
     provider = settings.get("vc_stt_provider", "local")
     if provider == "mlx_audio":
         from roomkit_assistant import mlx_stt
@@ -86,7 +86,7 @@ def introduction(
                 if french
                 else "📷 Send me a photo with your question."
             )
-        if media and profile.voice_notes and _speech_configured(settings):
+        if media and profile.voice_notes and speech_configured(settings):
             lines.append(
                 "🎙️ Envoie-moi une note vocale de 2 minutes maximum."
                 if french

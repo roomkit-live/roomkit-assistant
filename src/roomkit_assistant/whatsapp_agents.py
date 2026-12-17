@@ -35,6 +35,29 @@ def public_prompt(agent: AgentProfile) -> str:
     return "\n".join(part for part in (preset, agent.whatsapp_instructions.strip()) if part)
 
 
+def effective_chat[Chat: PrivateChat](agent: AgentProfile, chat: Chat) -> Chat:
+    """Apply the same limits to an authorized chat and its settings preview."""
+    return chat.model_copy(
+        update={
+            "name": agent.display_name.strip() or agent.name,
+            "web_search": chat.web_search and "web_search" in agent.tools,
+            "call_text": chat.call_text if agent.whatsapp_call_text else "off",
+        }
+    )
+
+
+def call_overrides(agent: AgentProfile) -> dict:
+    if not agent.provider:
+        return {}
+    model, voice = VOICE_KEYS[agent.provider]
+    return {
+        "conversation_mode": "realtime",
+        "provider": agent.provider,
+        model: agent.model,
+        voice: agent.voice,
+    }
+
+
 def private[Chat: PrivateChat](
     settings: dict, chat: Chat, *, call: bool = False
 ) -> tuple[dict, Chat]:
@@ -42,27 +65,13 @@ def private[Chat: PrivateChat](
     if not chat.agent_id:
         return settings, chat
     agent = selected(settings, chat.agent_id)
-    effective = chat.model_copy(
-        update={
-            "name": agent.display_name.strip() or agent.name,
-            "web_search": chat.web_search and "web_search" in agent.tools,
-            "call_text": chat.call_text if agent.whatsapp_call_text else "off",
-        }
-    )
+    effective = effective_chat(agent, chat)
     scoped = settings.copy()
     if isinstance(chat, OwnerChat):
         scoped["system_prompt"] = agent.instructions
         scoped["selected_attitude"] = agent.personality
     else:
         scoped["whatsapp_public_prompt"] = public_prompt(agent)
-    if call and agent.provider:
-        model, voice = VOICE_KEYS[agent.provider]
-        scoped.update(
-            {
-                "conversation_mode": "realtime",
-                "provider": agent.provider,
-                model: agent.model,
-                voice: agent.voice,
-            }
-        )
+    if call:
+        scoped.update(call_overrides(agent))
     return scoped, effective

@@ -86,6 +86,38 @@ Granting access leaves device approvals and provider restrictions in place.
 A new session uses the latest saved profile. Closing Settings saves changes.
 An existing task can keep running under the permissions it started with.
 
+### Effective permissions
+
+Open **Settings → Agent profiles → Manage → Permissions**. The table compares
+desktop **Chat** and **Live** with the WhatsApp owner, guests and groups
+assigned to this agent. It includes unsaved changes. Select a cell with the
+mouse or arrow keys to see the reason and, when available, a shortcut to
+the relevant setting. Return through **Agent profiles** in the sidebar to
+check the effect before choosing **Done**.
+
+| Result | Meaning |
+| --- | --- |
+| Allowed | The current settings permit this use. Service availability and any device or user approvals still apply. |
+| Off | A setting, missing dependency or model restriction blocks this use. |
+| Check | Availability depends on the session, such as connecting to an MCP server. |
+| — | The channel does not offer this capability. |
+
+Choose a masked guest or a group above the table. **Default** means the
+guest inherits the account's guest agent. **New guests** shows the text-only
+starting permissions after approval. A group is identified by its position,
+account role and local assistant name. If the group list hasn't been loaded,
+choose **Load groups** in WhatsApp settings to locate it.
+
+For example, select **Web search** under **Guest**. If the guest's switch
+is off, **Guest permissions** opens that guest on the correct account.
+If the agent lacks the tool, **Agent tools** opens the filtered selection.
+**Search during calls** is separate because calls can use a different model.
+**Text during calls** can only send details to the current caller. Outgoing
+calls follow the separate call controls in **Communications**.
+
+The preview checks local configuration. It doesn't contact a chat, open a
+provider session, fetch a group list or run a tool.
+
 ### Storage and outgoing calls
 
 The [library](../src/roomkit_assistant/agent_profiles.py) stores a versioned
@@ -113,8 +145,9 @@ Voice notes retain Conversation's transcription and synthesis settings.
 
 Owner instructions and custom personalities stay private. Groups and guests
 receive the profile's shared WhatsApp instructions and a standard preset.
-A group keeps its local name, trigger and instructions. The settings editor
-lists the number of explicit assignments without showing guest identities.
+A group keeps its local name, trigger and instructions. **Used in** counts
+explicit assignments. **Permissions** also includes approved guests who
+inherit this profile from their account.
 
 The listener checks referenced profiles along with account grants. A changed
 assignment or profile invalidates the old session, including calls. Private

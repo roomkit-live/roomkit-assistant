@@ -16,6 +16,9 @@ Each released section is the source for that version's GitHub release notes.
   help you create agents and share tool selections between profiles.
   Review permissions before applying a set. Changes to a saved set leave
   existing profiles unchanged.
+- [Effective permissions](docs/agent-profiles.md#effective-permissions)
+  compares Chat, Live and assigned WhatsApp chats. Select a result to see
+  why a capability is available or blocked and where to change it.
 
 ### Changed
 - [Agent profiles](docs/agent-profiles.md#choosing-tools) now show tool counts
@@ -26,6 +29,8 @@ Each released section is the source for that version's GitHub release notes.
 ### Fixed
 - Settings on macOS shows the full tab labels and tool filter counts in
   Agent profiles.
+- Undoing a tool selection restores the original order and avoids an
+  unnecessary profile revision that could restart WhatsApp conversations.
 
 ## [0.8.0] - 2026-12-17
 

@@ -9,6 +9,9 @@ from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
 from roomkit_assistant import (
+    agent_whatsapp_permissions as wa,
+)
+from roomkit_assistant import (
     phone_tools,
     tool_catalog,
     whatsapp_agents,
@@ -36,7 +39,9 @@ from roomkit_assistant.widgets.settings.sip_section import SipAccount
 from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink, WhatsAppSelfChat
 from roomkit_assistant.widgets.settings.whatsapp_access import WhatsAppAccess
 from roomkit_assistant.widgets.settings.whatsapp_groups import WhatsAppGroups
+from roomkit_assistant.widgets.settings.whatsapp_guest_permissions import GuestPermissionsEditor
 from roomkit_assistant.widgets.settings.whatsapp_guests import WhatsAppGuests
+from roomkit_assistant.widgets.settings.whatsapp_owner import OwnerChatSettings
 
 
 def _layout(widget: QWidget) -> QVBoxLayout:
@@ -465,6 +470,45 @@ class CommunicationsPage(QWidget):
         if self.views.bar.currentIndex() == 2:
             return self.guests.status
         return self.whatsapp.status
+
+    def open_assignment(self, assignment: wa.Assignment | None, key: str) -> QWidget:
+        """Navigate to the exact draft, never a different guest in the same list position."""
+        if not self.whatsapp_enabled.isChecked():
+            return self.whatsapp_enabled
+        if assignment and assignment.slot != self._slot:
+            self._switch(assignment.slot)
+        self.detail_requested.emit(True)
+        if not assignment or assignment.slot != self._slot:
+            self.views.bar.setCurrentIndex(0)
+            return self.accounts
+        if assignment.role == wa.GROUP:
+            self.views.bar.setCurrentIndex(1)
+            if not self.groups.reveal_approved(assignment.group):
+                return self.groups.load
+            if key == "voice_notes" and not self.groups.replies.isChecked():
+                return self.groups.replies
+            return getattr(self.groups, key, self.groups.choice)
+        chat: GuestPermissionsEditor | OwnerChatSettings
+        if assignment.role == wa.GUEST:
+            if not self.views.bar.isTabVisible(2):
+                return self.accounts
+            self.views.bar.setCurrentIndex(2)
+            if assignment.guest is None:
+                return self.guests.agent.choice
+            guests = self.guests.approved
+            index = next(
+                (i for i in range(guests.count()) if guests.itemData(i) == assignment.guest), -1
+            )
+            if index < 0:
+                return self.guests.approved
+            self.guests.approved.setCurrentIndex(index)
+            chat = self.guests.permissions
+        else:
+            self.views.bar.setCurrentIndex(0)
+            chat = self.access.private_chat
+        if key in ("call_search", "call_text") and not chat.incoming_calls.isChecked():
+            return chat.incoming_calls
+        return getattr(chat, "web_search" if key == "call_search" else key, chat.agent.choice)
 
     def _update_contact_access(self) -> None:
         calls = self.calls.enabled.isChecked() and self.whatsapp_calls.isChecked()

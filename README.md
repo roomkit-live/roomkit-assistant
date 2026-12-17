@@ -758,7 +758,10 @@ conversation and integration settings.
 4. In **Outgoing calls**, set separate call instructions of up to 2,000
    characters. For example, ask the agent to introduce itself and offer to
    relay callback requests. Keep private information out of the instructions.
-5. In **Used in**, choose **Make default** for chat and Live, outgoing calls,
+5. In **[Permissions](docs/agent-profiles.md#effective-permissions)**, compare
+   Chat, Live and the WhatsApp chats assigned to this agent. Select a result
+   to see what controls it and open the relevant setting.
+6. In **Used in**, choose **Make default** for chat and Live, outgoing calls,
    or both. Close Settings to save.
 
 **Settings → Conversation** also lets you select the default agent for

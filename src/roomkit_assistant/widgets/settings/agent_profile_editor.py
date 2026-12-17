@@ -20,6 +20,7 @@ from roomkit_assistant.constants import ATTITUDE_PRESETS
 from roomkit_assistant.native_realtime import FISH_MODEL
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings import realtime_catalogs as catalogs
+from roomkit_assistant.widgets.settings.agent_permissions import PermissionPreview
 from roomkit_assistant.widgets.settings.agent_tools import AgentTools
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
@@ -186,12 +187,14 @@ class ProfileEditor(QWidget):
             "Web search requires Search the web in Tools and permission in the private chat.",
             self.call_text,
         )
+        self.permissions = PermissionPreview()
         self.tabs = SettingsTabs(
             [
                 ("Profile", general),
                 ("Tools", self.tools),
                 ("Outgoing calls", calls),
                 ("WhatsApp", whatsapp),
+                ("Permissions", self.permissions),
             ]
         )
         layout.addWidget(self.tabs)
