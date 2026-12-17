@@ -1,0 +1,100 @@
+"""Agent identities and optional voice preferences. Assignments live with each channel."""
+
+from __future__ import annotations
+
+from typing import Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+CONVERSATION = "conversation"
+LIBRARY_ERROR = "Could not read Agent profiles. Saved profiles have been left unchanged."
+
+# Only these two preferences can override a provider's Conversation configuration.
+VOICE_KEYS = {
+    "openai_live": ("openai_live_model", "openai_live_voice"),
+    "openai": ("openai_model", "openai_voice"),
+    "gemini": ("model", "voice"),
+    "xai": ("xai_model", "xai_voice"),
+}
+
+
+def valid_name(name: str) -> bool:
+    return (
+        bool(name.strip())
+        and len(name) <= 60
+        and name.isprintable()
+        and name.strip().casefold() != CONVERSATION
+    )
+
+
+class AgentProfile(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    id: str = Field(pattern=r"^(conversation|[0-9a-f]{32})$")
+    revision: int = Field(default=1, ge=1)
+    name: str
+    provider: str = ""
+    model: str = ""
+    voice: str = ""
+    # These instructions can include an introduction or a callback policy.
+    # Never use them as the agent's general prompt on another channel.
+    call_instructions: str = ""
+
+    @property
+    def voice_summary(self) -> str:
+        if not self.provider:
+            return "Follows Conversation voice settings"
+        return f"{self.model} · {self.voice}"
+
+    @model_validator(mode="after")
+    def _validate(self) -> Self:
+        if self.id == CONVERSATION:
+            if self.name != "Conversation" or self.provider:
+                raise ValueError("Conversation must follow the current voice settings")
+        elif not valid_name(self.name):
+            raise ValueError("Invalid agent name")
+        if self.provider:
+            if self.provider not in VOICE_KEYS or not all(
+                value and value.isprintable() and len(value) <= 256
+                for value in (self.model, self.voice)
+            ):
+                raise ValueError("Invalid agent voice settings")
+        elif self.voice or self.model:
+            raise ValueError("A voice override requires a provider")
+        return self
+
+
+class AgentLibrary(BaseModel):
+    """The first entry always follows Conversation, even without any custom agents."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    version: Literal[1] = 1
+    profiles: tuple[AgentProfile, ...] = (AgentProfile(id=CONVERSATION, name="Conversation"),)
+
+    @model_validator(mode="after")
+    def _validate(self) -> Self:
+        if not self.profiles or self.profiles[0].id != CONVERSATION:
+            raise ValueError("Missing Conversation profile")
+        if len({p.id for p in self.profiles}) != len(self.profiles) or len(
+            {p.name.strip().casefold() for p in self.profiles}
+        ) != len(self.profiles):
+            raise ValueError("Duplicate agent profile")
+        return self
+
+    def by_id(self) -> dict[str, AgentProfile]:
+        return {p.id: p for p in self.profiles}
+
+    @classmethod
+    def read(cls, raw: object) -> Self:
+        if raw == "":
+            return cls()
+        if not isinstance(raw, str):
+            raise ValueError(LIBRARY_ERROR)
+        try:
+            library = cls.model_validate_json(raw)
+        except ValueError:
+            raise ValueError(LIBRARY_ERROR) from None
+        if not {"profiles", "version"} <= library.model_fields_set:
+            raise ValueError(LIBRARY_ERROR)
+        return library

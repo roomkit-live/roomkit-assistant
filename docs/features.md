@@ -437,6 +437,10 @@ enrolled with this model) it answers no one, and the chat says why.
 - **Web tools** (roomkit-tools): search the web (Exa without an account, or OpenAI's web
   search with the Providers key) and read a public page. Background tasks get them, to
   look things up while the conversation goes on. (`web_tools.py`)
+- **[Agent profiles](../README.md#agent-profiles)** in Settings → Workspace
+  lets you create, duplicate and manage agents for outgoing SIP and WhatsApp
+  calls. Choose a default or select a different agent when approving one call.
+  Existing phone profiles migrate automatically.
 - **Communications** in Settings → Integrations groups accounts, calls, messages and
   contacts. Open **Configure WhatsApp** to [link a personal number and a
   dedicated assistant](../README.md#link-both-whatsapp-accounts) independently.

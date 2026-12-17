@@ -1,22 +1,19 @@
-"""Outgoing call permissions, agent profiles and call controls."""
+"""Outgoing call permissions, agent selection and call controls."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QSpinBox, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QSpinBox, QVBoxLayout, QWidget
 
 from roomkit_assistant.settings import (
     DEFAULT_PHONE_DURATION,
     MAX_PHONE_DURATION,
     MIN_PHONE_DURATION,
-    PHONE_INSTRUCTION_LIMIT,
 )
 from roomkit_assistant.widgets.settings.controls import (
     AdvancedSection,
-    FeedbackLabel,
     SettingRow,
     SettingsSection,
     SettingsToggle,
-    label,
 )
 from roomkit_assistant.widgets.settings.phone_profiles import PhoneProfiles
 
@@ -32,6 +29,8 @@ class PhoneSettings(SettingsSection):
             self.enabled,
         )
 
+        self.profiles = PhoneProfiles(settings)
+        self.add_widget(self.profiles)
         details = QWidget()
         rows = QVBoxLayout(details)
         rows.setContentsMargins(0, 0, 0, 0)
@@ -50,7 +49,7 @@ class PhoneSettings(SettingsSection):
             )
         )
 
-        self.agent = AdvancedSection("Call agent and duration", QWidget())
+        self.agent = AdvancedSection("Greeting and duration", QWidget())
         agent = QVBoxLayout(self.agent.content)
         agent.setContentsMargins(0, 0, 0, 0)
         agent.setSpacing(0)
@@ -77,34 +76,6 @@ class PhoneSettings(SettingsSection):
                 self.duration,
             )
         )
-        self.instructions = QTextEdit()
-        self.instructions.setObjectName("phone_instructions")
-        self.instructions.setAcceptRichText(False)
-        self.instructions.setFixedHeight(112)
-        self.instructions.setPlaceholderText(
-            "Introduce yourself as my AI voice assistant. Offer to pass on callback requests."
-        )
-        self.instruction_warning = FeedbackLabel()
-        self.instructions.textChanged.connect(self._check_instructions)
-        self._check_instructions()
-        block = QWidget()
-        form = QVBoxLayout(block)
-        form.setContentsMargins(20, 16, 20, 16)
-        self.profiles = PhoneProfiles(settings, self.instructions)
-        form.addWidget(self.profiles)
-        caption = label("Phone agent instructions", "settingsRowTitle")
-        caption.setBuddy(self.instructions)
-        self.instructions.setAccessibleName(caption.text())
-        form.addWidget(caption)
-        form.addWidget(
-            label(
-                "Set the introduction and callback policy for this agent. Omit private details.",
-                "settingsHint",
-            )
-        )
-        form.addWidget(self.instructions)
-        form.addWidget(self.instruction_warning)
-        agent.addWidget(block)
         rows.addWidget(self.agent)
 
         self.controls = AdvancedSection("Call tools", QWidget())
@@ -123,12 +94,6 @@ class PhoneSettings(SettingsSection):
         details.setVisible(self.enabled.isChecked())
         self.enabled.toggled.connect(details.setEnabled)
         self.enabled.toggled.connect(details.setVisible)
-
-    def _check_instructions(self) -> None:
-        over = len(self.instructions.toPlainText().strip()) - PHONE_INSTRUCTION_LIMIT
-        self.instruction_warning.set_status(
-            f"Remove {over} characters to enable phone calls." if over > 0 else "", "error"
-        )
 
     def get_settings(self) -> dict:
         return {

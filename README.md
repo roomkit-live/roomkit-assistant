@@ -686,25 +686,38 @@ use saved contacts and international numbers. A standalone contact search
 only lets you **Choose** a contact. The agent gets a temporary reference
 and must obtain call approval separately.
 
-Open **Calls → Call agent and duration** to configure the agent or **Call
-tools** to set individual tool permissions. By default, **Phone agent →
-Conversation** follows your Realtime or Voice
-Channel settings, including for requests from text chat. The phone agent
-gets a separate session with the mission and enabled call controls.
-Use **New…** to copy the selected profile. Give it a name and edit its
-instructions (up to 2,000 characters). For example, ask it to introduce
-itself as your AI assistant and offer to relay callback requests.
-Keep credentials and private information out of the instructions.
+#### Agent profiles
 
-A profile can follow Conversation or select a model and voice for OpenAI
-GPT-Live, OpenAI Realtime, Gemini Live or Grok. It uses your existing provider
-credentials. The selected profile becomes the default for new conversations.
-When approving a call you can pick a different profile just for that call.
+Open **Settings → Agent profiles** to manage the agents available for outgoing
+SIP and WhatsApp calls. Existing phone profiles and the selected default
+carry over automatically. The built-in **Conversation** profile follows your
+Realtime or Voice Channel setup, including for requests from text chat.
+
+1. Choose **New profile** to start with a name, or **Manage → Duplicate…**
+   to copy a profile. Each copy is independent.
+2. Follow Conversation or choose a model and voice for OpenAI GPT-Live,
+   OpenAI Realtime, Gemini Live or Grok. Credentials stay in **Providers & keys**.
+3. Add up to 2,000 characters of outgoing call instructions. For example,
+   ask the agent to introduce itself and offer to relay callback requests.
+   Keep credentials and private information out of the instructions.
+4. Choose **Make default** to use the agent for outgoing calls in new
+   conversations. Close Settings to save. Creating or editing a profile
+   leaves the default selection unchanged.
+
+**Call settings →** returns to **Integrations → Communications → Calls**.
+You can also select the **Outgoing call agent** there and use **Manage
+profiles →** to return to the library. Select another default before
+removing an assigned profile. When approving a call you can choose a
+different agent for that call alone.
+
+Choosing a profile leaves call permissions unchanged. The phone agent gets
+a separate session with the mission and enabled **Call tools**. Desktop chat,
+WhatsApp messages and incoming WhatsApp calls keep their own settings.
 
 With GPT-Live, approval starts the model connection alongside SIP dialing.
 The model receives the mission during ringing and the provider may charge
 for that time even on unanswered calls. **Prepare the GPT-Live greeting
-while ringing** is on by default in **Call agent and duration**. Audio stays
+while ringing** is on by default in **Greeting and duration**. Audio stays
 local until pickup. If pickup comes first, the model gets its cue as soon
 as the voice session starts. Turning this off delays the cue until pickup
 and keeps the early connection. The call uses adaptive inbound playout

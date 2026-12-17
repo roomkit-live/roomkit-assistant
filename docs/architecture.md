@@ -325,8 +325,9 @@ opted-in web search and, during calls, optional texts to the caller. It
 checks the active grant before processing and sending. The owner memory
 store never receives guest exchanges.
 
-See the [agent profiles proposal](agent-profiles.md) for a possible future
-way to choose instructions and tools across conversations.
+The [agent library](agent-profiles.md) currently serves outgoing calls.
+WhatsApp guests, owner chats, groups and incoming calls retain their own
+permissions and prompts.
 
 When requests are enabled, a live private `!access` message can register a
 sender for local review. Pending entries contain the authenticated address

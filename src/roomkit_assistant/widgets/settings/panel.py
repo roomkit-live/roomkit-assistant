@@ -39,6 +39,7 @@ class SettingsPanel(QDialog):
         self.setModal(True)
         self._restore_size()
         self._settings = load_settings()
+        self._pending_call_profile = ""
         bind_theme(self, self._apply_style)
         self._specs = {spec.key: spec for spec in PAGE_SPECS}
         self._current_page_key = "general"
@@ -104,6 +105,14 @@ class SettingsPanel(QDialog):
         page = self.page(key)
         if key == "conversation" and section == "personality":
             page.tabs.bar.setCurrentIndex(3)
+        if key == "integrations" and section == "calls":
+            page.tabs.bar.setCurrentIndex(6)
+            page.reveal_search_target("communications.calls.profiles.choice")
+            self._pending_target = page.communications.calls.profiles.choice
+            self._focus_timer.start(0)
+        if key == "agent_profiles":
+            page.reveal_search_target()
+            self._scrolls[key].verticalScrollBar().setValue(0)
         if key == "diagnostics":
             page.tabs.bar.setCurrentIndex(2 if section == "telemetry" else 0)
             page.reveal_search_target()
@@ -189,6 +198,20 @@ class SettingsPanel(QDialog):
             sync_vad()
         privacy = self._page_widgets.get("privacy")
         integrations = self._page_widgets.get("integrations")
+        profiles = self._page_widgets.get("agent_profiles")
+        if key == "agent_profiles":
+            page.default_requested.connect(self._set_call_default)
+        if key == "integrations":
+            page.communications.calls.profiles.manage.clicked.connect(
+                lambda: self._navigate("agent_profiles")
+            )
+        if key in ("integrations", "agent_profiles") and integrations and profiles:
+            picker = integrations.communications.calls.profiles
+            profiles.profiles_changed.connect(picker.set_profiles)
+            picker.selected.connect(profiles.set_default)
+            if profiles.profiles:
+                picker.set_profiles(profiles.profiles)
+                profiles.set_default(picker.current)
         if key in ("privacy", "integrations") and privacy and integrations:
             privacy.conversation_memory.toggled.connect(integrations.events.set_memory)
             integrations.events.set_memory(privacy.conversation_memory.isChecked())
@@ -196,6 +219,16 @@ class SettingsPanel(QDialog):
         if key in ("privacy", "diagnostics") and privacy and diagnostics:
             privacy.recording_directory_changed.connect(diagnostics.set_recording_directory)
             diagnostics.set_recording_directory(privacy.output_dir.text())
+
+    def _set_call_default(self, key: str) -> None:
+        if integrations := self._page_widgets.get("integrations"):
+            picker = integrations.communications.calls.profiles
+            picker.choice.setCurrentIndex(picker.choice.findData(key))
+        else:
+            # Avoid constructing or saving unrelated integrations for one assignment.
+            self._pending_call_profile = key
+            self._settings["phone_profile_id"] = key
+            self.page("agent_profiles").set_default(key)
 
     def _pending_models(self) -> dict:
         page = self._page_widgets.get("conversation")
@@ -455,6 +488,8 @@ class SettingsPanel(QDialog):
     def _save(self) -> None:
         # Collect settings from each page built: one never opened changed nothing.
         settings: dict = {}
+        if self._pending_call_profile and "integrations" not in self._page_widgets:
+            settings["phone_profile_id"] = self._pending_call_profile
         for page in self._page_widgets.values():
             if hasattr(page, "get_settings"):
                 settings.update(page.get_settings())

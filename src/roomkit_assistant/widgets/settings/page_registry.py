@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from roomkit_assistant.components import components
 from roomkit_assistant.widgets.settings.about_page import _AboutPage
+from roomkit_assistant.widgets.settings.agent_profiles import AgentProfilesPage
 from roomkit_assistant.widgets.settings.audio_page import AudioPage
 from roomkit_assistant.widgets.settings.conversation_page import ConversationPage
 from roomkit_assistant.widgets.settings.diagnostics_page import DiagnosticsPage
@@ -190,6 +191,21 @@ PAGE_SPECS = (
                 (("tabs", 0), ("voice.pipeline_tabs", 0)),
                 fallback="voice.mode_picker",
                 unavailable="Select Voice Channel mode to configure barge-in here.",
+            ),
+        ),
+    ),
+    PageSpec(
+        "agent_profiles",
+        "Agent profiles",
+        "Workspace",
+        "cube",
+        AgentProfilesPage,
+        search=(
+            SearchTarget(
+                "Manage agent profiles",
+                "profil agent profils agents téléphone appels sortants phone agents "
+                "voice model voix modèle instructions duplicate dupliquer",
+                "catalog.search",
             ),
         ),
     ),
@@ -580,12 +596,18 @@ PAGE_SPECS = (
             ),
             SearchTarget(
                 "Call agent",
-                "communications agent téléphonique profil durée instructions greeting voice",
+                "communications agent téléphonique profil outgoing default sélection voice",
                 "communications.calls.profiles.choice",
+                (("tabs", 6),),
+            ),
+            SearchTarget(
+                "Greeting and duration",
+                "communications appels durée limite greeting maximum call duration",
+                "communications.calls.duration",
                 (("tabs", 6),),
                 disclosure="communications.calls.agent",
                 fallback="communications.calls.enabled",
-                unavailable="Allow phone calls to configure the call agent.",
+                unavailable="Allow phone calls to configure the greeting and duration.",
             ),
             SearchTarget(
                 "WhatsApp calls",

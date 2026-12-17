@@ -1,14 +1,32 @@
 # Agent profiles
 
-Design proposal for RoomKit Assistant. The shared library and pickers are
-planned. Existing phone profiles and WhatsApp permissions work independently
-today.
+## Available today
 
-## One library across Assistant
+**Settings → Agent profiles** is the shared library in Workspace.
+[Outgoing SIP and WhatsApp calls](../README.md#agent-profiles) are its first
+use. Create a profile, manage its voice and outgoing instructions, or
+duplicate it without changing the default. A profile can follow Conversation
+or select a realtime provider, model and voice. The built-in Conversation
+entry always follows the current settings.
 
-Add **Settings → Agent profiles** under **Workspace**, immediately after
-**Conversation**. Create and edit an agent there once. Choose where to use
-it from each conversation or channel. Each place keeps its own default.
+The [library](../src/roomkit_assistant/agent_profiles.py) stores a versioned
+list under `agent_profiles`. Each entry has a stable ID and a revision.
+[The phone adapter](../src/roomkit_assistant/phone_profiles.py) imports
+`phone_profiles` and `phone_instructions` once. It maps the old
+`phone_profile` name to the separate `phone_profile_id` setting. Renaming
+preserves assignments. If the selected agent is missing, calls require an
+explicit replacement. Invalid legacy data stays untouched.
+
+[The editor](../src/roomkit_assistant/widgets/settings/agent_profiles.py)
+and [the call picker](../src/roomkit_assistant/widgets/settings/phone_profiles.py)
+share pending edits in Settings. The one-call override in the approval
+dialog leaves the saved selection unchanged. The library stores no line
+credentials, call permissions or conversation history.
+
+## Proposed expansion across Assistant
+
+The following design covers later phases. Desktop conversations, WhatsApp
+chats, groups and incoming calls still use their existing settings.
 
 For example, use **Matcha** for desktop chat, voice and WhatsApp. Let one
 guest call Matcha to look up a restaurant and receive its address by text.
@@ -74,13 +92,8 @@ starts a fresh context. Unlinking invalidates that account's assignments.
 
 ## Rollout and compatibility checks
 
-1. **Start with the phone editor.** Reuse [PhoneProfile](../src/roomkit_assistant/phone_profiles.py)
-   and its [editor](../src/roomkit_assistant/widgets/settings/phone_profiles.py).
-   Give profiles stable IDs and revisions. Import `phone_profiles` once,
-   map `phone_profile` to the outgoing default and preserve the built-in
-   **Conversation** choice and `phone_instructions`. Keep existing phone
-   instructions scoped to outgoing calls until reviewed for reuse.
-   Test repeated imports, renames and a one-call override.
+1. **Outgoing calls are connected.** Keep migration, rename, approval and
+   one-call override tests as the compatibility baseline.
 2. **Connect desktop chat and voice.** Reuse personality presets. Let owners
    preview a profile with the current tool settings. Verify that existing
    conversations retain their behavior and that a profile edit cannot

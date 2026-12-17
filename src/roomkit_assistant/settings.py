@@ -83,9 +83,8 @@ _DEFAULTS = {
     "phone_port": "5060",
     "phone_codec": DEFAULT_PHONE_CODEC,
     "phone_max_duration": str(DEFAULT_PHONE_DURATION),
-    "phone_instructions": "",
-    "phone_profile": "",
-    "phone_profiles": "[]",
+    "agent_profiles": "",
+    "phone_profile_id": "conversation",
     "phone_prepare_greeting": True,
     "phone_auto_from_uri": True,
     "phone_from_uri": "",
@@ -613,6 +612,16 @@ def load_settings() -> dict:
     qs = QSettings()
     store = get_secret_store()
     _migrate_renamed_keys(qs)
+    from roomkit_assistant.phone_profiles import migrate_phone_profiles
+
+    try:
+        migrate_phone_profiles(qs)
+    except ValueError:
+        # An unreadable legacy record must never silently select a different caller.
+        # Keep the original data intact and let unrelated settings continue to work.
+        invalid_profiles = True
+    else:
+        invalid_profiles = False
     out: dict = {}
     for key, default in _DEFAULTS.items():
         if key in _SECRET_KEYS:
@@ -627,6 +636,8 @@ def load_settings() -> dict:
             val = hydrate_cli_tool_secrets(val, qs, store)
         val = _coerce_loaded(key, default, val)
         out[key] = val
+    if invalid_profiles:
+        out["agent_profiles"] = "invalid"
     if not qs.contains("room/whatsapp_enabled"):
         out["whatsapp_enabled"] = _legacy_whatsapp(out.get)
     return out

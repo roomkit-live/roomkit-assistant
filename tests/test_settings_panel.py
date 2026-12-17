@@ -586,9 +586,7 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "phone_port",
         "phone_codec",
         "phone_max_duration",
-        "phone_instructions",
-        "phone_profile",
-        "phone_profiles",
+        "phone_profile_id",
         "phone_prepare_greeting",
         "phone_auto_from_uri",
         "phone_from_uri",
@@ -691,6 +689,8 @@ def test_every_setting_has_only_one_owner(panel):
             assert not setting.startswith(("_rt_", "_vc_", "_dict_"))
             owners[setting] = key
     assert all(owners[key] == "providers" for key in _PROVIDER_KEYS)
+    assert owners["agent_profiles"] == "agent_profiles"
+    assert owners["phone_profile_id"] == "integrations"
     assert owners["phone_password"] == "integrations"
     assert owners["recording_enabled"] == "privacy"
     assert owners["conversation_memory"] == "privacy"
@@ -1258,7 +1258,9 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     panel = open_panel()
     phone = panel.page("integrations").communications.calls
     assert not phone.enabled.isChecked()
-    assert not phone.instructions.isEnabled()
+    assert phone.profiles.choice.isEnabled()
+    profiles = panel.page("agent_profiles")
+    profiles.catalog.rows[0].manage.click()
     assert phone.duration.value() == 120
     password = panel.page("integrations").communications.sip.fields["phone_password"]
     assert password.isEnabled()  # Editing the account does not grant permission to call.
@@ -1266,7 +1268,9 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     phone.enabled.setChecked(True)
     assert password.isEnabled()
     phone.duration.setValue(75)
-    phone.instructions.setPlainText("Présente-toi comme mon assistant vocal.\nPropose un rappel.")
+    profiles.editor.instructions.setPlainText(
+        "Présente-toi comme mon assistant vocal.\nPropose un rappel."
+    )
     password.setText("dummy")
     panel.page("integrations").communications.contacts.setPlainText("Marie = 101")
     panel.reject()
@@ -1278,11 +1282,14 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     assert phone.enabled.isChecked()
     assert panel.page("integrations").communications.contacts.toPlainText() == "Marie = 101"
     assert phone.duration.value() == 75
-    assert phone.instructions.toPlainText().endswith("Propose un rappel.")
-    phone.instructions.setPlainText("a" * 2001)
-    assert phone.instruction_warning.text()
-    phone.instructions.clear()
-    assert not phone.instruction_warning.text()
+    profiles = panel.page("agent_profiles")
+    profiles.catalog.rows[0].manage.click()
+    editor = profiles.editor
+    assert editor.instructions.toPlainText().endswith("Propose un rappel.")
+    editor.instructions.setPlainText("a" * 2001)
+    assert editor.instruction_warning.text()
+    editor.instructions.clear()
+    assert not editor.instruction_warning.text()
     panel.page("integrations").communications.sip.fields["phone_password"].clear()
     panel.reject()
     assert load_settings()["phone_password"] == ""
@@ -1299,17 +1306,21 @@ def test_phone_agent_can_choose_gemini_4_live_and_keep_its_voice(open_panel, mon
     monkeypatch.setattr(GeminiLiveProvider, "available_models", lambda: previous)
     save_settings({"model": "gemini-3.8-live", "voice": "Aoede"})
     panel = open_panel()
-    profiles = panel.page("integrations").communications.calls.profiles
+    page = panel.page("agent_profiles")
     monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Test", True))
-    profiles._add()
+    page.catalog.add_button.click()
+    profiles = page.editor
     profiles.provider.setCurrentIndex(profiles.provider.findData("gemini"))
     assert profiles.model.currentText() == "gemini-3.8-live"
     profiles.model.setCurrentText("gemini-4-live")
     assert profiles.model.currentText() == "gemini-4-live"
+    page.make_default.click()
     panel.reject()
     settings = load_settings()
     assert settings["model"] == "gemini-3.8-live"
-    reopened = open_panel().page("integrations").communications.calls.profiles
+    saved_page = open_panel().page("agent_profiles")
+    saved_page.catalog.rows[1].manage.click()
+    reopened = saved_page.editor
     assert reopened.model.currentText() == "gemini-4-live"
     assert reopened.voice.currentData() == "Aoede"
     chosen = selected_profile(settings).apply(settings)
@@ -1326,22 +1337,24 @@ def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, 
     panel = open_panel()
     phone = panel.page("integrations").communications.calls
     phone.enabled.setChecked(True)
-    phone.instructions.setPlainText("Default introduction")
+    page = panel.page("agent_profiles")
+    page.catalog.rows[0].manage.click()
+    page.editor.instructions.setPlainText("Default introduction")
     phone.prepare_greeting.setChecked(False)
     panel.page("integrations").communications.sip.fields["phone_password"].setText("trunk-secret")
-    profiles = phone.profiles
+    profiles = page.editor
     monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Rendez-vous", True))
-    profiles._add()
+    page.duplicate.click()
+    assert profiles.instructions.toPlainText() == "Default introduction"
     profiles.provider.setCurrentIndex(profiles.provider.findData("openai_live"))
     assert profiles.model.count() and profiles.voice.count()
-    phone.instructions.setPlainText("Présente-toi au nom de Sylvain.")
+    profiles.instructions.setPlainText("Présente-toi au nom de Sylvain.")
     selected = profiles.voice.currentData()
-    profiles.choice.setCurrentIndex(0)
-    assert phone.instructions.toPlainText() == "Default introduction"
-    profiles.choice.setCurrentIndex(1)
+    assert phone.profiles.choice.currentIndex() == 0
+    phone.profiles.choice.setCurrentIndex(1)
     panel.reject()
     saved = load_settings()
-    assert "trunk-secret" not in saved["phone_profiles"]
+    assert "trunk-secret" not in saved["agent_profiles"]
     agent = selected_profile(saved)
     assert agent.name == "Rendez-vous"
     assert agent.provider == "openai_live" and agent.voice == selected
@@ -1350,13 +1363,20 @@ def test_phone_agent_profiles_keep_separate_voices_and_instructions(open_panel, 
     phone = panel.page("integrations").communications.calls
     assert not phone.prepare_greeting.isChecked()
     assert phone.profiles.choice.currentText() == agent.name
-    assert phone.instructions.toPlainText() == agent.instructions
+    page = panel.page("agent_profiles")
+    page.catalog.rows[1].manage.click()
+    assert page.editor.instructions.toPlainText() == agent.instructions
+    page.back.click()
+    assert not page.catalog.rows[1].remove_button.isEnabled()
+    phone.profiles.choice.setCurrentIndex(0)
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
-    phone.profiles.remove.click()
-    assert phone.instructions.toPlainText() == "Default introduction"
+    page.catalog.rows[1].remove_button.click()
+    assert phone.profiles.choice.count() == 1
     panel.reject()
-    assert load_settings()["phone_profiles"] == "[]"
-    assert load_settings()["phone_profile"] == ""
+    saved = load_settings()
+    assert "Rendez-vous" not in saved["agent_profiles"]
+    assert saved["phone_profile_id"] == "conversation"
+    assert selected_profile(saved).instructions == "Default introduction"
 
 
 def test_phone_identity_and_codec_survive_reopening(open_panel):
