@@ -737,17 +737,19 @@ Use **Settings → Agent profiles** to manage agents for desktop chat, Live,
 automatically. The built-in **Conversation** agent follows your general
 conversation and integration settings.
 
-1. Choose **New profile** or **Manage → Duplicate…**. A new custom agent
-   starts without tools. A duplicate copies the original's explicit choices
-   and leaves both defaults unchanged.
+1. Choose **New profile** and enter a name. **Blank** starts without tools.
+   You can also choose a template, add a saved tool set and review the
+   suggested permissions before creating the agent. **Manage → Duplicate…**
+   copies another profile's explicit choices. Both defaults stay unchanged.
 2. In **Profile**, choose the name people see, a personality and instructions
    for chat and Live. Text uses your **Text chat** model. Voice can follow
    Conversation or use a realtime model and voice from OpenAI GPT-Live,
    OpenAI Realtime, Gemini Live, Fish Audio or Grok. A voice override applies
    to Live, outgoing calls and incoming WhatsApp calls using this profile.
    Credentials stay in **Providers & keys**.
-3. In **Tools**, use **Quick add** for web research, document reading, timers
-   or your agenda. Search or select a category to narrow **Add shown** and
+3. In **Tools**, use the shortcuts for web research, document reading, timers
+   or your agenda. Open **Tool sets…** to [save or reuse a selection](docs/agent-profiles.md#reusable-tool-sets).
+   Search or select a category to narrow **Add shown** and
    **Remove shown**. Review **Selected** or use **Undo** to reverse a change.
    Tools marked **Individual** require their own switch.
    Global permissions, model capabilities and approvals still apply.

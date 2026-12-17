@@ -5,14 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from roomkit_assistant import desktop_profiles, tool_catalog
+from roomkit_assistant.agent_presets import QUICK_ADD as QUICK_ADD
 from roomkit_assistant.widgets.settings.search import normalized
-
-QUICK_ADD = {
-    "Web research": ("web_search", "web_fetch"),
-    "Read documents": ("list", "read", "pdf_read"),
-    "Timers": ("timer_start", "timer_list", "timer_pause", "timer_resume", "timer_cancel"),
-    "Agenda": ("get_agenda", "get_reminders"),
-}
 
 # Only reviewed entries can be added in bulk. New tools, integrations, and
 # sensitive actions (such as sending, calling or moving files) stay individual.

@@ -11,11 +11,21 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- [Profile templates and reusable tool sets](docs/agent-profiles.md#starting-from-a-template)
+  help you create agents and share tool selections between profiles.
+  Review permissions before applying a set. Changes to a saved set leave
+  existing profiles unchanged.
+
 ### Changed
 - [Agent profiles](docs/agent-profiles.md#choosing-tools) now show tool counts
   by category. Add or remove filtered results, review unavailable permissions
   and undo edits. Quick shortcuts cover web research, reading documents,
   timers and the agenda. Sensitive actions still require individual choices.
+
+### Fixed
+- Settings on macOS shows the full tab labels and tool filter counts in
+  Agent profiles.
 
 ## [0.8.0] - 2026-12-17
 

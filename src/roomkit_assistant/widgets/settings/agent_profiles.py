@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant import desktop_profiles, whatsapp_permissions
+from roomkit_assistant import agent_presets, desktop_profiles, whatsapp_permissions
+from roomkit_assistant.agent_presets import ToolSets
 from roomkit_assistant.agent_profiles import (
     CONVERSATION,
     LIBRARY_ERROR,
@@ -24,6 +25,7 @@ from roomkit_assistant.agent_profiles import (
 )
 from roomkit_assistant.native_realtime import check_fish_voice
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
+from roomkit_assistant.widgets.settings.agent_presets import NewProfileDialog, ToolSetsDialog
 from roomkit_assistant.widgets.settings.agent_profile_editor import ProfileEditor
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
@@ -48,6 +50,13 @@ class AgentProfilesPage(QWidget):
         self._active = ""
         self._whatsapp = whatsapp_permissions.usage(settings)
         self._original: dict[str, AgentProfile] = {}
+        try:
+            self.tool_sets: ToolSets | None = ToolSets.read(
+                settings.get(agent_presets.SETTING, "")
+            )
+        except ValueError:
+            self.tool_sets = None
+        self._original_sets = self.tool_sets
         self.profiles: dict[str, AgentProfile] = {}
         layout = page_layout(
             self,
@@ -69,7 +78,7 @@ class AgentProfilesPage(QWidget):
         home.setSpacing(24)
         self.catalog = IntegrationCatalog(
             "Your profiles",
-            "Choose separate defaults for chat and calls. Custom agents start without tools.",
+            "Start from a template or a blank profile. Set defaults for chat and calls.",
             "New profile",
             "No agent profiles",
             "Create a profile for chat, Live or outgoing calls.",
@@ -113,6 +122,7 @@ class AgentProfilesPage(QWidget):
         self.editor = ProfileEditor(settings)
         self.editor.changed.connect(self._update)
         self.editor.tools.configure_requested.connect(self.navigate_requested)
+        self.editor.tools.sets_button.clicked.connect(self._sets)
         body.addWidget(self.editor)
         usage = SettingsSection("Used in")
         self.chat_default = QPushButton()
@@ -245,23 +255,35 @@ class AgentProfilesPage(QWidget):
             if p.id != exclude
         )
 
+    def _sets(self) -> None:
+        tools = self.editor.tools
+        dialog = ToolSetsDialog(self, tools.choices(), tools.values(), self.tool_sets)
+        if dialog.exec():
+            self.tool_sets = dialog.library
+            tools.add_reviewed(dialog.additions)
+        dialog.deleteLater()
+
     def _add(self) -> None:
-        self._create(None)
+        dialog = NewProfileDialog(
+            self, self.editor.tools.choices(), self.tool_sets or ToolSets(), self._unique
+        )
+        if dialog.exec():
+            self._create(AgentProfile(id=uuid4().hex, **dialog.values()))
+        dialog.deleteLater()
 
     def _duplicate(self) -> None:
-        self._create(self.profiles[self._active])
-
-    def _create(self, source: AgentProfile | None) -> None:
-        heading = "Duplicate profile" if source else "New profile"
-        name, accepted = QInputDialog.getText(self, heading, "Profile name")
+        name, accepted = QInputDialog.getText(self, "Duplicate profile", "Profile name")
         if not accepted:
             return
         name = name.strip()
         if not self._unique(name):
-            QMessageBox.warning(self, heading, "Use a unique name of 1–60 characters.")
+            QMessageBox.warning(self, "Duplicate profile", "Use a unique name of 1–60 characters.")
             return
-        values = source.model_dump(exclude={"id", "revision", "name"}) if source else {}
-        profile = AgentProfile(id=uuid4().hex, name=name, **values)
+        source = self.profiles[self._active]
+        values = source.model_dump(exclude={"id", "revision", "name"})
+        self._create(AgentProfile(id=uuid4().hex, name=name, **values))
+
+    def _create(self, profile: AgentProfile) -> None:
         self.profiles[profile.id] = profile
         self.catalog.search.clear()
         self.profiles_changed.emit(self.profiles)
@@ -331,4 +353,7 @@ class AgentProfilesPage(QWidget):
         if not self.profiles:
             return {}
         library = AgentLibrary(profiles=tuple(self.profiles.values()))
-        return {"agent_profiles": library.model_dump_json()}
+        result = {"agent_profiles": library.model_dump_json()}
+        if self.tool_sets is not None and self.tool_sets != self._original_sets:
+            result[agent_presets.SETTING] = self.tool_sets.model_dump_json()
+        return result

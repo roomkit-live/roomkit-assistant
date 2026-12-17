@@ -43,8 +43,8 @@ def _button(text: str) -> QPushButton:
     return button
 
 
-class _ToolRow(QFrame):
-    def __init__(self, option: Option) -> None:
+class ToolRow(QFrame):
+    def __init__(self, option: Option, *, status: str | None = None) -> None:
         super().__init__()
         self.setObjectName("settingsLibraryItem")
         layout = QHBoxLayout(self)
@@ -64,8 +64,10 @@ class _ToolRow(QFrame):
         elif option.external:
             text.addWidget(label(option.hint, "settingsHint"))
         layout.addLayout(text, 1)
-        if not option.batch and not option.blocked:
-            layout.addWidget(label("Individual", "settingsHint", wrap=False))
+        if status is None and not option.batch and not option.blocked:
+            status = "Individual"
+        if status:
+            layout.addWidget(label(status, "settingsHint", wrap=False))
         self.toggle = SettingsToggle(option.title)
         self.toggle.setAccessibleDescription(option.blocked or option.hint)
         if not option.external:
@@ -97,7 +99,7 @@ class AgentTools(QWidget):
         self._selected: set[str] = set()
         self._history: deque[set[str]] = deque(maxlen=100)
         self._options: dict[str, Option] = {}
-        self._rows: dict[str, _ToolRow] = {}
+        self._rows: dict[str, ToolRow] = {}
         self._sections: dict[str, _Section] = {}
         self._items: dict[str, QTreeWidgetItem] = {}
         self._shown: dict[str, set[str]] = {}
@@ -124,7 +126,9 @@ class AgentTools(QWidget):
 
         shortcuts = QHBoxLayout()
         shortcuts.setSpacing(6)
-        shortcuts.addWidget(label("Quick add", "settingsHint"))
+        self.sets_button = _button("Tool sets…")
+        self.sets_button.setToolTip("Add a tool set or save this selection for other profiles")
+        shortcuts.addWidget(self.sets_button)
         self.shortcuts: dict[str, QPushButton] = {}
         for name, keys in QUICK_ADD.items():
             button = _button(f"+ {name}")
@@ -231,7 +235,7 @@ class AgentTools(QWidget):
                 section.action.clicked.connect(partial(self._group_action, group))
                 layout.addWidget(section)
                 self._sections[group] = section
-            row = _ToolRow(option)
+            row = ToolRow(option)
             row.toggle.clicked.connect(lambda checked, key=key: self._toggle(key, checked))
             layout.addWidget(row)
             self._rows[key] = row
@@ -381,7 +385,17 @@ class AgentTools(QWidget):
         adding = self._addable(keys)
         self._change(self._selected | adding if adding else self._selected - keys)
 
+    def choices(self) -> dict[str, Option]:
+        return self._options.copy()
+
     def _quick_add(self, keys: tuple[str, ...]) -> None:
+        self.add_reviewed(self._addable(set(keys)))
+
+    def add_reviewed(self, keys: set[str]) -> None:
+        """Add the choices from a single review as one undoable edit."""
+        allowed = {k for k in keys if k in self._options and not self._options[k].blocked}
+        if not allowed - self._selected:
+            return
         with (
             QSignalBlocker(self.search),
             QSignalBlocker(self.filters),
@@ -390,7 +404,7 @@ class AgentTools(QWidget):
             self.search.clear()
             self.filters.setCurrentIndex(1)
             self.categories.setCurrentItem(self._items[""])
-        self._change(self._selected | self._addable(set(keys)))
+        self._change(self._selected | allowed)
         self.listing.verticalScrollBar().setValue(0)
 
     def _add_shown(self) -> None:

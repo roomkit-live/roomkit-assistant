@@ -85,6 +85,7 @@ _DEFAULTS = {
     "phone_codec": DEFAULT_PHONE_CODEC,
     "phone_max_duration": str(DEFAULT_PHONE_DURATION),
     "agent_profiles": "",
+    "agent_tool_sets": "",
     "phone_profile_id": "conversation",
     "conversation_profile_id": "conversation",
     "phone_prepare_greeting": True,

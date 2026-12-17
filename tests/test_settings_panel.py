@@ -1296,18 +1296,24 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
 
 
 def test_phone_agent_can_choose_gemini_4_live_and_keep_its_voice(open_panel, monkeypatch):
-    from PySide6.QtWidgets import QInputDialog
     from roomkit.providers.gemini import GeminiLiveProvider
 
     from roomkit_assistant.phone_profiles import selected_profile
     from roomkit_assistant.realtime_providers import build_realtime_provider
+    from roomkit_assistant.widgets.settings.agent_presets import NewProfileDialog
 
     previous = [m for m in GeminiLiveProvider.available_models() if m.id != "gemini-4-live"]
     monkeypatch.setattr(GeminiLiveProvider, "available_models", lambda: previous)
     save_settings({"model": "gemini-3.8-live", "voice": "Aoede"})
     panel = open_panel()
     page = panel.page("agent_profiles")
-    monkeypatch.setattr(QInputDialog, "getText", lambda *args: ("Test", True))
+
+    def create_blank(dialog):
+        dialog.name.setText("Test")
+        dialog.create_button.click()
+        return dialog.result()
+
+    monkeypatch.setattr(NewProfileDialog, "exec", create_blank)
     page.catalog.add_button.click()
     profiles = page.editor
     profiles.provider.setCurrentIndex(profiles.provider.findData("gemini"))

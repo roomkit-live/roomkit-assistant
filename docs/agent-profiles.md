@@ -22,16 +22,46 @@ its threads readable. Start a new conversation to talk with another agent.
 When available, history search only includes threads with the same agent ID.
 
 The [session resolver](../src/roomkit_assistant/desktop_profiles.py) uses
-the selected profile at session start. A fresh custom agent starts with no
+the selected profile at session start. A blank agent starts with no
 tool grants. In **Tools**, choose individual app tools, CLI tools, local
 skills, ACP projects and MCP servers. The MCP setting covers the server's
 enabled tools, instructions and skills. **Background tasks** covers both
 work during Live and written tasks that continue afterwards. Grant the
 corresponding file or web tools for research.
 
+#### Starting from a template
+
+In **Settings → Agent profiles → New profile**, enter a name and choose
+**Blank**, **Personal assistant**, **Family assistant**, **Research assistant**,
+**Receptionist**, **Developer** or **WhatsApp assistant**. Review the
+personality, instructions and suggested tools. You can add a saved tool set
+and change individual choices before selecting **Create profile**.
+
+The new agent opens for editing. It follows your Conversation voice settings.
+Assign it separately to a conversation, call or WhatsApp chat. The WhatsApp
+template includes separate instructions for guests and groups. Creating it
+leaves WhatsApp replies, call access and other chat permissions unchanged.
+
+#### Reusable tool sets
+
+1. Open a custom profile's **Tools → Tool sets… → Save selection**. Enter a
+   name, switch off any tools to leave out and choose **Save set**.
+2. On another profile, open **Tool sets… → Add to profile**. Choose a saved
+   or built-in set and review the tools. Existing grants stay in place.
+   Unavailable tools are skipped. Tools marked **Individual** start off each
+   time you apply the set, including external integrations. Select **Add tools**
+   to apply the choices in one edit. **Undo** reverses that edit.
+3. To replace a set, select **Update** in **Save selection**, review the
+   current profile's tools, edit the name if needed and confirm. To delete a
+   saved set, choose it under **Add to profile** and select **Delete…**.
+
+Sets store names and tool identifiers under `agent_tool_sets`. A profile
+gets its own copy of the reviewed permissions. Updating or deleting the set
+leaves all profiles unchanged. Close Settings to save.
+
 #### Choosing tools
 
-- **Quick add** adds the available tools for **Web research**, **Read documents**,
+- The shortcuts add the available tools for **Web research**, **Read documents**,
   **Timers** or **Agenda** to your current selection. Hover over a shortcut to
   see the tools it would add. **Read documents** lets the agent list folders
   and read text and PDFs within your configured folders.
