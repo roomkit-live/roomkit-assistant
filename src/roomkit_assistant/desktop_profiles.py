@@ -1,0 +1,126 @@
+"""Resolve a desktop conversation's agent before opening any providers or tools."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+from roomkit_assistant import tool_catalog
+from roomkit_assistant.acp_projects import acp_projects
+from roomkit_assistant.agent_profiles import CONVERSATION, VOICE_KEYS, AgentLibrary, AgentProfile
+from roomkit_assistant.cli_tools_config import enabled_cli_tools
+from roomkit_assistant.mcp_config import enabled_mcp_servers
+
+SETTING = "conversation_profile_id"
+MISSING = "This agent is unavailable. Choose an agent for a new conversation."
+
+
+def selected(settings: dict) -> AgentProfile | None:
+    key = settings.get(SETTING, CONVERSATION)
+    if key == CONVERSATION:
+        return None
+    library = AgentLibrary.read(settings.get("agent_profiles", ""))
+    profile = library.by_id().get(key) if isinstance(key, str) else None
+    if not profile:
+        raise ValueError(MISSING)
+    return profile
+
+
+@dataclass(frozen=True)
+class Integration:
+    group: str
+    key: str
+    title: str
+    setting: str
+    entry: dict | str
+
+
+def _list(raw: object) -> list:
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
+def integrations(settings: dict) -> Iterator[Integration]:
+    """Only a stable reference, never a command, credential or path, enters a profile."""
+    for group, setting, prefix, enabled in (
+        ("MCP servers", "mcp_servers", "mcp", enabled_mcp_servers),
+        ("CLI tools", "cli_tools", "cli", enabled_cli_tools),
+    ):
+        rows = enabled(settings.get(setting, "[]"))
+        ids = [row.get("id") for row in rows]
+        for row, key in zip(rows, ids, strict=True):
+            if isinstance(key, str) and key.strip() and ids.count(key) == 1:
+                yield Integration(
+                    group, f"{prefix}:{key}", str(row.get("name") or group), setting, row
+                )
+    for name in _list(settings.get("enabled_skills")):
+        if isinstance(name, str) and name:
+            yield Integration("Skills", f"skill:{name}", name, "enabled_skills", name)
+    for row in _list(settings.get("acp_projects")):
+        if projects := acp_projects({"acp_projects": json.dumps([row])}):
+            project = projects[0]
+            yield Integration(
+                "ACP projects", f"acp:{project.channel_id}", project.name, "acp_projects", row
+            )
+
+
+def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> dict:
+    """Narrow one session's snapshot. Never write these restrictions to global settings."""
+    grants = set(profile.tools)
+    allowed = {entry.name for entry in tool_catalog.CATALOG if entry.name in grants}
+    disabled = tool_catalog.disabled_tools(settings)
+    if "get_current_date" in allowed and "get_current_date" not in disabled:
+        allowed.add("get_date_info")
+    permitted: dict[str, list] = {
+        "cli_tools": [],
+        "mcp_servers": [],
+        "enabled_skills": [],
+        "acp_projects": [],
+    }
+    for item in integrations(settings):
+        if item.key in grants:
+            permitted[item.setting].append(item.entry)
+    if permitted["acp_projects"]:
+        allowed.add("coding_task_models")
+    off = disabled | (tool_catalog.APP_TOOL_NAMES - allowed)
+    name = profile.display_name.strip() or profile.name
+    prompt = f"Your name is {name!r}. You are the user's personal AI assistant."
+    if profile.instructions.strip():
+        prompt += "\n\n" + profile.instructions.strip()
+    scoped: dict = {
+        **settings,
+        **{key: json.dumps(rows) for key, rows in permitted.items()},
+        SETTING: profile.id,
+        "disabled_tools": tool_catalog.stored(off),
+        "system_prompt": prompt,
+        "selected_attitude": profile.personality,
+        "vc_agent_name": name,
+        "vc_agent_role": profile.instructions,
+    }
+    if "start_conversation_task" in off:
+        # Voice Channel also installs RoomKit's short-lived work_in_background tool.
+        scoped["vc_background"] = False
+    if "get_desktop_context" in off:
+        scoped["desktop_context_enabled"] = False
+    if "telephony_call" in off:
+        scoped["phone_enabled"] = False
+    if profile.provider and not typed:
+        model, voice = VOICE_KEYS[profile.provider]
+        scoped["_desktop_voice_defaults"] = {
+            k: settings[k]
+            for k in ("conversation_mode", "provider", model, voice)
+            if k in settings
+        }
+        scoped.update(
+            {
+                "conversation_mode": "realtime",
+                "provider": profile.provider,
+                model: profile.model,
+                voice: profile.voice,
+            }
+        )
+    return scoped

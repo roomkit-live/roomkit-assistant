@@ -39,6 +39,11 @@ class AgentProfile(BaseModel):
     # These instructions can include an introduction or a callback policy.
     # Never use them as the agent's general prompt on another channel.
     call_instructions: str = ""
+    # Optional additions to the original library format, independent of call instructions.
+    display_name: str = Field(default="", max_length=60, pattern=r"^[^\r\n]*$")
+    instructions: str = ""
+    personality: str = ""
+    tools: tuple[str, ...] = ()
 
     @property
     def voice_summary(self) -> str:
@@ -51,6 +56,8 @@ class AgentProfile(BaseModel):
         if self.id == CONVERSATION:
             if self.name != "Conversation" or self.provider:
                 raise ValueError("Conversation must follow the current voice settings")
+            if self.instructions or self.display_name or self.personality or self.tools:
+                raise ValueError("Conversation follows the global defaults")
         elif not valid_name(self.name):
             raise ValueError("Invalid agent name")
         if self.provider:

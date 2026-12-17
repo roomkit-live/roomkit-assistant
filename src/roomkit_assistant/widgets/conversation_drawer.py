@@ -15,6 +15,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMenu,
+    QSizePolicy,
     QStyle,
     QStyledItemDelegate,
     QVBoxLayout,
@@ -97,6 +99,8 @@ class ConversationDrawer(SlidingPanel):
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__("Conversations", parent)
+        self._busy = False
+        self._conversation_icon = QIcon()
         layout = self.body
         self._search = QLineEdit()
         self._search.setPlaceholderText("Search conversations…")
@@ -107,11 +111,23 @@ class ConversationDrawer(SlidingPanel):
         self._search.textChanged.connect(self._filter)
         layout.addWidget(self._search)
         layout.addSpacing(12)
+        self.agent = QComboBox()
+        self.agent.setAccessibleName("Agent for new conversation")
+        self.agent.setPlaceholderText("Choose an agent…")
+        self.agent.setToolTip("This choice only applies to the next new conversation.")
+        self.agent.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.agent.setMinimumHeight(34)
+        self.agent.hide()
+        self._profile_names: dict[str, str] = {}
+        layout.addWidget(self.agent)
         self._new = KeyboardButton("New conversation")
         self._new.setObjectName("newConversation")
         self._new.setMinimumHeight(42)
         self._new.setIconSize(QSize(18, 18))
         self._new.clicked.connect(self.new_requested.emit)
+        self.agent.currentIndexChanged.connect(
+            lambda index: self._new.setEnabled(not self._busy and index >= 0)
+        )
         layout.addWidget(self._new)
         self._notice = QLabel()
         self._notice.setObjectName("drawerNotice")
@@ -176,7 +192,6 @@ class ConversationDrawer(SlidingPanel):
             button.setCursor(Qt.PointingHandCursor)
         self._conversations: list[Conversation] = []
         self._selected = ""
-        self._busy = False
         bind_theme(self, self._render_theme)
 
     @staticmethod
@@ -203,9 +218,20 @@ class ConversationDrawer(SlidingPanel):
         self.unread.setVisible(count > 0)
         self._activity.setAccessibleName(f"Activity, {count} new" if count else "Activity")
 
+    def set_agents(self, names: dict[str, str], selected: str) -> None:
+        self._profile_names = names
+        self.agent.clear()
+        for key, name in names.items():
+            self.agent.addItem(f"Agent · {name}", key)
+        self.agent.setCurrentIndex(self.agent.findData(selected))
+        self.agent.setVisible(len(names) > 1 or selected not in names)
+
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
-        self._new.setEnabled(not busy)
+        self.agent.setEnabled(not busy)
+        self._new.setEnabled(
+            not busy and (not self.agent.count() or self.agent.currentIndex() >= 0)
+        )
         self._list.setEnabled(not busy)
         self._settings.setEnabled(not busy)
         self._settings.setToolTip(
@@ -244,6 +270,8 @@ class ConversationDrawer(SlidingPanel):
                 detail = date.strftime("%b %d · %H:%M")
             except ValueError:
                 detail = "Saved conversation"
+            if conversation.profile_id != "conversation":
+                detail += " · " + self._profile_names.get(conversation.profile_id, "Missing agent")
             if not conversation.persistent:
                 detail += " · Not saved"
             item = QListWidgetItem(f"{conversation.title}\n{detail}")
@@ -317,6 +345,8 @@ class ConversationDrawer(SlidingPanel):
             f"QLabel#drawerNotice {{ color: {c['muted']}; padding: 10px; }}"
             f"QLabel#drawerFooterLabel {{ color: {c['muted']};"
             " font-size: 13px; font-weight: 500; }"
+            f"QComboBox {{ background: {c['soft']}; color: {c['text']};"
+            " border-radius: 8px; padding: 5px 10px; }"
             f"QPushButton#newConversation {{ background: {c['soft']}; color: {c['accent']}; }}"
             "QListWidget { background: transparent; border: none; outline: none;"
             f" color: {c['text']}; font-size: 13px; }}"

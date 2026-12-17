@@ -688,31 +688,43 @@ and must obtain call approval separately.
 
 #### Agent profiles
 
-Open **Settings → Agent profiles** to manage the agents available for outgoing
-SIP and WhatsApp calls. Existing phone profiles and the selected default
-carry over automatically. The built-in **Conversation** profile follows your
-Realtime or Voice Channel setup, including for requests from text chat.
+Use **Settings → Agent profiles** to manage agents for desktop chat, Live
+and outgoing SIP and WhatsApp calls. Existing phone profiles migrate
+automatically. The built-in **Conversation** agent follows your general
+conversation and integration settings.
 
-1. Choose **New profile** to start with a name, or **Manage → Duplicate…**
-   to copy a profile. Each copy is independent.
-2. Follow Conversation or choose a model and voice for OpenAI GPT-Live,
-   OpenAI Realtime, Gemini Live or Grok. Credentials stay in **Providers & keys**.
-3. Add up to 2,000 characters of outgoing call instructions. For example,
-   ask the agent to introduce itself and offer to relay callback requests.
-   Keep credentials and private information out of the instructions.
-4. Choose **Make default** to use the agent for outgoing calls in new
-   conversations. Close Settings to save. Creating or editing a profile
-   leaves the default selection unchanged.
+1. Choose **New profile** or **Manage → Duplicate…**. A new custom agent
+   starts without tools. A duplicate copies the original's explicit choices
+   and leaves both defaults unchanged.
+2. In **Profile**, choose the name people see, a personality and instructions
+   for chat and Live. Text uses your **Text chat** model. Voice can follow
+   Conversation or use a realtime model and voice from OpenAI GPT-Live,
+   OpenAI Realtime, Gemini Live or Grok. A voice override applies to Live
+   and outgoing calls using this profile. Credentials stay in **Providers & keys**.
+3. In **Tools**, choose which tools the agent can use on the desktop.
+   Global permissions, model capabilities and approvals still apply.
+   Enabling an MCP server allows the tools, instructions and skills it makes
+   available. Review the server before allowing it.
+4. In **Outgoing calls**, set separate call instructions of up to 2,000
+   characters. For example, ask the agent to introduce itself and offer to
+   relay callback requests. Keep private information out of the instructions.
+5. In **Used in**, choose **Make default** for chat and Live, outgoing calls,
+   or both. Close Settings to save.
 
-**Call settings →** returns to **Integrations → Communications → Calls**.
-You can also select the **Outgoing call agent** there and use **Manage
-profiles →** to return to the library. Select another default before
-removing an assigned profile. When approving a call you can choose a
-different agent for that call alone.
+**Settings → Conversation** also lets you select the default agent for
+new chats. For a single thread, open **Conversations**, pick an agent and
+choose **New conversation**. Switching between chat and Live keeps the
+thread's agent. Reopening a thread uses that profile's latest settings.
+Conversations saved before this feature keep **Conversation**. If you
+remove a profile, you can still read its history and start a new chat
+with another agent.
 
-Choosing a profile leaves call permissions unchanged. The phone agent gets
-a separate session with the mission and enabled **Call tools**. Desktop chat,
-WhatsApp messages and incoming WhatsApp calls keep their own settings.
+**Call settings →** opens **Integrations → Communications → Calls**.
+Choose a different **Outgoing call agent** there or override it when
+approving one call. Each call gets a separate mission and the enabled
+**Call tools**. WhatsApp private chats, groups and incoming calls keep
+their existing settings. See [Agent profiles](docs/agent-profiles.md)
+for permission and history details.
 
 With GPT-Live, approval starts the model connection alongside SIP dialing.
 The model receives the mission during ringing and the provider may charge

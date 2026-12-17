@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant import desktop_profiles
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.task_model import model_label
@@ -39,7 +40,7 @@ class SettingsPanel(QDialog):
         self.setModal(True)
         self._restore_size()
         self._settings = load_settings()
-        self._pending_call_profile = ""
+        self._pending_profiles: dict[str, str] = {}
         bind_theme(self, self._apply_style)
         self._specs = {spec.key: spec for spec in PAGE_SPECS}
         self._current_page_key = "general"
@@ -103,6 +104,9 @@ class SettingsPanel(QDialog):
         key, _, section = key.partition(":")
         self._sidebar.select_page(key)
         page = self.page(key)
+        if key == "conversation" and section == "agent":
+            self._pending_target = page.agent
+            self._focus_timer.start(0)
         if key == "conversation" and section == "personality":
             page.tabs.bar.setCurrentIndex(3)
         if key == "integrations" and section == "calls":
@@ -201,6 +205,14 @@ class SettingsPanel(QDialog):
         profiles = self._page_widgets.get("agent_profiles")
         if key == "agent_profiles":
             page.default_requested.connect(self._set_call_default)
+            page.chat_requested.connect(self._set_chat_default)
+        if key in ("conversation", "agent_profiles") and conversation and profiles:
+            profiles.profiles_changed.connect(conversation.set_profiles)
+            conversation.profile_selected.connect(profiles.set_chat_default)
+            if profiles.profiles:
+                conversation.set_profiles(profiles.profiles)
+                if conversation.agent.currentData():
+                    profiles.set_chat_default(conversation.agent.currentData())
         if key == "integrations":
             page.communications.calls.profiles.manage.clicked.connect(
                 lambda: self._navigate("agent_profiles")
@@ -226,9 +238,17 @@ class SettingsPanel(QDialog):
             picker.choice.setCurrentIndex(picker.choice.findData(key))
         else:
             # Avoid constructing or saving unrelated integrations for one assignment.
-            self._pending_call_profile = key
+            self._pending_profiles["phone_profile_id"] = key
             self._settings["phone_profile_id"] = key
             self.page("agent_profiles").set_default(key)
+
+    def _set_chat_default(self, key: str) -> None:
+        if conversation := self._page_widgets.get("conversation"):
+            conversation.agent.setCurrentIndex(conversation.agent.findData(key))
+        else:
+            self._pending_profiles[desktop_profiles.SETTING] = key
+            self._settings[desktop_profiles.SETTING] = key
+            self.page("agent_profiles").set_chat_default(key)
 
     def _pending_models(self) -> dict:
         page = self._page_widgets.get("conversation")
@@ -340,6 +360,20 @@ class SettingsPanel(QDialog):
         spec = self._specs[key]
         page = self.page(key)
         self._stack.setCurrentWidget(self._scrolls[key])
+        if key == "agent_profiles":
+            pending = self._settings.copy()
+            if conversation := self._page_widgets.get("conversation"):
+                pending.update(conversation.attitudes.get_settings())
+            if integrations := self._page_widgets.get("integrations"):
+                for source in (
+                    integrations.tools,
+                    integrations.mcp,
+                    integrations.cli,
+                    integrations.skills,
+                    integrations.acp,
+                ):
+                    pending.update(source.get_settings())
+            page.editor.refresh(pending)
         if key == "integrations" and (conversation := self._page_widgets.get("conversation")):
             page.events.set_task_model(model_label(conversation.get_settings()))
         self._breadcrumb.setText(f"Settings  /  {spec.group}  /  {spec.title}")
@@ -487,9 +521,8 @@ class SettingsPanel(QDialog):
 
     def _save(self) -> None:
         # Collect settings from each page built: one never opened changed nothing.
-        settings: dict = {}
-        if self._pending_call_profile and "integrations" not in self._page_widgets:
-            settings["phone_profile_id"] = self._pending_call_profile
+        # A picker built after an assignment owns the latest choice.
+        settings = dict(self._pending_profiles)
         for page in self._page_widgets.values():
             if hasattr(page, "get_settings"):
                 settings.update(page.get_settings())

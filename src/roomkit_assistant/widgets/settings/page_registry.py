@@ -76,6 +76,11 @@ PAGE_SPECS = (
         "refresh",
         search=(
             SearchTarget(
+                "Default conversation agent",
+                "profil agent pour nouvelles conversations chat Live par défaut",
+                "agent",
+            ),
+            SearchTarget(
                 "Conversation mode",
                 "AI provider realtime voice channel intelligence",
                 "voice.mode_picker",
@@ -203,8 +208,9 @@ PAGE_SPECS = (
         search=(
             SearchTarget(
                 "Manage agent profiles",
-                "profil agent profils agents téléphone appels sortants phone agents "
-                "voice model voix modèle instructions duplicate dupliquer",
+                "profil agent profils agents phone agents "
+                "voice model voix modèle instructions duplicate dupliquer "
+                "agent tools outils personnalité",
                 "catalog.search",
             ),
         ),
@@ -590,7 +596,7 @@ PAGE_SPECS = (
             ),
             SearchTarget(
                 "Phone calls",
-                "communications appels téléphone SIP WhatsApp telephony_call",
+                "communications appels sortants téléphone SIP WhatsApp telephony_call",
                 "communications.calls.enabled",
                 (("tabs", 6),),
             ),

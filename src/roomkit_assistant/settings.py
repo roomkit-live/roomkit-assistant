@@ -85,6 +85,7 @@ _DEFAULTS = {
     "phone_max_duration": str(DEFAULT_PHONE_DURATION),
     "agent_profiles": "",
     "phone_profile_id": "conversation",
+    "conversation_profile_id": "conversation",
     "phone_prepare_greeting": True,
     "phone_auto_from_uri": True,
     "phone_from_uri": "",

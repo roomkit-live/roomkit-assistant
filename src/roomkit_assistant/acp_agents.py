@@ -118,13 +118,20 @@ class _SummaryDelivery(WaitForIdle):
 
 
 class _ProjectDelegation(DelegateHandler):
-    def __init__(self, kit: Any, room: str, delivery: _SummaryDelivery) -> None:
+    def __init__(
+        self, kit: Any, room: str, delivery: _SummaryDelivery, targets: frozenset[str]
+    ) -> None:
+        self.targets = targets
         super().__init__(kit, delivery_strategy=delivery)
         self.room = room
 
     async def handle(self, room_id: str, calling_agent_id: str, arguments: dict) -> dict:
         if room_id != self.room:
             return {"error": "Project delegation is available in the original conversation."}
+        # Another profile's pending task can keep its worker registered on the shared kit.
+        target = arguments.get("agent")
+        if not isinstance(target, str) or target not in self.targets:
+            return {"error": "This project is unavailable in this conversation."}
         if arguments.get("share_channels"):
             return {"error": "A project agent works in its own room."}
         return await super().handle(room_id, calling_agent_id, arguments)
@@ -393,7 +400,9 @@ class ACPAgents:
     ) -> dict:
         tool = build_delegate_tool(list(targets))
         tool.parameters["properties"].pop("share_channels", None)
-        handler = _ProjectDelegation(self.kit, room, self.delivery)
+        handler = _ProjectDelegation(
+            self.kit, room, self.delivery, frozenset(key for key, _ in targets)
+        )
         if realtime:
             setup_realtime_delegation(channel, handler, tool=tool)
         else:

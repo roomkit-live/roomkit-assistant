@@ -3,9 +3,11 @@ owner for every setting."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QTextEdit, QVBoxLayout, QWidget
 
+from roomkit_assistant import desktop_profiles
+from roomkit_assistant.agent_profiles import CONVERSATION, AgentLibrary, AgentProfile
 from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.settings.attitudes_page import _AttitudesPage
 from roomkit_assistant.widgets.settings.controls import (
@@ -22,12 +24,35 @@ from roomkit_assistant.widgets.settings.voice_setup import VoiceSetup
 
 class ConversationPage(QWidget):
     navigate_requested = Signal(str)
+    profile_selected = Signal(str)
 
     def __init__(self, settings: dict, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         layout = page_layout(
             self, "Conversation", "Choose how your assistant listens, thinks, and speaks."
         )
+        agents = SettingsSection(
+            "Agent for new conversations",
+            "Chat and Live share one agent per conversation. Existing threads keep their agent.",
+        )
+        agents.content.setContentsMargins(16, 12, 16, 12)
+        picker = QHBoxLayout()
+        self.agent = QComboBox()
+        self.agent.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.agent.setAccessibleName("Default agent for new conversations")
+        self.agent.setPlaceholderText("Choose an available agent…")
+        self._profile_id = settings.get(desktop_profiles.SETTING, CONVERSATION)
+        self.manage_agents = navigation_link("Manage profiles →")
+        self.manage_agents.clicked.connect(lambda: self.navigate_requested.emit("agent_profiles"))
+        picker.addWidget(self.agent, 1)
+        picker.addWidget(self.manage_agents)
+        agents.content.addLayout(picker)
+        layout.addWidget(agents)
+        try:
+            self.set_profiles(AgentLibrary.read(settings.get("agent_profiles", "")).by_id())
+        except ValueError:
+            self.agent.setEnabled(False)
+        self.agent.currentIndexChanged.connect(self._choose_agent)
         self.providers_link = navigation_link("Manage providers & keys →")
         self.providers_link.clicked.connect(lambda: self.navigate_requested.emit("providers"))
         self.models_link = navigation_link("Browse local models →")
@@ -48,7 +73,7 @@ class ConversationPage(QWidget):
         personality_layout.setContentsMargins(0, 0, 0, 0)
         personality_layout.setSpacing(28)
         instructions = SettingsSection(
-            "Instructions", "The base instructions used for your conversations."
+            "Instructions", "Base instructions for the built-in Conversation profile."
         )
         instructions.content.setContentsMargins(16, 16, 16, 16)
         self.prompt = QTextEdit()
@@ -101,6 +126,18 @@ class ConversationPage(QWidget):
         layout.addStretch()
         self._refresh_attitudes()
 
+    def set_profiles(self, profiles: dict[str, AgentProfile]) -> None:
+        with QSignalBlocker(self.agent):
+            self.agent.clear()
+            for profile in profiles.values():
+                self.agent.addItem(profile.name, profile.id)
+            self.agent.setCurrentIndex(self.agent.findData(self._profile_id))
+
+    def _choose_agent(self) -> None:
+        if key := self.agent.currentData():
+            self._profile_id = key
+            self.profile_selected.emit(key)
+
     def _on_tab_changed(self, index: int) -> None:
         if index == 0:
             self.voice.refresh_vc_model_combos()
@@ -152,6 +189,7 @@ class ConversationPage(QWidget):
 
     def get_settings(self) -> dict:
         return {
+            **({desktop_profiles.SETTING: self._profile_id} if self.agent.currentData() else {}),
             **self.voice.get_settings(),
             **self.text_chat.get_settings(),
             **self.tasks.get_settings(),

@@ -602,6 +602,13 @@ class PhoneTools:
         # A text turn replaces conversation_mode and may override the LLM.
         # Take the saved voice settings independently for each call.
         settings = dict(self.engine._session_settings)
+        # A desktop voice override must not replace the outgoing agent's own default.
+        if "_desktop_voice_defaults" in settings:
+            from roomkit_assistant.agent_profiles import VOICE_KEYS
+
+            for key in ("conversation_mode", "provider", *VOICE_KEYS[settings["provider"]]):
+                settings.pop(key, None)
+            settings.update(settings.pop("_desktop_voice_defaults"))
         if self.engine.is_text:
             settings["conversation_mode"] = load_setting("conversation_mode")
         return self.profile.apply(settings)

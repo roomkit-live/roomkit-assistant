@@ -2,12 +2,39 @@
 
 ## Available today
 
-**Settings → Agent profiles** is the shared library in Workspace.
-[Outgoing SIP and WhatsApp calls](../README.md#agent-profiles) are its first
-use. Create a profile, manage its voice and outgoing instructions, or
-duplicate it without changing the default. A profile can follow Conversation
-or select a realtime provider, model and voice. The built-in Conversation
-entry always follows the current settings.
+**Settings → Agent profiles** is the shared library for [desktop chat, Live
+and outgoing SIP and WhatsApp calls](../README.md#agent-profiles).
+The built-in **Conversation** agent follows global preferences. A custom
+agent has its own display name, instructions, personality preset and allowed
+tools. Text uses the Text chat model. Live and outgoing calls can follow
+Conversation or use the profile's realtime voice settings. Outgoing
+instructions stay separate from the desktop prompt.
+
+### Desktop conversations
+
+Choose the default for new conversations under **Settings → Conversation**.
+To use another agent once, select it in **Conversations** before choosing
+**New conversation**. The agent's ID stays with the thread even when you
+rename it, switch between chat and Live or change the default. Threads
+created before this feature use **Conversation**. Deleting an agent leaves
+its threads readable. Start a new conversation to talk with another agent.
+When available, history search only includes threads with the same agent ID.
+
+The [session resolver](../src/roomkit_assistant/desktop_profiles.py) uses
+the selected profile at session start. A fresh custom agent starts with no
+tool grants. In **Tools**, choose individual app tools, CLI tools, local
+skills, ACP projects and MCP servers. The MCP setting covers the server's
+enabled tools, instructions and skills. **Background tasks** covers both
+work during Live and written tasks that continue afterwards. Grant the
+corresponding file or web tools for research. **Selected tools** lets you
+review and remove grants, including unavailable integrations.
+
+The app checks global settings, the profile and the channel's tool set.
+Granting access leaves device approvals and provider restrictions in place.
+A new session uses the latest saved profile. Closing Settings saves changes.
+An existing task can keep running under the permissions it started with.
+
+### Storage and outgoing calls
 
 The [library](../src/roomkit_assistant/agent_profiles.py) stores a versioned
 list under `agent_profiles`. Each entry has a stable ID and a revision.
@@ -25,8 +52,8 @@ credentials, call permissions or conversation history.
 
 ## Proposed expansion across Assistant
 
-The following design covers later phases. Desktop conversations, WhatsApp
-chats, groups and incoming calls still use their existing settings.
+The following design covers later phases. WhatsApp chats, groups and
+incoming calls still use their existing settings.
 
 For example, use **Matcha** for desktop chat, voice and WhatsApp. Let one
 guest call Matcha to look up a restaurant and receive its address by text.
@@ -94,10 +121,9 @@ starts a fresh context. Unlinking invalidates that account's assignments.
 
 1. **Outgoing calls are connected.** Keep migration, rename, approval and
    one-call override tests as the compatibility baseline.
-2. **Connect desktop chat and voice.** Reuse personality presets. Let owners
-   preview a profile with the current tool settings. Verify that existing
-   conversations retain their behavior and that a profile edit cannot
-   expose personal instructions to other people.
+2. **Desktop chat and Live are connected.** Check session reuse, legacy
+   history, thread selection, tool enforcement and the separate outgoing
+   agent when changing the library.
 3. **Connect WhatsApp.** Preserve existing names, group triggers, permissions
    and approvals. Test two accounts using the same profile, a guest override,
    a missing profile and revocation during a call. Verify that changing a

@@ -14,10 +14,11 @@ import sqlite3
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from roomkit_assistant import desktop_context, network_tools, phone_tools
+from roomkit_assistant import desktop_context, desktop_profiles, network_tools, phone_tools
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
 from roomkit_assistant.agenda_tools import AgendaService
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.builtin_tools import handle_builtin_tool
 from roomkit_assistant.cards.capture.model import Capture
 from roomkit_assistant.cards.gallery.model import Gallery
@@ -251,6 +252,11 @@ class ToolMixin:
 
         if name in self._disabled_tools:  # type: ignore[attr-defined]
             # Turned off in Integrations → Tools: never declared, never run.
+            return '{"error": "Unknown tool"}'
+        # A model may still request a tool missing from this channel's declarations.
+        if self._session_settings.get(desktop_profiles.SETTING, CONVERSATION) != CONVERSATION and (
+            self._toolset is None or not any(t["name"] == name for t in self._toolset.all)
+        ):
             return '{"error": "Unknown tool"}'
         engine_result = await self._handle_engine_tool(name, arguments)
         if engine_result is not None:
@@ -690,6 +696,8 @@ class ToolMixin:
         except sqlite3.Error as exc:
             logger.exception("Could not read the conversation history")
             raise ToolFailedError("The conversation search failed.") from exc
+        profile_id = self._session_settings.get(desktop_profiles.SETTING, CONVERSATION)
+        catalogue = [item for item in catalogue if item.profile_id == profile_id]
         return await recall_conversations(
             getattr(self, "_kit", None),
             arguments,

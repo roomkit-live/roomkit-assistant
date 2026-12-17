@@ -485,7 +485,11 @@ class MainWindow(QMainWindow):
             return
         settings = load_settings()
         self._history.save()
-        conversation_id, context = self._history.prepare(settings)
+        try:
+            conversation_id, context = self._history.prepare(settings)
+        except ValueError as exc:
+            self._chat.add_error(str(exc))
+            return
         if event_opening:
             # The first instruction carries only this event or its completed result.
             context = "This is a personal voice session opened by an automation."
@@ -546,7 +550,11 @@ class MainWindow(QMainWindow):
         # Title generation uses this same LLM even if Live uses a realtime provider.
         settings["conversation_mode"] = "voice_channel"
         self._history.save()
-        conversation_id, context = self._history.prepare(settings, typed=True)
+        try:
+            conversation_id, context = self._history.prepare(settings, typed=True)
+        except ValueError as exc:
+            self._chat.add_error(str(exc))
+            return
         try:
             self._start_pending = True
             self._dictation.refresh()

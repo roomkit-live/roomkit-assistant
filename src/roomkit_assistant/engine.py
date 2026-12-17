@@ -27,9 +27,10 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from roomkit_assistant import desktop_context
+from roomkit_assistant import desktop_context, desktop_profiles
 from roomkit_assistant.acp_model import MODEL_TOOL
 from roomkit_assistant.acp_projects import acp_projects
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.app_logging import activity
 from roomkit_assistant.audio_focus import SETTING_KEYS as AUDIO_FOCUS_SETTINGS
 from roomkit_assistant.audio_focus import OtherApps
@@ -557,6 +558,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             return
         if text is not None and not text.strip() and not images:
             return
+        if profile := desktop_profiles.selected(settings):
+            settings = desktop_profiles.session_settings(settings, profile, typed=text is not None)
         reuse = (
             self._state == EngineState.READY
             and text is not None
@@ -591,6 +594,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         # Claimed before any await: from here a second start() is refused.
         self._set_state(EngineState.CONNECTING)
         self._session_settings = dict(settings)
+        self._disabled_tools = disabled_tools(settings)
         if not reuse:
             activity.info("Connecting %s session", "text" if text is not None else "voice")
             self._fds_before_session = registered_fds()
@@ -764,7 +768,10 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                     self.acp_activity.emit,
                     partial(self._safe_emit, self.summary_progress),
                 )
-            if self._acp is not None:
+            if self._acp is not None and (
+                projects
+                or (settings or {}).get(desktop_profiles.SETTING, CONVERSATION) == CONVERSATION
+            ):
                 session.acp = self._acp
                 session.projects = await self._acp.configure(projects, self.session_notice.emit)
             if self._call_apps:

@@ -334,10 +334,11 @@ next message is closed first; Live must end before. (`ConversationStore.delete`,
 `memory.delete_room`)
 
 Both modes receive a fenced recap of only the selected thread (up to 50 messages and
-24,000 characters). `recall_conversations` searches every saved conversation, earlier
-sessions of the open one included, but never what the current session said; each hit
-gives its conversation's title and the local time with its UTC offset, and when nothing
-matches it returns the five most recent other conversations, marked as not matches.
+24,000 characters). When enabled, `recall_conversations` searches saved
+conversations with the same agent, including earlier sessions of the open thread.
+It excludes the current session. Each hit gives the title and local time with its
+UTC offset. If nothing matches, it suggests the five most recent other threads
+for this agent.
 Times in the recap are local too, with their offset. Earlier requests
 are context rather than new commands; cut answers are marked interrupted. Voice Channel
 uses `session_window` for the current Live call, so older calls do not enter context
@@ -438,9 +439,11 @@ enrolled with this model) it answers no one, and the chat says why.
   search with the Providers key) and read a public page. Background tasks get them, to
   look things up while the conversation goes on. (`web_tools.py`)
 - **[Agent profiles](../README.md#agent-profiles)** in Settings → Workspace
-  lets you create, duplicate and manage agents for outgoing SIP and WhatsApp
-  calls. Choose a default or select a different agent when approving one call.
-  Existing phone profiles migrate automatically.
+  lets you choose a desktop identity, personality, instructions and allowed tools
+  for chat and Live. Set a default under Conversation or pick an agent for a new
+  thread in Conversations. The outgoing SIP and WhatsApp call default is separate
+  and can be overridden when approving a call. Existing phone profiles migrate
+  automatically.
 - **Communications** in Settings → Integrations groups accounts, calls, messages and
   contacts. Open **Configure WhatsApp** to [link a personal number and a
   dedicated assistant](../README.md#link-both-whatsapp-accounts) independently.

@@ -10,10 +10,13 @@ from PySide6.QtCore import QObject, QSettings, Qt, QTimer
 from PySide6.QtWidgets import QDialog, QInputDialog, QLineEdit, QMessageBox
 from shiboken6 import isValid
 
+from roomkit_assistant import desktop_profiles
 from roomkit_assistant.acp_result import AgentResult
+from roomkit_assistant.agent_profiles import CONVERSATION, AgentLibrary
 from roomkit_assistant.conversation_titles import generate_title, title_transcript
 from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
 from roomkit_assistant.engine_state import EngineState
+from roomkit_assistant.settings import load_setting
 from roomkit_assistant.widgets.conversation_drawer import ConversationDrawer
 
 if TYPE_CHECKING:
@@ -29,7 +32,9 @@ class ConversationHistory(QObject):
         self.store = ConversationStore()
         self.current: Conversation | None = None
         self.drawer = ConversationDrawer(window._surface)
-        self.drawer.new_requested.connect(self.new)
+        self._next_profile = ""
+        self._agent_name = ""
+        self.drawer.new_requested.connect(lambda: self.new(self.drawer.agent.currentData() or ""))
         self.drawer.selected.connect(self.select)
         self.drawer.rename_requested.connect(self.rename)
         self.drawer.delete_requested.connect(self.delete)
@@ -136,6 +141,8 @@ class ConversationHistory(QObject):
         return self.current.details
 
     def _show_title(self, title: str) -> None:
+        if self._agent_name:
+            title = f"{self._agent_name} · {title}" if title else self._agent_name
         self.window._header.set_conversation(title)
         self.window._header.set_details_available(bool(self.saved_details()))
 
@@ -153,8 +160,19 @@ class ConversationHistory(QObject):
         )
 
     def prepare(self, settings: dict, *, typed: bool = False) -> tuple[str, str]:
+        settings.setdefault(desktop_profiles.SETTING, CONVERSATION)
+        if self.current:
+            settings[desktop_profiles.SETTING] = self.current.profile_id
+        elif self._next_profile:
+            settings[desktop_profiles.SETTING] = self._next_profile
+        profile = desktop_profiles.selected(settings)
+        self._agent_name = profile.name if profile else ""
         if self.current is None:
-            self.current = Conversation(persistent=bool(settings.get("conversation_memory", True)))
+            self.current = Conversation(
+                persistent=bool(settings.get("conversation_memory", True)),
+                profile_id=profile.id if profile else CONVERSATION,
+            )
+            self._next_profile = ""
             self.window._chat.clear()
         else:
             self.current.persistent &= bool(settings.get("conversation_memory", True))
@@ -314,6 +332,8 @@ class ConversationHistory(QObject):
             # Nothing of it may be saved again: the chat starts empty.
             self._save_timer.stop()
             self.current = None
+            self._agent_name = ""
+            self._next_profile = ""
             self.window._controls.clear_draft()
             self.window._chat.reset()
             self.window._tool_activity.clear()
@@ -386,6 +406,8 @@ class ConversationHistory(QObject):
             return
         self.save()
         self.drawer.set_busy(self.busy)
+        names = self._profile_names()
+        self.drawer.set_agents(names, self._next_profile or load_setting(desktop_profiles.SETTING))
         self._refresh()
         self.drawer.present()
         if not QSettings().value("room/conversation_memory", True, type=bool) and not self.busy:
@@ -424,21 +446,43 @@ class ConversationHistory(QObject):
         header = self.window._header if self.window._header.isVisible() else self.window._info_bar
         header._history.setFocus()
 
+    @staticmethod
+    def _profile_names() -> dict[str, str]:
+        try:
+            return {
+                p.id: p.name for p in AgentLibrary.read(load_setting("agent_profiles")).profiles
+            }
+        except ValueError:
+            return {CONVERSATION: "Conversation"}
+
+    def _thread_agent(self, thread: Conversation) -> None:
+        self._next_profile = ""
+        self._agent_name = (
+            self._profile_names().get(thread.profile_id, "Missing agent")
+            if thread.profile_id != CONVERSATION
+            else ""
+        )
+
     def open_for_event(self, thread: Conversation) -> None:
         """Switch to an automation's own thread before opening audio there."""
         self.save()
         self.current = thread
+        self._thread_agent(thread)
         self.window._chat.restore(thread.entries)
         self._show_title(thread.title)
         self.drawer.dismiss(immediate=True)
 
-    def new(self) -> None:
+    def new(self, profile_id: str = "") -> None:
         if self.busy:
             return
-        if self.window._finish_text_session(self.new):
+        if self.window._finish_text_session(lambda: self.new(profile_id)):
             return
         self.save()
         self.current = None
+        self._next_profile = profile_id
+        self._agent_name = (
+            self._profile_names().get(profile_id, "") if profile_id != CONVERSATION else ""
+        )
         self.window._controls.clear_draft()
         self.window._chat.reset()
         self.window._tool_activity.clear()
@@ -465,6 +509,7 @@ class ConversationHistory(QObject):
             self.drawer.set_notice("This conversation could not be opened.")
             return
         self.current = conversation
+        self._thread_agent(conversation)
         self.window._controls.clear_draft()
         self.window._tool_activity.clear()
         self._show_title(conversation.title)

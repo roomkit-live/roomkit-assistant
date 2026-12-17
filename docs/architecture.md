@@ -699,12 +699,19 @@ AIChannel reads only the current call's events through `memory.session_window`, 
 duplicate history and treating old requests as quoted context. Recap input is bounded
 to 50 messages and 24,000 characters.
 
-`recall_conversations` is the one path across threads, when the model asks: it searches
-every room the catalogue lists (a background task's own room is none), leaves out what
-the selected room stored since `Engine._session_since` (when the session started; a
-reused text session keeps it), and names each hit by its conversation's title. When
-nothing matches, it lists the five most recent other conversations, marked as not
-matches. Recap and recall give times on the computer's clock with their UTC offset.
+Each desktop thread stores a stable agent ID in `ui_conversations.profile_id`.
+Older rows use `conversation`. `ConversationHistory.prepare` pins this choice
+before starting chat or Live. `desktop_profiles.session_settings` applies the
+profile to a copy of the settings before the engine checks for session reuse.
+It narrows the integrations before discovery and adds denied built-ins to
+`disabled_tools`. Custom profiles also require a tool declaration at dispatch.
+
+`recall_conversations` searches the catalogue for the same profile. Background
+task rooms stay outside the catalogue. The search excludes events in the open
+room since `Engine._session_since`. A reused text session keeps that timestamp.
+Each hit includes the conversation title. If nothing matches, the five most
+recent other conversations for the same agent appear as suggestions.
+Recap and recall give times on the computer's clock with their UTC offset.
 
 `ConversationStore` owns the `ui_conversations` table alongside roomkit's tables in
 `conversations.db`. It saves titles, their source (fallback/generated/manual), timestamps

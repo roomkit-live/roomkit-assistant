@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from roomkit_assistant import desktop_profiles
 from roomkit_assistant.agent_profiles import (
     CONVERSATION,
     LIBRARY_ERROR,
@@ -26,6 +27,7 @@ from roomkit_assistant.widgets.settings.agent_profile_editor import ProfileEdito
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsSection,
+    label,
     navigation_link,
     page_layout,
 )
@@ -36,17 +38,19 @@ class AgentProfilesPage(QWidget):
     navigate_requested = Signal(str)
     profiles_changed = Signal(object)
     default_requested = Signal(str)
+    chat_requested = Signal(str)
 
     def __init__(self, settings: dict) -> None:
         super().__init__()
         self._default = settings.get("phone_profile_id", CONVERSATION)
+        self._chat = settings.get(desktop_profiles.SETTING, CONVERSATION)
         self._active = ""
         self._original: dict[str, AgentProfile] = {}
         self.profiles: dict[str, AgentProfile] = {}
         layout = page_layout(
             self,
             "Agent profiles",
-            "Give each agent a name, a voice and instructions for outgoing calls.",
+            "Manage how each agent responds in chat, Live and outgoing calls.",
         )
         self.problem = FeedbackLabel()
         layout.addWidget(self.problem)
@@ -60,10 +64,10 @@ class AgentProfilesPage(QWidget):
         home.setSpacing(24)
         self.catalog = IntegrationCatalog(
             "Your profiles",
-            "Choose an agent when approving a call or set a default in Call settings.",
+            "Choose separate defaults for chat and calls. Custom agents start without tools.",
             "New profile",
             "No agent profiles",
-            "Create a profile for outgoing calls.",
+            "Create a profile for chat, Live or outgoing calls.",
             "user-group",
         )
         self.catalog.add_button.setObjectName("settingsPrimary")
@@ -73,7 +77,15 @@ class AgentProfilesPage(QWidget):
         home.addWidget(self.catalog)
         self.calls = navigation_link("Call settings →")
         self.calls.clicked.connect(lambda: self.navigate_requested.emit("integrations:calls"))
-        home.addWidget(self.calls, 0, Qt.AlignLeft)
+        links = QHBoxLayout()
+        self.conversations = navigation_link("Conversation settings →")
+        self.conversations.clicked.connect(
+            lambda: self.navigate_requested.emit("conversation:agent")
+        )
+        links.addWidget(self.conversations)
+        links.addWidget(self.calls)
+        links.addStretch()
+        home.addLayout(links)
         self.stack.addWidget(overview)
 
         detail = QWidget()
@@ -84,7 +96,10 @@ class AgentProfilesPage(QWidget):
         self.back = navigation_link("← All profiles")
         self.back.clicked.connect(self._list)
         actions.addWidget(self.back)
-        actions.addStretch()
+        self.current_name = label("", "settingsSectionTitle")
+        self.current_name.setTextFormat(Qt.TextFormat.PlainText)
+        self.current_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        actions.addWidget(self.current_name, 1)
         self.duplicate = QPushButton("Duplicate…")
         self.duplicate.setAutoDefault(False)
         self.duplicate.clicked.connect(self._duplicate)
@@ -94,13 +109,20 @@ class AgentProfilesPage(QWidget):
         self.editor.changed.connect(self._update)
         body.addWidget(self.editor)
         usage = SettingsSection("Used in")
+        self.chat_default = QPushButton()
+        self.chat_default.setAutoDefault(False)
+        self.chat_default.clicked.connect(lambda: self.chat_requested.emit(self._active))
+        usage.add_row(
+            "Chat and Live",
+            "New conversations use this default. Existing conversations keep their agent.",
+            self.chat_default,
+        )
         self.make_default = QPushButton()
         self.make_default.setAutoDefault(False)
         self.make_default.clicked.connect(lambda: self.default_requested.emit(self._active))
         usage.add_row(
             "Outgoing calls",
-            "The default applies to new conversations. You can still choose another agent "
-            "when approving a call.",
+            "You can choose another agent when approving a call.",
             self.make_default,
         )
         body.addWidget(usage)
@@ -120,7 +142,16 @@ class AgentProfilesPage(QWidget):
         self._refresh_rows()
         self._usage()
 
+    def set_chat_default(self, key: str) -> None:
+        self._chat = key
+        self._refresh_rows()
+        self._usage()
+
     def _usage(self) -> None:
+        if current := self.profiles.get(self._active):
+            self.current_name.setText(current.name)
+        self.chat_default.setText("Chat default" if self._active == self._chat else "Make default")
+        self.chat_default.setEnabled(self._active in self.profiles and self._active != self._chat)
         selected = self._active == self._default
         self.make_default.setText("Call default" if selected else "Make default")
         self.make_default.setEnabled(
@@ -138,15 +169,20 @@ class AgentProfilesPage(QWidget):
             builtin = profile.id == CONVERSATION
             default = profile.id == self._default
             status = "Call default" if default else ("Built-in" if builtin else "Available")
-            tone = "active" if default else "neutral"
+            if profile.id == self._chat:
+                status = "Chat & calls" if default else "Chat default"
+            tone = "active" if default or profile.id == self._chat else "neutral"
             if len(profile.call_instructions.strip()) > PHONE_INSTRUCTION_LIMIT:
                 status, tone = "Instructions too long", "error"
             row.set_summary(profile.name, profile.voice_summary, status, tone)
             assert row.remove_button is not None
             row.remove_button.setVisible(not builtin)
-            row.remove_button.setEnabled(not default)
-            if default:
-                row.remove_button.setToolTip("Choose a different call default before removing.")
+            assigned = default or profile.id == self._chat
+            row.remove_button.setEnabled(not assigned)
+            if assigned:
+                row.remove_button.setToolTip(
+                    "Choose another default before removing this profile."
+                )
         self.catalog.refresh()
 
     def _list(self) -> None:
@@ -230,14 +266,15 @@ class AgentProfilesPage(QWidget):
 
     def _remove(self, index: int) -> None:
         profile = list(self.profiles.values())[index]
-        if profile.id in (CONVERSATION, self._default):
+        if profile.id in (CONVERSATION, self._default, self._chat):
             return
         buttons = QMessageBox.StandardButton
         if (
             QMessageBox.question(
                 self,
                 "Remove profile",
-                f"Remove “{profile.name}” and its call instructions?",
+                f"Remove “{profile.name}”? Existing conversations with this agent "
+                "will remain readable but cannot continue.",
                 buttons.Yes | buttons.Cancel,
                 buttons.Cancel,
             )

@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from roomkit_assistant import memory
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.images import restore_images
 from roomkit_assistant.mcp_app_state import AppToolResults
 from roomkit_assistant.tool_events import ToolCall, ToolResult
@@ -104,6 +105,7 @@ class Conversation:
     # personality), shown once the session is over; {} before any.
     details: dict = field(default_factory=dict)
     checklist: dict | None = None
+    profile_id: str = CONVERSATION
 
     def __post_init__(self) -> None:
         if self.title_source == "fallback" and self.title not in (
@@ -186,7 +188,8 @@ class ConversationStore:
             "id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, "
             "updated_at TEXT NOT NULL, entries TEXT NOT NULL, "
             "title_source TEXT NOT NULL DEFAULT 'fallback', "
-            "details TEXT NOT NULL DEFAULT '{}', checklist TEXT)"
+            "details TEXT NOT NULL DEFAULT '{}', checklist TEXT, "
+            "profile_id TEXT NOT NULL DEFAULT 'conversation')"
         )
         columns = {row[1] for row in connection.execute("PRAGMA table_info(ui_conversations)")}
         if "title_source" not in columns:
@@ -200,14 +203,20 @@ class ConversationStore:
             )
         if "checklist" not in columns:
             connection.execute("ALTER TABLE ui_conversations ADD COLUMN checklist TEXT")
+        if "profile_id" not in columns:
+            connection.execute(
+                "ALTER TABLE ui_conversations ADD COLUMN "
+                "profile_id TEXT NOT NULL DEFAULT 'conversation'"
+            )
         connection.execute(
             "INSERT INTO ui_conversations "
-            "(id, title, created_at, updated_at, entries, title_source, details, checklist) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            "(id, title, created_at, updated_at, entries, title_source, details, "
+            "checklist, profile_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
             "updated_at=excluded.updated_at, entries=excluded.entries, "
             "title_source=excluded.title_source, details=excluded.details, "
-            "checklist=excluded.checklist",
+            "checklist=excluded.checklist, profile_id=excluded.profile_id",
             (
                 conversation.id,
                 conversation.title,
@@ -217,6 +226,7 @@ class ConversationStore:
                 conversation.title_source,
                 json.dumps(conversation.details, ensure_ascii=False),
                 json.dumps(conversation.checklist) if conversation.checklist else None,
+                conversation.profile_id,
             ),
         )
 
@@ -237,11 +247,22 @@ class ConversationStore:
             connection.close()
 
     def list(self) -> list[Conversation]:
-        rows = self._read(
-            "SELECT id, title, created_at, updated_at FROM ui_conversations "
-            "ORDER BY updated_at DESC"
-        )
-        items = {row[0]: Conversation(*row) for row in rows}
+        # History can be opened read-only before the first write upgrades the schema.
+        try:
+            rows = self._read(
+                "SELECT id, title, created_at, updated_at, profile_id FROM ui_conversations "
+                "ORDER BY updated_at DESC"
+            )
+        except sqlite3.OperationalError as exc:
+            if "no such column: profile_id" not in str(exc):
+                raise
+            rows = self._read(
+                "SELECT id, title, created_at, updated_at, 'conversation' FROM ui_conversations "
+                "ORDER BY updated_at DESC"
+            )
+        items = {
+            row[0]: Conversation(row[0], row[1], row[2], row[3], profile_id=row[4]) for row in rows
+        }
         items.update(self._temporary)
         if memory.LEGACY_ROOM_ID in items and not self._legacy_import_done():
             # Do not expose an old noisy snapshot while its repair is in flight.
@@ -277,6 +298,7 @@ class ConversationStore:
             title_source=row.get("title_source", "fallback"),
             details=_decode_details(row.get("details")),
             checklist=_decode_checklist(row.get("checklist")),
+            profile_id=row.get("profile_id", CONVERSATION),
         )
 
     async def delete(self, conversation_id: str) -> None:

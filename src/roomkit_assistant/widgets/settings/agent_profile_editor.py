@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -14,11 +16,14 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant.agent_profiles import CONVERSATION, VOICE_KEYS, AgentProfile
+from roomkit_assistant.constants import ATTITUDE_PRESETS
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings import realtime_catalogs as catalogs
+from roomkit_assistant.widgets.settings.agent_tools import AgentTools
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsSection,
+    SettingsTabs,
     label,
 )
 from roomkit_assistant.widgets.settings.realtime_gpt_live import _live_models, _live_voices
@@ -46,7 +51,13 @@ class ProfileEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(22)
 
-        identity = SettingsSection("Name and voice")
+        general = QWidget()
+        basic = QVBoxLayout(general)
+        basic.setContentsMargins(0, 0, 0, 0)
+        basic.setSpacing(18)
+        identity = SettingsSection(
+            "Name and voice", "Voice settings apply to Live and outgoing calls."
+        )
         fields = QGridLayout()
         fields.setContentsMargins(18, 16, 18, 16)
         fields.setHorizontalSpacing(16)
@@ -80,13 +91,52 @@ class ProfileEditor(QWidget):
         self.name_warning = FeedbackLabel()
         fields.addWidget(self.name_warning, 4, 0, 1, 2)
         self.builtin = label(
-            "This built-in profile follows your Conversation settings. "
-            "Duplicate it to choose a different model and voice.",
+            "This profile follows Conversation and Integrations. "
+            "Duplicate it to set a custom voice, personality and tool permissions.",
             "settingsHint",
         )
         fields.addWidget(self.builtin, 5, 0, 1, 2)
         identity.content.addLayout(fields)
-        layout.addWidget(identity)
+        basic.addWidget(identity)
+
+        self.desktop = SettingsSection(
+            "Chat and Live",
+            "Use these instructions in desktop conversations. Text uses your Text chat model.",
+        )
+        form = self.desktop.content
+        form.setContentsMargins(18, 16, 18, 16)
+        form.setSpacing(10)
+        fields = QGridLayout()
+        fields.setHorizontalSpacing(16)
+        self.display_name = QLineEdit()
+        self.display_name.setPlaceholderText("Use profile name")
+        self.display_name.setMaxLength(60)
+        self.personality = QComboBox()
+        for col, (title, field) in enumerate(
+            (("Assistant name", self.display_name), ("Personality", self.personality))
+        ):
+            field.setAccessibleName(title)
+            field.setProperty("settingsFormField", True)
+            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            caption = label(title, "settingsRowTitle")
+            caption.setBuddy(field)
+            fields.addWidget(caption, 0, col)
+            fields.addWidget(field, 1, col)
+            fields.setColumnStretch(col, 1)
+        form.addLayout(fields)
+        self.prompt = QTextEdit()
+        self.prompt.setAccessibleName("Desktop instructions")
+        self.prompt.setAcceptRichText(False)
+        self.prompt.setFixedHeight(110)
+        self.prompt.setPlaceholderText("How should this agent help you in chat and Live?")
+        form.addWidget(self.prompt)
+        basic.addWidget(self.desktop)
+        self.tools = AgentTools(settings)
+        self.refresh(settings)
+        self.prompt.textChanged.connect(self._changed)
+        self.display_name.textChanged.connect(self._changed)
+        self.personality.currentIndexChanged.connect(self._changed)
+        self.tools.changed.connect(self._changed)
 
         calls = SettingsSection(
             "Outgoing call instructions",
@@ -108,7 +158,10 @@ class ProfileEditor(QWidget):
         self.count = label("", "settingsHint")
         calls.content.addWidget(self.count, 0, Qt.AlignRight)
         calls.content.addWidget(self.instruction_warning)
-        layout.addWidget(calls)
+        self.tabs = SettingsTabs(
+            [("Profile", general), ("Tools", self.tools), ("Outgoing calls", calls)]
+        )
+        layout.addWidget(self.tabs)
 
         self.provider.currentIndexChanged.connect(self._provider_changed)
         self.name.textChanged.connect(self._changed)
@@ -116,9 +169,42 @@ class ProfileEditor(QWidget):
         self.model.currentIndexChanged.connect(self._changed)
         self.voice.currentIndexChanged.connect(self._changed)
 
+    def refresh(self, settings: dict) -> None:
+        self.tools.refresh(settings)
+        current = self.personality.currentData() or ""
+        try:
+            custom = json.loads(settings.get("custom_attitudes", "[]"))
+        except (TypeError, ValueError):
+            custom = []
+        names = [name for name, _ in ATTITUDE_PRESETS]
+        if isinstance(custom, list):
+            names.extend(
+                item["name"]
+                for item in custom
+                if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]
+            )
+        with QSignalBlocker(self.personality):
+            self.personality.clear()
+            self.personality.addItem("None", "")
+            for name in names:
+                self.personality.addItem(name, name)
+            self._select_personality(current)
+
+    def _select_personality(self, name: str) -> None:
+        if self.personality.findData(name) < 0:
+            self.personality.addItem(f"Unavailable · {name}", name)
+        self.personality.setCurrentIndex(self.personality.findData(name))
+
     def show_profile(self, profile: AgentProfile) -> None:
         self._loading = True
         builtin = profile.id == CONVERSATION
+        self.tabs.bar.setCurrentIndex(0)
+        self.tabs.bar.setTabVisible(1, not builtin)
+        self.desktop.setVisible(not builtin)
+        self.display_name.setText(profile.display_name)
+        self._select_personality(profile.personality)
+        self.prompt.setPlainText(profile.instructions)
+        self.tools.select(profile.tools)
         self.builtin.setVisible(builtin)
         self.name.setReadOnly(builtin)
         self.name.setText(profile.name)
@@ -168,10 +254,14 @@ class ProfileEditor(QWidget):
             voices = [(voice, ""), *voices]
         catalogs.populate_voice_combo(self.voice, voices, voice)
 
-    def values(self) -> dict[str, str]:
+    def values(self) -> dict:
         provider = self.provider.currentData()
         return {
             "name": self.name.text().strip(),
+            "display_name": self.display_name.text().strip(),
+            "instructions": self.prompt.toPlainText(),
+            "personality": self.personality.currentData() or "",
+            "tools": self.tools.values(),
             "provider": provider,
             "model": self.model.currentText() if provider else "",
             "voice": self.voice.currentData() if provider else "",
