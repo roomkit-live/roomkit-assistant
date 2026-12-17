@@ -188,6 +188,7 @@ def test_native_picker_fits_settings_and_accepts_keyboard_navigation(qtbot, widt
     )
     panel = SettingsPanel()
     qtbot.addWidget(panel)
+    panel.setAttribute(Qt.WA_DontShowOnScreen)
     panel.resize(width, height)
     panel.show()
     panel._navigate("agent_profiles")
@@ -196,6 +197,11 @@ def test_native_picker_fits_settings_and_accepts_keyboard_navigation(qtbot, widt
     page.editor.tabs.bar.setCurrentIndex(1)
     picker = page.editor.tools
     qtbot.waitUntil(picker.isVisible)
+    bar = page.editor.tabs.bar
+    qtbot.waitUntil(
+        lambda: all(bar.height() >= bar.tabRect(i).height() for i in range(bar.count()))
+    )
+    assert picker.filters.elideMode() == Qt.ElideNone
     qtbot.keyClick(picker.categories, Qt.Key_Down)
     assert picker._group() == "Information"
     assert len(picker.toggles) == 4

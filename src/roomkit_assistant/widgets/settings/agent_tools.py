@@ -114,6 +114,7 @@ class AgentTools(QWidget):
         self.filters = QTabBar()
         self.filters.setAccessibleName("Filter agent tools")
         self.filters.setObjectName("agentToolFilters")
+        self.filters.setElideMode(Qt.ElideNone)
         self.filters.setDrawBase(False)
         self.filters.setExpanding(False)
         for name in ("All", "Selected", "Unavailable"):
