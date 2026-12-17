@@ -69,7 +69,8 @@ def call(
         rows = [
             (event, unread)
             for event, unread in history.recent()
-            if (unread or not unread_only)
+            if event.shareable
+            and (unread or not unread_only)
             and event.received.date() >= start
             and (
                 event.skill in skills and set(event.required) <= set(skills[event.skill])

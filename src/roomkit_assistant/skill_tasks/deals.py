@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from pydantic import Field
 
 from roomkit_assistant.cards.schema import Data, Detail, Label
-from roomkit_assistant.follow_ups.reading import quoted_number
+from roomkit_assistant.numeric_evidence import quoted_number
 from roomkit_assistant.skill_tasks.search import Preview, Search, SearchResult, supported
 
 
@@ -43,7 +43,7 @@ Return null or JSON only. Never convert or estimate.
             or offer.price > self.max_price
             or offer.currency != self.currency
             or not supported(page, offer.product, offer.availability, offer.price_quote)
-            or quoted_number(page, offer.price_quote, offer.price) is None
+            or quoted_number(page, offer.price_quote, offer.price, self.currency) is None
         ):
             return None
         return Match(

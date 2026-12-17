@@ -1,0 +1,45 @@
+"""Check the metadata used by both macOS builds, including on non-Mac CI hosts."""
+
+import plistlib
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "macos_info.py"
+
+
+def test_macos_privacy_and_version(tmp_path):
+    app = tmp_path / "roomkit assistant.app"
+    info = app / "Contents" / "Info.plist"
+    info.parent.mkdir(parents=True)
+    info.write_bytes(plistlib.dumps({"CFBundleExecutable": "roomkit assistant"}))
+    command = [sys.executable, str(SCRIPT), str(app)]
+    subprocess.run(command, check=True)
+    subprocess.run([*command, "--check"], check=True)
+    metadata = plistlib.loads(info.read_bytes())
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert metadata["CFBundleExecutable"] == "roomkit assistant"
+    assert metadata["CFBundleIdentifier"] == "com.roomkit.assistant"
+    assert metadata["CFBundleVersion"] == metadata["CFBundleShortVersionString"] == version
+    for service in ("Calendars", "Reminders"):
+        for scope in ("", "FullAccess"):
+            assert metadata[f"NS{service}{scope}UsageDescription"].strip()
+
+    del metadata["NSRemindersFullAccessUsageDescription"]
+    info.write_bytes(plistlib.dumps(metadata))
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        subprocess.run([*command, "--check"], check=True, capture_output=True, text=True)
+    assert "NSRemindersFullAccessUsageDescription" in failure.value.stderr
+    assert plistlib.loads(info.read_bytes()) == metadata
+
+
+def test_mac_publication_requires_notarization():
+    workflow = (ROOT / ".github/workflows/build.yml").read_text()
+    local = (ROOT / "scripts/build_app.sh").read_text()
+    assert "bash scripts/package_macos.sh" in workflow and "bash scripts/package_macos.sh" in local
+    upload = workflow.split("- name: Upload to release", 1)[1].split("uses:", 1)[0]
+    assert "runner.os != 'macOS' || steps.macos.outputs.notarized == 'true'" in upload

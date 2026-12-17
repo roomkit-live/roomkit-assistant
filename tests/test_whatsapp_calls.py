@@ -322,3 +322,18 @@ async def test_queued_owner_turn_is_forgotten_with_the_call(live):
     source.send_text.assert_not_awaited()
     assert not live.model.calls
     assert not whatsapp_memory._path(Slot.PRIMARY).exists()
+
+
+@pytest.mark.parametrize("requests", [False, True])
+async def test_calls_do_not_require_a_text_model_or_guest_requests(live, monkeypatch, requests):
+    from roomkit_assistant import whatsapp_chat, whatsapp_guests
+
+    live.configure(incoming_calls=True)
+    monkeypatch.setattr(whatsapp_chat, "text_chat_unavailable", lambda _: "No text model")
+    guests = whatsapp_guests.Guests(grant=live.role.guest_grant, requests=requests)
+    save_settings({whatsapp_guests.SETTING: guests.model_dump_json()})
+    live.offers.append((1, OWNER))
+    live.service.start()
+    await until(lambda: live.provider.injected_texts)
+    live.text.answer_call.assert_called_once_with(1)
+    assert "call with the verified owner" in live.service.status

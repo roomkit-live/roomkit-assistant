@@ -12,6 +12,13 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- [Follow-ups and scheduled skills](docs/features.md#try-a-price-alert-with-a-local-skill)
+  check prices, stocks, listings, jobs, news, deals and events or prepare
+  a morning briefing while Assistant is open. Approve each schedule, review
+  recent checks in Automations and find alerts in Activity. Choose desktop,
+  voice or authorized WhatsApp delivery. Install the optional skills from
+  `roomkit-assistant-skills.zip` on the matching release.
+- Set photo, voice, call and web permissions separately for each WhatsApp guest.
 - **Uzu** runs Mirai models locally. Browse Mirai and Hugging Face in
   **Models & components → LLMs**, resume downloads and assign installed
   models to conversations, chat, tasks or voice delegation.
@@ -98,6 +105,16 @@ Each released section is the source for that version's GitHub release notes.
   and speech delivery settings no longer require a development build of RoomKit.
 
 ### Fixed
+- Removing a source from a briefing also restricts what the model can read
+  from past notifications. Local history retains the title saved at check time.
+- Scheduled searches notify on the first new match after a failed preview
+  or an edit. Requesting a watch's original settings offers an actionable update.
+- Price and rental checks reject conflicting currency codes. Rentals also
+  require evidence for the requested location and size.
+- WhatsApp owner calls work without a text model even when guest requests are off.
+- Wake phrase validation explains the five-sound minimum.
+- Mac builds include calendar and reminder usage descriptions. Only a signed,
+  notarized app and disk image are eligible for automatic distribution.
 - The desktop apps can use the system keychain for API keys again. Version
   0.7.0 could save keys unencrypted in settings even with an unlocked keychain.
   Assistant removes each copy from settings once the keychain accepts it.

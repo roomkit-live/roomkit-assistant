@@ -8,7 +8,7 @@ import pytest
 from roomkit.models import InboundMessage, ProviderResult, TextContent
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import alert_delivery, phone_tools
+from roomkit_assistant import alert_delivery, phone_tools, whatsapp_replies
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_groups as groups
@@ -359,7 +359,7 @@ async def test_verification_uses_live_only_source_and_releases_it_without_ai(
     factory = Mock(return_value=peer)
     monkeypatch.setattr(storage, "Session", factory)
     model = Mock(side_effect=AssertionError("Unexpected AI call"))
-    monkeypatch.setattr(chat, "create_ai_provider", model)
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", model)
     service = chat.WhatsAppChat()
     monkeypatch.setattr(chat, "chat_service", lambda: service)
     check = access.OwnerCheck(chat.account_key(phone_tools.whatsapp_device()))
@@ -493,7 +493,7 @@ def test_short_code_limits_valid_private_guesses_across_senders(device):
 
 
 async def test_retry_and_copy_after_incorrect_attempts(qtbot, device, monkeypatch):
-    from roomkit_assistant.widgets.settings import whatsapp_access as view
+    from roomkit_assistant.widgets.settings import whatsapp_verify as view
 
     clipboard = Mock()
     monkeypatch.setattr(view, "QApplication", Mock(clipboard=Mock(return_value=clipboard)))

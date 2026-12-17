@@ -194,8 +194,10 @@ class AlertDelivery(QObject):
                 return False
             if event.skill:
                 skills = grants(settings, off)
-                if event.skill not in skills or not set(event.required) <= set(
-                    skills[event.skill]
+                if (
+                    not event.shareable
+                    or event.skill not in skills
+                    or not set(event.required) <= set(skills[event.skill])
                 ):
                     return False
             elif "manage_watches" in off:

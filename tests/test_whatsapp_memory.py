@@ -16,7 +16,13 @@ from test_whatsapp_chat import until
 from test_whatsapp_groups import jpeg
 from test_whatsapp_owner_chat import MediaSource, opt_in
 
-from roomkit_assistant import paths, phone_tools, whatsapp_activity, whatsapp_media
+from roomkit_assistant import (
+    paths,
+    phone_tools,
+    whatsapp_activity,
+    whatsapp_media,
+    whatsapp_replies,
+)
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_memory as memory
@@ -41,7 +47,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(whatsapp_activity, "_EYES_SECONDS", 0.015)
     model = MockAIProvider(responses=["Private answer"], vision=True)
     model.close = AsyncMock()
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     bot = make_device(tmp_path / "bot", MATCHA)
     human = make_device(tmp_path / "personal", OWNER[1:])
     devices = {Slot.PRIMARY: bot, Slot.SECOND: human}
@@ -194,7 +200,7 @@ async def test_revoking_saved_memory_removes_snapshot(active, change):
 
 async def test_restart_preserves_only_twelve_acknowledged_exchanges(active, monkeypatch):
     source = active.bot.source
-    monkeypatch.setattr(chat, "_answer", AsyncMock(return_value="Delivered"))
+    monkeypatch.setattr(whatsapp_replies, "answer", AsyncMock(return_value="Delivered"))
     for index in range(14):
         await source.receive(message(f"Question {index}", mid=f"in-{index}"))
     source.send_text.return_value = ProviderResult(success=False)
@@ -289,7 +295,7 @@ async def test_clear_during_generation_cannot_repopulate_history(active, monkeyp
         assert service.clear_memory()
         return "Stale reply"
 
-    monkeypatch.setattr(chat, "_answer", clear)
+    monkeypatch.setattr(whatsapp_replies, "answer", clear)
     await source.receive(message("While clearing", mid="next"))
     source.send_text.assert_not_awaited()
     assert not service._session.history
@@ -310,7 +316,7 @@ async def test_thinking_eyes_use_original_private_message_then_clear(active, mon
         await until(lambda: source.react_to_private.await_count == 1)
         return "Done"
 
-    monkeypatch.setattr(chat, "_answer", slow)
+    monkeypatch.setattr(whatsapp_replies, "answer", slow)
     await source.receive(item)
     assert source.react_to_private.await_args_list == [call(item, "👀"), call(item, "")]
     source.react_to_self.assert_not_called()
@@ -330,7 +336,7 @@ async def test_owner_can_disable_eyes_independently_of_typing(setup, monkeypatch
             await asyncio.sleep(0.04)
             return "Done"
 
-        monkeypatch.setattr(chat, "_answer", slow)
+        monkeypatch.setattr(whatsapp_replies, "answer", slow)
         await source.receive(message("Slow"))
         source.react_to_private.assert_not_called()
         assert source.send_typing.await_count == 2

@@ -48,7 +48,7 @@ class TaskStore(AlertStore):
             )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS messages(job TEXT REFERENCES jobs ON DELETE CASCADE,"
-                "started TEXT, body TEXT, PRIMARY KEY(job,started))"
+                "started TEXT, body TEXT, title TEXT, PRIMARY KEY(job,started))"
             )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS sources(job TEXT REFERENCES jobs ON DELETE CASCADE,"
@@ -65,6 +65,7 @@ class TaskStore(AlertStore):
                 "desktop INTEGER, voice INTEGER, whatsapp TEXT, revision TEXT)"
             )
             self.ensure_channel_revisions(db)
+            self._ensure_titles(db)
             db.execute(
                 "CREATE TABLE IF NOT EXISTS alert_delivery("
                 "source TEXT, stamp TEXT, status TEXT, PRIMARY KEY(source,stamp),"
@@ -73,21 +74,38 @@ class TaskStore(AlertStore):
             )
             yield db
 
+    @staticmethod
+    def _ensure_titles(db: sqlite3.Connection) -> None:
+        """Keep the title at check time even after the automation is renamed."""
+        check = "SELECT 1 FROM pragma_table_info('messages') WHERE name='title'"
+        if not db.execute(check).fetchone():
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if not db.execute(check).fetchone():
+                    db.execute("ALTER TABLE messages ADD COLUMN title TEXT")
+                    db.execute(
+                        "UPDATE messages SET title=(SELECT json_extract(snapshot, "
+                        "'$.proposal.title') FROM jobs WHERE id=messages.job)"
+                    )
+
     def notifications(self) -> list[Receipt]:
         if not self.path.exists():
             return []
         with self._open() as db:
             rows = db.execute(
-                "SELECT source,stamp,unread,snapshot,body,status FROM notifications "
+                "SELECT source,stamp,unread,snapshot,body,status,title FROM notifications "
                 "LEFT JOIN alert_delivery USING(source,stamp) "
                 "JOIN jobs ON id=source JOIN messages ON job=source AND started=stamp"
             )
             result = []
-            for key, stamp, unread, snapshot, body, status in rows:
+            for key, stamp, unread, snapshot, body, status, title in rows:
                 row = json.loads(snapshot)
                 check = next(c for c in row["history"] if c["started"] == stamp)
                 matches: list[Result] = list(DIGEST.validate_json(body))
-                event = Notification.search(key, row["proposal"], check, matches, status or "")
+                rule = row["proposal"]
+                if title:
+                    rule["title"] = title
+                event = Notification.search(key, rule, check, matches, status or "")
                 result.append((event, bool(unread)))
             return result
 
@@ -187,10 +205,9 @@ class TaskStore(AlertStore):
                     "INSERT INTO sources VALUES(?,?,?)",
                     (key, running["started"], json.dumps([s.model_dump() for s in scan.sources])),
                 )
-            first = (
-                not scan.failed
-                and db.execute("INSERT OR IGNORE INTO seen VALUES(?, '')", (key,)).rowcount
-            )
+            # Only the immediate preview is silent. Resetting the inventory after an
+            # edit or recovering from a failed preview does not start a new task.
+            preview = not running.get("history")
             fresh: list[Result] = []
             for match in scan.matches:
                 # Record all aliases even when one is known, so a syndicated
@@ -205,7 +222,7 @@ class TaskStore(AlertStore):
                 if all(inserted):
                     fresh.append(match)
             count = len(fresh)
-            kind = "initial" if first else "new"
+            kind = "initial" if preview else "new"
             summary = f"{count or 'No'} {kind} {'match' if count == 1 else 'matches'}"
             if scan.briefing:
                 summary = "Daily briefing"
@@ -214,11 +231,12 @@ class TaskStore(AlertStore):
                 fresh.insert(0, scan.briefing)
             if fresh:
                 db.execute(
-                    "INSERT INTO messages VALUES(?,?,?)",
+                    "INSERT INTO messages(job,started,body,title) VALUES(?,?,?,?)",
                     (
                         key,
                         running["started"],
                         json.dumps([m.model_dump(mode="json") for m in fresh]),
+                        running["proposal"]["title"],
                     ),
                 )
             if scan.failed:
@@ -232,9 +250,6 @@ class TaskStore(AlertStore):
                     raise ValueError("Stale result")
             finally:
                 self._transaction = None
-            # Suppress the initial preview. A daily briefing is still due if the
-            # preview failed or its sections changed since the previous check.
-            silent = not running.get("history") if scan.briefing else first
-            if fresh and not silent:
+            if fresh and not preview:
                 notifications.record(db, key, running["started"])
-            return updated, [] if silent else fresh
+            return updated, [] if preview else fresh

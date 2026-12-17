@@ -110,9 +110,7 @@ def summary(manager: SkillTasks, row: Row, history: bool) -> Row:
             )
             saved = messages.get(stamp, [])
             # A revised schedule must not grant access to older private sections.
-            if any(
-                isinstance(m, Brief) and not set(m.required) <= set(filters.tools) for m in saved
-            ):
+            if any(isinstance(m, Brief) and not m.can_share(filters.tools) for m in saved):
                 entry.update(sources=[], withheld=True)
             else:
                 for match in saved:

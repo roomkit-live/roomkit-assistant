@@ -10,8 +10,8 @@ from urllib.parse import urlsplit
 from pydantic import Field
 
 from roomkit_assistant.cards.schema import Data, Detail, Label
-from roomkit_assistant.follow_ups.reading import quoted_number
-from roomkit_assistant.skill_tasks.search import Preview, Search, SearchResult, supported
+from roomkit_assistant.numeric_evidence import quoted_number
+from roomkit_assistant.skill_tasks.search import Preview, Search, SearchResult, mentions, supported
 
 type SizeUnit = Literal["rooms", "bedrooms", "m²", "ft²"]
 
@@ -22,7 +22,9 @@ class Criteria(Search):
 Return null for an index, multiple units, unavailable or ambiguous offers, or if
 the location, monthly rent, currency, size, or required costs cannot be verified.
 Use the specified city and region spelling only when the listing is in that exact area.
-Report size_unit as rooms, bedrooms, m² or ft² as stated. Reject other units.
+Copy the address or location into location_quote, including the city and requested region.
+Report size_unit as rooms, bedrooms, m² or ft² as stated. Include the unit in size_quote.
+For a standalone fractional room count copy the whole number and fraction.
 Never infer bedrooms from rooms or convert area units.
 Use decimal numbers for fractional sizes. Use an empty region when none was requested.
 Use false and an empty quote for a missing pet or furnishing policy. Restrictions
@@ -33,7 +35,7 @@ Return the monthly rent and each additional mandatory monthly charge exactly onc
 Use short verbatim quotes from the page for each amount and property, including
 coverage_quote for the terms covering costs. Do not compute totals.
 Return only JSON in this shape, or null:
-{"city":"...","region":"...","currency":"...","size":5.5,"size_unit":"rooms","pets_allowed":true,
+{"city":"...","region":"...","location_quote":"...","currency":"...","size":5.5,"size_unit":"rooms","pets_allowed":true,
 "unfurnished":true,"rent":{"amount":1000,"quote":"..."},
 "extras":[{"amount":25,"quote":"..."}],"coverage_quote":"...","size_quote":"...",
 "pets_quote":"...","furnishing_quote":"..."}"""
@@ -101,8 +103,8 @@ class Charge(Data):
     amount: float = Field(gt=0, le=100_000_000)
     quote: Detail
 
-    def verified(self, page: str) -> Decimal | None:
-        value = quoted_number(page, self.quote, self.amount)
+    def verified(self, page: str, currency: str) -> Decimal | None:
+        value = quoted_number(page, self.quote, self.amount, currency)
         if value is None:
             return None
         number = Decimal(str(value))
@@ -114,6 +116,7 @@ class Listing(Data):
 
     city: Label
     region: str = ""
+    location_quote: str = Field(default="", max_length=300)
     currency: Label
     size: float
     size_unit: SizeUnit = "rooms"
@@ -129,14 +132,22 @@ class Listing(Data):
     def match(self, rule: Criteria, url: str, page: str) -> Match | None:
         if (
             self.city.casefold() != rule.city.casefold()
+            or (self.location_quote and not supported(page, self.location_quote))
+            or not mentions(self.location_quote or page, rule.city)
+            or (rule.region and not mentions(self.location_quote or page, rule.region))
             or (rule.region and self.region.casefold() != rule.region.casefold())
             or self.currency != rule.currency
             or self.size_unit != rule.size_unit
             or self.size < rule.minimum_size
         ):
             return None
-        size = re.sub(r"(?<=\d)\s*(?:½|1/2)", ".5", self.size_quote)
-        if quoted_number(size, size, self.size) is None:
+        if not _verified_size(
+            page,
+            self.size_quote,
+            self.size,
+            rule.size_unit,
+            (self.pets_quote, self.furnishing_quote, self.coverage_quote),
+        ):
             return None
         quotes = [self.coverage_quote, self.size_quote]
         if rule.pets_required:
@@ -151,10 +162,44 @@ class Listing(Data):
             return None
         total = Decimal(0)
         for charge in [self.rent, *self.extras]:
-            amount = charge.verified(page)
+            amount = charge.verified(page, rule.currency)
             if amount is None:
                 return None
             total += amount
         if total > rule.monthly_limit:
             return None
         return Match(url=url, total=total, currency=self.currency)
+
+
+_SIZE_UNITS = {
+    "rooms": r"rooms?",
+    "bedrooms": r"bedrooms?|beds?|br",
+    "m²": r"m[²2]|sq\.? *m|square met(?:er|re)s?",
+    "ft²": r"ft[²2]|sq\.? *ft|square (?:feet|foot)",
+}
+
+
+def _verified_size(
+    page: str, quote: str, size: float, unit: SizeUnit, policies: tuple[str, ...]
+) -> bool:
+    """Check the full size in context. A distance or a price is not a room count."""
+
+    def normalize(text: str) -> str:
+        return re.sub(r"(?<=\d)\s*(?:½|1/2)", ".5", " ".join(text.split()))
+
+    text, excerpt = normalize(page), normalize(quote)
+    if quoted_number(text, excerpt, size) is None:
+        return False
+    number = re.escape(f"{size:g}").replace(r"\.", "[.,]")
+    pattern = rf"(?<![\d.,]){number}\s*(?:{_SIZE_UNITS[unit]})(?!\w)"
+    if re.search(pattern, excerpt, flags=re.I):
+        return True
+    # Some markets list room counts as a standalone mixed fraction.
+    if unit != "rooms" or size % 1 != 0.5 or not re.fullmatch(number, excerpt):
+        return False
+    tail = text[text.index(excerpt) + len(excerpt) :].lstrip()
+    return (
+        not tail
+        or not tail[0].isalpha()
+        or any(policy and tail.startswith(policy) for policy in policies)
+    )

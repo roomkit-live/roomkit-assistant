@@ -12,7 +12,13 @@ from test_whatsapp_accounts import DualSource, configure, make_device, open_page
 from test_whatsapp_chat import action, interactions, until
 from test_whatsapp_groups import jpeg
 
-from roomkit_assistant import phone_tools, whatsapp_guests, whatsapp_media, whatsapp_search
+from roomkit_assistant import (
+    phone_tools,
+    whatsapp_guests,
+    whatsapp_media,
+    whatsapp_replies,
+    whatsapp_search,
+)
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_groups as groups
@@ -52,7 +58,7 @@ async def private(pair, monkeypatch):
     )
     model = MockAIProvider(responses=["Bonjour", "Très bien"])
     model.close = AsyncMock()
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     service = chat.chat_service()
     service.start()
     try:
@@ -217,11 +223,11 @@ async def test_revocation_during_generation_blocks_reply(private, monkeypatch, c
             save_settings({access.SETTING: replacement.model_dump_json()})
         return "Revoked"
 
-    monkeypatch.setattr(chat, "_answer", revoke)
+    monkeypatch.setattr(whatsapp_replies, "answer", revoke)
     await source.receive(message("Bonjour"))
     assert not service._session.history and not service._session.allowed()
     if change in {"replace", "reverify"}:
-        assert not chat._Permissions.read(Slot.PRIMARY)
+        assert not chat.Permissions.read(Slot.PRIMARY)
     source.send_text.assert_not_awaited()
 
 
@@ -239,8 +245,8 @@ async def test_private_group_and_personal_chat_do_not_mix(pair, slot, monkeypatc
     bot, human = slot.device(), slot.other.device()
     mock = MockAIProvider(responses=["Direct", "Note"])
     mock.close = AsyncMock()
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=mock))
-    monkeypatch.setattr(chat, "tools_enabled", lambda *_: True)
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=mock))
+    monkeypatch.setattr(whatsapp_replies, "tools_enabled", lambda *_: True)
     web = Mock(return_value=None)
     monkeypatch.setattr(whatsapp_search, "configured", web)
     monkeypatch.setattr(groups.GroupRoom, "_answer", AsyncMock(return_value="Shared"))
@@ -327,7 +333,7 @@ async def test_real_source_private_owner_with_hidden_number(tmp_path, monkeypatc
         }
     )
     model = MockAIProvider(responses=["Bonjour"])
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     inbox = [
         SimpleNamespace(
             sender_id=sender,
@@ -418,7 +424,7 @@ async def media_chat(private, monkeypatch):
     monkeypatch.setattr(whatsapp_media, "image_chat_unavailable", lambda _: "")
     model = MockAIProvider(responses=["Une tasse.", "Oui."], vision=True)
     model.close = AsyncMock()
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     guest = access.Identity.from_sender(access.Sender(OTHER, "876543@lid"))
     guests = whatsapp_guests.Guests(grant=role.guest_grant, requests=True, approved=(guest,))
     save_settings(
@@ -530,7 +536,7 @@ async def test_text_only_provider_gets_an_explicit_missing_photo_marker(media_ch
     source.download_private_media.return_value = jpeg()
     await source.receive(message("Caption", private_media="photo"))
     text_model = MockAIProvider(responses=["Could you resend it?"], vision=False)
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=text_model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=text_model))
     await source.receive(message("Read it", mid="next"))
     messages = text_model.calls[-1].messages
     assert "image unavailable" in messages[0].content and "Caption" in messages[0].content
@@ -731,7 +737,7 @@ async def test_provider_delivers_only_authorized_private_media_without_groups(
     monkeypatch.setattr(chat, "text_chat_unavailable", lambda _: "")
     monkeypatch.setattr(whatsapp_media, "image_chat_unavailable", lambda _: "")
     model = MockAIProvider(responses=["Une tasse."], vision=True)
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     role = verified(Slot.PRIMARY.device())
     save_settings(
         {

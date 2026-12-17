@@ -202,6 +202,18 @@ async def call(
                 before = existing
                 rule = existing.proposal
                 action = "status"
+            elif original := manager.store.get(rule.key):
+                # Edits preserve the original ID. Restoring these settings is an
+                # update of that watch and must go through its normal review.
+                changes = rule.model_dump(
+                    include={"title", "threshold", "comparison", "every_minutes", "duration_days"}
+                )
+                return await call(
+                    manager,
+                    dict(action="update", watch_id=original.watch_id[:12], **changes),
+                    off,
+                    display,
+                )
         if before and before.checking and action == "check_now":
             return json.dumps(_summary(manager, before))
         if action in ACTIONS and not display:

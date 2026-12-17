@@ -407,9 +407,9 @@ CI (`.github/workflows/`):
   synced dev environment; pytest (offscreen Qt); a Windows job that imports the app on a
   core-only install and runs `--doctor`.
 - `build.yml` — on a `v*` tag: CI, a tag/version check, then PyInstaller builds for macOS
-  (signed + notarized when the Apple secrets are set, else ad hoc; DMG), Linux (tar.gz),
-  Windows (ZIP), uploaded to GitHub Releases; then the Homebrew cask, only for an app
-  that passes `xcrun stapler validate`.
+  (DMG), Linux (tar.gz) and Windows (ZIP). The Linux job also archives the optional
+  skills. Only notarized Mac builds reach GitHub Releases. Homebrew checks the
+  tickets on both the DMG and the app before updating the cask.
 - `release.yml` — on the same tag: CI, then the wheel to PyPI through Trusted Publishing,
   after installing it with `[all]` and running `--doctor`.
 

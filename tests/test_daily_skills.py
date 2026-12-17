@@ -1,6 +1,8 @@
 """Approved daily searches, saved evidence and private briefings with offline providers."""
 
 import json
+import sqlite3
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -283,6 +285,21 @@ async def test_reject_missing_sections_and_unauthorized_sources(manager):
     assert not manager.store.entries()
 
 
+async def test_existing_notifications_keep_their_title_after_migration(manager, monkeypatch):
+    monkeypatch.setattr(briefing, "_agenda", AsyncMock(return_value="Personal appointment"))
+    card = await request(manager, "morning-briefing", {"include_agenda": True})
+    await manager.commit(card)
+    row = manager.store.entries()[0]
+    await manager.commit(card.model_copy(update={"change": local_change(row, "run_now")}))
+    with closing(sqlite3.connect(manager.store.path)) as db, db:
+        db.execute("ALTER TABLE messages DROP COLUMN title")
+    for _ in range(2):
+        [(event, unread)] = TaskStore(manager.store.path).notifications()
+        assert event.title == card.rule["title"]
+        assert "Personal appointment" in event.detail
+        assert unread
+
+
 async def test_sources_removed_from_a_briefing_cannot_leak_through_history(manager, monkeypatch):
     monkeypatch.setattr(briefing, "_agenda", AsyncMock(return_value="Personal appointment"))
     card = await request(manager, "morning-briefing", {"include_agenda": True})
@@ -292,22 +309,33 @@ async def test_sources_removed_from_a_briefing_cannot_leak_through_history(manag
     cards = []
     reply = await tools.call(
         manager,
-        dict(action="update", automation_id=card.key, criteria={"weather_location": "Nairobi"}),
+        dict(
+            action="update",
+            automation_id=card.key,
+            title="Weather only",
+            criteria={"weather_location": "Nairobi"},
+        ),
         frozenset(),
         cards.append,
     )
     assert json.loads(reply)["approval_required"]
     assert cards[0].rule["allowed_tools"] == ["get_weather"]
     manager.commit(cards[0])
-    save_settings({"disabled_tools": json.dumps(["get_agenda"])})
     checks = await history(manager, card)
     assert all(check.get("withheld") for check in checks)
     assert "Personal appointment" not in str(checks)
     stored = NotificationHistory(
         SimpleNamespace(notifications=lambda: []), TaskStore(manager.store.path)
     )
-    assert "Personal appointment" in stored.recent()[0][0].detail
-    assert "Personal appointment" not in notification_tool.call(stored, {}, frozenset(), None)
+    event, _ = stored.recent()[0]
+    assert "Personal appointment" in event.detail
+    assert event.title == card.rule["title"]
+    for disabled in ([], ["get_agenda"]):
+        save_settings({"disabled_tools": json.dumps(disabled)})
+        shown = []
+        output = notification_tool.call(stored, {}, frozenset(), shown.append)
+        assert not json.loads(output)["notifications"]
+        assert not shown
 
 
 async def test_weather_uses_selected_backend_and_the_scheduled_day(manager, monkeypatch):

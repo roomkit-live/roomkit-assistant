@@ -18,7 +18,7 @@ from test_whatsapp_access import (
     verified,
 )
 
-from roomkit_assistant import alert_delivery, phone_tools
+from roomkit_assistant import alert_delivery, phone_tools, whatsapp_replies
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_groups as groups
@@ -191,7 +191,7 @@ async def test_two_live_sources_and_unlink_only_personal(devices, assistant, mon
     role, personal = configure(devices, assistant)
     bot, human = assistant.device(), assistant.other.device()
     monkeypatch.setattr(groups.GroupRoom, "_answer", AsyncMock(return_value="Group answer"))
-    monkeypatch.setattr(chat, "_answer", AsyncMock(return_value="Private answer"))
+    monkeypatch.setattr(whatsapp_replies, "answer", AsyncMock(return_value="Private answer"))
     service = chat.chat_service()
     group_listener = service.for_slot(assistant)
     note_listener = service.for_slot(assistant.other)
@@ -235,8 +235,8 @@ def test_conflicting_accounts_and_group_grants_cannot_send_twice(devices):
         profiles={groups.group_key(GROUP): groups.Profile()},
     )
     save_settings(Slot.SECOND.store({groups.SETTING: grant.model_dump_json()}))
-    assert chat._Permissions.read(Slot.PRIMARY) is None
-    assert chat._Permissions.read(Slot.SECOND).groups is None
+    assert chat.Permissions.read(Slot.PRIMARY) is None
+    assert chat.Permissions.read(Slot.SECOND).groups is None
     for bad in (
         access.Access(account=role.account, role="personal"),
         access.Access(account=personal.account, role="assistant"),
@@ -244,7 +244,7 @@ def test_conflicting_accounts_and_group_grants_cannot_send_twice(devices):
         save_settings(Slot.SECOND.store({access.SETTING: bad.model_dump_json()}))
         assert not enabled_services(load_settings(), frozenset())
         assert not alert_delivery.whatsapp_account()[0]
-        assert all(chat._Permissions.read(slot) is None for slot in Slot)
+        assert all(chat.Permissions.read(slot) is None for slot in Slot)
 
 
 def test_device_markers_are_separate_and_keep_legacy_directory(monkeypatch, tmp_path):

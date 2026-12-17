@@ -74,6 +74,10 @@ class Brief(Data):
     news: bool = False
     gaps: bool = False
 
+    def can_share(self, allowed_tools: tuple[str, ...]) -> bool:
+        """Keep past sections local once the user removes them from this task."""
+        return set(self.required).issubset(allowed_tools)
+
     @property
     def label(self) -> str:
         lines = [self.day.isoformat(), self.forecast, self.agenda]

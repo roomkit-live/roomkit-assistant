@@ -53,6 +53,11 @@ def test_proposals_are_bounded_and_cannot_activate_themselves(bad):
         Proposal.model_validate({**example().model_dump(), **bad})
 
 
+def test_euro_price_with_consistent_currency():
+    answer = json.dumps(dict(value=120, unit="EUR", quote="€120"))
+    assert reading.verified_value("EUR", "€120", answer) == 120
+
+
 @pytest.mark.parametrize(
     ("page", "quote", "value", "unit", "expected"),
     [
@@ -65,6 +70,12 @@ def test_proposals_are_bounded_and_cannot_activate_themselves(bad):
         ("CAD 1,199", "1,199", 1.199, "CAD", None),
         ("CAD 209", "CAD 120", 120, "CAD", None),
         ("USD 120", "USD 120", 120, "USD", None),
+        ("USD 120", "USD 120", 120, "CAD", None),
+        ("120 USD", "120", 120, "CAD", None),
+        ("USD $120", "$120", 120, "CAD", None),
+        ("120 €", "120", 120, "CAD", None),
+        ("120 all included", "120", 120, "CAD", 120),
+        ("120 $ CAD", "120", 120, "CAD", 120),
     ],
 )
 def test_reading_needs_the_requested_unit_and_complete_number(page, quote, value, unit, expected):
@@ -558,3 +569,40 @@ def test_published_dependency_without_watches_leaves_database_untouched(tmp_path
     service.start()
     assert warnings and store.get(record.watch_id) == record
     service._read.assert_not_called()
+
+
+async def test_edited_watch_original_request(tmp_path):
+    from roomkit_assistant.follow_ups.tools import call as call_watch
+
+    rule = example()
+    store = SQLiteFollowUpStore(tmp_path / "watch.db")
+    svc = FollowUps(store, AsyncMock(return_value=350.0))
+    svc.start()
+    cards = []
+
+    async def ask(action, **args):
+        return json.loads(
+            await call_watch(svc, {"action": action, **args}, frozenset(), cards.append)
+        )
+
+    try:
+        svc.approve(rule)
+        await until(lambda: store.get(rule.key).value == 350)
+        assert (await ask("update", watch_id=rule.key[:12], every_minutes=60))["approval_required"]
+        svc.change(cards[-1].before, "update", cards[-1].request)
+        await until(
+            lambda: (
+                store.get(rule.key).value == 350
+                and store.get(rule.key).proposal.every_minutes == 60
+            )
+        )
+        response = await ask("create", source="web", **rule.model_dump(exclude={"backend"}))
+        assert response["approval_required"] and response["action"] == "update"
+        card = cards[-1]
+        assert card.pending(store.get(card.key)) and card.request == rule
+        assert store.get(card.key).proposal.every_minutes == 60
+        svc.change(card.before, card.action, card.request)
+        assert store.get(card.key).proposal == rule
+        assert len(store.entries()) == 1
+    finally:
+        await svc.stop()

@@ -25,6 +25,7 @@ class Notification(Observation):
     stamp: str = ""
     skill: str = ""
     briefing: str = ""
+    shareable: bool = True
     required: tuple[str, ...] = ()
     reading: str = ""
     source: str = ""
@@ -53,6 +54,7 @@ class Notification(Observation):
             stamp=check["started"],
             skill=rule["skill"],
             briefing=text,
+            shareable=not brief or brief.can_share(tuple(rule.get("allowed_tools", ()))),
             required=brief.required if brief else tuple(rule.get("allowed_tools", ())),
             links=links,
         )

@@ -18,7 +18,7 @@ from test_whatsapp_owner_chat import opt_in
 
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
-from roomkit_assistant import whatsapp_guests, whatsapp_media
+from roomkit_assistant import whatsapp_guests, whatsapp_media, whatsapp_replies
 from roomkit_assistant import whatsapp_voice as voice
 from roomkit_assistant.settings import save_settings
 from roomkit_assistant.whatsapp_accounts import Slot
@@ -172,16 +172,15 @@ async def test_adaptive_shared_context_and_overrides_survive_restart(scenario):
 @pytest.mark.parametrize(
     ("mode", "question", "incoming", "expected"),
     [
-        ("adaptive", "Réponds-moi en vocal, comment ça va ?", False, "voice"),
-        ("adaptive", "Peux-tu me répondre en vocal pour la suite ?", False, "voice"),
-        ("adaptive", "Assistant, réponds en vocal.", False, "voice"),
-        ("adaptive", "Could you reply with a voice note?", False, "voice"),
-        ("adaptive", "Tu es là ? Réponds en audio.", False, "voice"),
-        ("adaptive", "Réponds par écrit, merci", True, "text"),
+        ("adaptive", "/voice How are you?", False, "voice"),
+        ("adaptive", "/text How are you?", True, "text"),
+        ("adaptive", "Réponds-moi en vocal, comment ça va ?", False, "text"),
+        ("adaptive", "Please reply in text.", True, "voice"),
         ("adaptive", "Peux-tu traduire « réponds en vocal » ?", False, "text"),
         ("voice", "/texte un lien", False, "text"),
-        ("both", "Please reply in text.", True, "text"),
-        ("both", "Answer by voice please", False, "voice"),
+        ("both", "Please reply in text.", False, "both"),
+        ("both", " /VOICE Test", False, "voice"),
+        ("both", "/textual Test", True, "both"),
         ("text", "/voice message", False, "text"),
     ],
 )
@@ -303,7 +302,7 @@ async def test_live_source_uses_verified_destination_for_recording_and_audio(
     tts = SimpleNamespace(synthesize_stream=stream, close=AsyncMock())
     monkeypatch.setattr(voice, "create_tts_provider", lambda *_: (tts, 24000))
     monkeypatch.setattr(chat, "text_chat_unavailable", lambda _: "")
-    monkeypatch.setattr(chat, "_answer", AsyncMock(return_value="Salut !"))
+    monkeypatch.setattr(whatsapp_replies, "answer", AsyncMock(return_value="Salut !"))
     incoming = SimpleNamespace(
         sender_id=OWNER,
         raw_jid=LID,

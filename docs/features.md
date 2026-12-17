@@ -243,9 +243,9 @@ run on. It excludes independent written tasks, the classifier and the thinker.
 Settings → Wake Word. Type a phrase in French, say it, and a session opens. Detection runs
 locally and continuously; nothing leaves the machine until the phrase is heard.
 
-- **Phrases** — any French words, two or more each preferably, several phrases separated by
-  commas; there is nothing to record. They are checked as you type: one too short, or with
-  digits, is refused with the reason. Other languages are not recognized.
+- **Phrases** — enter French words and separate phrases with commas. Each phrase needs
+  at least five sounds to limit false activations. The detector checks pronunciation
+  as you type. If the phrase is too short, add a word. Spell out digits.
 - **Model** — Kroko's French streaming recognizer (~57 MB), free for noncommercial use
   only, which the page says before the download. It shares its progress and retry state
   with the library; closing Settings does not interrupt it.
@@ -969,12 +969,14 @@ offers Save image…. The file is the image as the chat keeps it (PNG or JPEG).
 
 #### Try a price alert with a local skill
 
-Assistant includes `WatchTool` from `roomkit-tools` 0.6.0. From a source
-checkout, run `uv run --locked --extra all python -m roomkit_assistant`.
+Assistant uses `WatchTool` from `roomkit-tools` 0.6.0. For the desktop app,
+download `roomkit-assistant-skills.zip` from the
+[release matching your version](https://github.com/roomkit-live/roomkit-assistant/releases)
+and extract it to a permanent folder. A source checkout already has the skills.
 
 1. In **Settings → Integrations → Skills**, select **+ Add skill source**.
-   Choose **Local folder**, browse to the [skills folder](../skills/) in a
-   source checkout and select **Add source**. The new skills appear first.
+   Choose **Local folder**, open the extracted `skills` folder or the
+   [source folder](../skills/) and select **Add source**. The new skills appear first.
    Turn on [price-watch](../skills/price-watch/SKILL.md) and choose **Done**.
    Enable **Follow-ups**, **Assistant cards** and **Read web pages** under Tools.
    Check the model in **Conversation → Tasks**.

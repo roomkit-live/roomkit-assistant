@@ -8,6 +8,7 @@
 #
 # Environment variables (macOS code signing & notarization):
 #   CODESIGN_IDENTITY  — e.g. "Developer ID Application: Your Name (TEAMID)"
+#   APPLE_NOTARY_PROFILE — existing notarytool keychain profile instead of Apple credentials
 #   APPLE_ID           — Apple ID email for notarization
 #   APPLE_PASSWORD     — App-specific password for notarization
 #   APPLE_TEAM_ID      — 10-char Apple Developer Team ID
@@ -36,7 +37,10 @@ fi
 
 EXTRA_ARGS=()
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    EXTRA_ARGS+=(--windowed)  # .app bundle on macOS
+    EXTRA_ARGS+=(--windowed)
+    if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+        EXTRA_ARGS+=(--codesign-identity "$CODESIGN_IDENTITY" --osx-entitlements-file entitlements.plist)
+    fi
     [[ -f assets/icon.icns ]] && EXTRA_ARGS+=(--icon=assets/icon.icns)
 elif [[ "$OSTYPE" == "linux"* ]]; then
     [[ -f assets/icon.png ]] && EXTRA_ARGS+=(--icon=assets/icon.png)
@@ -92,96 +96,8 @@ uv run --no-sync pyinstaller \
     src/roomkit_assistant/__main__.py
 uv run --no-sync python scripts/check_bundled_keyring.py
 
-# macOS: patch Info.plist, sign, and optionally notarize
-APP="dist/roomkit assistant.app"
-APP_PLIST="$APP/Contents/Info.plist"
-if [ -f "$APP_PLIST" ]; then
-    /usr/libexec/PlistBuddy -c \
-        "Set :CFBundleIdentifier com.roomkit.assistant" \
-        "$APP_PLIST" 2>/dev/null || true
-    /usr/libexec/PlistBuddy -c \
-        "Add :NSMicrophoneUsageDescription string 'roomkit assistant needs microphone access for voice conversations.'" \
-        "$APP_PLIST" 2>/dev/null || true
-    /usr/bin/plutil -replace NSAudioCaptureUsageDescription -string \
-        "When enabled, roomkit assistant uses audio from other apps to reduce speaker echo during wake word detection, lower playback during Live, or hear a call you join." "$APP_PLIST"
-    /usr/libexec/PlistBuddy -c \
-        "Add :NSCameraUsageDescription string 'roomkit assistant uses your camera to take a photo you attach to a message, or one you ask the assistant to take.'" \
-        "$APP_PLIST" 2>/dev/null || true
-    /usr/bin/plutil -replace NSLocalNetworkUsageDescription -string \
-        "roomkit assistant looks for devices when you enable network tools or events." "$APP_PLIST"
-    for key in NSCalendarsFullAccessUsageDescription NSCalendarsUsageDescription; do
-        /usr/bin/plutil -replace "$key" -string \
-            "roomkit assistant reads your events when you ask about your agenda." "$APP_PLIST"
-    done
-    for key in NSRemindersFullAccessUsageDescription NSRemindersUsageDescription; do
-        /usr/bin/plutil -replace "$key" -string \
-            "roomkit assistant reads open reminders when you ask about them." "$APP_PLIST"
-    done
-    /usr/bin/plutil -replace NSAppleEventsUsageDescription -string \
-        "roomkit assistant reads and controls music for the music card and checks the active browser tab for sites you select in Desktop context." "$APP_PLIST"
-    echo "==> Patched Info.plist (bundle ID, microphone, camera and Automation permissions)"
-
-    if [ -n "${CODESIGN_IDENTITY:-}" ]; then
-        echo "==> Signing with: $CODESIGN_IDENTITY"
-
-        # Sign all bundled shared libraries first
-        find "$APP/Contents/Frameworks" -type f \( -name '*.so' -o -name '*.dylib' \) | while read -r lib; do
-            codesign --force --options runtime --entitlements entitlements.plist \
-                --sign "$CODESIGN_IDENTITY" "$lib"
-        done
-        echo "==> Signed shared libraries"
-
-        # Sign the main executable
-        codesign --force --options runtime --entitlements entitlements.plist \
-            --sign "$CODESIGN_IDENTITY" "$APP/Contents/MacOS/roomkit assistant"
-        echo "==> Signed main executable"
-
-        # Sign the app bundle
-        codesign --force --options runtime --entitlements entitlements.plist \
-            --sign "$CODESIGN_IDENTITY" "$APP"
-        echo "==> Signed app bundle"
-
-        # Verify signature
-        codesign --verify --deep --strict "$APP"
-        echo "==> Signature verified"
-
-        # Notarize if Apple credentials are provided
-        if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
-            echo "==> Notarizing..."
-            ZIP_PATH="dist/roomkit-assistant-notarize.zip"
-            ditto -c -k --keepParent "$APP" "$ZIP_PATH"
-            xcrun notarytool submit "$ZIP_PATH" \
-                --apple-id "$APPLE_ID" \
-                --password "$APPLE_PASSWORD" \
-                --team-id "$APPLE_TEAM_ID" \
-                --wait
-            rm -f "$ZIP_PATH"
-            xcrun stapler staple "$APP"
-            echo "==> Notarization complete"
-        else
-            echo "==> Skipping notarization (APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID not set)"
-        fi
-    else
-        echo "==> Ad-hoc signing (no CODESIGN_IDENTITY set)"
-        codesign --force --deep --entitlements entitlements.plist --sign - "$APP"
-    fi
-
-    echo "==> Re-signed app bundle"
-fi
-
-# Create DMG (drag-to-Applications disk image)
-if [[ "$OSTYPE" == "darwin"* ]] && [ -d "$APP" ]; then
-    DMG_PATH="dist/roomkit-assistant.dmg"
-    echo "==> Creating DMG..."
-    hdiutil create -volname "roomkit assistant" -srcfolder "$APP" \
-        -ov -format UDZO "$DMG_PATH"
-
-    # Staple notarization ticket to DMG if available
-    if [ -n "${CODESIGN_IDENTITY:-}" ] && [ -n "${APPLE_ID:-}" ]; then
-        xcrun stapler staple "$DMG_PATH" || true
-    fi
-
-    echo "==> DMG ready: $DMG_PATH"
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    bash scripts/package_macos.sh
 fi
 
 echo "==> Build complete: dist/roomkit assistant"

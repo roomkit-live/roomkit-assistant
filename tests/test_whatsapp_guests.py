@@ -11,7 +11,7 @@ from test_whatsapp_accounts import DualSource, configure, make_device, open_page
 from test_whatsapp_chat import action, until
 from test_whatsapp_owner_chat import opt_in
 
-from roomkit_assistant import phone_tools, whatsapp_search
+from roomkit_assistant import phone_tools, whatsapp_replies, whatsapp_search
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_guests as guests
@@ -61,7 +61,7 @@ async def active(linked, monkeypatch):
     )
     model = MockAIProvider(responses=["owner response", "first", "second", "follow-up"])
     model.close = AsyncMock()
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     service = chat.chat_service()
     service.start()
     try:
@@ -161,7 +161,7 @@ async def test_request_review_approval_fresh_message_and_revocation(
     assert slot.read(access.SETTING) == role.model_dump_json()
     assert slot.read("whatsapp_groups") == old
     model = MockAIProvider(responses=["Bonjour"])
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     service = chat.chat_service()
     listener = service.for_slot(slot)
     service.start()
@@ -343,7 +343,7 @@ async def test_requests_need_no_model_and_stop_with_whatsapp(linked, monkeypatch
     )
     create = Mock(side_effect=AssertionError("No model for invitations"))
     monkeypatch.setattr(chat, "text_chat_unavailable", lambda _: "disabled")
-    monkeypatch.setattr(chat, "create_ai_provider", create)
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", create)
     service = chat.chat_service()
     service.start()
     try:
@@ -370,7 +370,7 @@ async def test_manually_allowed_phone_can_chat_without_owner_or_group_grants(lin
         {access.SETTING: role.model_dump_json(), guests.SETTING: policy.model_dump_json()}
     )
     model = MockAIProvider(responses=["OK"])
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     service = chat.chat_service()
     service.start()
     try:

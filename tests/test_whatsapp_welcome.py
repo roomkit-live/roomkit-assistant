@@ -16,6 +16,7 @@ from test_whatsapp_owner_chat import MediaSource, opt_in
 from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant import whatsapp_guests as guests
+from roomkit_assistant import whatsapp_replies
 from roomkit_assistant import whatsapp_welcome as welcome
 from roomkit_assistant.settings import save_settings
 from roomkit_assistant.whatsapp_accounts import Slot
@@ -31,7 +32,7 @@ async def test_new_owner_and_manual_guest_get_separate_introductions(
     service = chat.chat_service()
     listener = service.for_slot(slot)
     model = Mock(side_effect=AssertionError("Do not ask a model to send welcomes"))
-    monkeypatch.setattr(chat, "create_ai_provider", model)
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", model)
     save_settings({"stt_language": "en"})
     service.start()
     try:
@@ -282,7 +283,7 @@ async def test_unconfirmed_welcome_is_not_retried_and_never_blocks_replies(
         bot.source.send_text = AsyncMock(
             return_value=ProviderResult(success=True, provider_message_id="ack")
         )
-        monkeypatch.setattr(chat, "_answer", AsyncMock(return_value="Hello"))
+        monkeypatch.setattr(whatsapp_replies, "answer", AsyncMock(return_value="Hello"))
         await bot.source.receive(message("Hi"))
         bot.source.send_text.assert_awaited_once_with(OWNER, "Hello")
     finally:

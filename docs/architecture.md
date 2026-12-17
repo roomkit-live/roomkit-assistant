@@ -217,7 +217,12 @@ WhatsApp Personal uses `WhatsAppDevice.send_text` for approved sends. This
 tool never starts an incoming message source.
 
 The app owns one [WhatsApp listener](../src/roomkit_assistant/whatsapp_chat.py)
-per linked account. The [two device slots](../src/roomkit_assistant/whatsapp_accounts.py)
+per linked account. [Permissions](../src/roomkit_assistant/whatsapp_permissions.py)
+negotiates text, media and call access independently. Each
+[session](../src/roomkit_assistant/whatsapp_session.py) owns its inboxes and history.
+[Call routing](../src/roomkit_assistant/whatsapp_incoming.py) and
+[reply generation](../src/roomkit_assistant/whatsapp_replies.py) use these grants.
+The [two device slots](../src/roomkit_assistant/whatsapp_accounts.py)
 keep separate locks, settings, verification challenges and in-memory histories.
 The first slot keeps the existing `whatsapp-personal` directory and keys.
 The second uses `whatsapp-second` and keys ending in `_second`. Either can
@@ -279,8 +284,8 @@ images from the request. The listener clears its active history on close.
 Voice notes contribute only transcripts. Older providers keep text replies.
 
 [Voice replies](../src/roomkit_assistant/whatsapp_voice.py) resolve the
-private chat's delivery preference after transcription. Only the current
-message or caption can override a voice-enabled mode. The model
+private chat's delivery preference after transcription. Only an explicit
+`/voice` or `/text` command can override a voice-enabled mode for one turn. The model
 never chooses a recipient or a delivery mode. The listener uses the
 configured TTS factory and speech filters. It holds one local voice for
 the session, keyed like Voice Channel, and closes cloud providers after
@@ -754,8 +759,10 @@ their ordinary tool row and text result. Private conversations keep the HTML in 
 
 There is no server component. Distribution is a PyInstaller bundle built by GitHub Actions
 (`.github/workflows/build.yml`, from a `v*` tag) for macOS (DMG), Linux (tar.gz), and
-Windows (ZIP). The macOS app is signed and notarized only when the Apple signing secrets
-are set; otherwise it is signed ad hoc. The same tag publishes the wheel to PyPI
+Windows (ZIP). The Linux job also archives the optional skills from the same tag.
+The macOS job publishes a DMG only after Developer ID signing and notarization of
+the app and disk image. Development builds remain Actions artifacts.
+The same tag publishes the wheel to PyPI
 (`release.yml`, Trusted Publishing) and, for a notarized app only, a Homebrew cask to
 `roomkit-live/tap`. Both release workflows run CI (`ci.yml`: ruff, format check, bandit,
 mypy, pytest, a Windows import check) as their first job, and refuse a tag that does not

@@ -443,3 +443,70 @@ async def test_failed_history_rollover_keeps_inventory_and_removes_old_links(ser
     assert not service.store.notifications()
     active, fresh = service.store.finish(tool, run(active), Scan([one]))
     assert not fresh
+
+
+@pytest.mark.parametrize("mode", ["after_failure", "after_edit", "unchanged"])
+async def test_recovery_daily(service, mode):
+    from decimal import Decimal
+
+    from roomkit_assistant.skill_tasks.rentals import Match
+
+    pending = await proposal(service)
+    if mode == "after_failure":
+        service.reader.return_value = Scan(
+            [], [Source(site="rentals.example", status="search failed")]
+        )
+    await service.commit(pending)
+    active = service.store.entries()[0]
+    assert active["history"][-1]["success"] == (mode != "after_failure")
+    if mode == "after_edit":
+        cards = []
+        reply = await tools.call(
+            service,
+            dict(
+                action="update",
+                automation_id=pending.key,
+                criteria=REQUEST["criteria"] | dict(monthly_limit=2900),
+            ),
+            frozenset(),
+            cards.append,
+        )
+        assert json.loads(reply)["approval_required"], reply
+        service.commit(cards[0])
+    await service.stop()
+    one = Match(url=URL, total=Decimal("2850" if mode == "after_edit" else "2600"), currency="CAD")
+    visit = Source(site="rentals.example", url=URL, status="matched")
+    service.reader.return_value = Scan([one], [visit])
+    for _ in range(2):
+        active = service.store.entries()[0]
+        assert service.store.replace(active, dict(active, next_run="2023-01-01T08:00:00Z"))
+        service.start()
+        await until(
+            lambda previous=active: (
+                len(service.store.entries()[0]["history"]) > len(previous["history"])
+            )
+        )
+        await service.stop()
+    assert len(service.store.notifications()) == 1
+
+
+@pytest.mark.parametrize(
+    "page, changes",
+    [
+        (PAGE.replace("Lévis, Québec", "Winnipeg, Manitoba"), {}),
+        (PAGE.replace("5 ½.", "2 rooms. 5 ½ miles from downtown."), {}),
+        (PAGE.replace("5 ½.", "15 ½."), {}),
+        (PAGE.replace("5 ½.", "5 ½ bedrooms."), {"size_quote": "5 ½ bedrooms"}),
+        (
+            PAGE.replace("CAD", "USD"),
+            {
+                "rent": dict(amount=2700, quote="Rent 2 700 USD"),
+                "extras": [dict(amount=100, quote="Fees 100 USD")],
+            },
+        ),
+        ("Winnipeg. " + PAGE, {"location_quote": "Winnipeg"}),
+    ],
+)
+def test_listing_requires_evidence_in_context(page, changes):
+    criteria = Criteria(**REQUEST["criteria"])
+    assert criteria.read(json.dumps(AD | changes), URL, page) is None

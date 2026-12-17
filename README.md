@@ -84,9 +84,9 @@ Pre-built binaries are available for macOS, Linux, and Windows on the [Releases]
 
 ### macOS
 
-The DMG requires Apple silicon and macOS 13 (Ventura) or later. macOS may
-block the first launch of a build without Apple notarization. You can
-[install with uv](#install-with-uv-recommended) independently of the DMG.
+The DMG requires Apple silicon and macOS 13 (Ventura) or later. If the
+notarized DMG is still pending, you can
+[install with uv](#install-with-uv-recommended).
 Grant microphone permission when prompted.
 
 ## Features
@@ -497,7 +497,7 @@ verified owner. Choose the same modes separately for each guest under
 | Voice + text | Both formats in the same conversation. |
 
 In any voice-enabled mode, start a message with `/voice` or `/text` to
-override one reply. You can also say “Reply in text” or “Réponds en vocal”.
+override one reply. Ordinary message text keeps the selected mode.
 Links, code, buttons and long numbers stay available in writing. With
 **Typing indicator** on, the assistant switches from typing to recording
 while preparing the audio. No microphone or call is needed.
@@ -989,8 +989,15 @@ Ask “What's new since yesterday?” to review saved alerts.
 
 [Daily watches](docs/features.md#try-a-news-deal-or-event-watch) can find new
 articles, offers and events on approved sites. A [morning briefing](docs/features.md#try-a-morning-briefing)
-combines optional calendar, weather and news sections. Enable each skill in
-**Settings → Integrations → Skills** and review its schedule before it runs.
+combines optional calendar, weather and news sections.
+
+To install the optional skills, find your version on the
+[Releases page](https://github.com/roomkit-live/roomkit-assistant/releases)
+and extract `roomkit-assistant-skills.zip` to a folder you plan to keep.
+In **Settings → Integrations → Skills**, choose **+ Add skill source → Local folder**.
+Select the extracted `skills` folder and choose **Add source**. Enable the skills
+you want and review each schedule before it runs. Checks run while Assistant
+is open. See [the price alert example](docs/features.md#try-a-price-alert-with-a-local-skill).
 
 **Activity → Agent tasks → New task** and written automations use
 the Text chat model by default. To pick a separate model for both, open
@@ -1257,8 +1264,8 @@ permissions for the app or terminal that launched it.
 
 ### Wake word
 
-1. Go to **Settings > Wake Word** and type your phrase, in French and in two words or
-   more. Separate several with commas ("Hey Nova, OK Nova"). There is nothing to record
+1. Go to **Settings > Wake Word** and type a French phrase with at least five
+   spoken sounds. Separate phrases with commas ("Hey Nova, OK Nova"). No recording is needed.
 2. Download the model that recognizes it (~57 MB). It is free for noncommercial use only.
    The download goes on if you close Settings
 3. Switch on **Listen for the wake word**, then close Settings. Saying the phrase opens a
@@ -1348,8 +1355,13 @@ produces an app without its backends. The app icon is used when present: generat
 it first with `python scripts/generate_icons.py` (needs Pillow and cairosvg; use
 `--force` after changing the logo). The generator also syncs the packaged icons;
 macOS uses a padded version for both the Dock and the app bundle. On
-macOS, the script signs and notarizes when the environment variables listed at
-its top are set.
+macOS, the script builds a development DMG by default. For distribution,
+set `CODESIGN_IDENTITY` to your Developer ID Application identity and
+`APPLE_NOTARY_PROFILE` to a saved notarytool profile, or supply the Apple
+credentials listed in the script. The shared packaging step validates the
+privacy declarations, signs the bundle and verifies the notarization tickets
+on both the app and the DMG. Without notarization the workflow keeps the
+development DMG in Actions and skips publishing it to Releases and Homebrew.
 
 ## Contributing
 

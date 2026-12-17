@@ -33,6 +33,11 @@ def phrase_error(typed: str) -> str | None:
             SherpaOnnxWakeWordDetector.validate_phrase(phrase)
     except ValueError as exc:
         reason = str(exc)
+        if reason.endswith("is too short"):
+            return (
+                f"The wake phrase {phrase!r} is too short. "
+                "The detector needs at least five sounds. Try adding a word."
+            )
         return f"{reason[:1].upper()}{reason[1:]}."
     return None
 

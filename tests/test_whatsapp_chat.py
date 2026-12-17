@@ -11,7 +11,7 @@ from roomkit.providers.ai import AIResponse, AIToolCall
 from roomkit.providers.ai.mock import MockAIProvider
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import phone_tools
+from roomkit_assistant import phone_tools, whatsapp_replies
 from roomkit_assistant import whatsapp_chat as chat
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.settings import load_setting, load_settings, save_settings
@@ -80,7 +80,7 @@ async def running(linked, monkeypatch):
     model = MockAIProvider(responses=["Bonjour", "Ça va"])
     factory = Mock(return_value=model)
     model.close = AsyncMock()
-    monkeypatch.setattr(chat, "create_ai_provider", factory)
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", factory)
     save_settings(
         {
             chat.SETTING: chat.account_key(linked),
@@ -256,7 +256,7 @@ async def test_revocation_while_generating_blocks_the_reply(running, linked, mon
         await resume.wait()
         return "private"
 
-    monkeypatch.setattr(chat, "_answer", answer)
+    monkeypatch.setattr(whatsapp_replies, "answer", answer)
     turn = asyncio.create_task(source.receive(note()))
     await asyncio.wait_for(started.wait(), 2)
     if change == "disable":
@@ -302,7 +302,7 @@ async def test_real_python_source_shares_the_local_link_and_closes_cleanly(monke
     monkeypatch.setattr(chat, "chat_service", lambda: service)
     monkeypatch.setattr(chat, "text_chat_unavailable", lambda _: "")
     model = MockAIProvider(responses=["reply"])
-    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=model))
+    monkeypatch.setattr(whatsapp_replies, "create_ai_provider", Mock(return_value=model))
     save_settings({chat.SETTING: chat.account_key(phone_tools.whatsapp_device())})
     pending = Mock()
     pending.poll.return_value = ("acknowledged", "sent")

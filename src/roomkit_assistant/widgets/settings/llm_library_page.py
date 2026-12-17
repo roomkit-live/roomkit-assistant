@@ -9,9 +9,7 @@ refuses a download.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
-import threading
 import weakref
 from collections.abc import Callable, Coroutine
 from functools import partial
@@ -20,12 +18,10 @@ from typing import Any
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QHBoxLayout,
     QLineEdit,
     QMenu,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QTabBar,
     QVBoxLayout,
@@ -40,9 +36,15 @@ from roomkit_assistant.widgets.settings.choice_cards import ChoiceCards
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsSection,
-    StatusBadge,
     label,
 )
+from roomkit_assistant.widgets.settings.llm_gguf_downloads import (
+    download_file,
+    download_gguf,
+    transferring,
+)
+from roomkit_assistant.widgets.settings.llm_gguf_downloads import model_id as model_id
+from roomkit_assistant.widgets.settings.llm_hub_result import HubResult, parameter_count
 from roomkit_assistant.widgets.settings.llm_roles import ROLES, assignments, destinations
 from roomkit_assistant.widgets.settings.llm_transfers import Transfers, size_text
 from roomkit_assistant.widgets.settings.model_jobs import DownloadState, model_downloads
@@ -58,76 +60,6 @@ def _installed(model: mirai.Checkpoint) -> bool:
     return model.installed
 
 
-def model_id(reference: str) -> str:
-    """A GGUF download's ID in ``model_jobs``."""
-    return f"gguf:{reference}"
-
-
-async def download_gguf(repo: str, quant: str, token: str, progress: Progress) -> None:
-    """Read *repo* again (its commit, each file's SHA-256), then download
-    *quant* on a worker thread.  Cancelling stops it between chunks; what
-    arrived stays for the next try."""
-    info = await hub.HubClient(token).repo(repo)
-    file = info.quant(quant)
-    if file is None:
-        raise hub.HubError(f"{repo} no longer offers {quant}.")
-    await _download_file(file, info.commit, token, progress)
-
-
-# Both a recommendation and a search result may point to the same partial file.
-# All mutations run on the Qt event loop, including cancellation cleanup.
-_downloading: set[tuple[str, str]] = set()
-
-
-def _transferring(model: hub.CachedModel) -> bool:
-    return any(
-        (model.repo.casefold(), path.resolve().name) in _downloading for path in model.files
-    )
-
-
-async def _download_file(file: hub.GGUFFile, commit: str, token: str, progress: Progress) -> None:
-    parts = {(file.repo.casefold(), part.sha256) for part in file.parts}
-    if _downloading & parts:
-        raise hub.HubError("This file is already being downloaded. See Downloads.")
-    _downloading.update(parts)
-    try:
-        await _write_file(file, commit, token, progress)
-    finally:
-        _downloading.difference_update(parts)
-
-
-async def _write_file(file: hub.GGUFFile, commit: str, token: str, progress: Progress) -> None:
-    cancelled = threading.Event()
-    job = asyncio.ensure_future(
-        asyncio.to_thread(
-            hub.download,
-            file,
-            commit,
-            token=token,
-            progress=progress,
-            cancelled=cancelled,
-        )
-    )
-    try:
-        await asyncio.shield(job)
-    except asyncio.CancelledError:
-        cancelled.set()
-        with contextlib.suppress(Exception):
-            await job
-        raise
-
-
-def _params(params: int) -> str:
-    value = params / 1e9
-    return f"{value:.1f}B".replace(".0B", "B") if value >= 1 else f"{params / 1e6:.0f}M"
-
-
-def _count(value: int) -> str:
-    if value >= 1_000_000:
-        return f"{value / 1e6:.1f}M".replace(".0M", "M")
-    return f"{value / 1e3:.0f}k" if value >= 1000 else str(value)
-
-
 def _context(settings: dict) -> int:
     try:
         value = int(str(settings.get("vc_llamacpp_context", "") or "").strip())
@@ -140,145 +72,6 @@ def _params_of(reference: str) -> int:
     """A recommended model's parameter count; 0 (estimated from the file) otherwise."""
     known = hub.recommended(reference)
     return known.params if known else 0
-
-
-class _HubResult(QWidget):
-    """A search result: the repository, then its sizes once asked for."""
-
-    def __init__(self, model: hub.HubModel, page: LLMLibrary) -> None:
-        super().__init__()
-        self.setObjectName("settingsLibraryItem")
-        self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setAccessibleName(model.repo)
-        self.model = model
-        self.info: hub.RepoInfo | None = None
-        self._page = page
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(8)
-        layout.addWidget(label(model.repo, "settingsRowTitle"))
-        facts = [
-            f"{_params(model.params)} parameters" if model.params else "",
-            f"{_count(model.downloads)} downloads",
-            "tool calls" if model.tools else "no tool calls declared",
-            "gated: needs an access token" if model.gated else "",
-        ]
-        layout.addWidget(label(" · ".join(f for f in facts if f), "settingsHint"))
-        actions = QHBoxLayout()
-        self.quants = QComboBox()
-        self.quants.setAccessibleName(f"Size of {model.repo}")
-        self.quants.hide()
-        self.quants.currentIndexChanged.connect(lambda _i: self.refresh())
-        actions.addWidget(self.quants)
-        self.badge = StatusBadge()
-        self.badge.hide()
-        actions.addWidget(self.badge)
-        actions.addStretch(1)
-        self.use_btn = QPushButton("Use for…")
-        self.use_btn.hide()
-        page._use_menu(self.use_btn, "llamacpp", self._reference)
-        self.sizes_btn = QPushButton("Show sizes")
-        self.download_btn = QPushButton("Download")
-        self.cancel_btn = QPushButton("Cancel")
-        for button, verb in (
-            (self.use_btn, "Use"),
-            (self.sizes_btn, "Show the sizes of"),
-            (self.download_btn, "Download"),
-            (self.cancel_btn, "Cancel the download of"),
-        ):
-            button.setAutoDefault(False)
-            button.setCursor(Qt.PointingHandCursor)
-            button.setAccessibleName(f"{verb} {model.repo}")
-            actions.addWidget(button)
-        self.download_btn.hide()
-        self.cancel_btn.hide()
-        layout.addLayout(actions)
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setObjectName("settingsDownloadProgress")
-        self.progress_bar.setFixedHeight(6)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.hide()
-        layout.addWidget(self.progress_bar)
-        self.error = label("", "settingsError")
-        self.error.setTextFormat(Qt.PlainText)
-        self.error.hide()
-        layout.addWidget(self.error)
-        self.sizes_btn.clicked.connect(lambda: page.load_sizes(self))
-        self.download_btn.clicked.connect(lambda: page.download(self.selected(), self.model))
-        self.cancel_btn.clicked.connect(lambda: page.cancel(self.selected()))
-
-    def _reference(self) -> str:
-        quant = self.selected()
-        return quant.reference if quant else ""
-
-    def selected(self) -> hub.GGUFFile | None:
-        if self.info is None or self.quants.currentIndex() < 0:
-            return None
-        return self.info.quants[self.quants.currentIndex()]
-
-    def show_error(self, text: str) -> None:
-        self.error.setText(text)
-        self.error.setVisible(bool(text))
-
-    def set_info(self, info: hub.RepoInfo) -> None:
-        """List *info*'s sizes, the best one for this computer selected."""
-        self.info = info
-        self.sizes_btn.hide()
-        if not info.quants:
-            self.show_error("This repository lists no GGUF file roomkit assistant can check.")
-            return
-        page = self._page
-        self.quants.blockSignals(True)
-        for quant in info.quants:
-            verdict = page.fit(quant.size, self.model.params)
-            title = quant.quant
-            if sum(q.quant.casefold() == title.casefold() for q in info.quants) > 1:
-                title = quant.parts[0].name
-            elif title == "Q4_K_M":
-                title = "Balanced · Q4_K_M"
-            self.quants.addItem(f"{title} · {hub.gb(quant.size)}")
-            self.quants.setItemData(
-                self.quants.count() - 1, hub.FIT_LABELS[verdict][0], Qt.ToolTipRole
-            )
-        self.quants.setCurrentIndex(self._best(info))
-        self.quants.blockSignals(False)
-        self.quants.show()
-        self.refresh()
-
-    def _best(self, info: hub.RepoInfo) -> int:
-        """Q4_K_M when it is not too big; else the largest that runs well; else the smallest."""
-        verdicts = [self._page.fit(q.size, self.model.params) for q in info.quants]
-        for i, quant in enumerate(info.quants):
-            if quant.quant.upper() == hub.DEFAULT_QUANT and verdicts[i] != hub.TOO_BIG:
-                return i
-        fitting = [i for i, verdict in enumerate(verdicts) if verdict == hub.FITS]
-        return fitting[-1] if fitting else 0
-
-    def refresh(self) -> None:
-        quant = self.selected()
-        if quant is None:
-            return
-        state = self._page.state(quant.reference)
-        phase = state.phase if state else ""
-        active = phase in {"resolving", "downloading"}
-        downloaded = not active and hub.cached(quant.reference) is not None
-        self.badge.set_status(
-            *(
-                ("Downloaded", "success")
-                if downloaded
-                else hub.FIT_LABELS[self._page.fit(quant.size, self.model.params)]
-            )
-        )
-        self.badge.show()
-        self.use_btn.setVisible(downloaded)
-        self.download_btn.setVisible(not active and not downloaded)
-        self.download_btn.setText("Retry download" if phase == "error" else "Download")
-        self.cancel_btn.setVisible(active)
-        self.quants.setEnabled(not active)
-        self.progress_bar.setVisible(active)
-        self.progress_bar.setRange(0, 0 if phase == "resolving" else 100)
-        self.progress_bar.setValue(state.percent if state else 0)
-        self.show_error(state.error if state else "")
 
 
 class LLMLibrary(QWidget):
@@ -357,7 +150,7 @@ class LLMLibrary(QWidget):
             model = self._library_model(
                 rec.reference,
                 rec.name,
-                f"{rec.note} · {_params(rec.params)} parameters · {rec.quant}",
+                f"{rec.note} · {parameter_count(rec.params)} parameters · {rec.quant}",
                 hub.gb(rec.size),
             )
             self._add_row(self.recommended, model, self.fit(rec.size, rec.params))
@@ -382,7 +175,7 @@ class LLMLibrary(QWidget):
         self.status = FeedbackLabel()
         form.addWidget(self.status)
         self.search_section.content.addWidget(box)
-        self.results: list[_HubResult] = []
+        self.results: list[HubResult] = []
         layout.addWidget(self.search_section)
         layout.addWidget(self.recommended)
 
@@ -605,7 +398,7 @@ class LLMLibrary(QWidget):
                 else str(load_setting("huggingface_token") or "")
             )
             if file and file.revision:
-                await _download_file(file, file.revision, token, progress)
+                await download_file(file, file.revision, token, progress)
             else:
                 await download_gguf(repo, quant, token, progress)
 
@@ -648,7 +441,7 @@ class LLMLibrary(QWidget):
         if not cached:
             self.refresh()
             return
-        if _transferring(cached):
+        if transferring(cached):
             QMessageBox.information(
                 self, "Download in progress", "Wait for this transfer to finish."
             )
@@ -798,16 +591,16 @@ class LLMLibrary(QWidget):
             result.deleteLater()
         self.results = []
         for model in models:
-            result = _HubResult(model, self)
+            result = HubResult(model, self)
             self.search_section.content.addWidget(result)
             self.results.append(result)
 
-    def load_sizes(self, result: _HubResult) -> None:
+    def load_sizes(self, result: HubResult) -> None:
         if _schedule(self.read_sizes(result)):
             result.sizes_btn.setEnabled(False)
             result.sizes_btn.setText("Reading…")
 
-    async def read_sizes(self, result: _HubResult) -> None:
+    async def read_sizes(self, result: HubResult) -> None:
         try:
             info = await hub.HubClient(self._token_now()).repo(result.model.repo)
         except Exception as exc:

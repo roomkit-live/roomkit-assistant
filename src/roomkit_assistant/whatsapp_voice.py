@@ -16,15 +16,8 @@ from roomkit_assistant.whatsapp_interactions import Choice, Turn
 FALLBACK = "Voice unavailable. Replied in text. Check Conversation → Speak and WhatsApp."
 UNCONFIRMED = "Voice note unconfirmed. Check WhatsApp before trying again."
 _SECONDS = 120
+# Only an explicit command can override the chosen delivery mode.
 _COMMAND = re.compile(r"^/(voice|vocal|text|texte)(?:\s+|$)", re.I)
-# Only a request at the edge of the sender's own text or transcript can
-# change delivery for one turn. Neither model output nor photo data can.
-_REQUEST = re.compile(
-    r"\b(?:r[ée]ponds?(?:[- ]moi)?|r[ée]ponse|r[ée]pondre|reply|answer|respond)"
-    r"\s+(?:en |par |à l['’]|in |by |with |using )(?:une |a )?"
-    r"(?P<mode>note vocale|vocal|audio|voice(?: note)?|texte?|[ée]crit)\b",
-    re.I,
-)
 _CODE = re.compile(r"\x60{3}[\s\S]*?(?:\x60{3}|$)|\x60[^\x60\n]+\x60")
 _LINK = re.compile(r"\[([^\]\n]+)\]\(https?://[^)\s]+\)", re.I)
 _REFERENCE = re.compile(
@@ -45,24 +38,6 @@ def request(chat: PrivateChat | None, text: str, *, voice: bool) -> tuple[str, s
     if command := _COMMAND.match(text.lstrip()):
         mode = "text" if command[1].lower().startswith("text") else "voice"
         return mode, text.lstrip()[command.end() :].strip() or text
-    for phrase in _REQUEST.finditer(text):
-        before = text[: phrase.start()].strip().casefold()
-        after = text[phrase.end() :].strip(" .!?,…")
-        prefix = before.rstrip(",")
-        if prefix in {
-            "",
-            chat.name.casefold(),
-            "please",
-            "s'il te plaît",
-            "s’il te plaît",
-            "peux-tu me",
-            "peux tu me",
-            "tu peux me",
-            "can you",
-            "could you",
-        } or (not after and before.endswith((".", "?", "!", ","))):
-            mode = phrase["mode"].casefold()
-            return ("text" if mode.startswith(("text", "écrit", "ecrit")) else "voice"), text
     if chat.reply_mode == "adaptive":
         return ("voice" if voice else "text"), text
     return chat.reply_mode, text

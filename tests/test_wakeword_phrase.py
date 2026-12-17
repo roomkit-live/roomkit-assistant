@@ -39,6 +39,12 @@ def test_what_cannot_be_heard_is_refused_with_its_reason(ready, phrase, said):
         build_listener({"wakeword_phrases": phrase}, source=None)
 
 
+def test_length_depends_on_french_sounds_across_all_phrases(ready):
+    reason = wake_phrase.phrase_error("hey nova, ok nova, hey huard")
+    assert reason and "hey huard" in reason and "five sounds" in reason
+    assert wake_phrase.not_ready_reason("hey nova, ok nova, ok huard") is None
+
+
 def test_a_missing_model_or_component_is_named(ready, monkeypatch):
     model_catalog.delete_wakeword_model()
     assert wake_phrase.not_ready_reason("salut marcel") == "Download the wake word model."

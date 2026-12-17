@@ -48,7 +48,7 @@ class _WakeWordPage(QWidget):
         self._phrases.setMinimumWidth(220)
         phrase.add_row(
             "Wake phrases",
-            "In French, two words or more each. Separate them with commas.",
+            "Use at least five spoken sounds per French phrase. Separate phrases with commas.",
             self._phrases,
         )
         self._status = FeedbackLabel()
