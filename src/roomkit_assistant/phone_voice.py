@@ -78,6 +78,7 @@ class _Mission:
         # Only the short reply in the roomkit-tools receipt has a size limit.
         # The parent also gets all final turns, independently of any tool quote.
         self.transcript: list[dict[str, str]] = []
+        self._recipient_position: int | None = None
         self.heard: deque[str] = deque(maxlen=16)
         self.turn_count = 0
         self._quotes: dict[str, Any] = {}
@@ -95,6 +96,9 @@ class _Mission:
                 ]
                 self.tools.append({"type": "function", **tool})
 
+    def reserve_recipient(self, _session: Any) -> None:
+        self._recipient_position = len(self.transcript)
+
     def record(self, text: str, *, role: str = "user") -> None:
         if role not in {"user", "assistant"}:
             return
@@ -103,7 +107,12 @@ class _Mission:
         if not clean:
             return
         speaker = "recipient" if role == "user" else "phone_agent"
-        self.transcript.append({"speaker": speaker, "text": clean})
+        entry = {"speaker": speaker, "text": clean}
+        if role == "user" and self._recipient_position is not None:
+            self.transcript.insert(self._recipient_position, entry)
+            self._recipient_position = None
+        else:
+            self.transcript.append(entry)
         if role == "user":
             self.turn_count += 1
             self.heard.append(clean)
@@ -327,6 +336,8 @@ def _realtime_channel(
             "Never ask for confirmation to hang up. Do not initiate other actions."
         ),
     )
+    if name == "fish_audio":
+        provider.on_speech_start(mission.reserve_recipient)
     if name == "openai_live":
         goodbye = SpokenGoodbye(provider, lambda: mission.finish("spoken_goodbye"))
         stack.callback(goodbye.cancel)

@@ -143,6 +143,36 @@ async def test_lid_only_owner_never_authorizes_an_unverified_phone(live, caplog)
     assert all(value not in caplog.text for value in (LID, "8888@lid", OWNER))
 
 
+async def test_fish_memory_keeps_a_late_question_with_its_own_reply(live):
+    live.configure(incoming_calls=True, remember=True)
+    save_settings({"provider": "fish_audio"})
+    live.service.start()
+    await until(lambda: live.service.listening_to_owner)
+    live.offers.append((1, OWNER))
+    provider = live.provider
+    await until(lambda: provider.injected_texts)
+    session = next(iter(provider._sessions.values()))
+    await provider.simulate_transcription(session, "Hello!")
+    call = live.service._session.call
+    await until(lambda: call._turns)
+    for index, (question, answer) in enumerate([("Where?", "Québec."), ("When?", "Friday.")]):
+        await provider.simulate_speech_start(session)
+        await provider.simulate_speech_end(session)
+        await provider.simulate_transcription(session, answer)
+        await provider.simulate_transcription(session, question, "user")
+        await until(lambda expected=(index + 1) * 2: len(call.exchanges()) == expected)
+    live.service.hangup()
+    await until(lambda: live.service._session.call is None)
+    await live.bot.source.receive(message("And then?", mid="after"))
+    assert [m.content for m in live.model.calls[-1].messages] == [
+        "[WhatsApp voice call] Where?",
+        "Québec.",
+        "[WhatsApp voice call] When?",
+        "Friday.",
+        "And then?",
+    ]
+
+
 async def test_duplex_starts_with_greeting_in_prompt_and_accepts_audio(live):
     model = "gemini-live-duplex-1"
     live.configure(incoming_calls=True)

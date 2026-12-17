@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QEasingCurve,
     QPropertyAnimation,
     Qt,
+    QTime,
     QTimer,
     Signal,
 )
@@ -115,6 +116,7 @@ class ChatView(QScrollArea):
         # one may open while the other still runs (the user speaks over the
         # reply), and each keeps its own entry.
         self._current_bubble: ChatBubble | None = None
+        self._pending_user: QWidget | None = None
         self._reply: ChatBubble | None = None
         self._text_pending: ThinkingIndicator | None = None
         self._checks: list[ThinkingIndicator] = []
@@ -390,9 +392,29 @@ class ChatView(QScrollArea):
         self._reply_text = self._reply_shown = ""
         self._close_tail()
 
+    def reserve_user_turn(self) -> None:
+        """Mark where speech began. An invisible marker never becomes a history entry."""
+        self._discard_pending_user()
+        marker = QWidget(self._container)
+        marker.hide()
+        marker.setToolTip(QTime.currentTime().toString("HH:mm"))
+        self._layout.insertWidget(self._next_row(), marker)
+        self._pending_user = marker
+
+    def _discard_pending_user(self) -> None:
+        marker, self._pending_user = self._pending_user, None
+        if marker is not None:
+            self._layout.removeWidget(marker)
+            marker.deleteLater()
+
     def _add_turn_text(self, text: str, role: str, is_final: bool, speaker_name: str) -> None:
+        if role == "user" and self._pending_user is not None and not text.strip():
+            if is_final:
+                self._discard_pending_user()
+            return
         turn = self._current_bubble
-        if turn is None and self._reply is None and self._reply_tail is None:
+        reserved = self._pending_user if role == "user" else None
+        if reserved is None and turn is None and self._reply is None and self._reply_tail is None:
             # Drop leftover words when a new question starts. A late final
             # for an existing question can still arrive during its answer.
             self._caption_source = None
@@ -403,7 +425,8 @@ class ChatView(QScrollArea):
                 self._label_bubble(turn, speaker_name)
         else:
             # A sentence a tool row cut is not finished above the user's words.
-            self._close_tail()
+            if reserved is None:
+                self._close_tail()
             if turn is not None:
                 # Same utterance re-classified by diarization (user↔other):
                 # replace the old bubble instead of keeping both.
@@ -413,7 +436,15 @@ class ChatView(QScrollArea):
             # Only a nameable voice's label is clickable (_label_bubble).
             turn.speaker_clicked.connect(lambda b=turn: self.speaker_clicked.emit(b.voice))
             self._label_bubble(turn, speaker_name)
-            self._insert_bubble(turn)
+            if reserved is not None:
+                self._hide_live_prompt()
+                index = self._layout.indexOf(reserved)
+                turn.setToolTip(reserved.toolTip())
+                self._discard_pending_user()
+                self._layout.insertWidget(index, turn)
+                _fade_in(turn)
+            else:
+                self._insert_bubble(turn)
             self._current_bubble = turn
         if is_final:
             turn.finalize()
@@ -481,11 +512,14 @@ class ChatView(QScrollArea):
         )
         return label
 
-    def _insert_row(self, widget: QWidget) -> None:
+    def _next_row(self) -> int:
         """Keep new content above the pending reply and the bottom stretch."""
         trailing = self._text_pending or next(iter(self._checks), None)
         index = self._layout.indexOf(trailing) if trailing else self._layout.count() - 1
-        self._layout.insertWidget(max(index, 0), widget)
+        return max(index, 0)
+
+    def _insert_row(self, widget: QWidget) -> None:
+        self._layout.insertWidget(self._next_row(), widget)
         _fade_in(widget)
 
     def _insert_status_row(self, widget: QWidget) -> None:
@@ -613,6 +647,7 @@ class ChatView(QScrollArea):
     def end_session(self) -> None:
         """Keep displayed results, disconnect app actions and settle pending rows."""
         self._caption_source = None
+        self._discard_pending_user()
         self.set_text_pending(False)
         self._clear_checks()
         self._finalize_current_bubble()
@@ -681,6 +716,7 @@ class ChatView(QScrollArea):
 
     def _clear_rows(self) -> None:
         self._caption_source = None
+        self._discard_pending_user()
         self.set_text_pending(False)
         self._clear_checks()
         self._empty_state.hide()

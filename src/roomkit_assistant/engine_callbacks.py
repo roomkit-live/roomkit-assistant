@@ -37,6 +37,8 @@ class CallbackMixin:
     """
 
     _state: EngineState
+    _session: Any
+    _session_settings: dict
     _spk_rms_queue: collections.deque[float]
 
     def _safe_emit(self, signal: Any, *args: Any) -> None:
@@ -93,7 +95,15 @@ class CallbackMixin:
         if self._spk_rms_queue:  # type: ignore[attr-defined]
             self.speaker_audio_level.emit(self._spk_rms_queue.popleft())  # type: ignore[attr-defined]
 
-    def _on_speech_start(self, _s: Any) -> None:
+    def _on_speech_start(self, session: Any) -> None:
+        # Fish can start streaming an answer before it transcribes the question.
+        # Only the active session can reserve a place in the current thread.
+        if (
+            self._state == EngineState.ACTIVE
+            and session is self._session
+            and self._session_settings.get("provider") == "fish_audio"
+        ):
+            self._safe_emit(self.user_transcript_pending)  # type: ignore[attr-defined]
         self._safe_emit(self.user_speaking, True)  # type: ignore[attr-defined]
 
     def _on_speech_end(self, _s: Any) -> None:

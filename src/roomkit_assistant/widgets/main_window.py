@@ -210,6 +210,7 @@ class MainWindow(QMainWindow):
         self._engine.state_changed.connect(self._on_state_changed)
         self._engine.state_changed.connect(self._follow_session_for_updates)
         self._engine.transcription.connect(self._on_transcription)
+        self._engine.user_transcript_pending.connect(self._chat.reserve_user_turn)
         self._engine.text_reply_stopped.connect(self._chat.stop_text_reply)
         self._engine.mic_audio_level.connect(self._vu.set_mic_level)
         self._engine.speaker_audio_level.connect(self._vu.set_speaker_level)

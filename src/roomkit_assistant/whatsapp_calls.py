@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 UPDATE = "Update roomkit-providers to answer incoming WhatsApp calls."
 LISTENER_FAILED = "Could not listen for WhatsApp calls. Retrying…"
 FAILED = "Could not complete the WhatsApp call. Check Conversation voice settings and the link."
+_PENDING = ("pending", "")
 _BEGIN = "The caller just connected. Greet them briefly and wait for them to speak."
 
 
@@ -92,9 +93,19 @@ class Call:
         self.connected = False
         self._turns: deque[tuple[str, str]] = deque(maxlen=8)
 
+    def _reserve_caller(self, _session: Any) -> None:
+        # Keep an early answer separate from the previous one. A speech
+        # detection without a transcript never counts as an exchange.
+        if _PENDING in self._turns:
+            self._turns.remove(_PENDING)
+        self._turns.append(_PENDING)
+
     def record(self, text: str, *, role: str) -> None:
         clean = " ".join(text.split())
         if role not in {"user", "assistant"} or not clean or clean == _BEGIN:
+            return
+        if role == "user" and _PENDING in self._turns:
+            self._turns[self._turns.index(_PENDING)] = (role, clean[-900:])
             return
         if self._turns and self._turns[-1][0] == role:
             clean = self._turns.pop()[1] + " " + clean
@@ -175,6 +186,8 @@ class Call:
                         backend_instructions=actions.instructions,
                         live_policy=actions.live_policy() if name == "openai_live" else None,
                     )
+                    if name == "fish_audio":
+                        provider.on_speech_start(self._reserve_caller)
                     channel = phone_voice.realtime_channel(name, provider, voice, line, options)
                     kit.register_channel(channel)
                     config = phone_voice.build_provider_config(name, settings)

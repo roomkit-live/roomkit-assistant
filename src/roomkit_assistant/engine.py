@@ -120,6 +120,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     mic_audio_level = Signal(float)  # 0.0-1.0
     speaker_audio_level = Signal(float)  # 0.0-1.0
     user_speaking = Signal(bool)
+    user_transcript_pending = Signal()
     ai_speaking = Signal(bool)
     # roomkit cut the assistant's voice (barge-in): ms of the reply heard, -1 unknown
     reply_interrupted = Signal(int)
