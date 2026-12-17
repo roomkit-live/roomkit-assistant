@@ -112,6 +112,7 @@ class AgentProfilesPage(QWidget):
         body.addLayout(actions)
         self.editor = ProfileEditor(settings)
         self.editor.changed.connect(self._update)
+        self.editor.tools.configure_requested.connect(self.navigate_requested)
         body.addWidget(self.editor)
         usage = SettingsSection("Used in")
         self.chat_default = QPushButton()

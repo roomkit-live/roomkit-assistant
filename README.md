@@ -746,7 +746,10 @@ conversation and integration settings.
    OpenAI Realtime, Gemini Live, Fish Audio or Grok. A voice override applies
    to Live, outgoing calls and incoming WhatsApp calls using this profile.
    Credentials stay in **Providers & keys**.
-3. In **Tools**, choose which tools the agent can use on the desktop.
+3. In **Tools**, use **Quick add** for web research, document reading, timers
+   or your agenda. Search or select a category to narrow **Add shown** and
+   **Remove shown**. Review **Selected** or use **Undo** to reverse a change.
+   Tools marked **Individual** require their own switch.
    Global permissions, model capabilities and approvals still apply.
    Enabling an MCP server allows the tools, instructions and skills it makes
    available. Review the server before allowing it.

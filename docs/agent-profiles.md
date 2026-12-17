@@ -27,8 +27,29 @@ tool grants. In **Tools**, choose individual app tools, CLI tools, local
 skills, ACP projects and MCP servers. The MCP setting covers the server's
 enabled tools, instructions and skills. **Background tasks** covers both
 work during Live and written tasks that continue afterwards. Grant the
-corresponding file or web tools for research. **Selected tools** lets you
-review and remove grants, including unavailable integrations.
+corresponding file or web tools for research.
+
+#### Choosing tools
+
+- **Quick add** adds the available tools for **Web research**, **Read documents**,
+  **Timers** or **Agenda** to your current selection. Hover over a shortcut to
+  see the tools it would add. **Read documents** lets the agent list folders
+  and read text and PDFs within your configured folders.
+- Search by name, category or built-in tool ID. Descriptions are searched if
+  there are no direct matches. Choose a category to narrow the results.
+- **Add shown** adds eligible tools in the filtered results. A category's
+  **+ Add** button only affects its own results. Hover over an action to
+  preview the list of changes. The profile stores each choice separately.
+  New catalogue entries need a new decision.
+- Tools marked **Individual**, including file changes, calls and external
+  integrations, need an explicit switch. **Remove shown** revokes every
+  selection in the filter, including individual and unavailable entries.
+- **Selected** lists grants. **Unavailable** includes disabled tools and
+  previously selected integrations that have disappeared. Open **Integrations**
+  to review global settings, then return to **Agent profiles** in the sidebar.
+- **Undo** reverses one edit at a time. A shortcut or bulk change counts as one
+  edit. Leaving the profile, changing the catalogue or closing Settings ends
+  this undo history.
 
 The app checks global settings, the profile and the channel's tool set.
 Granting access leaves device approvals and provider restrictions in place.

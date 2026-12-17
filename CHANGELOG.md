@@ -11,6 +11,12 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+- [Agent profiles](docs/agent-profiles.md#choosing-tools) now show tool counts
+  by category. Add or remove filtered results, review unavailable permissions
+  and undo edits. Quick shortcuts cover web research, reading documents,
+  timers and the agenda. Sensitive actions still require individual choices.
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

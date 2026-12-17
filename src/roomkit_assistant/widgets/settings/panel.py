@@ -110,6 +110,11 @@ class SettingsPanel(QDialog):
             self._focus_timer.start(0)
         if key == "conversation" and section == "personality":
             page.tabs.bar.setCurrentIndex(3)
+        tool_tabs = {"mcp": 0, "cli": 1, "skills": 2, "tools": 3, "acp": 4, "communications": 6}
+        if key == "integrations" and section in tool_tabs:
+            page.tabs.bar.setCurrentIndex(tool_tabs[section])
+            page.reveal_search_target()
+            self._scrolls[key].verticalScrollBar().setValue(0)
         if key == "integrations" and section == "calls":
             page.tabs.bar.setCurrentIndex(6)
             page.reveal_search_target("communications.calls.profiles.choice")
@@ -206,6 +211,7 @@ class SettingsPanel(QDialog):
         profiles = self._page_widgets.get("agent_profiles")
         if key == "agent_profiles":
             page.return_chat.clicked.connect(self._return_whatsapp)
+            page.editor.tabs.current_changed.connect(self._profile_tab_changed)
             page.default_requested.connect(self._set_call_default)
             page.chat_requested.connect(self._set_chat_default)
         if key in ("conversation", "agent_profiles") and conversation and profiles:
@@ -239,6 +245,19 @@ class SettingsPanel(QDialog):
         if key in ("privacy", "diagnostics") and privacy and diagnostics:
             privacy.recording_directory_changed.connect(diagnostics.set_recording_directory)
             diagnostics.set_recording_directory(privacy.output_dir.text())
+
+    def _profile_tab_changed(self, index: int) -> None:
+        if index == 1:
+            # Wait until SettingsTabs has laid out the list and its toolbar.
+            QTimer.singleShot(0, self, self._reveal_agent_tools)
+
+    def _reveal_agent_tools(self) -> None:
+        editor = self._page_widgets["agent_profiles"].editor
+        if editor.tools.isVisible():
+            scroll = self._scrolls["agent_profiles"]
+            scroll.ensureWidgetVisible(editor.tabs, 0, 8)
+            # On short screens keep the search bar and tabs above the scrollable list.
+            scroll.ensureWidgetVisible(editor.tabs.bar, 0, 8)
 
     def _manage_whatsapp(self, origin: QWidget, key: str) -> None:
         self._whatsapp_origin = origin

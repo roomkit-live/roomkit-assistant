@@ -282,6 +282,45 @@ def settings_stylesheet(theme: str) -> str:
         QDialog#settingsPanel QTabBar#settingsTabs::tab:focus {{
             background: {c["selected"]};
         }}
+        QDialog#settingsPanel QTreeWidget#agentToolCategories {{
+            background: {c["sidebar"]}; color: {c["text"]}; border: none;
+            font-size: 12px; outline: none;
+        }}
+        QDialog#settingsPanel QTreeWidget#agentToolCategories::item {{
+            padding: 4px 3px; border: 1px solid transparent;
+        }}
+        QDialog#settingsPanel QTreeWidget#agentToolCategories::item:hover {{
+            background: {c["soft"]};
+        }}
+        QDialog#settingsPanel QTreeWidget#agentToolCategories::item:selected {{
+            background: {c["selected"]}; color: {c["accent"]};
+        }}
+        QDialog#settingsPanel QTreeWidget#agentToolCategories::item:focus {{
+            border-color: {c["accent"]};
+        }}
+        QDialog#settingsPanel QTabBar#agentToolFilters::tab {{
+            background: {c["soft"]}; color: {c["muted"]}; border-radius: 6px;
+            padding: 8px; margin-left: 2px; font-size: 12px; border: 1px solid transparent;
+        }}
+        QDialog#settingsPanel QTabBar#agentToolFilters::tab:selected {{
+            background: {c["selected"]}; color: {c["accent"]};
+        }}
+        QDialog#settingsPanel QTabBar#agentToolFilters::tab:focus {{
+            border-color: {c["accent"]};
+        }}
+        QDialog#settingsPanel QFrame#agentToolHeader {{
+            border: none; background: {c["soft"]};
+        }}
+        QDialog#settingsPanel QPushButton#agentToolButton {{
+            padding: 6px 9px; font-size: 12px;
+        }}
+        QDialog#settingsPanel QPushButton#agentToolUndo {{
+            background: transparent; color: {c["accent"]}; padding: 6px 9px; font-size: 12px;
+        }}
+        QDialog#settingsPanel QPushButton#agentToolButton:disabled,
+        QDialog#settingsPanel QPushButton#agentToolUndo:disabled {{
+            color: {c["muted"]}; border-color: {c["border"]};
+        }}
         QDialog#settingsPanel QListWidget#settingsIntegrationList {{
             border: none; background: transparent; outline: none;
         }}

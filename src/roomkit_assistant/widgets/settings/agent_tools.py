@@ -1,166 +1,405 @@
-"""Per-agent tool choices. Never put integration credentials in profile drafts."""
+"""Per-agent tool choices for desktop chat and Live."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import defaultdict, deque
+from functools import partial
 
-from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QTabBar,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
-from roomkit_assistant import desktop_profiles, tool_catalog
-from roomkit_assistant.widgets.settings.controls import SettingsSection, SettingsToggle, label
+from roomkit_assistant.widgets.settings.agent_tool_choices import (
+    QUICK_ADD,
+    Option,
+    options,
+    unavailable,
+)
+from roomkit_assistant.widgets.settings.controls import (
+    SettingsToggle,
+    label,
+    navigation_link,
+)
 from roomkit_assistant.widgets.settings.search import normalized
+from roomkit_assistant.widgets.tool_activity import ElidedLabel
 
 
-@dataclass(frozen=True)
-class _Option:
-    key: str
-    group: str
-    title: str
-    hint: str
-    blocked: bool = False
+def _button(text: str) -> QPushButton:
+    button = QPushButton(text)
+    button.setObjectName("agentToolButton")
+    button.setAutoDefault(False)
+    button.setCursor(Qt.PointingHandCursor)
+    return button
 
 
-_HINTS = {
-    "MCP servers": "Allow tools, instructions and skills enabled for this server.",
-    "CLI tools": "Allow this command with your computer’s permissions.",
-    "Skills": "Allow this enabled skill in chat and Live.",
-    "ACP projects": "Delegate coding tasks within this project’s access settings.",
-}
+class _ToolRow(QFrame):
+    def __init__(self, option: Option) -> None:
+        super().__init__()
+        self.setObjectName("settingsLibraryItem")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 5, 8, 5)
+        layout.setSpacing(8)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        title = (
+            ElidedLabel(option.title, self)
+            if option.external
+            else label(option.title, "settingsRowTitle")
+        )
+        title.setObjectName("settingsRowTitle")
+        text.addWidget(title)
+        if option.blocked:
+            text.addWidget(label(option.blocked, "settingsError"))
+        elif option.external:
+            text.addWidget(label(option.hint, "settingsHint"))
+        layout.addLayout(text, 1)
+        if not option.batch and not option.blocked:
+            layout.addWidget(label("Individual", "settingsHint", wrap=False))
+        self.toggle = SettingsToggle(option.title)
+        self.toggle.setAccessibleDescription(option.blocked or option.hint)
+        if not option.external:
+            title.setBuddy(self.toggle)
+        layout.addWidget(self.toggle)
+        self.setToolTip(option.hint)
+
+
+class _Section(QFrame):
+    def __init__(self, group: str) -> None:
+        super().__init__()
+        self.setObjectName("agentToolHeader")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 2, 8, 2)
+        layout.setSpacing(6)
+        layout.addWidget(label(group, "settingsSectionTitle"), 1)
+        self.count = label("", "settingsHint", wrap=False)
+        layout.addWidget(self.count)
+        self.action = navigation_link("")
+        layout.addWidget(self.action)
 
 
 class AgentTools(QWidget):
     changed = Signal()
+    configure_requested = Signal(str)
 
     def __init__(self, settings: dict) -> None:
         super().__init__()
         self._selected: set[str] = set()
-        self._options: list[_Option] = []
+        self._history: deque[set[str]] = deque(maxlen=100)
+        self._options: dict[str, Option] = {}
+        self._rows: dict[str, _ToolRow] = {}
+        self._sections: dict[str, _Section] = {}
+        self._items: dict[str, QTreeWidgetItem] = {}
+        self._shown: dict[str, set[str]] = {}
         self.toggles: dict[str, SettingsToggle] = {}
-        self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(14)
-        self._layout.addWidget(
-            label(
-                "Choose tools for desktop chat and Live. Global permissions and provider limits "
-                "still apply. External services appear here when enabled in Integrations.",
-                "settingsHint",
-            )
-        )
-        controls = QHBoxLayout()
-        self.group = QComboBox()
-        self.group.setAccessibleName("Tool category")
-        controls.addWidget(self.group)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        filters = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Find a tool across categories…")
+        self.search.setPlaceholderText("Search tools and categories…")
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName("Search agent tools")
-        controls.addWidget(self.search, 1)
-        self._layout.addLayout(controls)
+        filters.addWidget(self.search, 1)
+        self.filters = QTabBar()
+        self.filters.setAccessibleName("Filter agent tools")
+        self.filters.setObjectName("agentToolFilters")
+        self.filters.setDrawBase(False)
+        self.filters.setExpanding(False)
+        for name in ("All", "Selected", "Unavailable"):
+            self.filters.addTab(name)
+        filters.addWidget(self.filters)
+        layout.addLayout(filters)
+
+        shortcuts = QHBoxLayout()
+        shortcuts.setSpacing(6)
+        shortcuts.addWidget(label("Quick add", "settingsHint"))
+        self.shortcuts: dict[str, QPushButton] = {}
+        for name, keys in QUICK_ADD.items():
+            button = _button(f"+ {name}")
+            button.clicked.connect(partial(self._quick_add, keys))
+            self.shortcuts[name] = button
+            shortcuts.addWidget(button)
+        shortcuts.addStretch()
+        layout.addLayout(shortcuts)
+
+        actions = QHBoxLayout()
         self.summary = label("", "settingsHint")
-        self._layout.addWidget(self.summary)
-        self._rows: SettingsSection | None = None
-        self.group.currentIndexChanged.connect(self._render)
-        self.search.textChanged.connect(self._render)
+        actions.addWidget(self.summary, 1)
+        self.add = _button("")
+        self.remove = _button("")
+        self.undo = navigation_link("Undo")
+        self.undo.setObjectName("agentToolUndo")
+        self.undo.setToolTip("Undo the last permission change for this profile")
+        self.add.clicked.connect(self._add_shown)
+        self.remove.clicked.connect(self._remove_shown)
+        self.undo.clicked.connect(self._undo)
+        for control in (self.add, self.remove, self.undo):
+            actions.addWidget(control)
+        layout.addLayout(actions)
+
+        card = QFrame()
+        card.setObjectName("settingsCard")
+        card.setFixedHeight(424)
+        split = QHBoxLayout(card)
+        split.setContentsMargins(5, 5, 5, 5)
+        split.setSpacing(6)
+        self.categories = QTreeWidget()
+        self.categories.setObjectName("agentToolCategories")
+        self.categories.setAccessibleName("Tool categories and selected counts")
+        self.categories.setColumnCount(2)
+        self.categories.setHeaderHidden(True)
+        self.categories.setRootIsDecorated(False)
+        self.categories.setFixedWidth(194)
+        self.categories.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.categories.header().setStretchLastSection(False)
+        self.categories.header().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.categories.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.categories.setIndentation(0)
+        self.categories.setUniformRowHeights(True)
+        split.addWidget(self.categories)
+        self.listing = QScrollArea()
+        self.listing.setWidgetResizable(True)
+        self.listing.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        split.addWidget(self.listing, 1)
+        layout.addWidget(card)
+
+        footer = QHBoxLayout()
+        footer.addWidget(
+            label(
+                "Bulk add skips individual and unavailable tools. "
+                "Global and provider limits still apply.",
+                "settingsHint",
+            ),
+            1,
+        )
+        self.configure = navigation_link("Integrations →")
+        self.configure.clicked.connect(self._configure)
+        footer.addWidget(self.configure)
+        layout.addLayout(footer)
+        self.search.textChanged.connect(self._filter_changed)
+        self.filters.currentChanged.connect(self._filter_changed)
+        self.categories.currentItemChanged.connect(self._category_changed)
         self.refresh(settings)
 
     def refresh(self, settings: dict) -> None:
-        off = tool_catalog.disabled_tools(settings)
-        options = [
-            _Option(
-                t.name,
-                t.group,
-                "Background tasks" if t.name == "start_conversation_task" else t.label,
-                "Allow work during Live and written tasks that continue after Live ends."
-                if t.name == "start_conversation_task"
-                else t.description,
-                t.name in off,
-            )
-            for t in tool_catalog.CATALOG
-        ]
-        options.extend(
-            _Option(item.key, item.group, item.title.replace("<", "‹"), _HINTS[item.group])
-            for item in desktop_profiles.integrations(settings)
-        )
-        if options == self._options:
-            return
-        self._options = options
-        with QSignalBlocker(self.group):
-            selected = self.group.currentData()
-            self.group.clear()
-            self.group.addItem("Selected tools", "")
-            for group in dict.fromkeys(o.group for o in options):
-                self.group.addItem(group, group)
-            self.group.setCurrentIndex(max(0, self.group.findData(selected)))
-        self._render()
+        updated = options(settings)
+        if updated != self._options:
+            self._options = updated
+            self._history.clear()
+            self._build()
 
     def select(self, tools: tuple[str, ...]) -> None:
+        self._history.clear()
         self._selected = set(tools)
-        with QSignalBlocker(self.search), QSignalBlocker(self.group):
+        with QSignalBlocker(self.search), QSignalBlocker(self.filters):
             self.search.clear()
-            self.group.setCurrentIndex(0 if tools else 1)
-        self._render()
+            self.filters.setCurrentIndex(0)
+        if self._selected - self._options.keys() != self._rows.keys() - self._options.keys():
+            self._build()
+        self._filter_changed()
 
     def values(self) -> tuple[str, ...]:
         return tuple(sorted(self._selected))
 
-    def _summary(self) -> None:
-        available = {o.key for o in self._options if not o.blocked}
-        self.summary.setText(
-            f"{len(self._selected)} selected · "
-            f"{len(self._selected - available)} disabled or unavailable in Integrations"
-        )
+    def _build(self) -> None:
+        """Reuse the same controls while filtering, selecting or undoing."""
+        content = QWidget()
+        self.listing.setWidget(content)
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self._rows.clear()
+        self._sections.clear()
+        missing = sorted(self._selected - self._options.keys())
+        self._catalog = {**self._options, **{key: unavailable(key) for key in missing}}
+        for key, option in self._catalog.items():
+            group = option.group
+            if group not in self._sections:
+                section = _Section(group)
+                section.action.clicked.connect(partial(self._group_action, group))
+                layout.addWidget(section)
+                self._sections[group] = section
+            row = _ToolRow(option)
+            row.toggle.clicked.connect(lambda checked, key=key: self._toggle(key, checked))
+            layout.addWidget(row)
+            self._rows[key] = row
+        self.empty = label("No matching tools.", "settingsHint")
+        self.empty.setContentsMargins(12, 12, 12, 12)
+        layout.addWidget(self.empty)
+        layout.addStretch()
+        current = self._group()
+        with QSignalBlocker(self.categories):
+            self.categories.clear()
+            self._items.clear()
+            for group in ("", *self._sections):
+                caption = "Agenda" if group == "Calendar and reminders" else group
+                item = QTreeWidgetItem(self.categories, [caption or "All categories", ""])
+                item.setToolTip(0, group or "All categories")
+                item.setTextAlignment(1, Qt.AlignRight | Qt.AlignVCenter)
+                item.setData(0, Qt.UserRole, group)
+                self._items[group] = item
+            self.categories.setCurrentItem(self._items.get(current, self._items[""]))
+        self._render()
 
-    def _toggle(self, key: str, checked: bool) -> None:
-        if checked:
-            self._selected.add(key)
-        else:
-            self._selected.discard(key)
-        self._summary()
-        self.changed.emit()
+    def _group(self) -> str:
+        item = self.categories.currentItem()
+        return item.data(0, Qt.UserRole) if item else ""
+
+    def _category_changed(self) -> None:
+        self._render()
+        self.listing.verticalScrollBar().setValue(0)
+
+    def _filter_changed(self) -> None:
+        with QSignalBlocker(self.categories):
+            self.categories.setCurrentItem(self._items[""])
+        self._category_changed()
+
+    def _configure(self) -> None:
+        group = self._group()
+        target = {
+            "MCP servers": "mcp",
+            "CLI tools": "cli",
+            "Skills": "skills",
+            "ACP projects": "acp",
+            "Calls": "communications",
+            "Messages": "communications",
+            "Contacts": "communications",
+        }.get(group, "tools")
+        self.configure_requested.emit(f"integrations:{target}")
+
+    def _filtered(self, words: list[str]) -> set[str]:
+        candidates = self._options.keys() | self._selected
+        matched = {k for k in candidates if self._catalog[k].matches(words)}
+        if not matched:
+            # "Web" should show Web tools, not Open app because its hint mentions a URL.
+            matched = {k for k in candidates if self._catalog[k].matches(words, descriptions=True)}
+        blocked = {k for k in matched if self._catalog[k].blocked}
+        sets = (matched, matched & self._selected, blocked)
+        for i, (name, keys) in enumerate(
+            zip(("All", "Selected", "Unavailable"), sets, strict=True)
+        ):
+            self.filters.setTabText(i, f"{name} · {len(keys)}")
+        return sets[self.filters.currentIndex()]
+
+    def _update_categories(self, filtered: set[str]) -> None:
+        groups: dict[str, set[str]] = defaultdict(set)
+        for key in filtered:
+            groups[self._catalog[key].group].add(key)
+        group = self._group()
+        for name, item in self._items.items():
+            keys = groups[name] if name else filtered
+            item.setText(1, f"{len(keys & self._selected)}/{len(keys)}")
+            item.setHidden(bool(name and name != group and not keys))
+        shown = groups[group] if group else filtered
+        self._shown = {name: groups[name] & shown for name in self._sections}
+        self._shown[""] = shown
+
+    def _preview(self, keys: set[str]) -> str:
+        return "\n".join(entry.title for k, entry in self._catalog.items() if k in keys)
+
+    def _update_sections(self) -> None:
+        for name, section in self._sections.items():
+            keys = self._shown[name]
+            section.setVisible(bool(keys))
+            if keys:
+                count = len(keys & self._selected)
+                section.count.setText(f"{count}/{len(keys)}")
+                adding = self._addable(keys)
+                title = f"+ Add ({len(adding)})" if adding else f"Remove ({count})"
+                section.action.setToolTip(self._preview(adding or (keys & self._selected)))
+                section.action.setText(title)
+                section.action.setAccessibleName(f"{name} · {title}")
+                section.action.setVisible(bool(adding or count))
 
     def _render(self) -> None:
-        self._summary()
-        if self._rows:
-            self._layout.removeWidget(self._rows)
-            self._rows.hide()
-            self._rows.deleteLater()
-        self.toggles.clear()
         words = normalized(self.search.text()).split()
-        self.group.setEnabled(not words)
-        group = self.group.currentData()
-        title = "Search results" if words else self.group.currentText()
-        self._rows = SettingsSection(title)
-        self._layout.addWidget(self._rows)
-        options = list(self._options)
-        # A disappeared server can still be revoked without exposing its ID.
-        missing = self._selected - {o.key for o in options}
-        options.extend(
-            _Option(k, "", "Unavailable tool", "Remove this permission.", True)
-            for k in sorted(missing)
+        self._update_categories(self._filtered(words))
+        self._update_sections()
+        shown = self._shown[""]
+        self.toggles.clear()
+        for key, row in self._rows.items():
+            row.setVisible(key in shown)
+            if key in shown:
+                row.toggle.setChecked(key in self._selected)
+                row.toggle.setEnabled(not self._catalog[key].blocked or key in self._selected)
+                self.toggles[key] = row.toggle
+        self.empty.setVisible(not shown)
+        self.empty.setText(
+            "No tools selected."
+            if not words and self.filters.currentIndex() == 1 and not self._selected
+            else "No matching tools."
         )
-        for option in options:
-            selected = option.key in self._selected
-            if words:
-                text = normalized(f"{option.title} {option.group} {option.hint}")
-                if not all(word in text for word in words):
-                    continue
-            elif not (option.group == group if group else selected):
-                continue
-            hint = option.hint
-            if option.blocked:
-                hint = "Disabled in Integrations. " + hint
-            toggle = SettingsToggle(option.title, selected)
-            toggle.setEnabled(not option.blocked or selected)
-            if option.blocked:
-                toggle.toggled.connect(toggle.setEnabled)
-            toggle.toggled.connect(lambda on, key=option.key: self._toggle(key, on))
-            self.toggles[option.key] = toggle
-            self._rows.add_row(option.title, hint, toggle)
-        if not self.toggles:
-            empty = label(
-                "No matching tools." if words else "Choose a category to add tools.",
-                "settingsHint",
-            )
-            empty.setContentsMargins(16, 16, 16, 16)
-            self._rows.add_widget(empty)
+        self._update_actions(shown)
+
+    def _update_actions(self, shown: set[str]) -> None:
+        unavailable_count = sum(bool(self._catalog[k].blocked) for k in self._selected)
+        summary = f"{len(self._selected)} selected"
+        if unavailable_count:
+            summary += f" ({unavailable_count} unavailable)"
+        self.summary.setText(summary)
+        for name, button in self.shortcuts.items():
+            available = self._addable(set(QUICK_ADD[name]))
+            button.setEnabled(bool(available))
+            button.setToolTip(self._preview(available) or "No more available tools to add.")
+        adding = self._addable(shown)
+        removing = shown & self._selected
+        self.add.setText(f"Add shown ({len(adding)})")
+        self.remove.setText(f"Remove shown ({len(removing)})")
+        self.add.setToolTip(self._preview(adding))
+        self.remove.setToolTip(self._preview(removing))
+        self.add.setEnabled(bool(adding))
+        self.remove.setEnabled(bool(removing))
+        self.undo.setEnabled(bool(self._history))
+
+    def _addable(self, keys: set[str]) -> set[str]:
+        return {k for k in keys - self._selected if k in self._options and self._options[k].batch}
+
+    def _change(self, selection: set[str]) -> None:
+        if selection != self._selected:
+            self._history.append(self._selected)
+            self._selected = selection
+            self._render()
+            self.changed.emit()
+
+    def _toggle(self, key: str, checked: bool) -> None:
+        self._change(self._selected | {key} if checked else self._selected - {key})
+
+    def _group_action(self, group: str) -> None:
+        keys = self._shown[group]
+        adding = self._addable(keys)
+        self._change(self._selected | adding if adding else self._selected - keys)
+
+    def _quick_add(self, keys: tuple[str, ...]) -> None:
+        with (
+            QSignalBlocker(self.search),
+            QSignalBlocker(self.filters),
+            QSignalBlocker(self.categories),
+        ):
+            self.search.clear()
+            self.filters.setCurrentIndex(1)
+            self.categories.setCurrentItem(self._items[""])
+        self._change(self._selected | self._addable(set(keys)))
+        self.listing.verticalScrollBar().setValue(0)
+
+    def _add_shown(self) -> None:
+        self._change(self._selected | self._addable(self._shown[""]))
+
+    def _remove_shown(self) -> None:
+        self._change(self._selected - self._shown[""])
+
+    def _undo(self) -> None:
+        if self._history:
+            self._selected = self._history.pop()
+            self._render()
+            self.changed.emit()
