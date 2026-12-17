@@ -193,18 +193,22 @@ async def test_request_review_approval_fresh_message_and_revocation(
         assert list(listener.requests.pending(role.guest_grant)) == [FIRST]
         ui.pending.setCurrentIndex(1)
         assert OTHER in ui.pending.currentText()
+        session = listener._session
+        original = bot.source
         ui.allow.click()
         assert ui.remove.isEnabled()
-        ui.requests.click()
-        save_settings(comm.get_settings())
+        assert "Approved" in ui.feedback.text() and "Sending" in ui.feedback.text()
+        assert not listener.requests.pending(role.guest_grant)
+        assert ui.pending.count() == 1 and not ui.allow.isEnabled()
         raw = slot.read(guests.SETTING)
         assert all(value not in raw for value in (OTHER, A.lid, OWNER, "!access"))
         assert guests.Guests.read(raw, role).approved == (FIRST,)
-        service.apply()
-        await asyncio.gather(*listener._changes)
-        await until(lambda: listener.connected)
-        assert not listener.requests.pending(role.guest_grant)
-        await until(lambda: bot.source.send_text.await_count == 1)
+        await until(lambda: original.send_text.await_count == 1)
+        ui._update()
+        assert "Welcome sent" in ui.feedback.text()
+        assert listener._session is session and bot.source is original
+        assert slot.other.read(guests.SETTING) == "{}"
+        slot.other.device().source.send_text.assert_not_awaited()
         recipient, welcome = bot.source.send_text.await_args.args
         assert recipient == OTHER and "Matcha" in welcome and "👋" in welcome
         assert not any(item in welcome for item in ("personal", "personnel", "📷", "🎙", "🔎"))
@@ -216,6 +220,17 @@ async def test_request_review_approval_fresh_message_and_revocation(
             call(OTHER, "Bonjour"),
         ]
         bot.source.send_typing.assert_not_awaited()
+        # Done must neither send again nor discard the existing conversation.
+        save_settings(comm.get_settings())
+        service.apply()
+        await asyncio.gather(*listener._changes)
+        assert listener._session is session and original.send_text.await_count == 2
+        ui.requests.click()
+        save_settings(comm.get_settings())
+        service.apply()
+        await asyncio.gather(*listener._changes)
+        await until(lambda: listener.connected)
+        bot.source.send_text.assert_not_awaited()
         await bot.source.receive(text(B, "!access"))
         assert not listener.requests.pending(role.guest_grant)
         reopened = open_page(qtbot)

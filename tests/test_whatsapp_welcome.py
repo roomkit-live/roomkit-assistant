@@ -10,7 +10,7 @@ from roomkit.sources import SourceStatus
 from test_whatsapp_access import LID, OTHER, OWNER, message, verified
 from test_whatsapp_accounts import configure, open_page
 from test_whatsapp_chat import until
-from test_whatsapp_guests import FIRST, SECOND, A, B
+from test_whatsapp_guests import FIRST, SECOND, A, B, text
 from test_whatsapp_owner_chat import MediaSource, opt_in
 
 from roomkit_assistant import whatsapp_access as access
@@ -78,6 +78,111 @@ async def test_new_owner_and_manual_guest_get_separate_introductions(
         service.start()
         await until(lambda: listener.listening_to_owner)
         assert not listener.welcomes.pending
+        bot.source.send_text.assert_not_awaited()
+    finally:
+        await service.stop()
+
+
+async def test_approve_uses_only_saved_preferences_and_keeps_manual_draft(qtbot, linked):
+    role, _ = configure(linked)
+    policy = guests.Guests(grant=role.guest_grant, requests=True, name="Matcha")
+    save_settings({guests.SETTING: policy.model_dump_json()})
+    service = chat.chat_service()
+    bot = Slot.PRIMARY.device()
+    service.start()
+    try:
+        await until(lambda: service.connected)
+        await bot.source.receive(text(B, "!access"))
+        page = open_page(qtbot)
+        page.show()
+        panel = page.communications
+        panel.reveal_search_target("communications.guests.number")
+        ui = panel.guests
+        ui.name.setText("Draft")
+        ui.typing.click()
+        ui.number.setText(OTHER)
+        ui.add.click()
+        ui.pending.setCurrentIndex(1)
+        ui.allow.click()
+        await until(lambda: bot.source.send_text.await_count == 1)
+        recipient, body = bot.source.send_text.await_args.args
+        assert recipient == B.lid and "Matcha" in body and "Draft" not in body
+        saved = guests.Guests.read(Slot.PRIMARY.read(guests.SETTING), role)
+        assert saved == policy.model_copy(update={"approved": (SECOND,)})
+        save_settings(panel.get_settings())
+        service.apply()
+        await asyncio.gather(*service._changes)
+        await until(lambda: bot.source.send_text.await_count == 1)
+        recipient, body = bot.source.send_text.await_args.args
+        assert recipient == OTHER and "Draft" in body
+        assert not service.welcomes.pending
+    finally:
+        await service.stop()
+
+
+async def test_two_consecutive_approvals_while_first_ack_is_pending(linked):
+    role, _ = configure(linked)
+    policy = guests.Guests(grant=role.guest_grant, requests=True)
+    save_settings({guests.SETTING: policy.model_dump_json()})
+    service = chat.chat_service()
+    bot = Slot.PRIMARY.device()
+    resume = asyncio.Event()
+
+    async def send(recipient, _body):
+        if recipient == OTHER:
+            await resume.wait()
+            return ProviderResult(success=False)
+        return ProviderResult(success=True, provider_message_id="confirmed")
+
+    service.start()
+    try:
+        await until(lambda: service.connected)
+        bot.source.send_text.side_effect = send
+        for sender in (A, B):
+            await bot.source.receive(text(sender, "!access"))
+        assert service.approve_request(policy.grant, FIRST)
+        assert not service.approve_request(policy.grant, FIRST)
+        await until(lambda: bot.source.send_text.await_count == 1)
+        assert service.approve_request(policy.grant, SECOND)
+        resume.set()
+        await service._session.welcome_task
+        assert [c.args[0] for c in bot.source.send_text.await_args_list] == [OTHER, B.lid]
+        assert "unconfirmed" in service.welcomes.guest_updates[policy.grant, FIRST]
+        assert "Welcome sent" in service.welcomes.guest_updates[policy.grant, SECOND]
+        service.apply()
+        await asyncio.gather(*service._changes)
+        assert bot.source.send_text.await_count == 2
+        assert not service.welcomes.pending
+    finally:
+        resume.set()
+        await service.stop()
+
+
+@pytest.mark.parametrize("change", ["dismiss", "relink", "revoke", "grant", "write_failed"])
+async def test_stale_request_cannot_grant_access_or_send(linked, change, monkeypatch):
+    role, _ = configure(linked)
+    policy = guests.Guests(grant=role.guest_grant, requests=True)
+    save_settings({guests.SETTING: policy.model_dump_json()})
+    service = chat.chat_service()
+    bot = Slot.PRIMARY.device()
+    service.start()
+    try:
+        await until(lambda: service.connected)
+        await bot.source.receive(text(A, "!access"))
+        grant = policy.grant
+        if change == "dismiss":
+            service.requests.dismiss(grant, FIRST)
+        elif change == "relink":
+            bot.account = "15550005555"
+        elif change == "revoke":
+            save_settings({access.SETTING: "{}"})
+        elif change == "grant":
+            grant = "0" * 64
+        else:
+            monkeypatch.setattr(chat, "save_settings", lambda _data: None)
+        assert not service.approve_request(grant, FIRST)
+        assert Slot.PRIMARY.read(guests.SETTING) == policy.model_dump_json()
+        assert not service.welcomes.pending
         bot.source.send_text.assert_not_awaited()
     finally:
         await service.stop()

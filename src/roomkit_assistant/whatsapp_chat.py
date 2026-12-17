@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
@@ -41,6 +41,7 @@ from roomkit_assistant.whatsapp_access import (
     NUMBER,
     OWNER_CHAT,
     Access,
+    Identity,
     OwnerChat,
     OwnerCheck,
     Sender,
@@ -249,6 +250,7 @@ class _Session:
         self.permissions = permissions
         self.personal = permissions.personal == self.grant
         self.check: OwnerCheck | None = None
+        self.welcome_task: asyncio.Task[None] | None = None
         self.notes = whatsapp_groups.Inbox(self._note)
         self.guests = (
             whatsapp_guests.GuestChats(
@@ -663,6 +665,38 @@ class WhatsAppChat:
             and self._session.permissions.owner_chat is not None
         )
 
+    def approve_request(self, grant: str, guest: Identity) -> bool:
+        """Commit a pending request on its original link, without applying other edits."""
+        session = self._session
+        sender = self.requests.pending(grant).get(guest)
+        if (
+            not self._running
+            or not session
+            or not session.guests
+            or session.check
+            or not sender
+            or not session.allowed()
+        ):
+            return False
+        policy = session.guests.policy
+        if not policy.requests or policy.grant != grant:
+            return False
+        # Revalidate the combined list, including capacity, owner and alias conflicts.
+        raw = policy.model_copy(update={"approved": (*policy.approved, guest)}).model_dump_json()
+        updated = whatsapp_guests.Guests.read(raw, session.permissions.access)
+        if not updated:
+            return False
+        save_settings(self.slot.store({whatsapp_guests.SETTING: raw}))
+        if self.slot.read(whatsapp_guests.SETTING) != raw:
+            return False
+        # This change only adds a guest. Keep existing inboxes, history and calls alive.
+        session.permissions = replace(session.permissions, guests=updated)
+        session.guests.policy = updated
+        self.requests.sync(updated)
+        self.welcomes.approved_request(grant, guest, sender)
+        self._start_welcome(session)
+        return True
+
     @property
     def guest_status(self) -> str:
         if self.problem:
@@ -948,31 +982,36 @@ class WhatsAppChat:
             except Exception:
                 self.problem = FAILED
 
+    def _start_welcome(self, session: _Session) -> None:
+        if self.welcomes.pending and (not session.welcome_task or session.welcome_task.done()):
+            session.welcome_task = asyncio.ensure_future(self._welcome(session))
+
     async def _welcome(self, session: _Session) -> None:
         access = session.permissions.access
         if not access or not session.allowed():
             return
         settings = load_settings()
         if text_chat_unavailable(settings):
+            self.welcomes.expire()
             return
         number, _ = access.route(session.device, settings.get(self.slot.key(NUMBER), ""))
-        await self.welcomes.deliver(
-            session.source,
-            session.allowed,
-            session.permissions.owner_chat,
-            session.permissions.guests,
-            number,
-            settings,
-            media=supports_private_media(type(session.source)),
-        )
+        while self.welcomes.pending and session.allowed():
+            await self.welcomes.deliver(
+                session.source,
+                session.allowed,
+                session.permissions.owner_chat,
+                session.permissions.guests,
+                number,
+                settings,
+                media=supports_private_media(type(session.source)),
+            )
 
     async def _listen(self, session: _Session) -> None:
         background = []
         try:
             await session.restore()
             if not session.closed:
-                if self.welcomes.pending:
-                    background.append(asyncio.create_task(self._welcome(session)))
+                self._start_welcome(session)
                 if (
                     session.permissions.owner_chat
                     and session.permissions.owner_chat.incoming_calls
@@ -983,6 +1022,8 @@ class WhatsAppChat:
             self.problem = FAILED
         finally:
             session.closed = True
+            if session.welcome_task:
+                background.append(session.welcome_task)
             for task in background:
                 task.cancel()
             await asyncio.gather(*background, return_exceptions=True)

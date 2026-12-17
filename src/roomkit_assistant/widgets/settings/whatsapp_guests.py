@@ -43,6 +43,7 @@ class WhatsAppGuests(QWidget):
         )
         self._approved = list(policy.approved) if policy else []
         self._pending: dict[Identity, Sender] = {}
+        self._reviewed: Identity | None = None
         self._ready = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -52,8 +53,8 @@ class WhatsAppGuests(QWidget):
         layout.addWidget(self.status)
         self.people = SettingsSection(
             "Approved guests",
-            "New guests get a private welcome when you close Settings. Each text chat is "
-            "separate, with no owner profile, web search, desktop tools or group access.",
+            "For numbers added here, click Done to grant access and send a welcome. "
+            "Each guest has a separate text chat without owner history, tools or group access.",
         )
         self.number = QLineEdit()
         self.number.setPlaceholderText("International number, e.g. +14165550123")
@@ -74,7 +75,8 @@ class WhatsAppGuests(QWidget):
         self.invitations = SettingsSection(
             "Access requests",
             "Ask someone to send !access privately to this number. Check their WhatsApp number "
-            "or ID before approval. Requests expire after an hour or when Assistant quits.",
+            "or ID before approval. Approve grants access and sends a welcome immediately. "
+            "Requests expire after an hour or when Assistant quits.",
         )
         self.requests = SettingsToggle("Accept access requests", bool(policy and policy.requests))
         self.requests.setObjectName(slot.key(whatsapp_guests.SETTING))
@@ -133,6 +135,7 @@ class WhatsAppGuests(QWidget):
         self._access = access
         self._ready = bool(access and self._grant and access.account == account_key(device))
         if changed:
+            self._reviewed = None
             self._approved.clear()
             self._list()
             self.name.clear()
@@ -199,8 +202,15 @@ class WhatsAppGuests(QWidget):
             text = "Guests have no private access. Add a number or enable requests below."
         if text != self.status.text():
             self.status.set_status(text)
+        if self._reviewed:
+            result = service.welcomes.guest_updates.get((self._grant, self._reviewed))
+            if result:
+                feedback = f"Approved ••••{self._reviewed.suffix}. {result}"
+                if feedback != self.feedback.text():
+                    self.feedback.set_status(feedback)
 
-    def _approve(self, sender: Sender) -> bool:
+    def _approve(self, sender: Sender, *, request: bool = False) -> bool:
+        self._reviewed = None
         guest = Identity.from_sender(sender)
         if (
             not self._ready
@@ -217,18 +227,29 @@ class WhatsAppGuests(QWidget):
         if len(self._approved) >= whatsapp_guests.MAX_GUESTS:
             self.feedback.set_status("Remove a guest to make room for another.", "error")
             return False
-        self._approved.append(guest)
         service = whatsapp_chat.chat_service().for_slot(self.slot)
-        service.welcomes.stage(self._grant, guest, sender)
+        if request:
+            if not service.approve_request(self._grant, guest):
+                self.feedback.set_status(
+                    "Could not approve this request. Check the link and current guest list.",
+                    "error",
+                )
+                self._update()
+                return False
+            self._reviewed = guest
+        else:
+            service.welcomes.stage(self._grant, guest, sender)
+            self.feedback.set_status(
+                f"Click Done to approve ••••{guest.suffix} and send a private welcome."
+            )
+        self._approved.append(guest)
         self._list()
         self.approved.setCurrentIndex(len(self._approved) - 1)
-        self.feedback.set_status(
-            f"Close Settings to approve ••••{guest.suffix} and send a private welcome."
-        )
         self._update()
         return True
 
     def _add(self) -> None:
+        self._reviewed = None
         sender = Sender.from_number(self.number.text())
         if not sender:
             self.feedback.set_status("Include + and the country code.", "error")
@@ -239,6 +260,7 @@ class WhatsAppGuests(QWidget):
     def _remove(self) -> None:
         guest = self.approved.currentData()
         if guest in self._approved:
+            self._reviewed = None
             self._approved.remove(guest)
             service = whatsapp_chat.chat_service().for_slot(self.slot)
             service.welcomes.discard(self._grant, guest)
@@ -251,8 +273,9 @@ class WhatsAppGuests(QWidget):
         waiting = whatsapp_chat.chat_service().for_slot(self.slot).requests
         sender = waiting.pending(self._grant).get(guest)
         if self.requests.isChecked() and sender:
-            self._approve(sender)
+            self._approve(sender, request=True)
         else:
+            self._reviewed = None
             self.feedback.set_status("This request is no longer available.", "error")
             self._update()
 

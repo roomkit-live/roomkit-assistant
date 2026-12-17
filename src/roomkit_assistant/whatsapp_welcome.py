@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,7 @@ from roomkit_assistant.providers import llm_settings, tools_enabled
 from roomkit_assistant.whatsapp_access import Access, Identity, Owner, OwnerChat, Sender
 from roomkit_assistant.whatsapp_guests import Guests
 
+logger = logging.getLogger(__name__)
 _APPROVAL = tuple[str, Identity]
 _UNCONFIRMED = "Welcome unconfirmed. Check WhatsApp. It won't be sent again automatically."
 
@@ -112,6 +114,7 @@ class Welcomes:
         self._drafts: dict[_APPROVAL, Sender] = {}
         self._pending: dict[_APPROVAL, Sender | None] = {}
         self._expiry: asyncio.TimerHandle | None = None
+        self.guest_updates: dict[_APPROVAL, str] = {}
         self.owner_problem = ""
         self.guest_problem = ""
 
@@ -131,6 +134,8 @@ class Welcomes:
             current.update((guests.grant, guest) for guest in guests.approved)
         if self._previous != current:
             self.owner_problem = self.guest_problem = ""
+        for key in self.guest_updates.keys() - current:
+            del self.guest_updates[key]
         for key in self._pending.keys() - current:
             del self._pending[key]
         if self._previous is not None:
@@ -138,6 +143,20 @@ class Welcomes:
                 self._pending[key] = self._drafts.get(key)
         self._previous = current
         self._drafts.clear()
+        self._schedule_expiry()
+
+    def approved_request(self, grant: str, guest: Identity, sender: Sender) -> None:
+        """Record just this saved approval. Keep unrelated Settings drafts untouched."""
+        key = (grant, guest)
+        if self._previous is None or key in self._previous or not guest.matches(sender):
+            return
+        self._previous.add(key)
+        self._pending[key] = sender
+        self.guest_updates[key] = "Sending welcome…"
+        self._schedule_expiry()
+        logger.info("WhatsApp guest request approved, welcome queued")
+
+    def _schedule_expiry(self) -> None:
         # Also bound address lifetime if no listener starts (missing model or link).
         if self._pending and not self._expiry:
             self._expiry = asyncio.get_event_loop().call_later(60, self.expire)
@@ -151,8 +170,8 @@ class Welcomes:
 
     def expire(self) -> None:
         self._cancel_expiry()
-        for _, identity in self._pending:
-            self._failed(identity, "Welcome not sent. Check Text chat and the WhatsApp link.")
+        for key in self._pending:
+            self._failed(key, "Welcome not sent. Check Text chat and the WhatsApp link.")
         self._pending.clear()
 
     @property
@@ -170,10 +189,12 @@ class Welcomes:
         *,
         media: bool,
     ) -> None:
+        # Approvals added during a wait belong to the next pass with an updated policy.
+        batch = list(self._pending)
         # The source's start() runs until disconnection. Never open another session.
         while self._pending and source.status != SourceStatus.CONNECTED:  # noqa: ASYNC110
             await asyncio.sleep(0.05)
-        for key in list(self._pending):
+        for key in batch:
             if (
                 key not in self._pending
                 or not allowed()
@@ -196,7 +217,7 @@ class Welcomes:
                 profile = guests
             recipient = identity.recipient(sender) if sender else ""
             if not recipient:
-                self._failed(identity, "Welcome not sent. No verified address is available.")
+                self._failed(key, "Welcome not sent. No verified address is available.")
                 continue
             try:
                 body = introduction(
@@ -206,14 +227,25 @@ class Welcomes:
                     return
                 result = await source.send_text(recipient, body)
                 if result.success and result.provider_message_id:
+                    if key in self.guest_updates:
+                        self.guest_updates[key] = "Welcome sent."
+                        logger.info("WhatsApp guest welcome acknowledged by server")
                     continue
+            except asyncio.CancelledError:
+                if key in self.guest_updates:
+                    self._failed(key, _UNCONFIRMED)
+                raise
             except Exception:
                 # Never expose recipient addresses or transport errors in the UI.
                 pass
-            if allowed():
-                self._failed(identity, _UNCONFIRMED)
+            if allowed() or key in self.guest_updates:
+                self._failed(key, _UNCONFIRMED)
 
-    def _failed(self, identity: Identity, reason: str) -> None:
+    def _failed(self, key: _APPROVAL, reason: str) -> None:
+        _, identity = key
+        if key in self.guest_updates:
+            self.guest_updates[key] = reason
+            logger.warning("WhatsApp guest welcome failed. %s", reason)
         if isinstance(identity, Owner):
             self.owner_problem = reason
         else:

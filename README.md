@@ -515,17 +515,20 @@ and open **Guests**. Guest access starts empty. It works independently of
 your own private replies, group permissions and alerts.
 
 - **Add someone you know.** Enter their international number with the
-  country code, such as `+14165550123`, and click **Allow number**.
+  country code, such as `+14165550123`, click **Allow number**, then **Done**.
 - **Review a request.** Turn on **Accept access requests**, then click
   **Done**. With Assistant running, ask the person to send `!access`
   privately to the assistant. Reopen **Guests**, select the request and
-  verify their number or WhatsApp ID with them. Choose **Approve** or
-  **Dismiss**. This also works when WhatsApp hides their phone number.
+  verify their number or WhatsApp ID with them. **Approve** grants access
+  immediately and sends a private welcome using the saved guest name.
+  The panel shows the send status. **Dismiss** drops the request silently.
+  This also works when WhatsApp hides their phone number.
 - **Remove access.** Select the guest under **Approved guests** and choose
-  **Remove**. Turning off requests leaves existing approvals in place.
+  **Remove**, then **Done**. Turning off requests leaves existing approvals in place.
 
-Click **Done** to apply changes. The assistant sends each newly approved
-guest a private welcome with the guest-facing name and text examples.
+**Done** applies the remaining changes, including guest name and typing preferences.
+It never repeats the welcome for a request you already approved. A sent status
+means WhatsApp acknowledged the message. Delivery to the phone can take longer.
 Use only numbers whose owners have agreed to be contacted. A request alone
 gets no reply. Pending welcomes expire after one minute. An unconfirmed
 welcome is never automatically retried.
