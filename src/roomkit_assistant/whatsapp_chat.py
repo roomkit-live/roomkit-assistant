@@ -20,6 +20,7 @@ from roomkit_assistant import (
     whatsapp_media,
     whatsapp_memory,
     whatsapp_search,
+    whatsapp_voice,
     whatsapp_welcome,
 )
 from roomkit_assistant.providers import (
@@ -160,6 +161,16 @@ async def _answer(
             )
         else:
             prompt += "\n\nYou are RoomKit Assistant in the user's private WhatsApp self-chat."
+    if turn.spoken:
+        from roomkit_assistant.tts import tts_prompt_note
+
+        prompt += (
+            "\nRoomKit will speak this answer as a WhatsApp voice note. "
+            "Answer directly in brief, natural sentences, ideally under 120 words. "
+            "Links, code and reply buttons will also appear in writing. "
+            "Do not say you cannot send audio. "
+            + tts_prompt_note(host_settings.get("vc_tts_provider", "pocket"), host_settings)
+        )
     provider = create_ai_provider(name, settings, role=role)
     try:
         async with asyncio.timeout(120):
@@ -215,6 +226,7 @@ class _Session:
         exchanges = whatsapp_memory.EXCHANGES if permissions.owner_chat else 6
         self.history: deque[AIMessage] = deque(maxlen=2 * exchanges)
         self._photo_target: whatsapp_media.PhotoTarget | None = None
+        self._speaker = whatsapp_voice.Speaker()
         self._memory: whatsapp_memory.Memory | None = None
         self.memory_problem = ""
         self._memory_blocked = False
@@ -358,6 +370,7 @@ class _Session:
         await asyncio.gather(*tasks, return_exceptions=True)
         self.forget()
         self._memory = None
+        await self._speaker.close()
 
     async def _note(self, message: InboundMessage) -> InboundResult:
         meta = message.metadata
@@ -411,6 +424,13 @@ class _Session:
                         return InboundResult()
                     if not active() or not text:
                         return InboundResult()
+                chat = self.permissions.owner_chat
+                mode, question = whatsapp_voice.request(
+                    chat, "" if selection else text, voice=meta.get("private_media") == "voice"
+                )
+                if not selection:
+                    text = question
+                turn.spoken = mode != "text" and whatsapp_voice.supported(self.source)
                 current = AIMessage(role="user", content=text)
                 if photo:
                     current = AIMessage(
@@ -430,39 +450,56 @@ class _Session:
                 else:
                     history = list(self.history)
                 answer = await _answer(settings, [*history, current], turn)
+                note = None
+                warning = ""
+                if turn.spoken and isinstance(answer, (str, Choice)):
+                    try:
+                        note = await self._speaker.render(turn, settings, answer, mode)
+                    except Exception:
+                        await self._speaker.close()
+                        warning = whatsapp_voice.FALLBACK
+                elif mode != "text":
+                    warning = whatsapp_voice.FALLBACK
                 await pause_typing()
                 if not active():
                     return InboundResult()
-                if isinstance(answer, Choice):
-                    body = answer.transcript
-                    if answer.poll:
-                        if not self.personal:
-                            return InboundResult()
-                        result = await self.source.send_self_poll(answer.question, answer.choices)
-                    else:
-                        result = await self.source.send_rich(recipient, answer.card())
-                elif isinstance(answer, Reaction):
-                    body = answer.emoji
+                if isinstance(answer, Reaction):
                     result = answer.receipt
+                    delivery = whatsapp_voice.Delivery(
+                        answer.emoji, (result.provider_message_id or "") if result.success else ""
+                    )
+                elif isinstance(answer, Choice) and answer.poll:
+                    if not self.personal:
+                        return InboundResult()
+                    result = await self.source.send_self_poll(answer.question, answer.choices)
+                    delivery = whatsapp_voice.Delivery(
+                        answer.transcript,
+                        (result.provider_message_id or "") if result.success else "",
+                        card=True,
+                    )
                 else:
-                    body = answer
-                    result = await self.source.send_text(recipient, body)
+                    delivery = await whatsapp_voice.deliver(turn, answer, note, warning)
             if not active():
                 return InboundResult()
-            if not result.success or not result.provider_message_id:
-                self.problem = "Reply unconfirmed. Check WhatsApp before trying again."
+            if not delivery.message_id:
+                self.problem = (
+                    delivery.warning or "Reply unconfirmed. Check WhatsApp before trying again."
+                )
                 return InboundResult()
-            self.seen.append(result.provider_message_id)
-            if isinstance(answer, Choice) and answer.choices:
-                self.pending = (result.provider_message_id, answer)
+            if delivery.voice_id:
+                self.seen.append(delivery.voice_id)
+            self.seen.append(delivery.message_id)
+            if delivery.card and isinstance(answer, Choice) and answer.choices:
+                self.pending = (delivery.message_id, answer)
             # Only an acknowledged exchange can evict earlier photos.
             self.history.clear()
-            self.history.extend((*history, current, AIMessage(role="assistant", content=body)))
+            self.history.extend(
+                (*history, current, AIMessage(role="assistant", content=delivery.body))
+            )
             self._photo_target = (
                 target if any(isinstance(m.content, list) for m in self.history) else None
             )
-            self.problem = ""
-            chat = self.permissions.owner_chat
+            self.problem = delivery.warning
             if chat and chat.remember and not self._memory_blocked:
                 try:
                     if self._memory is None:

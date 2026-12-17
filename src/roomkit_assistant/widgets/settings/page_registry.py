@@ -617,7 +617,8 @@ PAGE_SPECS = (
                 "communications messages privés propriétaire vérifié assistant dédié "
                 "matcha réponses conversation personnelle saisie typing owner chat "
                 "photos images notes vocales vocaux audio voice notes réaction yeux thinking "
-                "mémoire memory remember history effacer historique accueil bienvenue welcome",
+                "mémoire memory remember history effacer historique accueil bienvenue welcome "
+                "reply mode réponses vocales adaptatif adaptive synthèse vocale tts",
                 "communications.access.private_chat.toggle",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

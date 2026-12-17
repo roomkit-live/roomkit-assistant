@@ -278,6 +278,23 @@ sent. Switching models, local endpoints or ChatGPT accounts excludes prior
 images from the request. The listener clears its active history on close.
 Voice notes contribute only transcripts. Older providers keep text replies.
 
+[Voice replies](../src/roomkit_assistant/whatsapp_voice.py) resolve the
+private owner's delivery preference after transcription. Only the current
+owner message or caption can override a voice-enabled mode. The model
+never chooses a recipient or a delivery mode. The listener uses the
+configured TTS factory and speech filters. It holds one local voice for
+the session, keyed like Voice Channel, and closes cloud providers after
+each synthesis. Speech runs without a call or microphone. The typing
+preference also governs the recording indicator.
+
+The host validates mono PCM16LE and bounds the duration before submitting
+a note to the linked source. It rechecks permissions between formats.
+A confirmed note and its written copy count as one exchange. Only a
+confirmed card enables a button response. Synthesis and upload failures
+can fall back to writing. An ambiguous voice acknowledgement never
+triggers a retry. An independently requested written copy can still
+be delivered.
+
 [Optional private memory](../src/roomkit_assistant/whatsapp_memory.py)
 stores one encrypted snapshot per slot outside the desktop conversation
 database. AES-GCM authenticates the slot, owner grant and media permissions.

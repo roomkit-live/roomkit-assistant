@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from roomkit_assistant import whatsapp_access, whatsapp_chat, whatsapp_media
+from roomkit_assistant import whatsapp_access, whatsapp_chat, whatsapp_media, whatsapp_voice
 from roomkit_assistant.whatsapp_access import Access, OwnerChat, OwnerCheck, account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.controls import (
@@ -224,7 +224,9 @@ class _OwnerChatSettings(QWidget):
         self.typing = SettingsToggle("Typing indicator", chat.typing if chat else True)
         rows.addWidget(
             SettingRow(
-                "Typing indicator", "Show when the assistant is preparing a reply.", self.typing
+                "Typing indicator",
+                "Show when the assistant is typing or recording a reply.",
+                self.typing,
             )
         )
         source = whatsapp_chat.source_type()
@@ -262,11 +264,42 @@ class _OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Voice notes",
-                "Transcribe up to 2 minutes with the speech service in Conversation → Listen. "
-                "Replies stay in text.",
+                "Transcribe incoming recordings up to 2 minutes using Conversation → Listen.",
                 self.voice_notes,
             )
         )
+        self.reply_mode = QComboBox()
+        self.reply_mode.setObjectName(slot.key("whatsapp_reply_mode"))
+        self.reply_mode.setMinimumWidth(180)
+        audio = whatsapp_voice.supported(source)
+        for title, value in (
+            ("Text", "text"),
+            ("Adaptive", "adaptive"),
+            ("Voice", "voice"),
+            ("Voice + text", "both"),
+        ):
+            self.reply_mode.addItem(title, value)
+            if not audio and value != "text":
+                self.reply_mode.model().item(self.reply_mode.count() - 1).setEnabled(False)
+        self.reply_mode.setCurrentIndex(
+            self.reply_mode.findData(chat.reply_mode if chat else "text")
+        )
+        rows.addWidget(
+            SettingRow(
+                "Reply mode",
+                "Adaptive replies to voice notes by voice and other messages in text. "
+                "Voice uses Conversation → Speak. Cloud voices receive the reply text."
+                if audio
+                else "Update roomkit-providers to send voice notes. Replies currently use text.",
+                self.reply_mode,
+            )
+        )
+        self.voice_hint = FeedbackLabel()
+        self.voice_hint.setContentsMargins(20, 0, 20, 10)
+        rows.addWidget(self.voice_hint)
+        self.reply_mode.currentIndexChanged.connect(self._voice_hint)
+        self.voice_notes.toggled.connect(self._voice_hint)
+        self._voice_hint()
         self.web_search = SettingsToggle("Allow web search", chat.web_search if chat else False)
         rows.addWidget(
             SettingRow(
@@ -305,6 +338,19 @@ class _OwnerChatSettings(QWidget):
         self.toggle.toggled.connect(self._status)
         self._status()
 
+    def _voice_hint(self) -> None:
+        mode = self.reply_mode.currentData()
+        if mode == "text":
+            self.voice_hint.set_status("")
+        elif mode == "adaptive" and not self.voice_notes.isChecked():
+            self.voice_hint.set_status(
+                "Enable Voice notes to receive recordings, or start a text with /voice."
+            )
+        else:
+            self.voice_hint.set_status(
+                "Start a message with /voice or /text to change just that reply."
+            )
+
     def _clear_memory(self) -> None:
         buttons = QMessageBox.StandardButton
         if (
@@ -334,6 +380,7 @@ class _OwnerChatSettings(QWidget):
         self.typing.setChecked(True)
         self.photos.setChecked(False)
         self.voice_notes.setChecked(False)
+        self.reply_mode.setCurrentIndex(0)
         self.web_search.setChecked(False)
 
     def refresh(self, ready: bool) -> None:
@@ -372,6 +419,7 @@ class _OwnerChatSettings(QWidget):
             remember=self.remember.isChecked(),
             photos=self.photos.isChecked(),
             voice_notes=self.voice_notes.isChecked(),
+            reply_mode=self.reply_mode.currentData(),
             web_search=self.web_search.isChecked(),
         ).model_dump_json()
 

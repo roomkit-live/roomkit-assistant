@@ -262,6 +262,7 @@ class Turn:
     guest_name: str = ""
     guest_typing: bool = True
     owner_message: InboundMessage | None = None
+    spoken: bool = False
 
     @cached_property
     def activity(self) -> Activity:

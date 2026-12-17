@@ -31,13 +31,28 @@ class Activity:
     private_message: InboundMessage | None = None
     _chosen: bool = field(default=False, init=False)
     _temporary: bool = field(default=False, init=False)
+    _recording: bool = field(default=False, init=False)
+
+    async def recording(self) -> None:
+        """Switch the current indicator during synthesis. The normal pause clears it."""
+        if (
+            self.typing_enabled
+            and self.allowed()
+            and callable(getattr(self.source, "send_typing", None))
+            and callable(getattr(self.source, "send_recording", None))
+        ):
+            self._recording = True
+            await self._typing(True)
 
     async def _typing(self, active: bool) -> str:
         if not callable(getattr(self.source, "send_typing", None)):
             return "unsupported"
         try:
             async with asyncio.timeout(0.75):
-                result = await self.source.send_typing(self.recipient, is_typing=active)
+                if self._recording:
+                    result = await self.source.send_recording(self.recipient, is_recording=active)
+                else:
+                    result = await self.source.send_typing(self.recipient, is_typing=active)
             # Older providers return None. Never log a provider exception or payload.
             if result in (
                 "sent",
@@ -113,7 +128,7 @@ class Activity:
             logger.info(
                 "WhatsApp %s typing (local write) state=%s result=%s elapsed_ms=%d",
                 scope,
-                "composing" if active else "paused",
+                ("recording" if self._recording else "composing") if active else "paused",
                 status,
                 (asyncio.get_running_loop().time() - start) * 1000,
             )

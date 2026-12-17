@@ -231,6 +231,7 @@ class OwnerChat(BaseModel):
     name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
     typing: bool = True
     thinking_reaction: bool = True
+    reply_mode: Literal["text", "adaptive", "voice", "both"] = "text"
     remember: bool = False
     web_search: bool = False
     photos: bool = False

@@ -9,7 +9,7 @@ from typing import Any
 from PySide6.QtCore import QLocale
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import whatsapp_media, whatsapp_search
+from roomkit_assistant import whatsapp_media, whatsapp_search, whatsapp_voice
 from roomkit_assistant.features import STT_PROVIDER_FEATURES, is_available
 from roomkit_assistant.model_catalog import is_model_downloaded
 from roomkit_assistant.providers import llm_settings, tools_enabled
@@ -45,7 +45,9 @@ def _speech_configured(settings: dict) -> bool:
     return provider in required and all(settings.get(key) for key in required[provider])
 
 
-def introduction(settings: dict, profile: OwnerChat | Guests, *, media: bool) -> str:
+def introduction(
+    settings: dict, profile: OwnerChat | Guests, *, media: bool, voice_replies: bool = False
+) -> str:
     language = settings.get("stt_language") or QLocale.system().name()
     french = str(language).lower().startswith("fr")
     name = profile.name
@@ -71,9 +73,15 @@ def introduction(settings: dict, profile: OwnerChat | Guests, *, media: bool) ->
             )
         if media and profile.voice_notes and _speech_configured(settings):
             lines.append(
-                "🎙️ Envoie-moi une note vocale de 2 minutes maximum. Je répondrai par écrit."
+                "🎙️ Envoie-moi une note vocale de 2 minutes maximum."
                 if french
-                else "🎙️ Send a voice note up to 2 minutes long. I'll reply in writing."
+                else "🎙️ Send a voice note up to 2 minutes long."
+            )
+        if voice_replies and profile.reply_mode != "text":
+            lines.append(
+                "🔊 Commence un message par /voice ou /text pour choisir le format de ma réponse."
+                if french
+                else "🔊 Start a message with /voice or /text to choose how I reply."
             )
         if profile.web_search:
             config = llm_settings(settings, "text")
@@ -185,7 +193,9 @@ class Welcomes:
                 self._failed(identity, "Welcome not sent. No verified address is available.")
                 continue
             try:
-                body = introduction(settings, profile, media=media)
+                body = introduction(
+                    settings, profile, media=media, voice_replies=whatsapp_voice.supported(source)
+                )
                 if not allowed():
                     return
                 result = await source.send_text(recipient, body)

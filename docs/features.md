@@ -459,7 +459,10 @@ enrolled with this model) it answers no one, and the chat says why.
   private chat** can restore the last 12 exchanges, including up to two
   photos, across restarts. **Clear memory…** resets the conversation.
   Enabling replies sends a private welcome with the chosen name.
-  Responses stay in text.
+  **[Reply mode](../README.md#whatsapp-voice-replies)** defaults to Text.
+  Adaptive responds to recordings with voice and other messages with text.
+  Choose Voice or Voice + text for every reply. The selected speech service
+  synthesizes the answer.
 - **[WhatsApp guests](../README.md#manage-whatsapp-guests)** lets you approve
   a number, review private `!access` requests and revoke a guest. Each guest
   gets a private welcome on approval and a separate text conversation

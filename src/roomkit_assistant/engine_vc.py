@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -73,7 +72,7 @@ from roomkit_assistant.tts import (
     is_cached_tts,
     prepare_tts,
     synthesis_options,
-    tts_cache_fields,
+    tts_cache_key,
     tts_prompt_note,
 )
 from roomkit_assistant.vc_agent import BACKGROUND_WORKER, build_vc_agent, warm_up_worker
@@ -576,7 +575,7 @@ class VoiceChannelMixin:
     ) -> tuple[Any, int]:
         """Build the TTS provider. Returns (tts, output_sample_rate)."""
         tts_provider_name = settings.get("vc_tts_provider", "pocket")
-        tts_key = _tts_cache_key(settings, tts_provider_name, inference_device)
+        tts_key = tts_cache_key(settings, tts_provider_name, inference_device)
         cached_tts = None if fresh else self._model_cache.get("tts", tts_key)
         if cached_tts is not None:
             tts, output_sample_rate = cached_tts
@@ -703,33 +702,6 @@ def _build_voice_channel(
         **recognition_options(settings or {}, stt),
         **synthesis_options(settings or {}, tts),
     )
-
-
-# ---------------------------------------------------------------------------
-# TTS cache key (module-level — no engine state)
-# ---------------------------------------------------------------------------
-
-# Built from a reference recording of the voice to clone (tts/qwen3.py)
-# rather than from a model id alone.
-_VOICE_CLONING_TTS = frozenset({"qwen3"})
-
-
-def _tts_cache_key(settings: dict, provider: str, device: str) -> tuple:
-    """Everything a cached TTS was built from, so a change rebuilds it.
-
-    A voice-cloning TTS speaks with the reference it was built from: its key
-    carries the reference file — path and modification time, so a recording
-    replaced in place counts — and its transcript.
-    """
-    key: tuple = ("tts", provider, device, *tts_cache_fields(provider, settings))
-    if provider not in _VOICE_CLONING_TTS:
-        return key
-    ref_audio = settings.get("vc_tts_ref_audio", "")
-    try:
-        ref_mtime: int | None = os.stat(ref_audio).st_mtime_ns if ref_audio else None
-    except OSError:
-        ref_mtime = None
-    return (*key, ref_audio, ref_mtime, settings.get("vc_tts_ref_text", ""))
 
 
 # ---------------------------------------------------------------------------

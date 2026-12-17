@@ -445,10 +445,39 @@ or voice note permissions, replacing the verified owner or unlinking also
 removes the saved conversation. Turning WhatsApp off globally pauses access
 and keeps opted-in memory.
 
-Cloud models process the corresponding data remotely. Replies stay in
-text. View-once and disappearing media, audio files, videos and documents
-are ignored. Group media permissions remain independent and guests can
-only send text.
+Cloud models process the corresponding data remotely. View-once and
+disappearing media, audio files, videos and documents are ignored. Group
+media permissions remain independent and guests can only send text.
+
+#### WhatsApp voice replies
+
+Choose your voice in **Conversation → Speak**. In **Configure WhatsApp**,
+select the dedicated account and open **Account & permissions → Reply to
+my private messages → Reply mode**. This setting applies only to the
+verified owner. The initial welcome is always written.
+
+| Reply mode | What the owner receives |
+| --- | --- |
+| Text (default) | Written replies only. Speech synthesis stays off. |
+| Adaptive | A voice reply to a voice note and text for everything else. Enable **Voice notes** for incoming recordings. |
+| Voice | A voice note, including for a text question or a photo. |
+| Voice + text | Both formats in the same conversation. |
+
+In any voice-enabled mode, start a message with `/voice` or `/text` to
+override one reply. You can also say “Reply in text” or “Réponds en vocal”.
+Links, code, buttons and long numbers stay available in writing. With
+**Typing indicator** on, the assistant switches from typing to recording
+while preparing the audio. No microphone or call is needed.
+
+The selected speech service receives the words to speak. With a cloud
+voice this sends text to that service. The app keeps one exchange in chat
+history and saves no synthesized audio. If the voice is unavailable or
+the reply would exceed the two-minute limit, the assistant replies in
+text. If WhatsApp cannot confirm a voice note, check the conversation
+before trying again. There is no automatic resend.
+
+If the voice options are unavailable, update `roomkit-providers` to a build
+with [outbound voice notes](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#send-a-private-voice-note).
 
 #### Manage WhatsApp guests
 
