@@ -437,7 +437,8 @@ and keeps opted-in memory.
 
 Cloud models process the corresponding data remotely. View-once and
 disappearing media, audio files, videos and documents are ignored. Group
-media permissions remain independent and guests can only send text.
+media permissions and [each guest's permissions](#manage-whatsapp-guests)
+are independent.
 
 #### Call your WhatsApp assistant
 
@@ -454,9 +455,10 @@ The app uses the current Conversation voice setup, either realtime or separate
 speech recognition, chat and synthesis. The microphone on your computer stays
 out of the call. Voice notes, reply mode and permission to place outgoing
 calls are independent. **Maximum call duration** applies from pickup and
-defaults to 120 seconds. Video, groups, guests and unrecognized callers are
-ignored. An occupied line or a private reply in progress can prevent pickup.
-WhatsApp must provide a caller address that was verified for this owner.
+defaults to 120 seconds. Video, group calls and unrecognized callers are
+ignored. An occupied line or a reply in progress for the caller can prevent
+pickup. WhatsApp must supply an address matching the verified owner or
+[a guest with calls enabled](#manage-whatsapp-guests).
 
 Your configured providers process call audio and recent private chat text.
 Photos stay out of the voice session. The last few complete transcribed
@@ -484,9 +486,10 @@ voice model with tool support. Calls have no desktop or outgoing phone tools.
 Choose your voice in **Conversation → Speak**. In **Configure WhatsApp**,
 select the dedicated account and open **Account & permissions → Reply to
 my private messages → Reply mode**. This setting applies only to the
-verified owner. The initial welcome is always written.
+verified owner. Choose the same modes separately for each guest under
+**Guests → Permissions for this guest**. The initial welcome is always written.
 
-| Reply mode | What the owner receives |
+| Reply mode | What the recipient receives |
 | --- | --- |
 | Text (default) | Written replies only. Speech synthesis stays off. |
 | Adaptive | A voice reply to a voice note and text for everything else. Enable **Voice notes** for incoming recordings. |
@@ -530,9 +533,27 @@ means WhatsApp acknowledged the message. Delivery to the phone can take longer.
 Use only numbers whose owners have agreed to be contacted. A request alone
 gets no reply. Pending welcomes expire after one minute. An unconfirmed
 welcome is never automatically retried.
-Each guest has a separate conversation with the Text chat model.
-Choose an assistant name and typing preference for these chats. Guests
-cannot use your personal instructions, history, web search or desktop tools.
+
+Select someone under **Approved guests**. In **Permissions for this guest**,
+choose what they can do, then click **Done**. New and previously approved
+guests start with text only. Removing and adding someone again resets their
+options. You can leave your own private chat and calls off.
+
+| Setting | What it allows for the selected guest |
+| --- | --- |
+| Photos | Send pictures to the vision model and ask follow-up questions. |
+| Voice notes | Send recordings of up to two minutes for transcription. |
+| [Reply mode](#whatsapp-voice-replies) | Receive text, adaptive replies, voice, or voice and text. |
+| Answer audio calls | Call the assistant privately. End the call in WhatsApp or with **Hang up guest call**. |
+| Text during calls | Receive details in the caller's chat. Choose **Off** (default), **Only when asked** or **When useful or requested**. |
+| Allow web search | Search from chat and calls when **Search the web** is enabled in **Tools** and the model supports it. |
+
+The name and typing indicator under **All guest conversations** apply to
+all guests on this account. Each guest's messages and calls share a short
+history in memory. Restarting the listener clears it. Guests have no access
+to your personal instructions, private history, desktop tools or other chats.
+Tell guests that the configured providers may process messages, photos,
+audio and search queries remotely.
 
 **Notify me about new requests** is on by default while access requests are
 enabled. Assistant asks the desktop to show a notification on macOS, Windows

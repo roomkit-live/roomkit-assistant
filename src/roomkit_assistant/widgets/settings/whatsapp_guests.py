@@ -15,6 +15,7 @@ from roomkit_assistant.widgets.settings.controls import (
     SettingsSection,
     SettingsToggle,
 )
+from roomkit_assistant.widgets.settings.whatsapp_guest_permissions import GuestPermissionsEditor
 
 
 def _row(*controls: QWidget) -> QWidget:
@@ -51,10 +52,16 @@ class WhatsAppGuests(QWidget):
 
         self.status = FeedbackLabel()
         layout.addWidget(self.status)
+        self.hangup = QPushButton("Hang up guest call")
+        self.hangup.setAutoDefault(False)
+        self.hangup.clicked.connect(self._hangup)
+        self.hangup.hide()
+        layout.addWidget(self.hangup)
         self.people = SettingsSection(
             "Approved guests",
             "For numbers added here, click Done to grant access and send a welcome. "
-            "Each guest has a separate text chat without owner history, tools or group access.",
+            "Select a guest below to manage their permissions. No guest has access to "
+            "your private history, desktop tools or groups.",
         )
         self.number = QLineEdit()
         self.number.setPlaceholderText("International number, e.g. +14165550123")
@@ -72,10 +79,14 @@ class WhatsAppGuests(QWidget):
         self.feedback = FeedbackLabel()
         layout.addWidget(self.feedback)
 
+        self.permissions = GuestPermissionsEditor(policy)
+        self.approved.currentIndexChanged.connect(self._select_guest)
+        layout.addWidget(self.permissions)
+
         self.invitations = SettingsSection(
             "Access requests",
             "Ask someone to send !access privately to this number. Check their WhatsApp number "
-            "or ID before approval. Approve grants access and sends a welcome immediately. "
+            "or ID before approval. Approve grants text access and sends a welcome immediately. "
             "Requests expire after an hour or when Assistant quits.",
         )
         self.requests = SettingsToggle("Accept access requests", bool(policy and policy.requests))
@@ -104,9 +115,9 @@ class WhatsAppGuests(QWidget):
         self.invitations.add_widget(self.review)
         self.requests.toggled.connect(self._update)
         self.pending.currentIndexChanged.connect(self._selected)
-        layout.addWidget(self.invitations)
+        layout.insertWidget(2, self.invitations)
 
-        self.profile = SettingsSection("Guest conversations")
+        self.profile = SettingsSection("All guest conversations")
         self.name = QLineEdit()
         self.name.setPlaceholderText("Assistant")
         self.name.setMaxLength(40)
@@ -146,6 +157,7 @@ class WhatsAppGuests(QWidget):
         if changed:
             self._reviewed = None
             self._approved.clear()
+            self.permissions.forget()
             self._list()
             self.name.clear()
             self.number.clear()
@@ -154,6 +166,14 @@ class WhatsAppGuests(QWidget):
             self.notify_requests.setChecked(True)
             self.typing.setChecked(True)
         self._update()
+
+    def _select_guest(self) -> None:
+        self.permissions.select(self.approved.currentData())
+
+    def _hangup(self) -> None:
+        service = whatsapp_chat.chat_service().for_slot(self.slot)
+        if service.on_guest_call:
+            service.hangup()
 
     def _list(self) -> None:
         self.approved.clear()
@@ -199,6 +219,8 @@ class WhatsAppGuests(QWidget):
         accepting = self.requests.isChecked()
         self.review.setVisible(accepting)
         self.number.setEnabled(self._ready)
+        self.hangup.setVisible(service.on_guest_call)
+        self.permissions.setEnabled(self._ready)
         self.add.setEnabled(self._ready)
         self.requests.setEnabled(self._ready or accepting)
         self.notify_requests.setEnabled(self._ready and accepting)
@@ -278,10 +300,11 @@ class WhatsAppGuests(QWidget):
         if guest in self._approved:
             self._reviewed = None
             self._approved.remove(guest)
+            self.permissions.forget(guest)
             service = whatsapp_chat.chat_service().for_slot(self.slot)
             service.welcomes.discard(self._grant, guest)
             self._list()
-            self.feedback.set_status(f"Close Settings to remove access for ••••{guest.suffix}.")
+            self.feedback.set_status(f"Click Done to remove access for ••••{guest.suffix}.")
             self._update()
 
     def _allow(self) -> None:
@@ -309,6 +332,7 @@ class WhatsAppGuests(QWidget):
             requests=self.requests.isChecked(),
             notify_requests=self.notify_requests.isChecked(),
             approved=tuple(self._approved),
+            permissions=self.permissions.values(self._approved),
             name=" ".join(self.name.text().split()) or "Assistant",
             typing=self.typing.isChecked(),
         ).model_dump_json()

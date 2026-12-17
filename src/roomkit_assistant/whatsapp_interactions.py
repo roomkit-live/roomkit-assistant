@@ -13,7 +13,7 @@ from roomkit.models import InboundMessage, ProviderResult, RichContent
 from roomkit.providers.ai import AIContext, AIResponse, AITool
 
 from roomkit_assistant.web_tools import WebTools
-from roomkit_assistant.whatsapp_access import OwnerChat
+from roomkit_assistant.whatsapp_access import OwnerChat, PrivateChat
 from roomkit_assistant.whatsapp_activity import Activity
 from roomkit_assistant.whatsapp_search import SEARCH, finish_search, search_prompt
 
@@ -262,22 +262,25 @@ class Turn:
     note_id: str | None
     allowed: Callable[[], bool]
     owner_chat: OwnerChat | None = None
-    guest_name: str = ""
-    guest_typing: bool = True
+    guest_chat: PrivateChat | None = None
     owner_message: InboundMessage | None = None
     spoken: bool = False
+
+    @property
+    def private_chat(self) -> PrivateChat | None:
+        return self.guest_chat or self.owner_chat
 
     @cached_property
     def activity(self) -> Activity:
         return Activity(
             self.source,
             self.recipient,
-            self.note_id if self.owner_chat is None and not self.guest_name else None,
+            self.note_id if self.private_chat is None else None,
             self.allowed,
-            typing_enabled=self.owner_chat.typing if self.owner_chat else self.guest_typing,
+            typing_enabled=self.private_chat.typing if self.private_chat else True,
             private_message=(
                 self.owner_message
-                if self.owner_chat and self.owner_chat.thinking_reaction and not self.guest_name
+                if self.owner_chat and self.owner_chat.thinking_reaction and not self.guest_chat
                 else None
             ),
         )
@@ -292,7 +295,9 @@ class Turn:
     ) -> str | Choice | Reaction:
         # This channel has no access to Assistant's tool registry. The model
         # cannot choose an account, recipient, message ID or executable action.
-        if self.guest_name:
+        search = controls and web is not None
+        if self.guest_chat:
+            search = search and self.guest_chat.web_search
             controls = False
         tools = []
         if (
@@ -309,14 +314,14 @@ class Turn:
             and callable(getattr(self.source, "send_self_poll", None))
         ):
             tools.append(_POLL)
-        if controls and web is not None:
+        if search:
             tools.append(SEARCH)
             context.system_prompt = (context.system_prompt or "") + search_prompt()
         else:
             context.system_prompt = (
                 context.system_prompt or ""
             ) + "\nWeb search is unavailable. Do not claim to have searched."
-        if tools:
+        if tools and not self.guest_chat:
             context.system_prompt = f"{context.system_prompt}\n\n{instructions()}"
             if self.owner_chat:
                 context.system_prompt += (

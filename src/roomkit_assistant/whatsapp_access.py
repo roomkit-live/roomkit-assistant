@@ -229,22 +229,36 @@ class Access(BaseModel):
         return number, _hash(f"{self.account}/{self.role}/{self.revision}/{number}")
 
 
-class OwnerChat(BaseModel):
-    """Only a locally enabled, currently verified owner gets private AI replies."""
+class ChatPermissions(BaseModel):
+    """Optional private features. A new guest can exchange plain text only."""
 
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
-    grant: Digest
-    name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
-    typing: bool = True
-    thinking_reaction: bool = True
     reply_mode: Literal["text", "adaptive", "voice", "both"] = "text"
     incoming_calls: bool = False
-    call_text: Literal["useful", "requested", "off"] = "useful"
-    remember: bool = False
+    call_text: Literal["useful", "requested", "off"] = "off"
     web_search: bool = False
     photos: bool = False
     voice_notes: bool = False
+
+    def accepts_media(self, kind: object, caption: str) -> bool:
+        return (kind == "photo" and self.photos) or (
+            kind == "voice" and self.voice_notes and not caption
+        )
+
+
+class PrivateChat(ChatPermissions):
+    name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
+    typing: bool = True
+
+
+class OwnerChat(PrivateChat):
+    """Only a locally enabled, currently verified owner gets private AI replies."""
+
+    grant: Digest
+    thinking_reaction: bool = True
+    call_text: Literal["useful", "requested", "off"] = "useful"
+    remember: bool = False
 
     @classmethod
     def read(cls, raw: object, access: Access | None) -> OwnerChat | None:

@@ -14,7 +14,14 @@ from roomkit_assistant import whatsapp_calls, whatsapp_media, whatsapp_search, w
 from roomkit_assistant.features import STT_PROVIDER_FEATURES, is_available
 from roomkit_assistant.model_catalog import is_model_downloaded
 from roomkit_assistant.providers import llm_settings, tools_enabled
-from roomkit_assistant.whatsapp_access import Access, Identity, Owner, OwnerChat, Sender
+from roomkit_assistant.whatsapp_access import (
+    Access,
+    Identity,
+    Owner,
+    OwnerChat,
+    PrivateChat,
+    Sender,
+)
 from roomkit_assistant.whatsapp_guests import Guests
 
 logger = logging.getLogger(__name__)
@@ -48,7 +55,7 @@ def _speech_configured(settings: dict) -> bool:
 
 
 def introduction(
-    settings: dict, profile: OwnerChat | Guests, *, media: bool, voice_replies: bool = False
+    settings: dict, profile: PrivateChat | Guests, *, media: bool, voice_replies: bool = False
 ) -> str:
     language = settings.get("stt_language") or QLocale.system().name()
     french = str(language).lower().startswith("fr")
@@ -66,7 +73,7 @@ def introduction(
             f"Hey! 👋 I'm {name}, {role}.",
             "You can text me here to ask a question, summarize text, or draft a message.",
         ]
-    if isinstance(profile, OwnerChat):
+    if isinstance(profile, PrivateChat):
         if media and profile.photos and not whatsapp_media.image_chat_unavailable(settings):
             lines.append(
                 "📷 Envoie-moi une photo avec ta question."
@@ -215,12 +222,12 @@ class Welcomes:
             if isinstance(identity, Owner):
                 if not owner or owner.grant != grant:
                     continue
-                profile: OwnerChat | Guests = owner
+                profile: PrivateChat = owner
                 sender = sender or Sender.from_number(owner_number)
             else:
                 if not guests or guests.grant != grant or identity not in guests.approved:
                     continue
-                profile = guests
+                profile = guests.chat_for(identity)
             recipient = identity.recipient(sender) if sender else ""
             if not recipient:
                 self._failed(key, "Welcome not sent. No verified address is available.")

@@ -263,9 +263,9 @@ exchanges outside group histories. Web search needs both a local opt-in and
 the global tool permission. Polls and self-reactions remain exclusive to
 Message yourself.
 
-Private photos and voice notes have separate owner permissions, both off
-for existing grants. The listener enables `private_media` only for an
-opted-in owner chat. It checks the verified sender, media type and active
+Private photos and voice notes have separate permissions for the owner
+and each guest. The listener enables `private_media` when at least one
+person opts in. It checks the authenticated sender, media type and active
 grant before requesting bytes through `download_private_media`. Captions
 cannot grant guest access or verify an owner. Private and group media use
 the same [bounded processing](../src/roomkit_assistant/whatsapp_media.py)
@@ -279,8 +279,8 @@ images from the request. The listener clears its active history on close.
 Voice notes contribute only transcripts. Older providers keep text replies.
 
 [Voice replies](../src/roomkit_assistant/whatsapp_voice.py) resolve the
-private owner's delivery preference after transcription. Only the current
-owner message or caption can override a voice-enabled mode. The model
+private chat's delivery preference after transcription. Only the current
+message or caption can override a voice-enabled mode. The model
 never chooses a recipient or a delivery mode. The listener uses the
 configured TTS factory and speech filters. It holds one local voice for
 the session, keyed like Voice Channel, and closes cloud providers after
@@ -308,10 +308,20 @@ An unreadable snapshot stays untouched until explicitly cleared.
 approval list to the dedicated account and owner verification. A guest must
 match exactly one approved identity. Conflicting phone and hidden ID matches
 are discarded before typing, queuing or model work. Each guest has a bounded
-inbox, message ID window and six exchanges of in-memory history. The model
-runs with a guest prompt and no tools or owner instructions. The listener
-checks current permissions before processing and sending. Guest replies use
-only an address that matched that guest's approval.
+inbox, message ID window and six exchanges of in-memory history. Optional
+permissions are keyed by the complete approved identity. Missing entries
+mean text only. Duplicate or orphaned entries invalidate the guest list.
+Photo follow-ups retain one image per guest and two across the guest list.
+
+Each guest's chat and audio calls share a lock and that guest's history.
+Call pickup requires a matching approved address and explicit call permission.
+The host builds a guest prompt without owner instructions, exposes only
+opted-in web search and, during calls, optional texts to the caller. It
+checks the active grant before processing and sending. The owner memory
+store never receives guest exchanges.
+
+See the [agent profiles proposal](agent-profiles.md) for a possible future
+way to choose instructions and tools across conversations.
 
 When requests are enabled, a live private `!access` message can register a
 sender for local review. Pending entries contain the authenticated address

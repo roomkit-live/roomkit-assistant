@@ -607,7 +607,8 @@ PAGE_SPECS = (
                 "WhatsApp guests",
                 "communications invités utilisateurs autorisés demandes accès contacts privés "
                 "guest access requests approbation autoriser accueil bienvenue welcome "
-                "notify desktop notification alerte bureau",
+                "notify desktop notification alerte bureau permissions invités guest calls "
+                "appels photos voice notes vocales réponses vocales web search",
                 "communications.guests.number",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

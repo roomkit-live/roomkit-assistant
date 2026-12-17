@@ -465,8 +465,9 @@ enrolled with this model) it answers no one, and the chat says why.
   synthesizes the answer.
 - **[WhatsApp guests](../README.md#manage-whatsapp-guests)** lets you approve
   a number, review private `!access` requests and revoke a guest. Each guest
-  gets a private welcome on approval and a separate text conversation
-  without the owner's profile or tools.
+  gets a private welcome and starts with a separate text conversation.
+  Grant photos, voice notes, spoken replies, incoming calls, texts during
+  calls and web search individually. Guest history stays in memory.
 - **[WhatsApp groups](../README.md#add-an-assistant-to-a-whatsapp-group)** let members
   address an assistant by mention, quoted reply, name or command. Each enabled group
   has its own instructions, memory and optional context from the discussion.

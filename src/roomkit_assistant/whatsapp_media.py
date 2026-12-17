@@ -1,4 +1,4 @@
-"""Prepare authorized WhatsApp media and bound the owner's visual context in memory."""
+"""Prepare authorized WhatsApp media and bound visual context in private chats."""
 
 from __future__ import annotations
 
@@ -24,6 +24,18 @@ SPEECH = "Check speech recognition in Conversation → Listen for WhatsApp voice
 
 OWNER_PHOTOS = 2
 PhotoTarget = tuple[str, str, str]
+
+
+def question(text: str, photo: ImageAttachment | None) -> AIMessage:
+    if photo is None:
+        return AIMessage(role="user", content=text)
+    return AIMessage(
+        role="user",
+        content=[
+            AITextPart(text=text),
+            AIImagePart(url=photo.data_url, mime_type=photo.mime_type),
+        ],
+    )
 
 
 def photo_target(settings: dict) -> PhotoTarget:

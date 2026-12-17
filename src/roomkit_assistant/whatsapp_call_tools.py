@@ -1,4 +1,4 @@
-"""The two optional actions inside a verified owner's incoming WhatsApp call."""
+"""The two optional actions inside an authorized incoming WhatsApp call."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from roomkit.tools.context import current_tool_call
 
 from roomkit_assistant import whatsapp_search
 from roomkit_assistant.providers import tools_enabled
-from roomkit_assistant.whatsapp_access import OwnerChat
+from roomkit_assistant.whatsapp_access import PrivateChat
 from roomkit_assistant.whatsapp_interactions import web_url
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 _SEND = AITool(
     name="send_whatsapp_text",
     description=(
-        "Send one concise message to the verified caller's private WhatsApp chat now. "
+        "Send one concise message to the current caller's private WhatsApp chat now. "
         "Use the caller's language. Add an optional source number from web_search "
         "to attach its exact URL. Never read links aloud."
     ),
@@ -37,7 +37,7 @@ _SEND = AITool(
         "additionalProperties": False,
     },
 )
-_UNCONFIRMED = "WhatsApp send unconfirmed. Do not retry. Ask the owner to check the chat."
+_UNCONFIRMED = "WhatsApp send unconfirmed. Do not retry. Ask the caller to check the chat."
 _SENT = "WhatsApp accepted the message. Confirm briefly without claiming delivery or reading."
 
 
@@ -47,7 +47,7 @@ class CallTools:
     def __init__(
         self,
         settings: dict,
-        chat: OwnerChat,
+        chat: PrivateChat,
         active: Callable[[], bool],
         send: Callable[[str], Awaitable[ProviderResult]],
         remember: Callable[[str], None],

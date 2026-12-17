@@ -1,4 +1,4 @@
-"""Voice output for the verified owner's private WhatsApp chat."""
+"""Voice output for authorized private WhatsApp chats."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ from typing import Any
 
 from roomkit_assistant.engine_vc_helpers import build_tts_filter
 from roomkit_assistant.tts import create_tts_provider, is_cached_tts, prepare_tts, tts_cache_key
-from roomkit_assistant.whatsapp_access import OwnerChat
+from roomkit_assistant.whatsapp_access import PrivateChat
 from roomkit_assistant.whatsapp_interactions import Choice, Turn
 
 FALLBACK = "Voice unavailable. Replied in text. Check Conversation → Speak and WhatsApp."
 UNCONFIRMED = "Voice note unconfirmed. Check WhatsApp before trying again."
 _SECONDS = 120
 _COMMAND = re.compile(r"^/(voice|vocal|text|texte)(?:\s+|$)", re.I)
-# Only a request at the edge of the owner's own text or transcript can
+# Only a request at the edge of the sender's own text or transcript can
 # change delivery for one turn. Neither model output nor photo data can.
 _REQUEST = re.compile(
     r"\b(?:r[ée]ponds?(?:[- ]moi)?|r[ée]ponse|r[ée]pondre|reply|answer|respond)"
@@ -38,7 +38,7 @@ def supported(source: Any) -> bool:
     return callable(getattr(source, "send_voice_note", None))
 
 
-def request(chat: OwnerChat | None, text: str, *, voice: bool) -> tuple[str, str]:
+def request(chat: PrivateChat | None, text: str, *, voice: bool) -> tuple[str, str]:
     """Resolve a single reply. Text-only is the default and never invokes TTS."""
     if not chat or chat.reply_mode == "text":
         return "text", text
@@ -121,10 +121,21 @@ class Speaker:
             self._local = key, provider, rate
         return provider, rate
 
+    async def prepare(
+        self, turn: Turn, settings: dict, answer: str | Choice, mode: str
+    ) -> tuple[Note | None, str]:
+        if turn.spoken:
+            try:
+                return await self.render(turn, settings, answer, mode), ""
+            except Exception:
+                await self.close()
+                return None, FALLBACK
+        return None, FALLBACK if mode != "text" else ""
+
     async def render(
         self, turn: Turn, settings: dict, answer: str | Choice, mode: str
     ) -> Note | None:
-        if not turn.owner_chat or not turn.spoken or not turn.allowed():
+        if not turn.private_chat or not turn.spoken or not turn.allowed():
             return None
         body = answer.question if isinstance(answer, Choice) else answer
         prose, written = _prose(body, settings)

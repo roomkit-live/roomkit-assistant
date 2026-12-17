@@ -20,7 +20,7 @@ from roomkit_assistant.settings import (
     MAX_PHONE_DURATION,
     MIN_PHONE_DURATION,
 )
-from roomkit_assistant.whatsapp_access import OwnerChat
+from roomkit_assistant.whatsapp_access import OwnerChat, PrivateChat
 from roomkit_assistant.whatsapp_call_tools import CallTools
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 UPDATE = "Update roomkit-providers to answer incoming WhatsApp calls."
 LISTENER_FAILED = "Could not listen for WhatsApp calls. Retrying…"
 FAILED = "Could not complete the WhatsApp call. Check Conversation voice settings and the link."
-_BEGIN = "Your owner just called. Greet them briefly and wait for them to speak."
+_BEGIN = "The caller just connected. Greet them briefly and wait for them to speak."
 
 
 def backend() -> Any:
@@ -43,7 +43,7 @@ def backend() -> Any:
 
 
 def _prompt(
-    settings: dict, chat: OwnerChat, history: Sequence[AIMessage], instructions: str
+    settings: dict, chat: PrivateChat, history: Sequence[AIMessage], instructions: str
 ) -> str:
     from PySide6.QtCore import QLocale
 
@@ -56,12 +56,21 @@ def _prompt(
         for entry in whatsapp_media.private_history(history, keep=0)
         if isinstance(entry.content, str)
     ]
-    personality = compose_attitude_prompt(
-        settings.get("system_prompt", ""), resolve_attitude(settings)
-    )
+    if isinstance(chat, OwnerChat):
+        personality = compose_attitude_prompt(
+            settings.get("system_prompt", ""), resolve_attitude(settings)
+        )
+        identity = (
+            f"{personality}\nYou are {chat.name!r}, the personal AI assistant of the verified "
+            "owner calling you on WhatsApp."
+        )
+    else:
+        identity = (
+            f"You are {chat.name!r}, an AI assistant talking to an approved guest on WhatsApp. "
+            "Only this guest's private chat is available. Never claim to represent the owner."
+        )
     return (
-        f"{personality}\nYou are {chat.name!r}, the personal AI assistant of the verified owner "
-        "calling you on WhatsApp. Introduce yourself once as their AI assistant. "
+        f"{identity} Introduce yourself once as an AI assistant. "
         f"Start in the language of locale {language!r}, then follow the caller's language. "
         "Use short natural spoken replies and let them interrupt. You cannot see photos. "
         f"{instructions}\n"
@@ -74,7 +83,8 @@ def _prompt(
 class Call:
     """Keep a bounded excerpt of final dialogue for private follow-ups, never audio."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, guest: bool = False) -> None:
+        self.guest = guest
         self.ended = asyncio.Event()
         self.connected = False
         self._turns: deque[tuple[str, str]] = deque(maxlen=8)
@@ -107,7 +117,7 @@ class Call:
         caller: str,
         engine: Any,
         settings: dict,
-        chat: OwnerChat,
+        chat: PrivateChat,
         history: Sequence[AIMessage],
         active: Callable[[], bool],
         send: Callable[[str], Awaitable[ProviderResult]],
