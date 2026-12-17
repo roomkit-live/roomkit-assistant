@@ -488,7 +488,16 @@ class _Session:
         self.call_problem = ""
         call = self.call = whatsapp_calls.Call()
         task = asyncio.create_task(
-            call.run(line, caller, engine, settings, chat, list(self.history), active)
+            call.run(
+                line,
+                caller,
+                engine,
+                settings,
+                chat,
+                list(self.history),
+                active,
+                lambda body: self.source.send_text(caller, body),
+            )
         )
         try:
             while not task.done():

@@ -620,7 +620,8 @@ PAGE_SPECS = (
                 "photos images notes vocales vocaux audio voice notes réaction yeux thinking "
                 "mémoire memory remember history effacer historique accueil bienvenue welcome "
                 "reply mode réponses vocales adaptatif adaptive synthèse vocale tts "
-                "answer my WhatsApp calls incoming calls appels entrants décrocher",
+                "answer my WhatsApp calls incoming calls appels entrants décrocher "
+                "text me during calls texto pendant l’appel recherche web search",
                 "communications.access.private_chat.toggle",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

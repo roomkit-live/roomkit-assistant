@@ -328,11 +328,29 @@ class _OwnerChatSettings(QWidget):
             lambda: whatsapp_chat.chat_service().for_slot(self.slot).hangup()
         )
         rows.addWidget(self.hangup, alignment=Qt.AlignmentFlag.AlignRight)
+        self.call_text = QComboBox()
+        self.call_text.setObjectName(slot.key("whatsapp_call_text"))
+        self.call_text.addItem("When useful or requested", "useful")
+        self.call_text.addItem("Only when I ask", "requested")
+        self.call_text.addItem("Off", "off")
+        self.call_text.setCurrentIndex(
+            self.call_text.findData(chat.call_text if chat else "useful")
+        )
+        self.call_text.setEnabled(self.incoming_calls.isChecked())
+        self.incoming_calls.toggled.connect(self.call_text.setEnabled)
+        rows.addWidget(
+            SettingRow(
+                "Text me during calls",
+                "Send useful details like addresses, hours and links to this private chat. "
+                "The assistant can only text the verified caller.",
+                self.call_text,
+            )
+        )
         self.web_search = SettingsToggle("Allow web search", chat.web_search if chat else False)
         rows.addWidget(
             SettingRow(
                 "Allow web search",
-                "Send queries to your search service. Requires Search the web in Tools.",
+                "Search in private chats and calls. Requires Search the web in Tools.",
                 self.web_search,
             )
         )
@@ -409,6 +427,7 @@ class _OwnerChatSettings(QWidget):
         self.voice_notes.setChecked(False)
         self.reply_mode.setCurrentIndex(0)
         self.incoming_calls.setChecked(False)
+        self.call_text.setCurrentIndex(0)
         self.web_search.setChecked(False)
 
     def refresh(self, ready: bool) -> None:
@@ -450,6 +469,7 @@ class _OwnerChatSettings(QWidget):
             voice_notes=self.voice_notes.isChecked(),
             reply_mode=self.reply_mode.currentData(),
             incoming_calls=self.incoming_calls.isChecked(),
+            call_text=self.call_text.currentData(),
             web_search=self.web_search.isChecked(),
         ).model_dump_json()
 

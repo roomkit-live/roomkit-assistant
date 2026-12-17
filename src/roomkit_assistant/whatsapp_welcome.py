@@ -91,6 +91,12 @@ def introduction(
                 if french
                 else "📞 Call me here on WhatsApp to talk live."
             )
+            if profile.call_text != "off":
+                lines.append(
+                    "💬 Pendant l’appel, je peux t’envoyer les détails ici par écrit."
+                    if french
+                    else "💬 While we talk, I can text you the details here."
+                )
         if profile.web_search:
             config = llm_settings(settings, "text")
             if (

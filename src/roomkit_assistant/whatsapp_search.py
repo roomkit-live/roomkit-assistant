@@ -1,4 +1,4 @@
-"""A single search round for one verified WhatsApp note."""
+"""Public web lookup for verified WhatsApp chats and calls."""
 
 from __future__ import annotations
 
@@ -68,6 +68,27 @@ def _sources(payload: object) -> list[str]:
     return urls
 
 
+async def lookup(web: WebTools, query: str) -> tuple[str, list[str], bool]:
+    """Share the live opt-out, deadline and error redaction across chat and calls."""
+    if SEARCH.name not in disabled_tools({"disabled_tools": load_setting("disabled_tools")}):
+        try:
+            async with asyncio.timeout(20):
+                output, data = await web.search_with_sources({"query": query})
+            payload = data.get("payload") if isinstance(data, dict) else None
+            if isinstance(payload, dict) and payload.get("kind") == "not_performed":
+                return (
+                    "No search was performed. Tell the user you could not verify this.",
+                    [],
+                    True,
+                )
+            if isinstance(output, str) and output.strip():
+                return output, _sources(payload), False
+        except Exception:
+            # Do not expose provider exceptions, query details or credentials.
+            pass
+    return "Web search unavailable. Tell the user you could not verify this.", [], True
+
+
 async def finish_search(
     web: WebTools,
     provider: Any,
@@ -98,21 +119,9 @@ async def finish_search(
     for call, query in zip(calls, queries, strict=True):
         if not allowed():
             raise RuntimeError("Self-chat ended")
-        error = True
-        text = "Web search unavailable. Tell the user you could not verify this."
-        if SEARCH.name not in disabled_tools({"disabled_tools": load_setting("disabled_tools")}):
-            try:
-                async with asyncio.timeout(20):
-                    output, data = await web.search_with_sources({"query": query})
-                payload = data.get("payload") if isinstance(data, dict) else None
-                if isinstance(payload, dict) and payload.get("kind") == "not_performed":
-                    text = "No search was performed. Tell the user you could not verify this."
-                elif isinstance(output, str) and output.strip():
-                    sources.append(_sources(payload))
-                    text, error = output, False
-            except Exception:
-                # Do not expose provider exceptions, query details or credentials.
-                error = True
+        text, links, error = await lookup(web, query)
+        if not error:
+            sources.append(links)
         parts.append(
             AIToolResultPart(tool_call_id=call.id, name=SEARCH.name, result=text, is_error=error)
         )

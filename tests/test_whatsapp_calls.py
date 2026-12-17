@@ -34,10 +34,14 @@ def test_independent_opt_in_and_old_builds(qtbot, setup, monkeypatch, slot):
     panel.reveal_search_target("communications.access.private_chat.toggle")
     ui = panel.access.private_chat
     assert not ui.incoming_calls.isChecked()
+    assert not ui.call_text.isEnabled()
     ui.incoming_calls.click()
+    assert ui.call_text.isEnabled() and ui.call_text.currentData() == "useful"
+    ui.call_text.setCurrentIndex(ui.call_text.findData("requested"))
     save_settings(panel.get_settings())
     chat = access.OwnerChat.read(slot.read(access.OWNER_CHAT), setup.role)
     assert chat.incoming_calls and not chat.voice_notes and chat.reply_mode == "text"
+    assert chat.call_text == "requested"
     assert slot.other.read(access.OWNER_CHAT) == "{}"
     assert "Appelle-moi" in whatsapp_welcome.introduction(
         {"stt_language": "fr"}, chat, media=False
@@ -159,7 +163,8 @@ async def test_real_voice_bridge_owner_only_and_follow_up_after_hangup(live, cal
     prompt = request["system_prompt"]
     assert "Matcha" in prompt and "My rabbit" in prompt and "Private answer" in prompt
     assert "data:image" not in prompt and OWNER not in prompt and LID not in prompt
-    assert not request["tools"] and session.metadata["transport_sample_rate"] == 16000
+    assert [tool["name"] for tool in request["tools"]] == ["send_whatsapp_text"]
+    assert session.metadata["transport_sample_rate"] == 16000
     live.peer.audio.append(PCM)
     await until(lambda: provider.sent_audio)
     await provider.simulate_audio(session, PCM * 2)
@@ -214,22 +219,47 @@ async def test_revocation_or_erasure_ends_call_without_restoring_history(live, c
 
 
 async def test_pipeline_uses_isolated_clients_and_voice_playback(live, monkeypatch):
+    from roomkit.providers.ai import AIResponse, AIToolCall
+    from roomkit.voice.pipeline.vad import VADEvent, VADEventType
     from roomkit.voice.pipeline.vad.mock import MockVADProvider
 
-    live.configure(incoming_calls=True)
+    vad = MockVADProvider(
+        [
+            VADEvent(type=VADEventType.SPEECH_START),
+            None,
+            None,
+            VADEvent(type=VADEventType.SPEECH_END, audio_bytes=PCM * 8),
+        ]
+    )
+    live.configure(incoming_calls=True, call_text="requested")
     save_settings({"conversation_mode": "voice_channel"})
     engine = SimpleNamespace(
-        _build_stt=AsyncMock(return_value=(MockSTTProvider(), "test")),
+        _build_stt=AsyncMock(return_value=(MockSTTProvider(["Envoie-moi le nom."]), "test")),
         _build_tts=AsyncMock(return_value=(MockTTSProvider(), 16000)),
-        _build_vc_vad=Mock(return_value=MockVADProvider()),
+        _build_vc_vad=Mock(return_value=vad),
         loading_status=Mock(),
     )
-    llm = MockAIProvider(responses=["Bonjour, je suis Matcha."])
+    message = AIToolCall(id="sms", name="send_whatsapp_text", arguments={"text": "Le Saint-Amour"})
+    llm = MockAIProvider(
+        ai_responses=[
+            AIResponse(content="Bonjour, je suis Matcha."),
+            AIResponse(content="", tool_calls=[message]),
+            AIResponse(content="C’est envoyé."),
+        ]
+    )
     monkeypatch.setattr(phone_voice, "create_ai_provider", Mock(return_value=llm))
     live.service.start(engine)
     live.offers.append((5, LID))
     await until(lambda: llm.calls)
     assert "Matcha" in llm.calls[0].system_prompt
+    assert {tool.name for tool in llm.calls[0].tools} - {"read_stored_result"} == {
+        "send_whatsapp_text"
+    }
+    await until(lambda: live.peer.received)
+    live.bot.source.send_text.assert_not_awaited()
+    live.peer.audio.extend([PCM] * 6)
+    await until(lambda: len(llm.calls) == 3)
+    live.bot.source.send_text.assert_awaited_once_with(LID, "Le Saint-Amour")
     assert engine._build_stt.await_args.kwargs["fresh"]
     assert engine._build_tts.await_args.kwargs["fresh"]
     live.voice.assert_not_called()

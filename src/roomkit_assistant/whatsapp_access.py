@@ -240,6 +240,7 @@ class OwnerChat(BaseModel):
     thinking_reaction: bool = True
     reply_mode: Literal["text", "adaptive", "voice", "both"] = "text"
     incoming_calls: bool = False
+    call_text: Literal["useful", "requested", "off"] = "useful"
     remember: bool = False
     web_search: bool = False
     photos: bool = False

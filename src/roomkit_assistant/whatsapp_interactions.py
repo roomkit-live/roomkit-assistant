@@ -116,10 +116,7 @@ def _label(value: Any) -> str:
     return value.strip()
 
 
-def _link(item: Any) -> tuple[str, str]:
-    if not isinstance(item, dict) or set(item) != {"text", "url"}:
-        raise ValueError("Invalid link button")
-    url = item["url"]
+def web_url(url: object) -> str:
     if (
         not isinstance(url, str)
         or len(url.encode()) > 2048
@@ -134,7 +131,13 @@ def _link(item: Any) -> tuple[str, str]:
     ):
         raise ValueError("Expected a web address without credentials")
     _ = parsed.port  # Raises ValueError for invalid ports.
-    return _label(item["text"]), url
+    return url
+
+
+def _link(item: Any) -> tuple[str, str]:
+    if not isinstance(item, dict) or set(item) != {"text", "url"}:
+        raise ValueError("Invalid link button")
+    return _label(item["text"]), web_url(item["url"])
 
 
 @dataclass(frozen=True)

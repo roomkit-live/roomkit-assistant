@@ -219,7 +219,8 @@ uv run --locked --extra all python -m roomkit_assistant
 An accepted message has a service acknowledgement. Delivery and reading remain
 unknown. Check the original app if the result is uncertain. Assistant never
 retries automatically or switches to another service. Replies stay in WhatsApp.
-Joined calls and background tasks cannot send messages.
+Joined calls and background tasks cannot message contacts. During an incoming
+WhatsApp call your dedicated assistant can [text the verified caller](#call-your-whatsapp-assistant).
 
 ### Choose the WhatsApp account role
 
@@ -473,7 +474,21 @@ Photos stay out of the voice session. The last few complete transcribed
 exchanges can inform your next private message. **Remember private chat**
 controls whether that history survives a restart. Assistant saves no call
 audio and sends no transcript to WhatsApp. Clearing memory ends an active call.
-Calls have no desktop, search or outgoing phone tools.
+
+Under **Text me during calls**, choose when to receive a private text from
+the assistant while you talk. The default **When useful or requested** lets
+it send details worth keeping, such as a restaurant's address and hours.
+Choose **Only when I ask** to have the model wait for a spoken request or
+**Off** to remove the text tool. The destination is always the verified
+caller on this WhatsApp account. The assistant cannot choose another chat.
+A WhatsApp acknowledgement confirms that the service accepted the text.
+Check the chat if the result is uncertain.
+
+Enable **Allow web search** in the same panel and **Search the web** in
+**Tools**. Your selected search service receives the query. The assistant
+can include a source link in its text. Try asking “Find a restaurant in
+Old Québec and text me the address and a link.” Both actions require a
+voice model with tool support. Calls have no desktop or outgoing phone tools.
 
 If the control is disabled, install a build of `roomkit-providers` with
 [incoming audio calls](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#incoming-audio-calls).
