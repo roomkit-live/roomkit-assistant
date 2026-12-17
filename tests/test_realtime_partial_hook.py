@@ -232,3 +232,71 @@ async def test_a_half_duplex_provider_leaves_the_reply_to_its_barge_in(qapp):
     await _hook(kit, "on_partial_transcription")(_event("Wait", "user"), None)
 
     assert talked_over == []
+
+
+async def test_realtime_hangup_keeps_the_next_voice_in_its_own_bubble(qtbot):
+    """A held transcription can reach the same room after a new voice connects."""
+    from roomkit_assistant.widgets.chat_view import ChatView
+
+    view = ChatView()
+    qtbot.addWidget(view)
+    engine = _FullDuplexEngine()
+    engine.transcription.connect(view.add_transcription)
+    engine.reply_talked_over.connect(view.talk_over_reply)
+
+    def connect(session):
+        engine._session = session
+        kit = _FakeKit()
+        register_realtime_hooks(kit, engine, full_duplex=True)
+        return kit
+
+    first = SimpleNamespace(id="first", room_id="thread")
+    second = SimpleNamespace(id="second", room_id="thread")
+    old = connect(first)
+    partial = _hook(old, "on_partial_transcription")
+    await partial(
+        SimpleNamespace(session=first, text="Comment s’est passée", role="assistant"), None
+    )
+    engine._state = EngineState.STOPPING
+    await _hook(old, "on_transcription")(
+        SimpleNamespace(
+            session=first, text="Comment s’est passée la semaine.", role="assistant", is_final=True
+        ),
+        None,
+    )
+    engine._partial_buffers.clear()
+    view.end_session()
+    new = connect(second)
+    engine._state = EngineState.ACTIVE
+    await _hook(new, "on_transcription")(
+        SimpleNamespace(session=second, text="Salut, ça va ?", role="user", is_final=True), None
+    )
+    # An old task can carry the old hook or resolve the newly registered one.
+    late = SimpleNamespace(session=first, text=" la semaine.", role="assistant", is_final=True)
+    await _hook(new, "on_partial_transcription")(late, None)
+    current = SimpleNamespace(session=second, text="Pour ma part,", role="assistant")
+    await _hook(new, "on_partial_transcription")(current, None)
+    assert view.snapshot()[-1]["text"] == "Pour ma part,"
+    await _hook(old, "on_transcription")(late, None)
+    await _hook(new, "on_transcription")(late, None)
+    await _hook(old, "on_barge_in")(SimpleNamespace(session=first), None)
+    assert engine._partial_buffers == {"assistant": "Pour ma part,"}
+    assert [row["text"] for row in view.snapshot()] == [
+        "Comment s’est passée",
+        "Salut, ça va ?",
+        "Pour ma part,",
+    ]
+
+
+async def test_a_queued_caption_cannot_reopen_an_ended_call(qapp):
+    engine = _FakeEngine()
+    engine._session = SimpleNamespace(id="first")
+    kit = _FakeKit()
+    queued = []
+    register_realtime_hooks(kit, engine, playback=SimpleNamespace(caption=queued.append))
+    event = SimpleNamespace(session=engine._session, text="la semaine.", role="assistant")
+    await _hook(kit, "on_partial_transcription")(event, None)
+    engine._session = SimpleNamespace(id="second")
+    queued.pop()()
+    assert not engine.emitted
+    assert not engine._partial_buffers

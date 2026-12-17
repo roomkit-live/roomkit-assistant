@@ -449,7 +449,7 @@ def register_realtime_hooks(
     realtime session has no speaker source (diarization is voice-channel
     only, see engine_realtime), so its transcripts carry no speaker.
 
-    *full_duplex* (GPT-Live): the model handles being talked over itself,
+    In full duplex the model handles being talked over itself,
     so roomkit reports no barge-in and the reply's transcript runs on as
     one turn.  The user's turn opening over it is said to the chat
     (``reply_talked_over``), which ends the reply's entry there.
@@ -468,17 +468,37 @@ def register_realtime_hooks(
     # until the user's speech ends: no new reply can start before.
     cut = False
 
-    def show(text: str, role: str, final: bool) -> None:
+    # The same room and hook names serve the next call. A held event can
+    # reach the new hook, and a scheduled callback can still hold this one.
+    owner = getattr(engine, "_session", None)
+
+    def current(event: Any) -> bool:
+        active = getattr(engine, "_session", None)
+        if owner is not None and active is not owner:
+            return False
+        # Speech-end carries the session itself. The other events wrap it.
+        return active is None or getattr(event, "session", event) is active
+
+    def show(event: Any, text: str, role: str, final: bool) -> None:
+        def display() -> None:
+            # Playback can release a queued caption after the user hung up.
+            if current(event) and not (
+                role == "assistant" and engine._state == EngineState.STOPPING
+            ):
+                _show_realtime_transcript(engine, text, role, final=final)
+
         if playback is not None and role == "assistant":
-            playback.caption(lambda: _show_realtime_transcript(engine, text, role, final=final))
+            playback.caption(display)
         else:
-            _show_realtime_transcript(engine, text, role, final=final)
+            display()
 
     @kit.hook(HookTrigger.ON_TRANSCRIPTION, HookExecution.SYNC)
     async def _on_transcription(event, context):
         from roomkit import HookResult
 
         nonlocal cut
+        if not current(event):
+            return HookResult.allow()
         text, role = str(event.text), str(event.role)
         _log.debug("TRANSCRIPTION: role=%s final=%s chars=%d", role, event.is_final, len(text))
         _log.debug("TRANSCRIPTION text: role=%s final=%s text=%r", role, event.is_final, text)
@@ -488,7 +508,7 @@ def register_realtime_hooks(
             return HookResult.allow()
         if full_duplex:
             _say_talk_over(engine, role)
-        show(text, role, event.is_final)
+        show(event, text, role, event.is_final)
         return HookResult.allow()
 
     # Partial transcriptions travel their own trigger (the channel skips
@@ -498,14 +518,14 @@ def register_realtime_hooks(
     # the agent spoke and the whole reply appeared at the final.
     @kit.hook(HookTrigger.ON_PARTIAL_TRANSCRIPTION, HookExecution.ASYNC)
     async def _on_partial(event, context):
-        if engine._state != EngineState.ACTIVE:
+        if engine._state != EngineState.ACTIVE or not current(event):
             return
         role = str(getattr(event, "role", "user") or "user")
         if role == "assistant" and cut:
             return
         if full_duplex:
             _say_talk_over(engine, role)
-        show(str(event.text), role, False)
+        show(event, str(event.text), role, False)
 
     # The user's speech cut the reply.  roomkit reports it for a provider
     # whose interruption it handles; a full-duplex model (GPT-Live) decides
@@ -514,6 +534,8 @@ def register_realtime_hooks(
     @kit.hook(HookTrigger.ON_BARGE_IN, HookExecution.ASYNC)
     async def _on_barge_in(event, context):
         nonlocal cut
+        if not current(event):
+            return
         # Its final is still to come only while its words are streaming in.
         cut = bool(engine._partial_buffers.pop("assistant", None))
         played_ms = int(getattr(event, "audio_position_ms", 0) or 0)
@@ -526,7 +548,8 @@ def register_realtime_hooks(
     async def _on_realtime_speech_end(event, context):
         # A cut reply whose final never came leaves the next reply alone.
         nonlocal cut
-        cut = False
+        if current(event):
+            cut = False
 
 
 def _say_talk_over(engine: Any, role: str) -> None:

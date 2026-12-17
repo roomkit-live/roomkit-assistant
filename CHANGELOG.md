@@ -30,6 +30,8 @@ Each released section is the source for that version's GitHub release notes.
   timers and the agenda. Sensitive actions still require individual choices.
 
 ### Fixed
+- Late transcripts and playback captions from a previous Live call can no
+  longer appear in the next call in the same conversation.
 - Settings on macOS shows the full tab labels and tool filter counts in
   Agent profiles.
 - Undoing a tool selection restores the original order and avoids an
