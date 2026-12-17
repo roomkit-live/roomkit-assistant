@@ -89,7 +89,11 @@ def configure_logging() -> None:
         console.addFilter(_console_record)
         # Keep application context, without SDK traffic, HTTP URLs or per-frame audio logs.
         log.addFilter(
-            lambda r: r.levelno >= logging.WARNING or r.name.startswith("roomkit_assistant.")
+            lambda r: (
+                r.levelno >= logging.WARNING
+                or r.name.startswith("roomkit_assistant.")
+                or r.name == "roomkit_providers.whatsapp.personal.voice.incoming"
+            )
         )
 
     logging.basicConfig(

@@ -105,6 +105,40 @@ async def test_default_off_and_missing_provider_leave_text_working(live, monkeyp
     live.bot.source.send_text.assert_awaited_once()
 
 
+async def test_listener_failure_shows_retry_then_recovers_without_disclosing_details(
+    live, monkeypatch, caplog
+):
+    backend = whatsapp_calls.backend()
+    attempts = Mock(side_effect=[RuntimeError(f"provider detail {OWNER}"), backend(live.bot)])
+    monkeypatch.setattr(whatsapp_calls, "backend", lambda: attempts)
+    live.configure(incoming_calls=True)
+    live.service.start()
+    await until(lambda: live.service.status == whatsapp_calls.LISTENER_FAILED)
+    live.text.read_call.assert_not_called()
+    await until(lambda: "Listening for private messages and calls" in live.service.status)
+    assert live.text.read_call.called
+    assert "failed stage=listener" in caplog.text and OWNER not in caplog.text
+
+
+async def test_lid_only_owner_never_authorizes_an_unverified_phone(live, caplog):
+    caplog.set_level("INFO", logger="roomkit_assistant")
+    live.configure(incoming_calls=True)
+    owner = access.Owner.from_sender(access.Sender("", LID))
+    role = live.role.model_copy(update={"owner": owner})
+    chat = access.OwnerChat(grant=role.chat_grant, name="Matcha", incoming_calls=True)
+    save_settings(
+        {access.SETTING: role.model_dump_json(), access.OWNER_CHAT: chat.model_dump_json()}
+    )
+    live.offers.extend([(1, OWNER), (2, "8888@lid"), (3, LID)])
+    live.service.start()
+    await until(lambda: live.service.on_call)
+    live.text.answer_call.assert_called_once_with(3)
+    assert "ignored=unverified_address_type address=phone" in caplog.text
+    assert "ignored=not_owner address=lid" in caplog.text
+    assert "WhatsApp inbound audio connected" in caplog.text
+    assert all(value not in caplog.text for value in (LID, "8888@lid", OWNER))
+
+
 @pytest.mark.parametrize(("caller", "slot"), [(OWNER, Slot.PRIMARY), (LID, Slot.SECOND)])
 async def test_real_voice_bridge_owner_only_and_follow_up_after_hangup(live, caller, slot):
     live.configure(slot, incoming_calls=True, photos=True, remember=True)

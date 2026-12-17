@@ -65,6 +65,10 @@ def test_console_reports_milestones_and_problems_without_sdk_traffic(app_module,
     logging.getLogger("roomkit_assistant.test").info("Application context")
     logging.getLogger("roomkit_assistant.test").debug("Tool inventory")
     logging.getLogger("roomkit.voice.pipeline.aec").info("AEC stats")
+    logging.getLogger("roomkit_providers.whatsapp.personal.voice.incoming").info(
+        "WhatsApp inbound event=listening"
+    )
+    logging.getLogger("roomkit_providers.whatsapp.personal.voice").info("SDK traffic")
     logging.getLogger("httpx2").info("POST https://example.invalid/?key=secret")
     logging.getLogger("mcp").warning("Server disconnected")
     try:
@@ -80,6 +84,7 @@ def test_console_reports_milestones_and_problems_without_sdk_traffic(app_module,
     assert "RuntimeError" in console[2] and "roomkit-assistant.log" in console[2]
     log = log_path.read_text(encoding="utf-8")
     assert "Application context" in log and "RuntimeError: low-level details" in log
+    assert "WhatsApp inbound event=listening" in log and "SDK traffic" not in log
     assert "Server disconnected" in log
     assert all(x not in log for x in ("secret", "AEC stats", "Tool inventory"))
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections import deque
 from collections.abc import Callable, Sequence
 from contextlib import AsyncExitStack
@@ -20,7 +21,10 @@ from roomkit_assistant.settings import (
 )
 from roomkit_assistant.whatsapp_access import OwnerChat
 
+logger = logging.getLogger(__name__)
+
 UPDATE = "Update roomkit-providers to answer incoming WhatsApp calls."
+LISTENER_FAILED = "Could not listen for WhatsApp calls. Retrying…"
 FAILED = "Could not complete the WhatsApp call. Check Conversation voice settings and the link."
 _BEGIN = "Your owner just called. Greet them briefly and wait for them to speak."
 
@@ -137,10 +141,12 @@ class Call:
                 return
             joined = None
             try:
+                logger.info("WhatsApp inbound answering")
                 session = await line.answer(caller=caller, room_id=room, channel_id="phone")
                 if not active() or self.ended.is_set():
                     return
                 self.connected = True
+                logger.info("WhatsApp inbound audio connected")
 
                 async def greet() -> None:
                     nonlocal joined

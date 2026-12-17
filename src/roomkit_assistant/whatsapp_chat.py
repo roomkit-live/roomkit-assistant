@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import cache
@@ -42,6 +43,7 @@ from roomkit_assistant.whatsapp_access import (
     OWNER_CHAT,
     Access,
     Identity,
+    Owner,
     OwnerChat,
     OwnerCheck,
     Sender,
@@ -49,6 +51,8 @@ from roomkit_assistant.whatsapp_access import (
 from roomkit_assistant.whatsapp_access import account_key as account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
+
+logger = logging.getLogger(__name__)
 
 SETTING = "whatsapp_self_chat_account"
 UPDATE = "Update roomkit-providers to use WhatsApp self-chat."
@@ -242,6 +246,7 @@ class _Session:
         self._generation = 0
         self._owner_lock = asyncio.Lock()
         self.call: whatsapp_calls.Call | None = None
+        self.calls_ready = False
         self.call_problem = ""
         self.seen: deque[str] = deque(maxlen=256)
         self.pending: tuple[str, Choice] | None = None
@@ -412,27 +417,61 @@ class _Session:
             self.call_problem = whatsapp_calls.UPDATE
             return
         while not self.closed:
-            line = factory(self.device)
+            stage = "listener"
             try:
-                while not self.closed:
-                    await asyncio.sleep(0.1)
-                    if self.source.status != SourceStatus.CONNECTED:
-                        continue
-                    caller = line.poll_incoming()
-                    if not caller or self._owner_lock.locked() or self.check:
-                        continue
-                    sender = Sender.from_caller(caller)
-                    if not sender or not access.owner.matches(sender) or not self.allowed():
-                        continue
-                    async with self._owner_lock:
-                        await self._take_call(engine, line, caller, chat)
-                    break
+                line = factory(self.device)
+                try:
+                    if caller := await self._wait_for_owner_call(line, access.owner):
+                        stage = "call"
+                        logger.info("WhatsApp inbound verified owner, preparing voice")
+                        async with self._owner_lock:
+                            await self._take_call(engine, line, caller, chat)
+                finally:
+                    self.calls_ready = False
+                    await line.close()
             except Exception:
                 # Never surface a caller address, signaling data or provider error.
-                self.call_problem = whatsapp_calls.FAILED
+                if not self.call_problem or stage == "call":
+                    logger.warning("WhatsApp inbound failed stage=%s", stage)
+                self.call_problem = (
+                    whatsapp_calls.LISTENER_FAILED
+                    if stage == "listener"
+                    else whatsapp_calls.FAILED
+                )
                 await asyncio.sleep(0.5)
-            finally:
-                await line.close()
+
+    async def _wait_for_owner_call(self, line: Any, owner: Owner) -> str | None:
+        while not self.closed:
+            await asyncio.sleep(0.1)
+            if self.source.status != SourceStatus.CONNECTED:
+                self.calls_ready = False
+                continue
+            caller = line.poll_incoming()
+            self.calls_ready = True
+            if self.call_problem == whatsapp_calls.LISTENER_FAILED:
+                self.call_problem = ""
+            if not isinstance(caller, str) or not caller:
+                continue
+            if self._owner_lock.locked() or self.check:
+                logger.info("WhatsApp inbound ignored=owner_busy")
+                continue
+            sender = Sender.from_caller(caller)
+            if not sender:
+                logger.info("WhatsApp inbound ignored=invalid_address")
+                continue
+            if not owner.matches(sender):
+                known = owner.lid if sender.lid else owner.phone
+                logger.info(
+                    "WhatsApp inbound ignored=%s address=%s",
+                    "not_owner" if known else "unverified_address_type",
+                    "lid" if sender.lid else "phone",
+                )
+                continue
+            if not self.allowed():
+                logger.info("WhatsApp inbound ignored=access_changed")
+                continue
+            return caller
+        return None
 
     async def _take_call(self, engine: Any, line: Any, caller: str, chat: OwnerChat) -> None:
         generation = self._generation
@@ -754,7 +793,11 @@ class WhatsAppChat:
                     )
                 chat = session.permissions.owner_chat
                 if chat and chat.incoming_calls:
-                    listening = "Listening for private messages and calls from the verified owner."
+                    listening = (
+                        "Listening for private messages and calls from the verified owner."
+                        if session.calls_ready
+                        else "Starting the WhatsApp call listener…"
+                    )
                 elif chat:
                     listening = "Listening for private messages from the verified owner."
                 else:
