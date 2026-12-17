@@ -606,7 +606,8 @@ PAGE_SPECS = (
             SearchTarget(
                 "WhatsApp guests",
                 "communications invités utilisateurs autorisés demandes accès contacts privés "
-                "guest access requests approbation autoriser accueil bienvenue welcome",
+                "guest access requests approbation autoriser accueil bienvenue welcome "
+                "notify desktop notification alerte bureau",
                 "communications.guests.number",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

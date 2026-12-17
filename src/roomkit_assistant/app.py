@@ -92,6 +92,7 @@ from roomkit_assistant.settings import load_settings  # noqa: E402
 from roomkit_assistant.stt_engine import STTEngine  # noqa: E402
 from roomkit_assistant.theme import get_stylesheet  # noqa: E402
 from roomkit_assistant.tray import TrayService  # noqa: E402
+from roomkit_assistant.whatsapp_accounts import Slot as WhatsAppSlot  # noqa: E402
 from roomkit_assistant.widgets.dictation_log import DictationLog  # noqa: E402
 from roomkit_assistant.widgets.main_window import MainWindow  # noqa: E402
 from roomkit_assistant.widgets.menus import install_menu_style  # noqa: E402
@@ -206,7 +207,7 @@ def _check_macos_permissions(tray: TrayService) -> None:
             "macOS permissions: AXTrusted=%s pid=%d exe=%s", ax, os.getpid(), sys.executable
         )
         if not ax:
-            tray._tray.showMessage(
+            tray.show_message(
                 "Permissions Required",
                 "Add roomkit assistant in System Settings\n"
                 "→ Privacy & Security → Accessibility\n"
@@ -240,6 +241,11 @@ def _wire_tray_and_dictation(
     window._engine.acp_result.connect(tray.on_agent_result)
     tray.show_action.triggered.connect(_show_window)
     window.event_sources.notification.connect(tray.on_event)
+    # Only the dedicated assistant can accept requests, on either linked account.
+    for slot in WhatsAppSlot:
+        window.whatsapp_chat.for_slot(slot).requests.changed.connect(tray.on_guest_requests)
+    tray.guests_requested.connect(_show_window)
+    tray.guests_requested.connect(window.review_whatsapp_requests)
     tray.activity_requested.connect(_show_window)
     tray.activity_requested.connect(window._agent_activity.open_activity)
     tray.dictate_action.triggered.connect(stt.toggle_recording)

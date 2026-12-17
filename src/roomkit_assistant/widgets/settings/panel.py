@@ -313,6 +313,21 @@ class SettingsPanel(QDialog):
         if spec.refresh:
             getattr(page, spec.refresh)()
 
+    def review_whatsapp_requests(self) -> None:
+        """Reuse the account-aware navigation and focus the live review list."""
+        self._search.clear()
+        self._sidebar.select_page("integrations")
+        page = self.page("integrations")
+        page.tabs.bar.setCurrentIndex(6)
+        page.reveal_search_target("communications.guests.pending")
+        guests = page.communications.guests
+        if guests.pending.isVisibleTo(page):
+            guests.review_requests()
+            self._pending_target = guests.pending
+        else:
+            self._pending_target = page.communications.whatsapp_fallback
+        self._focus_timer.start(0)
+
     def _focus_search(self) -> None:
         self._search.setFocus(Qt.ShortcutFocusReason)
         self._search.selectAll()

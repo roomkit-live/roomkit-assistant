@@ -85,6 +85,15 @@ class WhatsAppGuests(QWidget):
             "Unapproved senders receive no reply. Turning this off keeps approved guests.",
             self.requests,
         )
+        self.notify_requests = SettingsToggle(
+            "Notify me about new requests", policy.notify_requests if policy else True
+        )
+        self.notify_requests.setObjectName(slot.key("whatsapp_notify_requests"))
+        self.invitations.add_row(
+            "Notify me about new requests",
+            "Show a desktop notification without names or numbers. Click it to review requests.",
+            self.notify_requests,
+        )
         self.pending = QComboBox()
         self.pending.setAccessibleName("Pending WhatsApp requests")
         self.allow = QPushButton("Approve")
@@ -142,6 +151,7 @@ class WhatsAppGuests(QWidget):
             self.number.clear()
             self.feedback.set_status("")
             self.requests.setChecked(False)
+            self.notify_requests.setChecked(True)
             self.typing.setChecked(True)
         self._update()
 
@@ -157,6 +167,11 @@ class WhatsAppGuests(QWidget):
             self.approved.addItem("No approved guests")
         self.approved.setEnabled(bool(self._approved))
         self.remove.setEnabled(bool(self._approved))
+
+    def review_requests(self) -> None:
+        self._update()
+        # Item zero is the placeholder. Never guess between multiple senders.
+        self.pending.setCurrentIndex(1 if self.pending.count() == 2 else 0)
 
     def _selected(self) -> None:
         selected = self.pending.currentData() is not None
@@ -186,6 +201,7 @@ class WhatsAppGuests(QWidget):
         self.number.setEnabled(self._ready)
         self.add.setEnabled(self._ready)
         self.requests.setEnabled(self._ready or accepting)
+        self.notify_requests.setEnabled(self._ready and accepting)
         self.profile.setVisible(accepting or bool(self._approved))
         pending = service.requests.pending(self._grant) if self._ready and accepting else {}
         waiting = {
@@ -291,6 +307,7 @@ class WhatsAppGuests(QWidget):
         return whatsapp_guests.Guests(
             grant=self._grant,
             requests=self.requests.isChecked(),
+            notify_requests=self.notify_requests.isChecked(),
             approved=tuple(self._approved),
             name=" ".join(self.name.text().split()) or "Assistant",
             typing=self.typing.isChecked(),

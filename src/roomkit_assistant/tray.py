@@ -68,10 +68,13 @@ class TrayService(QObject):
     """Manages a ``QSystemTrayIcon`` showing dictation and session status."""
 
     activity_requested = Signal()
+    guests_requested = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._event_banner: EventBanner | None = None
+        self._guest_banner = False
+        self._guest_message = False
 
         self._recording = False
         self._session_active = False
@@ -90,6 +93,10 @@ class TrayService(QObject):
         menu = QMenu()
         self._show_action = QAction("Show Window", menu)
         menu.addAction(self._show_action)
+        self._guests = QAction(menu)
+        self._guests.setVisible(False)
+        self._guests.triggered.connect(self.guests_requested.emit)
+        menu.addAction(self._guests)
         menu.addSeparator()
         self._dictate_action = QAction("Start Dictation", menu)
         menu.addAction(self._dictate_action)
@@ -103,6 +110,7 @@ class TrayService(QObject):
         self._tray.setContextMenu(menu)
         self._tray.setToolTip("roomkit assistant — idle")
         self._tray.activated.connect(self._on_activated)
+        self._tray.messageClicked.connect(self._on_message_clicked)
         self._tray.show()
 
     @property
@@ -122,7 +130,7 @@ class TrayService(QObject):
 
     def _quit(self) -> None:
         if not quit_app():
-            self._tray.showMessage(
+            self.show_message(
                 "roomkit assistant",
                 "An install is running: roomkit assistant quits once it is done.",
                 QSystemTrayIcon.MessageIcon.Information,
@@ -160,7 +168,7 @@ class TrayService(QObject):
     @Slot(str)
     def on_text_ready(self, text: str) -> None:
         preview = text[:80] + ("…" if len(text) > 80 else "")
-        self._tray.showMessage(
+        self.show_message(
             "Dictation — copied to clipboard",
             preview,
             QSystemTrayIcon.MessageIcon.Information,
@@ -168,32 +176,79 @@ class TrayService(QObject):
         )
 
     def agent_permission(self, project: str) -> None:
-        self._tray.showMessage(
+        self.show_message(
             "Coding agent permission",
             f"{project} is waiting for your answer in roomkit assistant.",
         )
 
     @Slot(str, str, str, str)
     def on_agent_result(self, _room: str, project: str, status: str, _output: str) -> None:
-        self._tray.showMessage(
+        self.show_message(
             "Coding agent", f"{project} — {status}", QSystemTrayIcon.MessageIcon.Information, 5000
         )
 
+    def show_message(
+        self,
+        title: str,
+        detail: str,
+        icon: QSystemTrayIcon.MessageIcon = QSystemTrayIcon.MessageIcon.Information,
+        duration: int = 10000,
+        *,
+        guests: bool = False,
+    ) -> None:
+        # Qt reports a click without a notification ID. Clear the destination
+        # whenever dictation, agent updates or another alert replaces it.
+        self._guest_message = guests
+        self._tray.showMessage(title, detail, icon, duration)
+
+    @Slot()
+    def _on_message_clicked(self) -> None:
+        if self._guest_message and self._guests.isVisible():
+            self._guest_message = False
+            self.guests_requested.emit()
+
+    @Slot()
+    def _on_banner_clicked(self) -> None:
+        if self._guest_banner:
+            if self._guests.isVisible():
+                self.guests_requested.emit()
+        else:
+            self.activity_requested.emit()
+
+    @Slot(int, bool)
+    def on_guest_requests(self, count: int, notify: bool) -> None:
+        self._guests.setText(f"WhatsApp requests ({count})")
+        self._guests.setVisible(count > 0)
+        if not count:
+            self._guest_message = False
+            if self._guest_banner and self._event_banner is not None:
+                self._event_banner.dismiss()
+        elif notify:
+            self._notify(
+                "WhatsApp access request", "Review pending requests in Guests.", guests=True
+            )
+
     @Slot(str, str)
     def on_event(self, title: str, detail: str) -> None:
+        self._notify(title, detail, guests=False)
+
+    def _notify(self, title: str, detail: str, *, guests: bool) -> None:
         if _has_notification_host():
             logger.info("Event notification requested from the system tray")
-            self._tray.showMessage(title, detail, QSystemTrayIcon.MessageIcon.Information, 5000)
+            self.show_message(title, detail, duration=5000, guests=guests)
             return
         if self._event_banner is None:
             self._event_banner = EventBanner()
-            self._event_banner.activated.connect(self.activity_requested.emit)
+            self._event_banner.activated.connect(self._on_banner_clicked)
+        self._guest_banner = guests
         logger.info("Showing local event banner because native notifications are unavailable")
-        self._event_banner.present(title, detail)
+        self._event_banner.present(
+            title, detail, action="Review WhatsApp requests" if guests else "Open Activity"
+        )
 
     @Slot(str)
     def on_error(self, message: str) -> None:
-        self._tray.showMessage(
+        self.show_message(
             "Dictation Error",
             message,
             QSystemTrayIcon.MessageIcon.Critical,
@@ -202,7 +257,7 @@ class TrayService(QObject):
 
     @Slot(str)
     def on_hotkey_invalid(self, message: str) -> None:
-        self._tray.showMessage(
+        self.show_message(
             "Shortcut Not Active",
             message,
             QSystemTrayIcon.MessageIcon.Warning,
@@ -211,7 +266,7 @@ class TrayService(QObject):
 
     @Slot()
     def on_permission_required(self) -> None:
-        self._tray.showMessage(
+        self.show_message(
             "Accessibility Permission Required",
             "Global hotkeys need Accessibility access.\n"
             "Go to System Settings → Privacy & Security → Accessibility "

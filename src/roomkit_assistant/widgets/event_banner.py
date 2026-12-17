@@ -14,7 +14,7 @@ from roomkit_assistant.widgets.settings.style import settings_colors
 
 
 class EventBanner(QWidget):
-    """One non-activating banner. All arrivals remain in Activity."""
+    """One non-activating banner with a destination supplied by the tray."""
 
     activated = Signal()
 
@@ -75,7 +75,7 @@ class EventBanner(QWidget):
             button.setCursor(Qt.PointingHandCursor)
         bind_theme(self, self._render_theme)
 
-    def present(self, title: str, detail: str) -> None:
+    def present(self, title: str, detail: str, *, action: str = "Open Activity") -> None:
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
         if screen is None:
             return
@@ -84,7 +84,7 @@ class EventBanner(QWidget):
         self.move(area.right() - self.width() - 15, area.top() + 16)
         for label, text in ((self.title, title), (self.detail, detail)):
             label.setText(label.fontMetrics().elidedText(text, Qt.ElideMiddle, label.width()))
-        self.open_activity.setAccessibleName(f"{title}. {detail}. Open Activity")
+        self.open_activity.setAccessibleName(f"{title}. {detail}. {action}")
         self.show()
         self.timer.start()
 

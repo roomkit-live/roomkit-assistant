@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from PySide6.QtCore import QObject, Signal
 from roomkit.models import InboundMessage, TextContent
 from roomkit.providers.ai import AIMessage
 
@@ -39,6 +40,7 @@ class Guests(BaseModel):
 
     grant: Digest
     requests: bool = False
+    notify_requests: bool = True
     approved: tuple[Identity, ...] = Field(default=(), max_length=MAX_GUESTS)
     name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
     typing: bool = True
@@ -62,10 +64,16 @@ class Guests(BaseModel):
         return policy
 
 
-class Requests:
+class Requests(QObject):
     """Pending senders live in memory on one device. Never keep message bodies."""
 
+    # Only pass the pending count and whether this arrival warrants an alert.
+    # No WhatsApp address, name or message leaves the request list.
+    changed = Signal(int, bool)
+
     def __init__(self) -> None:
+        super().__init__()
+        self._notify = False
         self._grant = ""
         self._waiting: dict[Identity, tuple[float, Sender, asyncio.TimerHandle]] = {}
 
@@ -75,6 +83,7 @@ class Requests:
             for key in list(self._waiting):
                 self.dismiss(self._grant, key)
         self._grant = grant
+        self._notify = bool(policy and policy.notify_requests)
         if policy:
             for identity in list(self._waiting):
                 if any(identity.overlaps(guest) for guest in policy.approved):
@@ -100,12 +109,14 @@ class Requests:
                 _REQUEST_TTL, self.dismiss, grant, identity
             )
             self._waiting[identity] = time.monotonic() + _REQUEST_TTL, sender, timer
+            self.changed.emit(len(self._waiting), self._notify)
 
     def dismiss(self, grant: str, key: Identity) -> None:
         if not grant or self._grant != grant:
             return
         if entry := self._waiting.pop(key, None):
             entry[2].cancel()
+            self.changed.emit(len(self._waiting), False)
 
 
 class GuestChats:

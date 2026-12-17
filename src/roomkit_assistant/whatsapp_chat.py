@@ -808,8 +808,22 @@ class WhatsAppChat:
         if not permissions:
             self.welcomes.expire()
         self.requests.sync(permissions.guests if permissions else None)
-        if self._session and self._session.permissions != permissions:
-            self._session.closed = True
+        if (session := self._session) and session.permissions != permissions:
+            if (
+                permissions
+                and permissions.guests
+                and session.guests
+                and session.guests.policy.model_copy(
+                    update={"notify_requests": permissions.guests.notify_requests}
+                )
+                == permissions.guests
+                and replace(session.permissions, guests=permissions.guests) == permissions
+            ):
+                # A desktop alert preference can change during a call.
+                session.guests.policy = permissions.guests
+                session.permissions = permissions
+            else:
+                session.closed = True
         if not permissions and not self._session:
             self.problem = ""
             return

@@ -536,6 +536,19 @@ Each guest has a separate conversation with the Text chat model.
 Choose an assistant name and typing preference for these chats. Guests
 cannot use your personal instructions, history, web search or desktop tools.
 
+**Notify me about new requests** is on by default while access requests are
+enabled. Assistant asks the desktop to show a notification on macOS, Windows
+and Linux, subject to system permissions and tray support. A local banner
+takes over when Qt detects no notification host. The alert contains no
+sender name, number or message. Repeating `!access` while a request is
+pending does not trigger another alert.
+
+Click the notification where supported, or choose **WhatsApp requests** in
+the tray menu while requests are pending. Both lead to **Guests** on the
+dedicated account when Settings is available. With multiple requests, choose
+the person to review. Only **Approve** grants access. You can turn off these
+alerts and still review the pending list.
+
 Requests stay in memory for up to one hour and expire when Assistant quits.
 Only the first 32 pending requests are kept. You can approve up to 64 guests
 per assistant. Settings store hashed WhatsApp identifiers and the last four

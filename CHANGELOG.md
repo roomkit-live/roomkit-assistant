@@ -23,6 +23,9 @@ Each released section is the source for that version's GitHub release notes.
   Manage the downloads and review their licenses in Models & components.
   On macOS 26+ with Apple silicon and Linux x86-64, the Rust engine in
   `roomkit-providers` reuses downloaded models and saved voices.
+- Get desktop notifications for new [WhatsApp guest requests](README.md#manage-whatsapp-guests)
+  on macOS, Windows and Linux. Review pending requests from the notification
+  or tray menu. The alert keeps guest details private.
 - [Approve WhatsApp guest requests](README.md#manage-whatsapp-guests)
   immediately and see the welcome message status while Settings stays open.
   Ongoing calls and chats keep their connection.

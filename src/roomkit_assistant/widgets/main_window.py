@@ -411,13 +411,30 @@ class MainWindow(QMainWindow):
         self._agent_activity.dismiss(immediate=True)
         self._controls.draft_question(text)
 
-    def _open_settings(self) -> None:
+    def review_whatsapp_requests(self) -> None:
+        # A notification can arrive with unsaved edits in the existing dialog.
+        modal = QApplication.activeModalWidget()
+        if isinstance(modal, SettingsPanel):
+            modal.raise_()
+            modal.activateWindow()
+            modal.review_whatsapp_requests()
+        elif (
+            modal is None
+            and not self._start_pending
+            and self._engine.state in (EngineState.IDLE, EngineState.ERROR, EngineState.READY)
+        ):
+            # Respect the same busy state as the Settings button.
+            self._open_settings(guests=True)
+
+    def _open_settings(self, *, guests: bool = False) -> None:
         if self._stt.busy:
             return
-        if self._finish_text_session(self._open_settings):
+        if self._finish_text_session(lambda: self._open_settings(guests=guests)):
             return
         dlg = SettingsPanel(self)
         self.settings_opened.emit()
+        if guests:
+            QTimer.singleShot(0, dlg, dlg.review_whatsapp_requests)
         dlg.exec()
         # Built fresh on every open: without this each closed dialog stays
         # alive under the window, its pages, players and models included.
