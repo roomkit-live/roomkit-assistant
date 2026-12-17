@@ -400,24 +400,31 @@ hidden WhatsApp ID also works. Linking another personal account does not
 grant it access. Replacing the owner or unlinking the assistant clears the
 permission. The assistant ignores its own messages and offline deliveries.
 
-The chat uses the Text chat model and keeps up to six recent exchanges in
+The chat uses the Text chat model and keeps up to 12 recent exchanges in
 memory, separate from groups and Message yourself. It can offer reply
 buttons and links. It cannot use desktop tools, call people or send messages
 to contacts. Incoming voice calls are unavailable.
 
 - With **Photos**, send a normal WhatsApp JPEG (up to 8 MiB) to your
   Text chat vision model. Add a question in the caption or send the
-  photo alone for a short description.
+  photo alone for a short description. You can ask a follow-up like
+  “Where on the label did you see that?” by text or voice.
 - With **Voice notes**, the speech recognizer selected under
   **Conversation → Listen** receives the recording. Text chat receives
   the transcript. Record up to two minutes (4 MiB encoded). You can
   send a voice note directly without replying to an earlier message.
 
+For follow-ups, Assistant keeps up to two recent photos in the owner's
+chat history in memory. Each request can send those photos again to the
+same Text chat model. If you change models, earlier photos are omitted.
+Captions, voice transcripts and replies remain within the 12-exchange
+window. Stopping the listener, changing permissions or restarting Assistant
+clears this history. Resend a photo if you need it in a new session.
+
 Cloud models process the corresponding data remotely. Replies stay in
-text. Only captions, transcripts and replies remain in the short chat
-history. View-once and disappearing media, audio files, videos and
-documents are ignored. Group media permissions remain independent and
-guests can only send text.
+text. View-once and disappearing media, audio files, videos and documents
+are ignored. Group media permissions remain independent and guests can
+only send text.
 
 #### Manage WhatsApp guests
 

@@ -25,7 +25,8 @@ Each released section is the source for that version's GitHub release notes.
   `roomkit-providers` reuses downloaded models and saved voices.
 - Send [private photos and voice notes](README.md#message-the-dedicated-assistant)
   to a dedicated WhatsApp assistant from your verified number. Choose each
-  media type separately. The assistant replies in text.
+  media type separately. The assistant replies in text and can revisit
+  up to two recent photos across 12 private exchanges within the session.
 - [Manage WhatsApp guests](README.md#manage-whatsapp-guests) on a dedicated
   assistant. Allow specific numbers or review private `!access` requests.
   Each guest has a separate text chat without the owner's personal tools.

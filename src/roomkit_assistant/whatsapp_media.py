@@ -1,24 +1,61 @@
-"""Prepare an authorized WhatsApp attachment in memory for one turn."""
+"""Prepare authorized WhatsApp media and bound the owner's visual context in memory."""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from PySide6.QtCore import QBuffer, QIODevice, QSize, Qt
 from PySide6.QtGui import QImageReader
 from roomkit.models import InboundMessage, TextContent
+from roomkit.providers.ai import AIImagePart, AIMessage, AITextPart
 from roomkit.voice import AudioFrame
 
 from roomkit_assistant.features import STT_PROVIDER_FEATURES, require
 from roomkit_assistant.images import MAX_EDGE, ImageAttachment
+from roomkit_assistant.providers import llm_settings
 from roomkit_assistant.text_chat import image_chat_unavailable
 from roomkit_assistant.vc_stt import CLOUD_STT_BUILDERS
 
 UPDATE = "Update roomkit-providers to use WhatsApp photos and voice notes."
 VISION = "Choose a vision model in Conversation → Text chat for WhatsApp photos."
 SPEECH = "Check speech recognition in Conversation → Listen for WhatsApp voice notes."
+
+OWNER_PHOTOS = 2
+PhotoTarget = tuple[str, str, str]
+
+
+def photo_target(settings: dict) -> PhotoTarget:
+    """Do not replay private photos to a different model, endpoint or ChatGPT account."""
+    config = llm_settings(settings, "text")
+    name = config.get("vc_llm_provider", "anthropic")
+    destination = ""
+    if name == "local":
+        destination = config.get("vc_local_base_url", "")
+    elif name == "chatgpt":
+        from roomkit_assistant.chatgpt_account import chosen_account
+
+        account = chosen_account(config)
+        destination = account.id if account else ""
+    return name, config.get(f"vc_{name}_model", ""), destination
+
+
+def private_history(messages: Sequence[AIMessage], *, keep: int) -> list[AIMessage]:
+    """Keep recent images on their original turns. Retain a record of older photos."""
+    history = list(messages)
+    for i in reversed(range(len(history))):
+        parts = history[i].content
+        if not isinstance(parts, list) or not any(isinstance(p, AIImagePart) for p in parts):
+            continue
+        if keep > 0:
+            keep -= 1
+            continue
+        caption = " ".join(p.text for p in parts if isinstance(p, AITextPart))
+        history[i] = AIMessage(
+            role="user", content=f"[Earlier WhatsApp photo, image unavailable] {caption}".strip()
+        )
+    return history
 
 
 class MediaError(Exception):

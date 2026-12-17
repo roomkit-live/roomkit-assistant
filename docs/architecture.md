@@ -258,7 +258,7 @@ owner address can enter the private inbox. Group approval, contact names
 and the other linked device confer no rights. The host replies to a phone
 number or hidden ID that matched verification. A newly observed alternate
 address cannot become the destination. The listener checks the account and
-current grant again before model work and delivery. It keeps six recent
+current grant again before model work and delivery. It keeps 12 recent
 exchanges outside group histories. Web search needs both a local opt-in and
 the global tool permission. Polls and self-reactions remain exclusive to
 Message yourself.
@@ -270,8 +270,14 @@ grant before requesting bytes through `download_private_media`. Captions
 cannot grant guest access or verify an owner. Private and group media use
 the same [bounded processing](../src/roomkit_assistant/whatsapp_media.py)
 and one lock per account. A direct voice note needs no quoted reply.
-Only the current turn gets an image. The short history retains text,
-including captions and transcripts. Older providers keep text replies.
+The owner's in-memory history keeps at most two re-encoded photos on
+their original messages. Requests include at most two images, including
+any new photo. Acknowledged replies advance the window. When an image
+expires before its caption, a marker preserves the fact that a photo was
+sent. Switching models, local endpoints or ChatGPT accounts excludes prior
+images from the request. The listener clears the history on close. No
+images are written to the desktop conversation database. Voice notes
+contribute only transcripts. Older providers keep text replies.
 
 [Guest access](../src/roomkit_assistant/whatsapp_guests.py) binds a separate
 approval list to the dedicated account and owner verification. A guest must

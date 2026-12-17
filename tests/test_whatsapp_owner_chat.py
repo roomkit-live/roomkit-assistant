@@ -438,7 +438,7 @@ async def media_chat(private, monkeypatch):
 
 
 @pytest.mark.parametrize("caption", ["", "Que vois-tu ?"])
-async def test_owner_photo_only_reaches_the_current_turn(media_chat, caption):
+async def test_owner_follow_up_includes_the_original_image_and_caption(media_chat, caption):
     service, source, model, _ = media_chat
     source.download_private_media.return_value = jpeg()
     photo = message(caption, private_media="photo")
@@ -449,13 +449,137 @@ async def test_owner_photo_only_reaches_the_current_turn(media_chat, caption):
     parts = model.calls[0].messages[-1].content
     assert parts[0].text == (caption or "📷")
     assert parts[1].url.startswith("data:image/")
-    assert "data:image/" not in str(service._session.history)
-    await source.receive(message("Et ensuite ?", mid="next"))
-    assert [m.content for m in model.calls[-1].messages] == [
-        caption or "📷",
+    await source.receive(message("D'où vient cette information ?", mid="next"))
+    follow_up = model.calls[-1]
+    assert [m.content for m in follow_up.messages] == [
+        parts,
         "Une tasse.",
-        "Et ensuite ?",
+        "D'où vient cette information ?",
     ]
+    assert "identify the source" in follow_up.system_prompt
+    assert source.download_private_media.await_count == 1
+    assert len(service._session.history) == 4
+
+
+async def test_photo_survives_intervening_turns_in_the_responses_request(media_chat):
+    responses = pytest.importorskip("roomkit.providers.openai.responses")
+    service, source, model, _ = media_chat
+    source.download_private_media.return_value = jpeg()
+    await source.receive(message("Que vois-tu ?", private_media="photo"))
+    for i in range(7):
+        await source.receive(message(f"Question {i}", mid=f"q{i}"))
+    await source.receive(message("Quel texte sur la photo ?", mid="again"))
+    items = responses.responses_input(model.calls[-1].messages, provider="openai")
+    original = model.calls[0].messages[0].content[1].url
+    assert items[0]["content"] == [
+        {"type": "input_text", "text": "Que vois-tu ?"},
+        {"type": "input_image", "image_url": original},
+    ]
+    assert items[1] == {"role": "assistant", "content": "Une tasse."}
+    assert items[-1] == {"role": "user", "content": "Quel texte sur la photo ?"}
+    for i in range(4):
+        await source.receive(message("Encore", mid=f"after{i}"))
+    assert len(service._session.history) == 24
+    assert original not in str(service._session.history)
+    await source.receive(message("Et ensuite ?", mid="last"))
+    assert original not in str(model.calls[-1].messages)
+    assert source.download_private_media.await_count == 1
+
+
+async def test_only_two_recent_photos_and_no_commit_on_failed_reply(media_chat):
+    service, source, model, _ = media_chat
+    source.download_private_media.return_value = jpeg()
+    for caption in ("First", "Second"):
+        await source.receive(message(caption, mid=caption, private_media="photo"))
+    previous = list(service._session.history)
+    original = source.send_text.return_value
+    source.send_text.return_value = SimpleNamespace(success=False)
+    await source.receive(message("Failed", mid="fail", private_media="photo"))
+    assert list(service._session.history) == previous
+    source.send_text.return_value = original
+    await source.receive(message("Third", mid="3", private_media="photo"))
+    current = model.calls[-1].messages
+    assert "image unavailable" in current[0].content and "First" in current[0].content
+    assert [m.content[0].text for m in current if isinstance(m.content, list)] == [
+        "Second",
+        "Third",
+    ]
+    assert "Failed" not in str(service._session.history)
+    assert sum(isinstance(m.content, list) for m in service._session.history) == 2
+    assert isinstance(model.calls[0].messages[0].content, list)
+
+
+async def test_follow_up_from_voice_note_uses_the_prior_photo(media_chat, monkeypatch):
+    _, source, model, _ = media_chat
+    source.download_private_media.side_effect = [jpeg(), bytes(32000)]
+    stt = SimpleNamespace(
+        transcribe=AsyncMock(return_value=SimpleNamespace(text="Quel est le nom ?")),
+        close=AsyncMock(),
+    )
+    monkeypatch.setattr(whatsapp_media, "_recognizer", lambda _: stt)
+    await source.receive(message("", private_media="photo"))
+    await source.receive(message("", mid="voice", private_media="voice"))
+    messages = model.calls[-1].messages
+    assert messages[0].content == model.calls[0].messages[0].content
+    assert messages[-1].content == "Quel est le nom ?"
+    assert source.download_private_media.await_count == 2
+
+
+async def test_text_only_provider_gets_an_explicit_missing_photo_marker(media_chat, monkeypatch):
+    _, source, _, _ = media_chat
+    source.download_private_media.return_value = jpeg()
+    await source.receive(message("Caption", private_media="photo"))
+    text_model = MockAIProvider(responses=["Could you resend it?"], vision=False)
+    monkeypatch.setattr(chat, "create_ai_provider", Mock(return_value=text_model))
+    await source.receive(message("Read it", mid="next"))
+    messages = text_model.calls[-1].messages
+    assert "image unavailable" in messages[0].content and "Caption" in messages[0].content
+    assert all(isinstance(m.content, str) for m in messages)
+    assert messages[-1].content == "Read it"
+
+
+def test_photo_target_follows_the_selected_account_and_local_endpoint(monkeypatch):
+    from roomkit_assistant import chatgpt_account
+
+    account = SimpleNamespace(id="one")
+    monkeypatch.setattr(chatgpt_account, "chosen_account", lambda _: account)
+    config = {"text_llm_provider": "chatgpt", "text_chatgpt_model": "example"}
+    target = whatsapp_media.photo_target(config)
+    account.id = "another"
+    assert whatsapp_media.photo_target(config) != target
+    config = {"text_llm_provider": "local", "text_local_base_url": "http://localhost:8000"}
+    target = whatsapp_media.photo_target(config)
+    config["text_local_base_url"] = "http://localhost:9000"
+    assert whatsapp_media.photo_target(config) != target
+
+
+async def test_changing_the_text_model_never_forwards_previous_images(media_chat):
+    service, source, model, _ = media_chat
+    source.download_private_media.return_value = jpeg()
+    await source.receive(message("An earlier caption", private_media="photo"))
+    save_settings({"text_openai_model": "different-model"})
+    await source.receive(message("Again", mid="next"))
+    earlier = model.calls[-1].messages[0].content
+    assert "image unavailable" in earlier and "An earlier caption" in earlier
+    assert "data:image/" not in str(service._session.history)
+    assert "data:image/" not in str(model.calls[-1].messages)
+
+
+async def test_owner_photo_never_reaches_guest_or_a_new_session(media_chat, monkeypatch):
+    service, source, model, role = media_chat
+    monkeypatch.setattr(whatsapp_guests, "text_chat_unavailable", lambda _: "")
+    source.download_private_media.return_value = jpeg()
+    await source.receive(message("Personal photo", private_media="photo"))
+    old = service._session
+    await source.receive(message("Hello", mid="guest", sender=OTHER, raw="876543@lid"))
+    await next(iter(old.guests.inboxes.values())).task
+    assert [m.content for m in model.calls[-1].messages] == ["Hello"]
+    save_settings({access.OWNER_CHAT: opt_in(role, photos=False, voice_notes=True)})
+    service.apply()
+    await until(lambda: service.listening_to_owner and service._session is not old)
+    assert not old.history and not service._session.history
+    await service._session.source.receive(message("New chat", mid="new"))
+    assert [m.content for m in model.calls[-1].messages] == ["New chat"]
 
 
 async def test_owner_voice_needs_no_mention_or_quoted_reply(media_chat, monkeypatch):

@@ -232,7 +232,8 @@ class _OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Photos",
-                "Send your photos to the Text chat vision model. A caption is optional.",
+                "The Text chat vision model can see up to 2 recent photos for follow-ups. "
+                "Assistant keeps them in memory for this session only.",
                 self.photos,
             )
         )
