@@ -91,6 +91,22 @@ def test_drawer_uses_keyboard_search_themes_and_guards_live_navigation(qtbot):
     window._engine._state = EngineState.IDLE
 
 
+def test_agent_picker_keeps_even_spacing_and_collapses_with_one_agent(qtbot):
+    window = _window(qtbot)
+    window._history.show()
+    drawer = window._history.drawer
+    qtbot.waitUntil(lambda: drawer.pos().x() == 0)
+    assert drawer.agent.isHidden()
+    top = drawer._search.geometry().bottom() + 1
+    gap = drawer._new.y() - top
+    assert gap > 0
+    drawer.set_agents({"conversation": "Conversation", "a" * 32: "Matcha"}, "conversation")
+    qtbot.waitUntil(lambda: drawer.agent.y() == top + gap)
+    assert drawer._new.y() - drawer.agent.geometry().bottom() - 1 == gap
+    drawer.set_agents({"conversation": "Conversation"}, "conversation")
+    qtbot.waitUntil(lambda: drawer._new.y() == top + gap)
+
+
 def test_interrupted_reply_and_speaker_name_survive_history_restore(qtbot):
     window = _window(qtbot)
     window._history.prepare({})
