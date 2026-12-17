@@ -17,7 +17,7 @@ Each released section is the source for that version's GitHub release notes.
   models to conversations, chat, tasks or voice delegation.
 - **MLX Audio** runs Cohere Transcribe 2.0 Nano and 2B on Apple silicon in
   Voice Channel. The [setup guide](README.md#mlx-audio-setup) covers the
-  required development builds, local downloads and live previews.
+  required `roomkit-providers` build, local downloads and live previews.
 - **Phonon** gives Voice Channel a local CPU voice in French or English.
   Choose a model and preview its voice in Conversation → Speak · TTS.
   Manage the downloads and review their licenses in Models & components.
@@ -78,6 +78,10 @@ Each released section is the source for that version's GitHub release notes.
 - **Capture** in Assistant mode previews the latest camera photo or screenshot
   for one minute. Tap to enlarge or save, or retake a photo with the same
   camera. Screenshots stay out of Chat and the image editor.
+
+### Changed
+- Assistant now requires RoomKit 0.124.0 or later. Live transcription previews
+  and speech delivery settings no longer require a development build of RoomKit.
 
 ### Fixed
 - The desktop apps can use the system keychain for API keys again. Version

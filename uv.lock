@@ -4236,16 +4236,16 @@ wheels = [
 
 [[package]]
 name = "roomkit"
-version = "0.123.0"
+version = "0.124.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b6/85/af65baa04da0972a47abdec0d9a7475053db63427cdc4302e02031d42df2/roomkit-0.123.0.tar.gz", hash = "sha256:507a3b8a7c85736f32441feb876b76028e62de85c91f8cec17d7b1cd00da8c0a", size = 9149932, upload-time = "2026-12-15T13:08:44.677Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/16/87adbc7872949fb75c812384eae63a26594a969535e2729926e8b65bf2f5/roomkit-0.124.0.tar.gz", hash = "sha256:86e1f9504f2c5320bbd7dbcae631eb3741793d9fa5468a40af8b9294e330ea27", size = 9179724, upload-time = "2026-12-17T01:28:06.443Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/49/79ee2e6bc956ccf7d8f1630cd69ea9097213e1172148ccbf86323a6345ee/roomkit-0.123.0-py3-none-any.whl", hash = "sha256:b796a14a96605e25d0aa6e7a97aafb82be2c5ac29bf4c20e156ac1b76571d6aa", size = 3912277, upload-time = "2026-12-15T13:08:47.478Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/67/b720a4c5ae2b7470a43c1bdf354a780c6d1b7aeda53edd7961e4a1abe03d/roomkit-0.124.0-py3-none-any.whl", hash = "sha256:601635f7905876074cc7afadcce160350f6f51763de486ce1bdd32b1ed1e7677", size = 3924745, upload-time = "2026-12-17T01:28:04.189Z" },
 ]
 
 [package.optional-dependencies]
@@ -4521,23 +4521,23 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
     { name = "pytest-qt", marker = "extra == 'dev'", specifier = ">=4.4" },
     { name = "qasync", specifier = ">=0.27" },
-    { name = "roomkit", extras = ["acp", "local-audio", "webrtc-aec"], specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["azure-speech"], marker = "extra == 'azure-speech'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["deepgram", "realtime-deepgram"], marker = "extra == 'deepgram'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["elevenlabs", "realtime-elevenlabs"], marker = "extra == 'elevenlabs'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["gemini", "realtime-gemini"], marker = "extra == 'gemini'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["gradium"], marker = "extra == 'gradium'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["llamacpp"], marker = "extra == 'llamacpp'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["meta-stt"], marker = "extra == 'meta-stt'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["openai", "realtime-openai"], marker = "extra == 'openai'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["pocket-tts"], marker = "extra == 'pocket-tts'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["qwen-tts"], marker = "extra == 'qwen3-tts'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["sherpa-onnx"], marker = "extra == 'local-voice'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["sip"], marker = "extra == 'sip'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["smart-turn"], marker = "extra == 'smart-turn'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["typesafe"], marker = "extra == 'typesafe'", specifier = ">=0.123.0" },
-    { name = "roomkit", extras = ["vui"], marker = "extra == 'vui'", specifier = ">=0.123.0" },
+    { name = "roomkit", extras = ["acp", "local-audio", "webrtc-aec"], specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["anthropic"], marker = "extra == 'anthropic'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["azure-speech"], marker = "extra == 'azure-speech'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["deepgram", "realtime-deepgram"], marker = "extra == 'deepgram'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["elevenlabs", "realtime-elevenlabs"], marker = "extra == 'elevenlabs'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["gemini", "realtime-gemini"], marker = "extra == 'gemini'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["gradium"], marker = "extra == 'gradium'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["llamacpp"], marker = "extra == 'llamacpp'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["meta-stt"], marker = "extra == 'meta-stt'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["openai", "realtime-openai"], marker = "extra == 'openai'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["pocket-tts"], marker = "extra == 'pocket-tts'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["qwen-tts"], marker = "extra == 'qwen3-tts'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["sherpa-onnx"], marker = "extra == 'local-voice'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["sip"], marker = "extra == 'sip'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["smart-turn"], marker = "extra == 'smart-turn'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["typesafe"], marker = "extra == 'typesafe'", specifier = ">=0.124.0" },
+    { name = "roomkit", extras = ["vui"], marker = "extra == 'vui'", specifier = ">=0.124.0" },
     { name = "roomkit-assistant", extras = ["all"], marker = "extra == 'dev'" },
     { name = "roomkit-assistant", extras = ["anthropic"], marker = "extra == 'cloud'" },
     { name = "roomkit-assistant", extras = ["azure-speech"], marker = "extra == 'cloud'" },

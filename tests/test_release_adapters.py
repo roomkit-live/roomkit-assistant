@@ -8,6 +8,8 @@ import pytest
 @pytest.mark.parametrize(
     ("module", "required"),
     [
+        ("roomkit.voice.stt", "STTMode StreamingSTTAdapter"),
+        ("roomkit.voice.tts", "TTSMode"),
         (
             "roomkit_tools",
             "NetworkEventSource ScheduleEventSource Schedule ChecklistTool HomeControlTool",

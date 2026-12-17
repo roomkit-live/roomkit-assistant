@@ -71,6 +71,12 @@ def test_component_checks_hardware_and_bridges_before_offering_a_runtime(monkeyp
     plan = components.install_plan(component)
     assert plan.how is components.Installer.NONE
     assert "StreamingSTTAdapter" in plan.note
+    monkeypatch.setattr(features, "_module_present", lambda m: m != mlx_runtime.MLX_PROVIDER)
+    features.missing_modules.cache_clear()
+    plan = components.install_plan(component)
+    assert plan.how is components.Installer.NONE
+    assert "roomkit-providers" in plan.note
+    assert "StreamingSTTAdapter" not in plan.note
     _bridge(monkeypatch)
     features.missing_modules.cache_clear()
     monkeypatch.setattr(components, "uv_path", lambda: "/test/uv")

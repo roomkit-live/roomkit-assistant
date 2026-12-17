@@ -11,7 +11,9 @@ from roomkit_assistant.paths import data_dir
 
 VERSION = "0.6.12"
 OVERRIDE = "ROOMKIT_MLX_AUDIO_PYTHON"
-BRIDGE = ("roomkit.voice.stt.streaming", "roomkit_providers.stt.mlx_audio")
+STT_ADAPTER = "roomkit.voice.stt.streaming"
+MLX_PROVIDER = "roomkit_providers.stt.mlx_audio"
+BRIDGE = (STT_ADAPTER, MLX_PROVIDER)
 
 
 def supported() -> bool:
@@ -39,10 +41,12 @@ def interpreter() -> Path | None:
 def unavailable(absent: tuple[str, ...]) -> str | None:
     if not supported():
         return "MLX Audio needs a Mac running on Apple silicon."
-    if any(module in absent for module in BRIDGE):
+    if STT_ADAPTER in absent:
+        return "MLX Audio needs RoomKit 0.124.0 or later with StreamingSTTAdapter."
+    if MLX_PROVIDER in absent:
         return (
-            "This build needs RoomKit with StreamingSTTAdapter and roomkit-providers "
-            "with MLX Audio. See the MLX Audio setup in the README."
+            "Install a build of roomkit-providers with MLX Audio support. "
+            "See the MLX Audio setup in the README."
         )
     if os.environ.get(OVERRIDE, "").strip() and interpreter() is None:
         return f"Provide an absolute path to an executable Python in {OVERRIDE} or unset it."

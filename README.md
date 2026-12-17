@@ -710,7 +710,7 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `azure-speech` | Microsoft Foundry speech: Azure MAI-Transcribe (STT) and Azure Speech TTS with MAI-Voice |
 | `meta-stt` | Meta's Muse Voice Transcribe (STT) |
 | `typesafe` | TypeSafe's Jev, one of the classifiers that decide when the Voice Channel assistant speaks |
-| `mlx-audio` | [Local Cohere transcription](#mlx-audio-setup) on Apple silicon. Requires the development builds linked below. |
+| `mlx-audio` | [Local Cohere transcription](#mlx-audio-setup) on Apple silicon. Requires the development build of `roomkit-providers` linked below. |
 | `local-voice` | Offline speech: sherpa-onnx STT, VAD, speaker diarization |
 | `llamacpp` | llama.cpp, a local GGUF model. RoomKit can fetch `llama-server` and the model at first use. |
 | `uzu` | Embedded Uzu for Mirai models on Apple Silicon with macOS 27 or newer. Requires [model management support](#mlx-audio-setup) in `roomkit-providers`. |
@@ -1080,16 +1080,15 @@ local models and the third-party notices.
 ### MLX Audio setup
 
 Voice Channel can transcribe speech locally on a Mac with Apple silicon.
-The MLX Audio bridge, RoomKit's streaming adapter and Uzu's Mirai library
-are newer than the packages in the current lockfile. To try them from
-this checkout, run the following with uv on macOS 26 or later for MLX Audio
+RoomKit 0.124.0 includes the streaming adapter. The MLX Audio bridge and
+Uzu's Mirai library still need a newer build of `roomkit-providers`.
+Run the following with uv on macOS 26 or later for MLX Audio
 or macOS 27 or later for both MLX Audio and Uzu. The first
 launch builds the native extension and requires the Rust toolchain and
 Xcode command line tools. The isolated launch preserves your usual environment.
 
 ```bash
 uv run --isolated --locked --python 3.12 --extra all \
-  --with 'roomkit @ git+https://github.com/roomkit-live/roomkit.git@b284fc196cb32c34955a014e4e593a52dd277c21' \
   --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@4a5c82c745577f2c358121679940ad987e344052' \
   python -m roomkit_assistant
 ```
@@ -1108,8 +1107,8 @@ uv run --isolated --locked --python 3.12 --extra all \
    You can also download the selected model here.
 
 **Show live previews while I speak** is shared by Cohere, offline Sherpa-ONNX
-Whisper and Parakeet on the RoomKit builds above. Assistant keeps your
-previous MLX Audio preference. Native streaming models use their own stream.
+Whisper and Parakeet. Assistant keeps your previous MLX Audio preference.
+Native streaming models use their own stream.
 
 With previews enabled, RoomKit decodes the growing utterance every 600 ms
 of new audio when the model can keep up. Each preview replaces the previous
@@ -1124,17 +1123,16 @@ Channel conversations and phone calls. Dictation has its own settings.
 
 #### When the assistant starts speaking
 
-With the RoomKit revision above, **Conversation → Voice Channel → Speak · TTS**
-offers **Start speaking before the full reply is ready** for Phonon, Pocket,
+**Conversation → Voice Channel → Speak · TTS** offers
+**Start speaking before the full reply is ready** for Phonon, Pocket,
 Qwen3 and Gradium. It is on by default. Gradium accepts a text stream.
 RoomKit sends each approved sentence to Phonon, Pocket or Qwen3 as soon as
 it is ready. This also applies to the Rust version of Phonon with the
-revisions above. Turn the option off to wait for the whole reply in
-conversations and phone calls. The engine can still play audio in chunks.
+`roomkit-providers` build above. Turn the option off to wait for the whole
+reply in conversations and phone calls. The engine can still play audio in chunks.
 
 ElevenLabs keeps its own streaming switch. Vui, Gemini and Azure MAI wait for
-the complete reply. Older RoomKit releases keep their previous behavior and
-hide the new switch.
+the complete reply.
 
 #### Measure local voice latency without an LLM
 

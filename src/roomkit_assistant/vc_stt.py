@@ -250,7 +250,7 @@ def stt_needs_turn_vad(stt_provider_name: str, model_id: str = "") -> bool:
 
 
 def supports_stt_modes() -> bool:
-    """The locked RoomKit release predates automatic preview selection."""
+    """Check whether the installed RoomKit can select previews per channel."""
     import roomkit.voice.stt as stt
 
     return hasattr(stt, "STTMode")

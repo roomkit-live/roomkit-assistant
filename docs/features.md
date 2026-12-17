@@ -117,9 +117,9 @@ kept, never replaced. Agent Skills reach realtime sessions as well as Voice Chan
 - **Azure MAI-Transcribe / MAI-Voice** — Microsoft Foundry speech, one resource and one
   key for both. MAI-Transcribe finds no turns itself, so the session always gets a VAD
   (the chosen model, else an energy VAD).
-- **Live previews** in **Listen · STT** apply to local batch models. On RoomKit
-  builds with `stt_mode`, Whisper and Parakeet share the same switch with MLX
-  Audio. Changing the model preserves the setting. Turn previews off for one
+- **Live previews** in **Listen · STT** apply to local batch models.
+  Whisper, Parakeet and MLX Audio share the same switch.
+  Changing the model preserves the setting. Turn previews off for one
   pass at speech end. Native streaming and manual dictation keep their own
   behaviour.
 - **[MLX Audio](../README.md#mlx-audio-setup)** runs Cohere Transcribe 2.0
@@ -143,10 +143,10 @@ kept, never replaced. Agent Skills reach realtime sessions as well as Voice Chan
   Google's catalogue and an optional style ("warm and calm"). It takes the whole reply,
   not each sentence as it is written, and speaks the reply's language.
 - **Start speaking before the full reply is ready** under **Speak · TTS**
-  lets Phonon, Pocket, Qwen3 and Gradium start as text arrives. This defaults
-  to on with RoomKit builds supporting `tts_mode`. Turn it off to give the
-  engine the full reply in conversations and phone calls. Speech recognition,
-  interruption settings and model caching are independent.
+  lets Phonon, Pocket, Qwen3 and Gradium start as text arrives. It is on
+  by default. Turn it off to give the engine the full reply in conversations
+  and phone calls. Speech recognition, interruption settings and model
+  caching are independent.
 - **ElevenLabs streamed input** — "Stream text to ElevenLabs (lower latency)", on by
   default: each sentence is synthesized as soon as it is written (v4 / v4 Turbo and the
   v2 / v2.5 models). v4 is the default model; v3 has no streaming socket and keeps
