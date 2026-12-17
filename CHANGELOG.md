@@ -17,7 +17,7 @@ Each released section is the source for that version's GitHub release notes.
   models to conversations, chat, tasks or voice delegation.
 - **MLX Audio** runs Cohere Transcribe 2.0 Nano and 2B on Apple silicon in
   Voice Channel. The [setup guide](README.md#mlx-audio-setup) covers the
-  required `roomkit-providers` build, local downloads and live previews.
+  speech runtime, local model downloads and live previews.
 - **Phonon** gives Voice Channel a local CPU voice in French or English.
   Choose a model and preview its voice in Conversation → Speak · TTS.
   Manage the downloads and review their licenses in Models & components.
@@ -71,16 +71,15 @@ Each released section is the source for that version's GitHub release notes.
   original text. Choose whether you, other members or everyone can ask.
   Control the typing indicator and reactions independently for each group.
   Enable WhatsApp in Communications and open **Configure WhatsApp**
-  to manage the account, calls, private messages and groups. Group discovery and
-  replies require a provider build with group support.
+  to manage the account, calls, private messages and groups.
 - **Chat with Assistant on WhatsApp** replies to new texts in Message
   yourself on one approved account. Enable it under Integrations →
   Communications → Configure WhatsApp → Private messages. The chat uses your Text chat model with
   separate in-memory history and no desktop tools.
   It signals typing and can react to your note or ask a question with
   two or three reply buttons through the bundled WhatsApp skill.
-  With `roomkit-providers` 0.1.0a3, cards can combine reply buttons and
-  web links. Ask explicitly for a poll to vote instead.
+  Cards can combine reply buttons and web links. Ask explicitly for a poll
+  to vote instead.
   Assistant shows a temporary 👀 after five seconds on longer replies.
   When **Search the web** is enabled in Integrations → Tools, it can look
   up public information with Exa or OpenAI and include source links.
@@ -89,6 +88,10 @@ Each released section is the source for that version's GitHub release notes.
   camera. Screenshots stay out of Chat and the image editor.
 
 ### Changed
+- Assistant now uses `roomkit-providers` 0.1.0a4 on supported platforms.
+  WhatsApp groups, incoming calls and voice notes work with the published
+  package. On Apple silicon it also includes the MLX Audio bridge and Uzu
+  model management.
 - Assistant now requires roomkit-tools 0.6.0 or later. Follow-ups, stock
   alerts and scheduled skills work with the published package.
 - Assistant now requires RoomKit 0.124.0 or later. Live transcription previews

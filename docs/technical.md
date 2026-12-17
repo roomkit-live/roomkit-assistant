@@ -14,6 +14,7 @@ System context lives in [architecture.md](architecture.md); feature-to-code mapp
 | Async/Qt bridge | qasync | 0.28.0 |
 | Voice/AI framework | roomkit (core: `acp`, `local-audio`, `webrtc-aec`; every backend through an app extra) | 0.124.0 |
 | Desktop, conversation and event tools | roomkit-tools | 0.6.0 |
+| WhatsApp Personal, native Phonon, MLX Audio bridge and Uzu | roomkit-providers | 0.1.0a4 |
 | Tool protocol | mcp (2.2.0 or later) | 2.3.0 |
 | HTTP | httpx (the app's own requests); httpx2 (roomkit, mcp) | 0.28.1; 2.18.1 |
 | Secrets | keyring | 25.7.0 |

@@ -187,7 +187,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the experimental
-[roomkit-providers 0.1.0a3](https://pypi.org/project/roomkit-providers/0.1.0a3/)
+[roomkit-providers 0.1.0a4](https://pypi.org/project/roomkit-providers/0.1.0a4/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -299,13 +299,6 @@ keep your profiles, turn it off in Communications.
 
 ### Add an assistant to a WhatsApp group
 
-Group replies require a build of `roomkit-providers` that includes
-`WhatsAppDevice.list_groups` and `WhatsAppPersonalSourceProvider.reply_text`.
-For messages sent from another device of the linked personal account,
-use a build with `own_group_messages` support.
-With the two repositories checked out side by side and the Assistant
-environment already installed, run `uv run --no-sync --with ../roomkit-providers python -m roomkit_assistant`.
-
 1. Configure **Settings → Conversation → Text chat**. Turn on **WhatsApp**
    under **Integrations → Communications** and open **Configure WhatsApp**.
 2. Select the account that should reply. Link it under **Account & permissions**
@@ -330,9 +323,8 @@ environment already installed, run `uv run --no-sync --with ../roomkit-providers
 
 #### Photos and voice notes
 
-Both options start off for every group. Use a provider build with
-`download_group_media`. Open **Configure WhatsApp → Groups**, load the
-group, enable the options you want and click **Done**.
+Both options start off for every group. Open **Configure WhatsApp → Groups**,
+load the group, enable the options you want and click **Done**.
 
 - **Photos** sends an addressed photo to the vision model in **Conversation
   → Text chat**. With **Name** enabled, send a photo with the caption
@@ -388,13 +380,10 @@ To remove group permissions, turn off replies for a group or click **Disable all
 3. Optionally set a **Private chat name** such as Matcha. This name is
    independent of any group profile. **Thinking reaction** adds 👀 to your
    message after five seconds of processing and removes it after the reply.
-   It starts on and works independently of **Typing indicator**. Update
-   `roomkit-providers` if the reaction switch is disabled.
+   It starts on and works independently of **Typing indicator**.
    **Allow web search** starts off and also requires **Search the web** in Tools.
 4. Enable **Photos** or **Voice notes** if you want to send media. Both
-   start off and apply only to the verified owner. If the switches are
-   disabled, update `roomkit-providers` to a build with
-   [private attachment support](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#private-attachments).
+   start off and apply only to the verified owner.
 5. Click **Done**. When you enable private replies, the dedicated account
    sends a short introduction to your verified WhatsApp once it connects.
    It uses the private chat name and lists the available ways to chat.
@@ -490,9 +479,6 @@ can include a source link in its text. Try asking “Find a restaurant in
 Old Québec and text me the address and a link.” Both actions require a
 voice model with tool support. Calls have no desktop or outgoing phone tools.
 
-If the control is disabled, install a build of `roomkit-providers` with
-[incoming audio calls](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#incoming-audio-calls).
-
 #### WhatsApp voice replies
 
 Choose your voice in **Conversation → Speak**. In **Configure WhatsApp**,
@@ -519,9 +505,6 @@ history and saves no synthesized audio. If the voice is unavailable or
 the reply would exceed the two-minute limit, the assistant replies in
 text. If WhatsApp cannot confirm a voice note, check the conversation
 before trying again. There is no automatic resend.
-
-If the voice options are unavailable, update `roomkit-providers` to a build
-with [outbound voice notes](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#send-a-private-voice-note).
 
 #### Manage WhatsApp guests
 
@@ -605,7 +588,7 @@ configured service (Exa or OpenAI). Try “Search for the latest Python release
 on python.org and summarize the changes.” Short replies can include up to
 three source buttons. The chat cannot open pages or run desktop tools.
 
-With the current provider, Assistant signals typing while preparing a reply.
+Assistant signals typing while preparing a reply.
 WhatsApp decides whether your phone displays it in Message yourself. If a
 reply takes over five seconds, Assistant adds 👀 to the note and removes it
 when the reply is sent. Reactions chosen by the model stay in place. The
@@ -770,10 +753,10 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `azure-speech` | Microsoft Foundry speech: Azure MAI-Transcribe (STT) and Azure Speech TTS with MAI-Voice |
 | `meta-stt` | Meta's Muse Voice Transcribe (STT) |
 | `typesafe` | TypeSafe's Jev, one of the classifiers that decide when the Voice Channel assistant speaks |
-| `mlx-audio` | [Local Cohere transcription](#mlx-audio-setup) on Apple silicon. Requires the development build of `roomkit-providers` linked below. |
+| `mlx-audio` | [Local Cohere transcription](#mlx-audio-setup) on Apple silicon with macOS 26 or newer. Install the speech runtime from Components. |
 | `local-voice` | Offline speech: sherpa-onnx STT, VAD, speaker diarization |
 | `llamacpp` | llama.cpp, a local GGUF model. RoomKit can fetch `llama-server` and the model at first use. |
-| `uzu` | Embedded Uzu for Mirai models on Apple Silicon with macOS 27 or newer. Requires [model management support](#mlx-audio-setup) in `roomkit-providers`. |
+| `uzu` | Embedded Uzu for Mirai models on Apple Silicon with macOS 27 or newer. |
 | `dictation` | Global-hotkey dictation (implies `local-voice`) |
 | `wakeword` | Wake word detection (same packages as `local-voice`) |
 | `mcp-apps` | Embedded MCP App web UIs, notification sounds, audio preview |
@@ -948,14 +931,9 @@ choose a separate cache. If the old `models/mirai` layout is present, Assistant 
 before Uzu can remove it. On Linux, Uzu requires a custom Vulkan-enabled build
 and Vulkan 1.3.
 
-The published `roomkit-providers` 0.1.0a3 wheel lacks the Mirai library.
-The [isolated launch command](#mlx-audio-setup) below enables both Uzu and
-MLX Audio from source. For a local desktop build with Uzu, set
-`ROOMKIT_PROVIDERS_WHEEL` to the path of a wheel built from the same revision
-when running `scripts/build_app.sh`. Build the wheel in the `roomkit-providers`
-checkout with `maturin build --release --locked`. A debug build can generate
-Phonon speech more slowly than the speaker plays it, causing repeated
-`Speaker underrun` warnings and gaps in the audio.
+On Apple silicon with macOS 27 or later, the published `roomkit-providers`
+package includes Uzu and Mirai model management. From a source checkout,
+run `uv run --locked --extra all python -m roomkit_assistant`.
 
 **Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
 **ACP agents** and **Event sources**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
@@ -1139,18 +1117,14 @@ local models and the third-party notices.
 
 ### MLX Audio setup
 
-Voice Channel can transcribe speech locally on a Mac with Apple silicon.
-RoomKit 0.124.0 includes the streaming adapter. The MLX Audio bridge and
-Uzu's Mirai library still need a newer build of `roomkit-providers`.
-Run the following with uv on macOS 26 or later for MLX Audio
-or macOS 27 or later for both MLX Audio and Uzu. The first
-launch builds the native extension and requires the Rust toolchain and
-Xcode command line tools. The isolated launch preserves your usual environment.
+Voice Channel can transcribe speech locally on Apple silicon with macOS 26
+or later. Assistant includes the MLX Audio bridge. Install the speech runtime
+and model separately using the steps below.
+
+From a source checkout, start Assistant with the locked dependencies.
 
 ```bash
-uv run --isolated --locked --python 3.12 --extra all \
-  --with 'roomkit-providers @ git+https://github.com/roomkit-live/roomkit-providers.git@4a5c82c745577f2c358121679940ad987e344052' \
-  python -m roomkit_assistant
+uv run --locked --extra all python -m roomkit_assistant
 ```
 
 1. In **Settings → Models & components → Components**, install **MLX Audio
@@ -1187,9 +1161,9 @@ Channel conversations and phone calls. Dictation has its own settings.
 **Start speaking before the full reply is ready** for Phonon, Pocket,
 Qwen3 and Gradium. It is on by default. Gradium accepts a text stream.
 RoomKit sends each approved sentence to Phonon, Pocket or Qwen3 as soon as
-it is ready. This also applies to the Rust version of Phonon with the
-`roomkit-providers` build above. Turn the option off to wait for the whole
-reply in conversations and phone calls. The engine can still play audio in chunks.
+it is ready. This includes the Rust version of Phonon. Turn the option off
+to wait for the whole reply in conversations and phone calls. The engine can
+still play audio in chunks.
 
 ElevenLabs keeps its own streaming switch. Vui, Gemini and Azure MAI wait for
 the complete reply.
