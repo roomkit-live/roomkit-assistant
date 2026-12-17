@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
-    QTabBar,
     QVBoxLayout,
     QWidget,
 )
@@ -36,6 +35,7 @@ from roomkit_assistant.widgets.settings.choice_cards import ChoiceCards
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsSection,
+    SettingsTabBar,
     label,
 )
 from roomkit_assistant.widgets.settings.llm_gguf_downloads import (
@@ -94,10 +94,7 @@ class LLMLibrary(QWidget):
         layout.setSpacing(20)
         self.pending: Callable[[], dict] = lambda: settings
         self.destination = ""
-        self.views = QTabBar()
-        self.views.setObjectName("settingsTabs")
-        self.views.setExpanding(False)
-        self.views.setDrawBase(False)
+        self.views = SettingsTabBar()
         for title in ("Discover", "Installed", "Downloads"):
             self.views.addTab(title)
         layout.addWidget(self.views)

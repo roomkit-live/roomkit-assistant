@@ -198,6 +198,10 @@ def test_native_picker_fits_settings_and_accepts_keyboard_navigation(qtbot, widt
     picker = page.editor.tools
     qtbot.waitUntil(picker.isVisible)
     bar = page.editor.tabs.bar
+    if width == 1060:
+        font = bar.font()
+        font.setPixelSize(20)
+        bar.setFont(font)
     qtbot.waitUntil(
         lambda: all(bar.height() >= bar.tabRect(i).height() for i in range(bar.count()))
     )

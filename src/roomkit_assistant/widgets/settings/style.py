@@ -271,8 +271,6 @@ def settings_stylesheet(theme: str) -> str:
         QDialog#settingsPanel QFrame#settingsTabHeader {{
             border: none; border-bottom: 1px solid {c["border"]};
         }}
-        /* The macOS layout can keep the native 21px bar after styling its tabs. */
-        QDialog#settingsPanel QTabBar#settingsTabs {{ min-height: 42px; }}
         QDialog#settingsPanel QTabBar#settingsTabs::tab {{
             padding: 10px 0 14px 0; margin-right: 24px;
             color: {c["muted"]}; background: transparent;

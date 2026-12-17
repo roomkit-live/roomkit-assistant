@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -88,6 +88,25 @@ class FeedbackLabel(QLabel):
         self.update()
 
 
+class SettingsTabBar(QTabBar):
+    """Keep the full styled tab height even when macOS reserves a native short bar."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("settingsTabs")
+        self.setExpanding(False)
+        self.setDrawBase(False)
+
+    def event(self, event: QEvent) -> bool:
+        handled = super().event(event)
+        if (
+            event.type() in (QEvent.Type.Show, QEvent.Type.StyleChange, QEvent.Type.FontChange)
+            and self.count()
+        ):
+            self.setMinimumHeight(self.sizeHint().height())
+        return handled
+
+
 class SettingsTabs(QWidget):
     """Keyboard-accessible tabs whose height follows only the visible content."""
 
@@ -99,10 +118,7 @@ class SettingsTabs(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(24)
-        self.bar = QTabBar()
-        self.bar.setObjectName("settingsTabs")
-        self.bar.setExpanding(False)
-        self.bar.setDrawBase(False)
+        self.bar = SettingsTabBar()
         header = QFrame()
         header.setObjectName("settingsTabHeader")
         header_layout = QHBoxLayout(header)
