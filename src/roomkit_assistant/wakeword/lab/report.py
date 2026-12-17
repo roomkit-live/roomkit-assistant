@@ -21,12 +21,19 @@ def display(result: dict) -> None:
             f"{name:<20} {stats['hits']:>7} {stats['false_windows']:>7} "
             f"{elapsed:>12} {ambient:>13}"
         )
+    if "peak_pending_ms" in result:
+        print(f"Peak audio queued     {result['peak_pending_ms']} ms")
+        print(f"After capture         {result['drain_ms']} ms")
     if result["scenario"] == "mac":
-        extra = (
-            result["combinations"]["current"]["hits"]
-            - result["combinations"]["mono_baseline"]["hits"]
-        )
-        print(f"Current vs mono detection difference  {extra:+d}")
+        scores = result["combinations"]
+        current = scores["current"]["hits"]
+        if "alternative" in scores:
+            union = scores["all_paths"]["hits"]
+            print(f"Only current          {union - scores['alternative']['hits']}")
+            print(f"Only alternative      {union - current}")
+        else:
+            extra = current - scores["mono_baseline"]["hits"]
+            print(f"Current vs mono detection difference  {extra:+d}")
         print(f"Paired playback blocks  {result['paired_blocks']}/{result['scored_blocks']}")
         for name, delay in result["playback_delay_ms"].items():
             print(f"{name.capitalize()} playback delay  {delay:.1f} ms")
@@ -53,7 +60,11 @@ def save(
 ) -> None:
     # No phrase, device identifiers, file paths, transcriptions or PCM.
     report = {
-        "format": "wake-word-lab/3",
+        "format": (
+            "wake-word-lab/4"
+            if any("alternative" in row["combinations"] for row in results)
+            else "wake-word-lab/3"
+        ),
         "source": "simulation" if simulated else "live",
         "denoise": denoise,
         "sensitivity": sensitivity,

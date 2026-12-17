@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 import wave
+from collections import deque
 from collections.abc import Callable, Generator
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -13,6 +16,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .comparison import Comparison, Pair
     from .protocol import Condition
+
+# Bound outstanding work by one standard five-prompt test, even on slower hosts.
+_MAX_PENDING_MS = 30_000
 
 _SCENARIOS = {
     "quiet": "Pause all music.",
@@ -44,6 +50,11 @@ def arguments() -> argparse.Namespace:
     parser.add_argument(
         "--denoise", choices=["dpdfnet", "gtcrn", "webrtc", "rnnoise", "none"], default="dpdfnet"
     )
+    parser.add_argument(
+        "--compare-compression",
+        action="store_true",
+        help="Compare the current Mac filter with a soft-limited speaker reference",
+    )
     parser.add_argument("--input-device", type=int, help="Optional microphone index")
     parser.add_argument("--visual", action="store_true", help="Show large, silent prompts")
     parser.add_argument(
@@ -56,6 +67,8 @@ def arguments() -> argparse.Namespace:
     args = parser.parse_args()
     if not 1 <= args.trials <= 30:
         parser.error("--trials must be between 1 and 30")
+    if args.compare_compression and args.scenario not in ("mac", "all"):
+        parser.error("--compare-compression needs the Mac scenario")
     if args.output and args.output.exists():
         parser.error("Use a new output file")
     if args.simulate and (args.input_device is not None or args.visual):
@@ -71,22 +84,55 @@ def measure(
     live: bool,
     tick: Callable[[int], None] | None = None,
 ) -> dict:
-    from .protocol import Score
+    from .protocol import BLOCK_MS, Score
 
     score = Score(condition, comparison.names)
+
+    def evaluate(pair: Pair, reset: bool) -> None:
+        if reset:
+            comparison.reset_decoders()
+        score.add(comparison.process(pair))
+
+    # Keep taps and visual cues on the capture clock. One ordered worker
+    # absorbs decoder bursts without changing which window owns a block.
+    worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wake-lab") if live else None
+    pending: deque[Future[None]] = deque()
+    peak = 0
     try:
         with closing(frames):
             for index, pair in enumerate(frames):
                 if tick:
                     tick(index)
                 cue = condition.cue(index)
+                if worker is None:
+                    evaluate(pair, bool(cue))
+                    continue
                 if cue:
-                    comparison.reset_decoders()
-                    if live:
-                        print(f"\n  {cue}", flush=True)
-                score.add(comparison.process(pair))
-        return score.report()
+                    print(f"\n  {cue}", flush=True)
+                while pending and pending[0].done():
+                    pending.popleft().result()
+                if len(pending) >= _MAX_PENDING_MS // BLOCK_MS:
+                    raise RuntimeError("Decoder buffer full. Use a shorter run or fewer filters.")
+                pending.append(worker.submit(evaluate, pair, bool(cue)))
+                peak = max(peak, len(pending))
+        # Capture is over. Finish the comparison in order, keeping Escape
+        # responsive and never moving a detection into a later cue window.
+        closed_at = time.monotonic()
+        if tick and pending:
+            tick(condition.blocks)
+            while not pending[-1].done():
+                wait((pending[-1],), timeout=0.05)
+                tick(condition.blocks)
+        for task in pending:
+            task.result()
+        report = score.report()
+        if live:
+            report["peak_pending_ms"] = peak * BLOCK_MS
+            report["drain_ms"] = round((time.monotonic() - closed_at) * 1000)
+        return report
     finally:
+        if worker is not None:
+            worker.shutdown(cancel_futures=True)
         comparison.close()
 
 
@@ -126,7 +172,8 @@ def run(args: argparse.Namespace) -> None:
             "Close roomkit-assistant before testing. Only the Mac condition taps system audio, "
             "including calls."
         )
-        print("The lab never starts Live, sends audio or records sound.")
+        print("Only local processing. Up to 30 seconds of audio can queue in memory.")
+        print("No audio saved or sent. Inputs close before pending analysis finishes.")
     else:
         print("SIMULATION   ·   synthetic playback, no microphone or system tap")
     window = None
@@ -152,6 +199,7 @@ def run(args: argparse.Namespace) -> None:
         for scenario in scenarios:
             for distance in distances:
                 condition = Condition(scenario, distance, args.trials, args.interval)
+                compare = args.compare_compression and scenario == "mac"
                 if sample is None:
                     print(f"\n{scenario.upper()} / {distance}   ·   {condition.blocks // 50} s")
                     print(
@@ -166,8 +214,10 @@ def run(args: argparse.Namespace) -> None:
                         break
                     frames = capture(condition, args.input_device)
                 else:
-                    frames = simulate(condition, sample)
-                comparison = Comparison(detector, denoiser, scenario == "mac")
+                    frames = simulate(condition, sample, compress_speakers=compare)
+                comparison = Comparison(
+                    detector, denoiser, scenario == "mac", compare_compression=compare
+                )
                 if window:
                     window.start(condition)
                 try:

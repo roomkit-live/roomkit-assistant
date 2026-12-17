@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from .comparison import Observation
+from .compression import ALTERNATIVE, CURRENT, ReferenceChoice
 
 BLOCK_MS = 20
 WARMUP = 100
@@ -52,6 +53,9 @@ class Score:
         self.condition = condition
         self.names = names
         self.first: dict[str, dict[int, int]] = {name: {} for name in names}
+        self._selector = ReferenceChoice() if "compressed" in names else None
+        if self._selector:
+            self.first["adaptive"] = {}
         self._ambient: dict[str, float] = defaultdict(float)
         self._counts: Counter[str] = Counter()
         self._windows: list[dict[str, float]] = [
@@ -67,6 +71,7 @@ class Score:
     def add(self, observation: Observation) -> None:
         index = self.total
         self.total += 1
+        selected = self._selector.select(observation.power) if self._selector else None
         slot = self.condition.window(index)
         if slot < 0:
             return
@@ -83,10 +88,11 @@ class Score:
                 self._counts[name] += 1
             for name, lag in observation.delays_ms.items():
                 self._lags[name].append(lag)
+        offset = ((index - WARMUP) % self.condition.window_blocks + 1) * BLOCK_MS
         for name in observation.matches:
-            self.first[name].setdefault(
-                slot, ((index - WARMUP) % self.condition.window_blocks + 1) * BLOCK_MS
-            )
+            self.first[name].setdefault(slot, offset)
+        if selected and observation.matches & selected:
+            self.first["adaptive"].setdefault(slot, offset)
 
     def _summary(self, names: list[str]) -> dict:
         slots: dict[int, int] = {}
@@ -112,16 +118,19 @@ class Score:
         def combination(*paths: str) -> dict:
             return self._summary([name for name in self.names if name.split("+")[0] in paths])
 
-        listener = {"raw", "raw+noise", "stereo", "stereo+noise", "residual"}
-        tests = {"current": self._summary([name for name in self.names if name in listener])}
+        tests = {"current": self._summary([name for name in self.names if name in CURRENT])}
         warnings = []
         if self.clipped:
             warnings.append("Microphone clipping detected.")
         if condition.scenario == "mac":
-            tests["mono_baseline"] = combination("raw", "mono")
-            tests["stereo_only"] = combination("raw", "stereo")
-            if "residual" in self.names:
-                tests["with_extra_denoise"] = combination("raw", "stereo", "residual")
+            if self._selector:
+                tests["alternative"] = self._summary([n for n in self.names if n in ALTERNATIVE])
+                tests["adaptive"] = self._summary(["adaptive"])
+            else:
+                tests["mono_baseline"] = combination("raw", "mono")
+                tests["stereo_only"] = combination("raw", "stereo")
+                if "residual" in self.names:
+                    tests["with_extra_denoise"] = combination("raw", "stereo", "residual")
             tests["all_paths"] = self._summary(self.names)
             if self.paired < 0.95 * (self.total - WARMUP):
                 warnings.append("Playback timing gaps. Repeat before comparing filters.")

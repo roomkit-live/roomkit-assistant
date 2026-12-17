@@ -17,7 +17,20 @@ uv run --no-sync python -m roomkit_assistant.wakeword.lab --visual --output wake
 
 The lab asks for Enter before opening devices for each condition. Enter **q** between
 conditions to finish early. Escape in the cue window or Ctrl+C in the terminal
-stops an active test. The test uses your first configured wake phrase, balanced sensitivity, the
+stops an active test.
+
+The main thread pairs live audio and displays the cues. A worker processes
+each block in order. Up to 30 seconds of paired audio can wait in memory.
+The lab closes both inputs at the end of the cues, then finishes decoding
+any remaining blocks. You can press **Esc** during analysis. Longer runs
+stop if the queue fills. Capture gaps still invalidate a run.
+
+**Peak audio queued** measures the longest backlog in milliseconds of audio.
+**After capture** measures the time spent finishing after closing the inputs.
+Cue offsets refer to the audio timeline. When the worker falls behind,
+these offsets do not measure how quickly a live assistant could respond.
+
+The test uses your first configured wake phrase, balanced sensitivity, the
 default microphone and DPDFNet. Use `--phrase`, `--sensitivity`, `--input-device`
 or `--denoise` to change them. `--denoise none` runs without a denoiser.
 
@@ -43,6 +56,39 @@ to ten seconds. The following 30-second run uses four-second windows.
 ```bash
 uv run --no-sync python -m roomkit_assistant.wakeword.lab --visual --scenario mac --distance far --trials 5 --interval 4
 ```
+
+## Compare loud speaker playback
+
+Close Assistant and start music on the Mac at a comfortable level. Use one run
+to compare the current filter with a soft limiter applied separately to each
+channel of the playback reference. This tests whether speaker distortion
+could explain missed wake phrases. The lab leaves the microphone signal and
+the system volume unchanged.
+
+```bash
+uv run --no-sync python -m roomkit_assistant.wakeword.lab --visual --scenario mac --compare-compression --distance far --trials 5 --interval 4
+```
+
+The two filters share the same tap, microphone and cues. They keep separate
+echo estimates and decoder histories. This experiment replaces the mono
+baseline and extra denoising pass in the lab to keep the decoder count fixed.
+
+- **current** measures the listener as shipped. **alternative** changes only
+  the playback reference used for cancellation. Both include the ordinary
+  microphone paths. **Only current** and **Only alternative** count prompts
+  detected by just one of the two.
+- **adaptive** scores a choice made before each block from the recent power
+  left by both echo filters. It prefers the original path unless the other
+  leaves about 3 dB less sound over roughly one second. Gaps reset the choice.
+  Both decoder groups stay warm. The selector never sees the cue schedule.
+- **all_paths** counts detections by either method. Check false wakes as
+  well as hits. Repeat with a different passage before drawing conclusions.
+- **--simulate** with **--compare-compression** models two speakers with
+  different saturation levels in the Mac scenario. The simulated speakers
+  use an arctangent response and the experiment uses a hyperbolic tangent.
+  Use the regular simulation to check linear playback.
+- Comparison reports use version 4. The desktop listener keeps the existing
+  filter regardless of the lab results.
 
 ## Read the results
 

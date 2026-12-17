@@ -12,6 +12,8 @@ from roomkit.voice.pipeline.resampler import SincResamplerProvider
 
 from roomkit_assistant.wakeword.echo import PlaybackPath
 
+from .compression import compressed_reference
+
 
 @dataclass(frozen=True)
 class Pair:
@@ -39,17 +41,33 @@ def _power(data: bytes) -> float:
 class Comparison:
     """Share model weights and keep the decoder and filter states separate."""
 
-    def __init__(self, detector: WakeWordDetector, denoiser: DenoiserProvider | None, mac: bool):
+    def __init__(
+        self,
+        detector: WakeWordDetector,
+        denoiser: DenoiserProvider | None,
+        mac: bool,
+        *,
+        compare_compression: bool = False,
+    ):
         self.detector = detector
         self.denoiser = denoiser
         self._resampler = SincResamplerProvider()
-        self._filters = {"mono": PlaybackPath(1), "stereo": PlaybackPath(2)} if mac else {}
-        self._base = ["raw", *self._filters]
+        self._filters: dict[str, PlaybackPath] = {}
+        self._residuals: dict[str, str] = {}
         if mac:
-            self._base.append("residual")
-        self.names = list(self._base)
+            # Reuse the mono baseline's budget. Both stereo paths get independent
+            # filters and decoders but exactly the same capture and playback timing.
+            if compare_compression:
+                self._filters["compressed"] = PlaybackPath(2)
+                self._residuals["compressed"] = "compressed_residual"
+            else:
+                self._filters["mono"] = PlaybackPath(1)
+            self._filters["stereo"] = PlaybackPath(2)
+            self._residuals["stereo"] = "residual"
+        self.names = ["raw", *self._filters, *self._residuals.values()]
+        self._denoised = ["raw", *self._filters] if compare_compression else self.names.copy()
         if denoiser:
-            self.names.extend(name + "+noise" for name in self._base)
+            self.names.extend(name + "+noise" for name in self._denoised)
 
     def reset_decoders(self) -> None:
         # Start each timed attempt with fresh words, keeping the learned room response.
@@ -62,7 +80,7 @@ class Comparison:
         for path in self._filters.values():
             path.reset()
         if self.denoiser:
-            for name in self._base:
+            for name in self._denoised:
                 self.denoiser.reset(name)
 
     def process(self, pair: Pair) -> Observation:
@@ -95,28 +113,33 @@ class Comparison:
                 stereo = np.frombuffer(ref.data, "<i2").reshape(-1, 2).astype(float)
                 side = (stereo[:, 0] - stereo[:, 1]) / 65536.0
                 powers["side"] = float(side @ side) / len(side)
-                mono = stereo.mean(axis=1).astype("<i2").tobytes()
+                references = {"stereo": ref.data}
+                if "compressed" in self._filters:
+                    references["compressed"] = compressed_reference(stereo)
+                else:
+                    references["mono"] = stereo.mean(axis=1).astype("<i2").tobytes()
             for name, path in self._filters.items():
+                residual = self._residuals.get(name)
                 running = path.running
                 data = None
                 if ref is not None and not (pair.discontinuity and running):
-                    data = path.process(ref.data if path.channels == 2 else mono, raw.data)
+                    data = path.process(references[name], raw.data)
                 if data is None:
                     if running:
                         path.reset()
                         self._reset_filter(name)
-                        if name == "stereo":
-                            self._reset_filter("residual")
+                        if residual:
+                            self._reset_filter(residual)
                     continue
                 mic = replace(raw, data=data)
                 check(mic, name)
                 if self.denoiser and path.confirmed:
                     check(self.denoiser.process(mic, name), name + "+noise")
-                if path.residual is not None:
+                if residual and path.residual is not None:
                     reduced = replace(raw, data=path.residual)
-                    check(reduced, "residual")
-                    if self.denoiser:
-                        check(self.denoiser.process(reduced, "residual"), "residual+noise")
+                    check(reduced, residual)
+                    if self.denoiser and residual in self._denoised:
+                        check(self.denoiser.process(reduced, residual), residual + "+noise")
                 if path.delay_ms is not None:
                     delays[name] = path.delay_ms - pair.skew_ms
         pcm = np.frombuffer(pair.mic.data, "<i2")
@@ -125,7 +148,7 @@ class Comparison:
 
     def _reset_filter(self, name: str) -> None:
         self.detector.reset(name)
-        if self.denoiser:
+        if self.denoiser and name in self._denoised:
             self.denoiser.reset(name)
             self.detector.reset(name + "+noise")
 

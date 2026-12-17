@@ -93,7 +93,9 @@ def read_phrase(path: Path) -> np.ndarray:
     return np.asarray(signal / np.max(np.abs(signal)))
 
 
-def simulate(condition: Condition, phrase: np.ndarray) -> Generator[Pair, None, None]:
+def simulate(
+    condition: Condition, phrase: np.ndarray, *, compress_speakers: bool = False
+) -> Generator[Pair, None, None]:
     """A repeatable two-speaker path for comparing algorithms without devices."""
     rng = np.random.default_rng(82)
     # Vary the music between windows while keeping the same bed for near and far.
@@ -106,7 +108,14 @@ def simulate(condition: Condition, phrase: np.ndarray) -> Generator[Pair, None, 
         backing = np.sin(2 * np.pi * 110 * t[:, None])
         music = 4100 * melody + 2100 * backing + rng.normal(0, 1300, (320, 2))
         history[:-320] = history[320:]
-        history[-320:] = music
+        if compress_speakers:
+            # The tap sees the original playback. Use different saturation curves
+            # for the two simulated speakers and the candidate's reference.
+            music = np.clip(3 * music, -32768, 32767)
+            limits = np.array([7400, 8900])
+            history[-320:] = limits * np.arctan(music / limits)
+        else:
+            history[-320:] = music
         mic = rng.normal(0, 30, 320)
         if condition.scenario != "quiet":
             # Different direct paths and an early reflection.

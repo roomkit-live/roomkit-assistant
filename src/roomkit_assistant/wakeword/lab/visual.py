@@ -41,7 +41,7 @@ class CueWindow(QDialog):
             "QProgressBar::chunk {background:#66dec4; border-radius:4px;}"
         )
         layout.addWidget(self.progress)
-        label(16, "#a2b6c1").setText("Local measurement    ·    No recording    ·    Esc to stop")
+        label(16, "#a2b6c1").setText("Local processing    ·    No audio files    ·    Esc to stop")
 
     def start(self, condition: Condition) -> None:
         self.condition = condition
@@ -51,13 +51,19 @@ class CueWindow(QDialog):
         self.tick(0)
 
     def tick(self, index: int) -> None:
-        # The synchronous comparison owns the main thread for a bounded run.
         QApplication.processEvents()
         if not self.isVisible():
             raise KeyboardInterrupt
+        c = self.condition
+        if index == c.blocks:
+            if self.progress.value() != c.blocks:
+                self.header.setText("Microphone off")
+                self.title.setText("Analyzing…")
+                self.action.setText("No more prompts")
+                self.progress.setValue(c.blocks)
+            return
         if index % 5:
             return
-        c = self.condition
         slot = c.window(index)
         attempt = max(0, min(slot, c.trials))
         self.header.setText(
