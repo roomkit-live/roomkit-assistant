@@ -15,6 +15,7 @@ from roomkit.sources import SourceStatus
 
 from roomkit_assistant import (
     phone_tools,
+    whatsapp_calls,
     whatsapp_groups,
     whatsapp_guests,
     whatsapp_media,
@@ -36,7 +37,14 @@ from roomkit_assistant.settings import (
     save_settings,
 )
 from roomkit_assistant.text_chat import text_chat_unavailable
-from roomkit_assistant.whatsapp_access import NUMBER, OWNER_CHAT, Access, OwnerChat, OwnerCheck
+from roomkit_assistant.whatsapp_access import (
+    NUMBER,
+    OWNER_CHAT,
+    Access,
+    OwnerChat,
+    OwnerCheck,
+    Sender,
+)
 from roomkit_assistant.whatsapp_access import account_key as account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
@@ -231,6 +239,9 @@ class _Session:
         self.memory_problem = ""
         self._memory_blocked = False
         self._generation = 0
+        self._owner_lock = asyncio.Lock()
+        self.call: whatsapp_calls.Call | None = None
+        self.call_problem = ""
         self.seen: deque[str] = deque(maxlen=256)
         self.pending: tuple[str, Choice] | None = None
         self.problem = ""
@@ -285,7 +296,7 @@ class _Session:
                 room.receive(message, account_sender=self.recipient)
         elif self.guests and (self.check or self.guests.consume(message)):
             return InboundResult()
-        elif not self.groups:
+        elif not self.groups and not self._owner_lock.locked():
             return await self._note(message)
         elif self._private_recipient(message):
             # Keep unauthorized traffic out of the queue and recheck on dequeue.
@@ -372,7 +383,98 @@ class _Session:
         self._memory = None
         await self._speaker.close()
 
+    async def _save_history(self, generation: int) -> None:
+        chat = self.permissions.owner_chat
+        if not chat or not chat.remember or self._memory_blocked:
+            return
+
+        def active() -> bool:
+            return generation == self._generation and self.allowed()
+
+        try:
+            if self._memory is None:
+                self._memory = whatsapp_memory.Memory(self.slot, chat)
+            await self._memory.save(self.history, self._photo_target, active)
+            self.memory_problem = ""
+        except Exception:
+            if active():
+                self.memory_problem = whatsapp_memory.WRITE_FAILED
+
+    async def listen_calls(self, engine: Any) -> None:
+        chat = self.permissions.owner_chat
+        access = self.permissions.access
+        if not chat or not chat.incoming_calls or not access or not access.owner:
+            return
+        factory = whatsapp_calls.backend()
+        if factory is None:
+            self.call_problem = whatsapp_calls.UPDATE
+            return
+        while not self.closed:
+            line = factory(self.device)
+            try:
+                while not self.closed:
+                    await asyncio.sleep(0.1)
+                    if self.source.status != SourceStatus.CONNECTED:
+                        continue
+                    caller = line.poll_incoming()
+                    if not caller or self._owner_lock.locked() or self.check:
+                        continue
+                    sender = Sender.from_caller(caller)
+                    if not sender or not access.owner.matches(sender) or not self.allowed():
+                        continue
+                    async with self._owner_lock:
+                        await self._take_call(engine, line, caller, chat)
+                    break
+            except Exception:
+                # Never surface a caller address, signaling data or provider error.
+                self.call_problem = whatsapp_calls.FAILED
+                await asyncio.sleep(0.5)
+            finally:
+                await line.close()
+
+    async def _take_call(self, engine: Any, line: Any, caller: str, chat: OwnerChat) -> None:
+        generation = self._generation
+
+        def active() -> bool:
+            return (
+                generation == self._generation
+                and self.check is None
+                and self.source.status == SourceStatus.CONNECTED
+                and self.allowed()
+            )
+
+        settings = load_settings()
+        self.call_problem = ""
+        call = self.call = whatsapp_calls.Call()
+        task = asyncio.create_task(
+            call.run(line, caller, engine, settings, chat, list(self.history), active)
+        )
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.5)
+                if not active():
+                    return
+            await task
+            if active() and (exchanges := call.exchanges()):
+                self.history.extend(exchanges)
+                if not any(isinstance(m.content, list) for m in self.history):
+                    self._photo_target = None
+                await self._save_history(generation)
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            self.call = None
+
     async def _note(self, message: InboundMessage) -> InboundResult:
+        # A queued note may already be waiting on the call when memory is cleared.
+        generation = self._generation
+        async with self._owner_lock:
+            if generation != self._generation:
+                return InboundResult()
+            return await self._respond(message)
+
+    async def _respond(self, message: InboundMessage) -> InboundResult:
         meta = message.metadata
         mid = message.provider_message_id
         recipient = self._private_recipient(message)
@@ -500,15 +602,7 @@ class _Session:
                 target if any(isinstance(m.content, list) for m in self.history) else None
             )
             self.problem = delivery.warning
-            if chat and chat.remember and not self._memory_blocked:
-                try:
-                    if self._memory is None:
-                        self._memory = whatsapp_memory.Memory(self.slot, chat)
-                    await self._memory.save(self.history, self._photo_target, active)
-                    self.memory_problem = ""
-                except Exception:
-                    if active():
-                        self.memory_problem = whatsapp_memory.WRITE_FAILED
+            await self._save_history(generation)
         except whatsapp_media.MediaError as exc:
             self.problem = str(exc)
         except Exception:
@@ -524,6 +618,7 @@ class WhatsAppChat:
         self.slot = slot
         self._other = WhatsAppChat(Slot.SECOND) if slot is Slot.PRIMARY else None
         self._running = False
+        self._engine: Any = None
         self._session: _Session | None = None
         self._listener: asyncio.Task[None] | None = None
         self._changes: set[asyncio.Task[None]] = set()
@@ -602,6 +697,14 @@ class WhatsAppChat:
         return ""
 
     @property
+    def on_call(self) -> bool:
+        return bool(self._session and self._session.call and self._session.call.connected)
+
+    def hangup(self) -> None:
+        if self._session and self._session.call:
+            self._session.call.ended.set()
+
+    @property
     def status(self) -> str:
         if self.problem:
             return self.problem
@@ -609,15 +712,25 @@ class WhatsAppChat:
             if not session.personal and not session.permissions.owner_chat:
                 return ""
             if self.connected:
+                if session.call:
+                    return (
+                        "In a WhatsApp call with the verified owner."
+                        if self.on_call
+                        else "Preparing the WhatsApp call…"
+                    )
+                chat = session.permissions.owner_chat
+                if chat and chat.incoming_calls:
+                    listening = "Listening for private messages and calls from the verified owner."
+                elif chat:
+                    listening = "Listening for private messages from the verified owner."
+                else:
+                    listening = "Listening for new notes to yourself."
                 return (
-                    session.problem
+                    session.call_problem
+                    or session.problem
                     or session.notes.problem
                     or self.welcomes.owner_problem
-                    or (
-                        "Listening for private messages from the verified owner."
-                        if session.permissions.owner_chat
-                        else "Listening for new notes to yourself."
-                    )
+                    or listening
                 )
             return "Connecting to WhatsApp…"
         return ""
@@ -635,10 +748,12 @@ class WhatsAppChat:
         )
         return not self._erase_problem
 
-    def start(self) -> None:
+    def start(self, engine: Any = None) -> None:
         self._running = True
+        self._engine = engine
         if self._other:
             self._other._running = True
+            self._other._engine = engine
         self.apply()
 
     def apply(self) -> None:
@@ -852,19 +967,25 @@ class WhatsAppChat:
         )
 
     async def _listen(self, session: _Session) -> None:
-        welcome = None
+        background = []
         try:
             await session.restore()
             if not session.closed:
                 if self.welcomes.pending:
-                    welcome = asyncio.create_task(self._welcome(session))
+                    background.append(asyncio.create_task(self._welcome(session)))
+                if (
+                    session.permissions.owner_chat
+                    and session.permissions.owner_chat.incoming_calls
+                ):
+                    background.append(asyncio.create_task(session.listen_calls(self._engine)))
                 await session.source.start(session.receive)
         except Exception:
             self.problem = FAILED
         finally:
-            if welcome:
-                welcome.cancel()
-                await asyncio.gather(welcome, return_exceptions=True)
+            session.closed = True
+            for task in background:
+                task.cancel()
+            await asyncio.gather(*background, return_exceptions=True)
             await session.close()
             self._session = None
             self._listener = None

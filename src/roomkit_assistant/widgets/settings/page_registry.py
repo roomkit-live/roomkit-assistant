@@ -618,7 +618,8 @@ PAGE_SPECS = (
                 "matcha réponses conversation personnelle saisie typing owner chat "
                 "photos images notes vocales vocaux audio voice notes réaction yeux thinking "
                 "mémoire memory remember history effacer historique accueil bienvenue welcome "
-                "reply mode réponses vocales adaptatif adaptive synthèse vocale tts",
+                "reply mode réponses vocales adaptatif adaptive synthèse vocale tts "
+                "answer my WhatsApp calls incoming calls appels entrants décrocher",
                 "communications.access.private_chat.toggle",
                 (("tabs", 6),),
                 fallback="communications.whatsapp_fallback",

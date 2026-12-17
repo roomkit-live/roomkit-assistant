@@ -20,7 +20,13 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from roomkit_assistant import whatsapp_access, whatsapp_chat, whatsapp_media, whatsapp_voice
+from roomkit_assistant import (
+    whatsapp_access,
+    whatsapp_calls,
+    whatsapp_chat,
+    whatsapp_media,
+    whatsapp_voice,
+)
 from roomkit_assistant.whatsapp_access import Access, OwnerChat, OwnerCheck, account_key
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.controls import (
@@ -287,8 +293,8 @@ class _OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Reply mode",
-                "Adaptive replies to voice notes by voice and other messages in text. "
-                "Voice uses Conversation → Speak. Cloud voices receive the reply text."
+                "Adaptive mirrors voice notes. Conversation → Speak sets the voice. "
+                "Cloud voices receive reply text."
                 if audio
                 else "Update roomkit-providers to send voice notes. Replies currently use text.",
                 self.reply_mode,
@@ -300,6 +306,28 @@ class _OwnerChatSettings(QWidget):
         self.reply_mode.currentIndexChanged.connect(self._voice_hint)
         self.voice_notes.toggled.connect(self._voice_hint)
         self._voice_hint()
+        calls_supported = whatsapp_calls.backend() is not None
+        self.incoming_calls = SettingsToggle(
+            "Answer my WhatsApp calls", chat.incoming_calls if chat else False
+        )
+        self.incoming_calls.setObjectName(slot.key("whatsapp_incoming_calls"))
+        self.incoming_calls.setEnabled(calls_supported or self.incoming_calls.isChecked())
+        rows.addWidget(
+            SettingRow(
+                "Answer my WhatsApp calls",
+                "Auto-answer audio calls from your verified account only. Conversation "
+                "providers receive audio and recent chat text. Chat remembers spoken replies."
+                if calls_supported
+                else whatsapp_calls.UPDATE,
+                self.incoming_calls,
+            )
+        )
+        self.hangup = QPushButton("Hang up")
+        self.hangup.setAutoDefault(False)
+        self.hangup.clicked.connect(
+            lambda: whatsapp_chat.chat_service().for_slot(self.slot).hangup()
+        )
+        rows.addWidget(self.hangup, alignment=Qt.AlignmentFlag.AlignRight)
         self.web_search = SettingsToggle("Allow web search", chat.web_search if chat else False)
         rows.addWidget(
             SettingRow(
@@ -312,9 +340,8 @@ class _OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Remember private chat",
-                "Restore 12 exchanges after restart, including transcripts and up to 2 photos. "
-                "Saved encrypted on this device using the system keyring. "
-                "Turning this off or changing media permissions clears saved memory.",
+                "Encrypt 12 exchanges and up to 2 photos locally with the system keyring. "
+                "Disabling this or changing photo or voice note access clears saved memory.",
                 self.remember,
             )
         )
@@ -381,6 +408,7 @@ class _OwnerChatSettings(QWidget):
         self.photos.setChecked(False)
         self.voice_notes.setChecked(False)
         self.reply_mode.setCurrentIndex(0)
+        self.incoming_calls.setChecked(False)
         self.web_search.setChecked(False)
 
     def refresh(self, ready: bool) -> None:
@@ -392,6 +420,7 @@ class _OwnerChatSettings(QWidget):
         self.toggle.setEnabled(self._ready or enabled)
         self.options.setVisible(enabled)
         service = whatsapp_chat.chat_service().for_slot(self.slot)
+        self.hangup.setVisible(service.on_call)
         text = ""
         if enabled:
             if not self.timer.isActive():
@@ -420,6 +449,7 @@ class _OwnerChatSettings(QWidget):
             photos=self.photos.isChecked(),
             voice_notes=self.voice_notes.isChecked(),
             reply_mode=self.reply_mode.currentData(),
+            incoming_calls=self.incoming_calls.isChecked(),
             web_search=self.web_search.isChecked(),
         ).model_dump_json()
 

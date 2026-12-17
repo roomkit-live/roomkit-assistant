@@ -264,17 +264,15 @@ def _phone_prompt(phone: Any, goal: str, settings: dict, hangup: str) -> str:
     return prompt
 
 
-def _record_transcript(kit: Any, mission: _Mission, realtime: bool) -> None:
+def record_transcript(kit: Any, call_id: str, record: Callable[..., None], realtime: bool) -> None:
     from roomkit import HookExecution, HookResult, HookTrigger
-
-    call_id = mission.call_id
 
     @kit.hook(HookTrigger.ON_TRANSCRIPTION)
     async def heard(event: Any, context: Any) -> HookResult:
         if context.room.id == call_id and getattr(event, "is_final", True):
             role = getattr(event, "role", "user")
             if realtime or role == "user":
-                mission.record(event.text, role=role)
+                record(event.text, role=role)
         return HookResult.allow()
 
     if not realtime:
@@ -283,7 +281,7 @@ def _record_transcript(kit: Any, mission: _Mission, realtime: bool) -> None:
         @kit.hook(HookTrigger.AFTER_TTS, HookExecution.ASYNC)
         async def spoken(text: str, context: Any) -> None:
             if context.room.id == call_id:
-                mission.record(text, role="assistant")
+                record(text, role="assistant")
 
 
 def _realtime_channel(
@@ -295,9 +293,6 @@ def _realtime_channel(
     hangup: str,
 ) -> tuple[Any, dict, Any]:
     """Build the realtime phone transport and optional pre-answer greeting."""
-    from roomkit import RealtimeVoiceChannel
-    from roomkit.voice.realtime import SIPRealtimeTransport
-
     metadata = {}
     name = settings.get("provider", "gemini")
     backend_tools = [f"{tool['name']}: {tool['description']}" for tool in mission.tools]
@@ -334,8 +329,18 @@ def _realtime_channel(
     if name == "openai_live":
         goodbye = SpokenGoodbye(provider, lambda: mission.finish("spoken_goodbye"))
         stack.callback(goodbye.cancel)
+    channel = realtime_channel(name, provider, voice_name, line, channel_options)
+    return channel, metadata, provider if live_factory is not None else None
+
+
+def realtime_channel(
+    name: str, provider: Any, voice_name: str, line: Any, channel_options: dict
+) -> Any:
+    from roomkit import RealtimeVoiceChannel
+    from roomkit.voice.realtime import SIPRealtimeTransport
+
     rate = realtime_sample_rate(name)
-    channel = RealtimeVoiceChannel(
+    return RealtimeVoiceChannel(
         "phone",
         provider=provider,
         voice=voice_name or None,
@@ -346,12 +351,12 @@ def _realtime_channel(
         output_sample_rate=rate,
         **channel_options,
     )
-    return channel, metadata, provider if live_factory is not None else None
 
 
-async def _attach_voice_channels(
+async def attach_voice_channels(
     kit: Any,
-    mission: _Mission,
+    engine: Any,
+    call_id: str,
     line: Any,
     settings: dict,
     stack: AsyncExitStack,
@@ -361,8 +366,6 @@ async def _attach_voice_channels(
     from roomkit import AIChannel, VoiceChannel
     from roomkit.voice.pipeline import AudioPipelineConfig
 
-    engine = mission.phone.engine
-    call_id = mission.call_id
     device = settings.get("inference_device", "cpu")
     stt, stt_name = await engine._build_stt(settings, device, fresh=True)
     stack.push_async_callback(_close, stt)
@@ -412,7 +415,7 @@ async def voice_agent(
 
         realtime = settings.get("conversation_mode", "realtime") == "realtime"
 
-        _record_transcript(kit, mission, realtime)
+        record_transcript(kit, call_id, mission.record, realtime)
         channel_options: dict[str, Any] = dict(
             system_prompt=prompt,
             tools=mission.tools,
@@ -425,8 +428,8 @@ async def voice_agent(
             )
             kit.register_channel(channel)
         else:
-            channel = await _attach_voice_channels(
-                kit, mission, line, settings, stack, channel_options
+            channel = await attach_voice_channels(
+                kit, phone.engine, call_id, line, settings, stack, channel_options
             )
         await kit.attach_channel(call_id, "phone")
 

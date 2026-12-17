@@ -439,7 +439,7 @@ def main() -> None:
     # The call stops hearing the user through roomkit microphone only when the app quits.
     app.aboutToQuit.connect(window._call_relay.close)
     _start_update_check(window)
-    window.whatsapp_chat.start()
+    window.whatsapp_chat.start(window._engine)
     window.event_sources.start()
     window.follow_ups.start()
     window.skill_tasks.start()

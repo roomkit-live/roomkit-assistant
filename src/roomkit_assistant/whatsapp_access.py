@@ -91,6 +91,13 @@ class Sender:
         return cls(number, lid)
 
     @classmethod
+    def from_caller(cls, caller: str) -> Sender | None:
+        """A call carries exactly one authenticated user address."""
+        if _LID.fullmatch(caller):
+            return cls("", caller)
+        return cls(caller, "") if _PHONE.fullmatch(caller) else None
+
+    @classmethod
     def from_number(cls, number: str) -> Sender | None:
         number = re.sub(r"[\s().-]", "", number)
         return cls(number, "") if _PHONE.fullmatch(number) else None
@@ -232,6 +239,7 @@ class OwnerChat(BaseModel):
     typing: bool = True
     thinking_reaction: bool = True
     reply_mode: Literal["text", "adaptive", "voice", "both"] = "text"
+    incoming_calls: bool = False
     remember: bool = False
     web_search: bool = False
     photos: bool = False

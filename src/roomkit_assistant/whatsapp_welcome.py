@@ -9,7 +9,7 @@ from typing import Any
 from PySide6.QtCore import QLocale
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import whatsapp_media, whatsapp_search, whatsapp_voice
+from roomkit_assistant import whatsapp_calls, whatsapp_media, whatsapp_search, whatsapp_voice
 from roomkit_assistant.features import STT_PROVIDER_FEATURES, is_available
 from roomkit_assistant.model_catalog import is_model_downloaded
 from roomkit_assistant.providers import llm_settings, tools_enabled
@@ -82,6 +82,12 @@ def introduction(
                 "🔊 Commence un message par /voice ou /text pour choisir le format de ma réponse."
                 if french
                 else "🔊 Start a message with /voice or /text to choose how I reply."
+            )
+        if profile.incoming_calls and whatsapp_calls.backend() is not None:
+            lines.append(
+                "📞 Appelle-moi ici en audio pour discuter en direct."
+                if french
+                else "📞 Call me here on WhatsApp to talk live."
             )
         if profile.web_search:
             config = llm_settings(settings, "text")

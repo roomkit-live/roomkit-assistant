@@ -414,7 +414,7 @@ permission. The assistant ignores its own messages and offline deliveries.
 The chat uses the Text chat model and keeps up to 12 recent exchanges in
 memory, separate from groups and Message yourself. It can offer reply
 buttons and links. It cannot use desktop tools, call people or send messages
-to contacts. Incoming voice calls are unavailable.
+to contacts. You can separately enable [incoming audio calls](#call-your-whatsapp-assistant).
 
 - With **Photos**, send a normal WhatsApp JPEG (up to 8 MiB) to your
   Text chat vision model. Add a question in the caption or send the
@@ -448,6 +448,35 @@ and keeps opted-in memory.
 Cloud models process the corresponding data remotely. View-once and
 disappearing media, audio files, videos and documents are ignored. Group
 media permissions remain independent and guests can only send text.
+
+#### Call your WhatsApp assistant
+
+1. Check that voice works in **Conversation**. Leave Assistant running.
+2. Open **Configure WhatsApp** and select the dedicated assistant's account.
+   Under **Account & permissions → Reply to my private messages**, enable
+   **Answer my WhatsApp calls** and click **Done**. This option starts off.
+3. From the verified owner's WhatsApp, open the direct chat with the assistant
+   and place an audio call. The assistant answers automatically and greets you.
+   Speak normally and interrupt when needed. End the call in WhatsApp or click
+   **Hang up** in the same settings panel.
+
+The app uses the current Conversation voice setup, either realtime or separate
+speech recognition, chat and synthesis. The microphone on your computer stays
+out of the call. Voice notes, reply mode and permission to place outgoing
+calls are independent. **Maximum call duration** applies from pickup and
+defaults to 120 seconds. Video, groups, guests and unrecognized callers are
+ignored. An occupied line or a private reply in progress can prevent pickup.
+WhatsApp must provide a caller address that was verified for this owner.
+
+Your configured providers process call audio and recent private chat text.
+Photos stay out of the voice session. The last few complete transcribed
+exchanges can inform your next private message. **Remember private chat**
+controls whether that history survives a restart. Assistant saves no call
+audio and sends no transcript to WhatsApp. Clearing memory ends an active call.
+Calls have no desktop, search or outgoing phone tools.
+
+If the control is disabled, install a build of `roomkit-providers` with
+[incoming audio calls](https://github.com/roomkit-live/roomkit-providers/blob/main/guide/whatsapp-personal/python.md#incoming-audio-calls).
 
 #### WhatsApp voice replies
 
