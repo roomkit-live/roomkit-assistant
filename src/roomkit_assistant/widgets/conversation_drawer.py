@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStyle,
     QStyledItemDelegate,
+    QStyleOptionComboBox,
     QVBoxLayout,
     QWidget,
 )
@@ -88,6 +89,15 @@ class _ConversationDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class _AgentChoice(QComboBox):
+    def initStyleOption(self, option: QStyleOptionComboBox) -> None:  # noqa: N802
+        super().initStyleOption(option)
+        # Keep full names in the popup even when the closed control is narrow.
+        option.currentText = self.fontMetrics().elidedText(
+            option.currentText, Qt.TextElideMode.ElideRight, max(0, self.width() - 44)
+        )
+
+
 class ConversationDrawer(SlidingPanel):
     selected = Signal(str)
     new_requested = Signal()
@@ -109,18 +119,18 @@ class ConversationDrawer(SlidingPanel):
         self._search_icon = self._search.addAction(QIcon(), QLineEdit.LeadingPosition)
         self._search_icon.triggered.connect(self._search.setFocus)
         self._search.textChanged.connect(self._filter)
-        actions = QVBoxLayout()
-        actions.setSpacing(12)
-        actions.addWidget(self._search)
-        self.agent = QComboBox()
+        layout.addWidget(self._search)
+        layout.addSpacing(12)
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        self.agent = _AgentChoice()
         self.agent.setAccessibleName("Agent for new conversation")
         self.agent.setPlaceholderText("Choose an agent…")
         self.agent.setToolTip("This choice only applies to the next new conversation.")
         self.agent.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.agent.setMinimumHeight(34)
+        self.agent.setMinimumHeight(42)
         self.agent.hide()
         self._profile_names: dict[str, str] = {}
-        actions.addWidget(self.agent)
         self._new = KeyboardButton("New conversation")
         self._new.setObjectName("newConversation")
         self._new.setMinimumHeight(42)
@@ -129,7 +139,8 @@ class ConversationDrawer(SlidingPanel):
         self.agent.currentIndexChanged.connect(
             lambda index: self._new.setEnabled(not self._busy and index >= 0)
         )
-        actions.addWidget(self._new)
+        actions.addWidget(self._new, 1)
+        actions.addWidget(self.agent, 1)
         layout.addLayout(actions)
         self._notice = QLabel()
         self._notice.setObjectName("drawerNotice")
@@ -224,7 +235,7 @@ class ConversationDrawer(SlidingPanel):
         self._profile_names = names
         self.agent.clear()
         for key, name in names.items():
-            self.agent.addItem(f"Agent · {name}", key)
+            self.agent.addItem(name, key)
         self.agent.setCurrentIndex(self.agent.findData(selected))
         self.agent.setVisible(len(names) > 1 or selected not in names)
 
