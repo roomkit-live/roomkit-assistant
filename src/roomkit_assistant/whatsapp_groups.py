@@ -233,9 +233,16 @@ class GroupRoom:
             except whatsapp_agents.UnavailableError:
                 self.inbox.problem = whatsapp_agents.MISSING
                 return
-            settings = {**settings, "whatsapp_public_prompt": whatsapp_agents.public_prompt(agent)}
-        if text_chat_unavailable(settings):
-            self.inbox.problem = "Configure a model in Conversation → Text chat."
+            settings = {
+                **agent.text_settings(settings),
+                "whatsapp_public_prompt": whatsapp_agents.public_prompt(agent),
+            }
+        if reason := text_chat_unavailable(settings):
+            self.inbox.problem = (
+                reason
+                if settings.get("_text_agent_id")
+                else "Configure a model in Conversation → Text chat."
+            )
             return
         self.inbox.problem = ""
         activity = Activity(

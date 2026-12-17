@@ -28,7 +28,7 @@ class GuestPermissionsEditor(SettingsSection):
         self.photos = SettingsToggle("Photos", False)
         self.add_row(
             "Photos",
-            "Share photos with the Text chat vision model for follow-up questions."
+            "Share photos with this chat’s vision model for follow-up questions."
             if self._media
             else "Update roomkit-providers to receive photos.",
             self.photos,

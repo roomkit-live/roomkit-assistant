@@ -414,11 +414,18 @@ class WhatsAppChat:
                 return
             try:
                 device = self.slot.device()
+                settings = load_settings()
+                # A configured agent can reply even when the default chat cannot.
+                text_ready = not text_chat_unavailable(settings) or any(
+                    agent.text_provider
+                    and not text_chat_unavailable(agent.text_settings(settings))
+                    for agent in permissions.agents.values()
+                )
                 connection = connect(
                     device,
                     factory,
                     permissions,
-                    text_ready=not text_chat_unavailable(load_settings()),
+                    text_ready=text_ready,
                 )
                 self.problem = connection.problem
                 if connection.source is None:
@@ -445,9 +452,6 @@ class WhatsAppChat:
         if not access or not session.allowed():
             return
         settings = load_settings()
-        if text_chat_unavailable(settings):
-            self.welcomes.expire()
-            return
         number, _ = access.route(session.device, settings.get(self.slot.key(NUMBER), ""))
         while self.welcomes.pending and session.allowed():
             await self.welcomes.deliver(
@@ -458,6 +462,7 @@ class WhatsAppChat:
                 number,
                 settings,
                 media=supports_private_media(type(session.source)),
+                text_unavailable=text_chat_unavailable,
             )
 
     async def _listen(self, session: ChatSession) -> None:

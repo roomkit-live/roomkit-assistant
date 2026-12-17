@@ -61,7 +61,12 @@ class ComposerDictation(QObject):
             return
         self._settings = settings = load_settings()
         self.refresh()
-        if reason := text_chat_unavailable(settings) or dictation_unavailable(settings):
+        try:
+            scoped = self.window._history.text_settings(settings)
+        except ValueError as exc:
+            self.composer.show_dictation_error(str(exc))
+            return
+        if reason := text_chat_unavailable(scoped) or dictation_unavailable(settings):
             self.composer.show_dictation_error(reason)
             return
         self.engine.start_input()

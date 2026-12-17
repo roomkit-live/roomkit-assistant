@@ -7,9 +7,36 @@ and outgoing SIP and WhatsApp calls](../README.md#agent-profiles), as well as
 [WhatsApp chats and incoming calls](../README.md#choose-a-whatsapp-agent).
 The built-in **Conversation** agent follows global preferences. A custom
 agent has its own display name, instructions, personality preset and allowed
-tools. Text uses the Text chat model. Live and outgoing calls can follow
+tools. Each agent can follow Text chat or choose its own text model.
+Live and outgoing calls can follow
 Conversation or use the profile's realtime voice settings. Outgoing
 instructions stay separate from the desktop prompt.
+
+### Choosing a text model
+
+Open **Settings → Agent profiles → Manage → Profile → Text replies**.
+**Follow Text chat** shows the model inherited from **Conversation → Text chat**.
+This is the default for existing and new profiles. To pin a model, choose
+**Text provider** and **Text model**, then click **Done**. To customize the
+built-in **Conversation** profile, duplicate it first.
+
+For example, Matcha can use Gemini for written replies and OpenAI GPT-Live
+for calls. Its text model processes desktop messages, automatic chat titles
+and messages in assigned WhatsApp chats, including permitted photos and
+voice note transcripts. A change can send recent conversation context to
+the new provider. Review the assignment before switching providers.
+
+The profile stores the provider name and model ID or local model reference.
+Provider credentials, server addresses and advanced model options remain
+shared. ChatGPT uses the signed-in account. **List ChatGPT models** queries
+that account on request. The local model library shows profiles using a
+downloaded GGUF or Mirai model.
+
+If the chosen model is unavailable, RoomKit shows the configuration problem
+and keeps the selection. **Permissions** checks the chosen model's image
+and tool support alongside the channel's permissions. Choosing a model
+grants no new permissions. Live, calls, speech recognition, audio synthesis
+and the defaults for written tasks and automations keep their own settings.
 
 ### Desktop conversations
 
@@ -37,7 +64,7 @@ In **Settings → Agent profiles → New profile**, enter a name and choose
 personality, instructions and suggested tools. You can add a saved tool set
 and change individual choices before selecting **Create profile**.
 
-The new agent opens for editing. It follows your Conversation voice settings.
+The new agent opens for editing. It follows your Text chat and Conversation voice settings.
 Assign it separately to a conversation, call or WhatsApp chat. The WhatsApp
 template includes separate instructions for guests and groups. Creating it
 leaves WhatsApp replies, call access and other chat permissions unchanged.

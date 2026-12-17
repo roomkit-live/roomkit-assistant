@@ -8,6 +8,7 @@ from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from roomkit_assistant.agent_profiles import CONVERSATION, AgentProfile
+from roomkit_assistant.task_model import provider_model_label
 from roomkit_assistant.widgets.settings.controls import label, navigation_link
 
 Scope = Literal["owner", "guests", "guest", "group"]
@@ -82,7 +83,12 @@ class WhatsAppAgentPicker(QWidget):
             if key and key not in self._profiles:
                 self.choice.addItem("Missing agent", key)
             self.choice.setCurrentIndex(0 if key is None else self.choice.findData(key))
-        self.summary.setText(self._hint())
+        hint = self._hint()
+        selected = self._profiles.get(self.effective)
+        if selected and selected.text_provider:
+            model = provider_model_label(selected.text_provider, selected.text_model)
+            hint = f"Text replies · {model}\n{hint}"
+        self.summary.setText(hint)
 
     def _hint(self) -> str:
         if not self.effective:

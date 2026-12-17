@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- Each [agent profile](docs/agent-profiles.md#choosing-a-text-model) can choose
+  its own text provider and model for desktop and assigned WhatsApp chats.
+  Existing agents continue to follow **Conversation → Text chat**.
 - [Profile templates and reusable tool sets](docs/agent-profiles.md#starting-from-a-template)
   help you create agents and share tool selections between profiles.
   Review permissions before applying a set. Changes to a saved set leave

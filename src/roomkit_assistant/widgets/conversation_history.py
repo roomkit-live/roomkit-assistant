@@ -12,7 +12,7 @@ from shiboken6 import isValid
 
 from roomkit_assistant import desktop_profiles
 from roomkit_assistant.acp_result import AgentResult
-from roomkit_assistant.agent_profiles import CONVERSATION, AgentLibrary
+from roomkit_assistant.agent_profiles import CONVERSATION, AgentLibrary, AgentProfile
 from roomkit_assistant.conversation_titles import generate_title, title_transcript
 from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
 from roomkit_assistant.engine_state import EngineState
@@ -159,13 +159,22 @@ class ConversationHistory(QObject):
             )
         )
 
-    def prepare(self, settings: dict, *, typed: bool = False) -> tuple[str, str]:
+    def _profile(self, settings: dict) -> AgentProfile | None:
         settings.setdefault(desktop_profiles.SETTING, CONVERSATION)
         if self.current:
             settings[desktop_profiles.SETTING] = self.current.profile_id
         elif self._next_profile:
             settings[desktop_profiles.SETTING] = self._next_profile
-        profile = desktop_profiles.selected(settings)
+        return desktop_profiles.selected(settings)
+
+    def text_settings(self, settings: dict) -> dict:
+        """Check the pinned or pending agent before creating a thread or consuming a draft."""
+        snapshot = settings.copy()
+        profile = self._profile(snapshot)
+        return profile.text_settings(snapshot) if profile else snapshot
+
+    def prepare(self, settings: dict, *, typed: bool = False) -> tuple[str, str]:
+        profile = self._profile(settings)
         self._agent_name = profile.name if profile else ""
         if self.current is None:
             self.current = Conversation(
@@ -178,7 +187,9 @@ class ConversationHistory(QObject):
             self.current.persistent &= bool(settings.get("conversation_memory", True))
         # A private continuation stays private, including roomkit's own events.
         settings["conversation_memory"] = self.current.persistent
-        self._title_settings = dict(settings)
+        self._title_settings = dict(
+            profile.text_settings(settings) if typed and profile else settings
+        )
         self._title_role = "text" if typed else "conversation"
         self._title_attempted.discard(self.current.id)
         self._show_title(self.current.title)
@@ -334,6 +345,7 @@ class ConversationHistory(QObject):
             self.current = None
             self._agent_name = ""
             self._next_profile = ""
+            self.window._refresh_text_availability()
             self.window._controls.clear_draft()
             self.window._chat.reset()
             self.window._tool_activity.clear()
@@ -457,6 +469,7 @@ class ConversationHistory(QObject):
 
     def _thread_agent(self, thread: Conversation) -> None:
         self._next_profile = ""
+        self.window._refresh_text_availability()
         self._agent_name = (
             self._profile_names().get(thread.profile_id, "Missing agent")
             if thread.profile_id != CONVERSATION
@@ -480,6 +493,7 @@ class ConversationHistory(QObject):
         self.save()
         self.current = None
         self._next_profile = profile_id
+        self.window._refresh_text_availability()
         self._agent_name = (
             self._profile_names().get(profile_id, "") if profile_id != CONVERSATION else ""
         )

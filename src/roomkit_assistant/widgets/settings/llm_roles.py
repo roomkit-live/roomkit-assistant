@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from roomkit_assistant import gguf_models as hub
 from roomkit_assistant import mirai_models as mirai
+from roomkit_assistant.agent_profiles import AgentLibrary
 from roomkit_assistant.providers import LLM_ROLES, has_own_llm, llm_settings
 from roomkit_assistant.providers.llamacpp import DEFAULT_MODEL
 from roomkit_assistant.task_model import task_role
@@ -41,10 +42,21 @@ def destinations(settings: dict, provider: str) -> dict[str, str]:
 def assignments(settings: dict) -> dict[tuple[str, str], list[str]]:
     """Index by exact file or Mirai id, resolving at most one cache lookup per role."""
     result: dict[tuple[str, str], list[str]] = {}
-    for role, title in ROLES.items():
-        if role == "background" and not settings.get("vc_background"):
-            continue
-        choice = llm_settings(settings, _source(settings, role))
+    choices = [
+        (title, llm_settings(settings, _source(settings, role)))
+        for role, title in ROLES.items()
+        if role != "background" or settings.get("vc_background")
+    ]
+    try:
+        profiles = AgentLibrary.read(settings.get("agent_profiles", "")).profiles
+    except ValueError:
+        profiles = ()
+    choices.extend(
+        (f"Agent · {p.name}", llm_settings(p.text_settings(settings), "text"))
+        for p in profiles
+        if p.text_provider in ("uzu", "llamacpp")
+    )
+    for title, choice in choices:
         provider = choice.get("vc_llm_provider")
         if provider == "uzu":
             value = choice.get("vc_uzu_model") or mirai.DEFAULT_MODEL

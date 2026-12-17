@@ -45,7 +45,7 @@ class OwnerChatSettings(QWidget):
             SettingRow(
                 title,
                 "When you turn this on and close Settings, the assistant sends you a private "
-                "welcome, then replies using your Text chat model.",
+                "welcome, then replies using the text model selected for this chat.",
                 self.toggle,
             )
         )
@@ -107,7 +107,7 @@ class OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Photos",
-                "The Text chat vision model can see up to 2 recent photos for follow-ups.",
+                "This chat’s vision model can see up to 2 recent photos for follow-ups.",
                 self.photos,
             )
         )

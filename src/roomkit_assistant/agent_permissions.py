@@ -43,6 +43,8 @@ def text_problem(settings: dict, target: str = TEXT) -> Permission | None:
     reason = text_chat_unavailable(settings)
     if not reason:
         return None
+    if settings.get("_text_agent_id") and target == TEXT and "server" not in reason:
+        target = "profile:text"
     return off(reason, "providers" if "key" in reason or "Sign in" in reason else target)
 
 
@@ -85,7 +87,7 @@ def web_problem(settings: dict) -> Permission | None:
 
 def photos(settings: dict, target: str = TEXT) -> Permission:
     if reason := image_chat_unavailable(settings):
-        return off(reason, TEXT)
+        return off(reason, "profile:text" if settings.get("_text_agent_id") else TEXT)
     return Permission("Allowed", "Photos are enabled. The model must support vision.", target)
 
 
@@ -180,8 +182,12 @@ def desktop(
     integrations = {i.key for i in desktop_profiles.integrations(scoped)}
     result = {}
     if not live:
-        result["photos"] = failure or photos(settings)
-        result["messages"] = failure or Permission("Allowed", "Uses the Text chat model.", TEXT)
+        result["photos"] = failure or photos(scoped)
+        result["messages"] = failure or (
+            Permission("Allowed", "Uses this agent’s text model.", "profile:text")
+            if agent.text_provider
+            else Permission("Allowed", "Uses the Text chat model.", TEXT)
+        )
     for key in keys:
         if not live and key in {"end_conversation", "name_speaker"}:
             result[key] = Permission("—", "This action requires a voice session.")

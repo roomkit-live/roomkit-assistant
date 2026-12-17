@@ -28,6 +28,11 @@ def model_label(settings: dict[str, Any] | None = None) -> str:
         return "Choose a model in Settings → Conversation → Tasks"
     field = f"{provider}_model"
     model = read(prefix + field) or read("vc_" + field)
+    return provider_model_label(provider, model)
+
+
+def provider_model_label(provider: str, model: str | None) -> str:
+    """Use the same defaults and short local filenames in tasks and profiles."""
     if provider == "uzu":
         from roomkit_assistant.mirai_models import DEFAULT_MODEL as UZU_DEFAULT
 

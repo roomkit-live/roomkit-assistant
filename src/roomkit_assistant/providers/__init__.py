@@ -71,6 +71,9 @@ def create_ai_provider(name: str, settings: dict, *, role: str = "conversation")
         require(feature)
     module = importlib.import_module(module_path)
     if name == "llamacpp":
+        # Two agents can be handling messages concurrently on different GGUFs.
+        if role == "text" and (agent_id := settings.get("_text_agent_id")):
+            role = f"text:{agent_id}"
         return module.create(settings, role=role)
     return module.create(settings)
 

@@ -25,6 +25,7 @@ from roomkit_assistant.agent_profiles import (
 )
 from roomkit_assistant.native_realtime import check_fish_voice
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
+from roomkit_assistant.task_model import provider_model_label
 from roomkit_assistant.widgets.settings.agent_presets import NewProfileDialog, ToolSetsDialog
 from roomkit_assistant.widgets.settings.agent_profile_editor import ProfileEditor
 from roomkit_assistant.widgets.settings.controls import (
@@ -222,7 +223,11 @@ class AgentProfilesPage(QWidget):
             )
             if len(profile.call_instructions.strip()) > PHONE_INSTRUCTION_LIMIT:
                 status, tone = "Instructions too long", "error"
-            row.set_summary(profile.name, profile.voice_summary, status, tone)
+            detail = profile.voice_summary
+            if profile.text_provider:
+                text = provider_model_label(profile.text_provider, profile.text_model)
+                detail = f"{text}  ·  {detail}"
+            row.set_summary(profile.name, detail, status, tone)
             assert row.remove_button is not None
             row.remove_button.setVisible(not builtin)
             assigned = default or profile.id == self._chat or profile.id in self._whatsapp

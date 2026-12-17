@@ -74,4 +74,6 @@ def private[Chat: PrivateChat](
         scoped["whatsapp_public_prompt"] = public_prompt(agent)
     if call:
         scoped.update(call_overrides(agent))
+    else:
+        scoped = agent.text_settings(scoped)
     return scoped, effective

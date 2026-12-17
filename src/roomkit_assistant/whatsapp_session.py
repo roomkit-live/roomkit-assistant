@@ -266,12 +266,16 @@ class ChatSession:
 
         try:
             settings = load_settings()
-            if self.text_unavailable(settings):
-                self.problem = "Configure a model in Conversation → Text chat."
-                return InboundResult()
             chat = self.permissions.owner_chat
             if chat:
                 settings, chat = whatsapp_agents.private(settings, chat)
+            if reason := self.text_unavailable(settings):
+                self.problem = (
+                    reason
+                    if settings.get("_text_agent_id")
+                    else "Configure a model in Conversation → Text chat."
+                )
+                return InboundResult()
             text = message.content.body
             turn = Turn(
                 self.source,

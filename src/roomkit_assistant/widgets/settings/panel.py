@@ -278,7 +278,10 @@ class SettingsPanel(QDialog):
     ) -> None:
         editor = self._page_widgets["agent_profiles"].editor
         focus = None
-        if target == "profile:tools":
+        if target == "profile:text":
+            editor.tabs.bar.setCurrentIndex(0)
+            focus = editor.text.provider
+        elif target == "profile:tools":
             editor.tabs.bar.setCurrentIndex(1)
             editor.tools.filters.setCurrentIndex(0)
             editor.tools.search.setText("web_search" if key == "call_search" else key)
@@ -342,8 +345,11 @@ class SettingsPanel(QDialog):
             self.page("agent_profiles").set_chat_default(key)
 
     def _pending_models(self) -> dict:
-        page = self._page_widgets.get("conversation")
-        return {**self._settings, **page.get_settings()} if page else self._settings
+        pending = self._settings.copy()
+        for key in ("conversation", "agent_profiles"):
+            if page := self._page_widgets.get(key):
+                pending.update(page.get_settings())
+        return pending
 
     def _browse_for(self, role: str, provider: str) -> None:
         self._navigate("models:mirai" if provider == "uzu" else "models:llms")
@@ -457,8 +463,9 @@ class SettingsPanel(QDialog):
         if key == "agent_profiles":
             page.return_chat.hide()
             pending = self._settings.copy()
-            if conversation := self._page_widgets.get("conversation"):
-                pending.update(conversation.attitudes.get_settings())
+            for source_key in ("conversation", "providers"):
+                if source_page := self._page_widgets.get(source_key):
+                    pending.update(source_page.get_settings())
             if integrations := self._page_widgets.get("integrations"):
                 page.update_assignments(integrations.communications.agent_assignments())
                 for source in (

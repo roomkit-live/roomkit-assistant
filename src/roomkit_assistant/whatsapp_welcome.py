@@ -207,6 +207,7 @@ class Welcomes:
         settings: dict,
         *,
         media: bool,
+        text_unavailable: Callable[[dict], str] | None = None,
     ) -> None:
         # Approvals added during a wait belong to the next pass with an updated policy.
         batch = list(self._pending)
@@ -240,6 +241,9 @@ class Welcomes:
                 continue
             try:
                 scoped, profile = whatsapp_agents.private(settings, profile)
+                if text_unavailable and text_unavailable(scoped):
+                    self._failed(key, "Welcome not sent. Check the chat model for this agent.")
+                    continue
                 body = introduction(
                     scoped, profile, media=media, voice_replies=whatsapp_voice.supported(source)
                 )

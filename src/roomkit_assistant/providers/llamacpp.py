@@ -44,9 +44,8 @@ _OVERFLOW = re.compile(
 # A spoken reply's output cap without reasoning: LlamaCppConfig's default.
 _REPLY_MAX_TOKENS = 1024
 
-# role → (configuration, its server): "conversation" (Think · LLM),
-# "background" (Agent tab → Tasks run on) and "text" (Text chat), each
-# configured as ``providers.llm_settings`` reads it.
+# A global LLM role or a "text:<profile ID>" override holds its server
+# until it switches configuration or the role is released.
 _servers: dict[str, tuple[tuple, _ServerThread]] = {}
 
 
@@ -159,6 +158,7 @@ def release_unused(settings: dict) -> None:
     only a role's next llama.cpp session replaced its server.  Called with no
     session open.
     """
+    from roomkit_assistant.agent_profiles import AgentLibrary
     from roomkit_assistant.providers import LLM_ROLES, has_own_llm, llm_settings
 
     used = {
@@ -166,6 +166,11 @@ def release_unused(settings: dict) -> None:
         for role in LLM_ROLES
         if llm_settings(settings, role).get("vc_llm_provider") == "llamacpp"
     }
+    try:
+        agents = AgentLibrary.read(settings.get("agent_profiles", "")).profiles
+    except ValueError:
+        agents = ()
+    used.update(f"text:{a.id}" for a in agents if a.text_provider == "llamacpp")
     for role in set(_servers) - used:
         _key, server = _servers.pop(role)
         if all(s is not server for _, s in _servers.values()):

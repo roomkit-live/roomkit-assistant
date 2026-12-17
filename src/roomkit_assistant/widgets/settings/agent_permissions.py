@@ -37,6 +37,7 @@ _BASE = {
     "get_agenda": "Daily agenda",
 }
 _LINKS = {
+    "profile:text": "Agent text model",
     "profile:tools": "Agent tools",
     "profile:whatsapp": "Agent WhatsApp settings",
     checks.TEXT: "Text chat",

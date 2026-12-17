@@ -740,11 +740,7 @@ class LLMFields:
             return
         combo, note = self._chatgpt_list
         self._chatgpt_list = None
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:  # no event loop runs (a test building the page)
-            return
-        loop.create_task(_fill_chatgpt_models(combo, note, self._settings))
+        list_chatgpt_models(combo, note, self._settings)
 
     def get_settings(self) -> dict:
         """The provider and its fields; another provider's as saved, save what
@@ -761,6 +757,14 @@ class LLMFields:
                 elif key in self._settings:
                     out[key] = self._settings[key]
         return out
+
+
+def list_chatgpt_models(combo: QComboBox, note: QLabel, settings: dict) -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:  # no event loop runs (a test building the page)
+        return
+    loop.create_task(_fill_chatgpt_models(combo, note, settings))
 
 
 async def _fill_chatgpt_models(combo: QComboBox, note: QLabel, settings: dict) -> None:

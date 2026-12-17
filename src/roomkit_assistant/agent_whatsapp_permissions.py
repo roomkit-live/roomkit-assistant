@@ -163,6 +163,7 @@ def _private(
 def previews(settings: dict, agent: AgentProfile) -> list[Preview]:
     """Resolve each slot against its own approvals, including inherited guest choices."""
     result: list[Preview] = []
+    settings = agent.text_settings(settings)
     voice_settings = {**settings, **whatsapp_agents.call_overrides(agent)}
     source = whatsapp_permissions.source_type()
     ready = _Readiness(voice_settings, source, text_problem(settings))

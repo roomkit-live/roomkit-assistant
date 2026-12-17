@@ -56,6 +56,7 @@ class ConversationComposer(QWidget):
         self._dictation_error = ""
         self._dictation_cursor: QTextCursor | None = None
         self._unavailable = "Configure a chat model in Settings…"
+        self._configuration_hint = CONFIGURATION_HINT
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 12, 16, 18)
         layout.setSpacing(12)
@@ -144,8 +145,9 @@ class ConversationComposer(QWidget):
         button.setStyleSheet("QPushButton { background: transparent; border: none; padding: 0; }")
         return button
 
-    def set_text_availability(self, reason: str) -> None:
+    def set_text_availability(self, reason: str, *, hint: str = CONFIGURATION_HINT) -> None:
         self._unavailable = reason
+        self._configuration_hint = hint
         self._refresh()
 
     @property
@@ -394,7 +396,7 @@ class ConversationComposer(QWidget):
             "Configure chat in Settings…" if self._unavailable else "Message roomkit…"
         )
         hint = (
-            f"{self._unavailable} {CONFIGURATION_HINT}"
+            f"{self._unavailable} {self._configuration_hint}".strip()
             if self._unavailable
             else "Enter to send · Shift+Enter for a new line"
         )

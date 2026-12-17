@@ -194,14 +194,15 @@ class GuestInbox(Inbox):
                 return
             self.seen.append(mid)
             settings = load_settings()
-            if text_chat_unavailable(settings):
-                return
             try:
                 settings, chat = whatsapp_agents.private(
                     settings, chats.policy.chat_for(self.guest)
                 )
             except whatsapp_agents.UnavailableError:
                 self.problem = whatsapp_agents.MISSING
+                return
+            if reason := text_chat_unavailable(settings):
+                self.problem = reason
                 return
             turn = Turn(
                 chats.source, self.guest.recipient(sender), None, chats.allowed, guest_chat=chat

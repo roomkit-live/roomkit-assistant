@@ -21,6 +21,7 @@ from roomkit_assistant.native_realtime import FISH_MODEL
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings import realtime_catalogs as catalogs
 from roomkit_assistant.widgets.settings.agent_permissions import PermissionPreview
+from roomkit_assistant.widgets.settings.agent_text_model import AgentTextModel
 from roomkit_assistant.widgets.settings.agent_tools import AgentTools
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
@@ -43,6 +44,26 @@ def _choices(provider: str) -> tuple[list[str], list[tuple[str, str]]]:
     return catalogs.sts_model_options(lookup, models), catalogs.voice_options(lookup, voices)
 
 
+def _fields(section: SettingsSection, entries: tuple[tuple[str, QWidget], ...]) -> QGridLayout:
+    fields = QGridLayout()
+    fields.setContentsMargins(18, 16, 18, 16)
+    fields.setHorizontalSpacing(16)
+    fields.setVerticalSpacing(8)
+    for index, (title, field) in enumerate(entries):
+        field.setAccessibleName(title)
+        field.setProperty("settingsFormField", True)
+        field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        caption = label(title, "settingsRowTitle")
+        caption.setBuddy(field)
+        row, col = divmod(index, 2)
+        span = 2 if col == 0 and index == len(entries) - 1 else 1
+        fields.addWidget(caption, row * 2, col, 1, span)
+        fields.addWidget(field, row * 2 + 1, col, 1, span)
+        fields.setColumnStretch(col, 1)
+    section.content.addLayout(fields)
+    return fields
+
+
 class ProfileEditor(QWidget):
     changed = Signal()
 
@@ -58,16 +79,32 @@ class ProfileEditor(QWidget):
         basic = QVBoxLayout(general)
         basic.setContentsMargins(0, 0, 0, 0)
         basic.setSpacing(18)
-        identity = SettingsSection(
-            "Name and voice",
-            "Voice settings apply to Live, outgoing calls and assigned WhatsApp audio calls.",
-        )
-        fields = QGridLayout()
-        fields.setContentsMargins(18, 16, 18, 16)
-        fields.setHorizontalSpacing(16)
-        fields.setVerticalSpacing(8)
+        identity = SettingsSection("Identity")
         self.name = QLineEdit()
         self.name.setMaxLength(60)
+        self.display_name = QLineEdit()
+        self.display_name.setPlaceholderText("Use profile name")
+        self.display_name.setMaxLength(60)
+        fields = _fields(
+            identity, (("Profile name", self.name), ("Assistant name", self.display_name))
+        )
+        self.name_warning = FeedbackLabel()
+        fields.addWidget(self.name_warning, 2, 0, 1, 2)
+        self.builtin = label(
+            "This profile follows Conversation and Integrations. "
+            "Duplicate it to customize models, personality and tools.",
+            "settingsHint",
+        )
+        fields.addWidget(self.builtin, 3, 0, 1, 2)
+        basic.addWidget(identity)
+        self.text = AgentTextModel(settings)
+        self.text.changed.connect(self._changed)
+        basic.addWidget(self.text)
+
+        voice = SettingsSection(
+            "Live and calls",
+            "Used for Live, outgoing calls and assigned WhatsApp audio calls.",
+        )
         self.provider = QComboBox()
         self.provider.addItem("Follow Conversation", "")
         for title_text, key in catalogs.PROVIDERS:
@@ -75,66 +112,32 @@ class ProfileEditor(QWidget):
                 self.provider.addItem(title_text, key)
         self.model = QComboBox()
         self.voice = QComboBox()
-        for index, (title, field) in enumerate(
+        _fields(
+            voice,
             (
-                ("Profile name", self.name),
                 ("Voice provider", self.provider),
-                ("Model", self.model),
+                ("Voice model", self.model),
                 ("Voice", self.voice),
-            )
-        ):
-            field.setAccessibleName(title)
-            field.setProperty("settingsFormField", True)
-            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            caption = label(title, "settingsRowTitle")
-            caption.setBuddy(field)
-            row, col = divmod(index, 2)
-            fields.addWidget(caption, row * 2, col)
-            fields.addWidget(field, row * 2 + 1, col)
-            fields.setColumnStretch(col, 1)
-        self.name_warning = FeedbackLabel()
-        fields.addWidget(self.name_warning, 4, 0, 1, 2)
-        self.builtin = label(
-            "This profile follows Conversation and Integrations. "
-            "Duplicate it to set a custom voice, personality and tool permissions.",
-            "settingsHint",
+            ),
         )
-        fields.addWidget(self.builtin, 5, 0, 1, 2)
-        identity.content.addLayout(fields)
-        basic.addWidget(identity)
+        basic.addWidget(voice)
 
         self.desktop = SettingsSection(
             "Chat and Live",
-            "Private instructions for desktop chat, Live and your verified WhatsApp chat. "
-            "Text uses your Text chat model.",
+            "Private instructions for desktop chat, Live and your verified WhatsApp chat.",
         )
-        form = self.desktop.content
-        form.setContentsMargins(18, 16, 18, 16)
-        form.setSpacing(10)
-        fields = QGridLayout()
-        fields.setHorizontalSpacing(16)
-        self.display_name = QLineEdit()
-        self.display_name.setPlaceholderText("Use profile name")
-        self.display_name.setMaxLength(60)
         self.personality = QComboBox()
-        for col, (title, field) in enumerate(
-            (("Assistant name", self.display_name), ("Personality", self.personality))
-        ):
-            field.setAccessibleName(title)
-            field.setProperty("settingsFormField", True)
-            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            caption = label(title, "settingsRowTitle")
-            caption.setBuddy(field)
-            fields.addWidget(caption, 0, col)
-            fields.addWidget(field, 1, col)
-            fields.setColumnStretch(col, 1)
-        form.addLayout(fields)
+        _fields(self.desktop, (("Personality", self.personality),))
+        form = self.desktop.content
         self.prompt = QTextEdit()
         self.prompt.setAccessibleName("Desktop instructions")
         self.prompt.setAcceptRichText(False)
         self.prompt.setFixedHeight(110)
         self.prompt.setPlaceholderText("How should this agent help you in chat and Live?")
-        form.addWidget(self.prompt)
+        box = QVBoxLayout()
+        box.setContentsMargins(18, 0, 18, 16)
+        box.addWidget(self.prompt)
+        form.addLayout(box)
         basic.addWidget(self.desktop)
         self.tools = AgentTools(settings)
         self.refresh(settings)
@@ -207,6 +210,7 @@ class ProfileEditor(QWidget):
         self.voice.editTextChanged.connect(self._changed)
 
     def refresh(self, settings: dict) -> None:
+        self.text.refresh(settings)
         self.tools.refresh(settings)
         current = self.personality.currentData() or ""
         try:
@@ -241,7 +245,9 @@ class ProfileEditor(QWidget):
         self.public_prompt.setPlainText(profile.whatsapp_instructions)
         self.call_text.setChecked(profile.whatsapp_call_text)
         self.desktop.setVisible(not builtin)
+        self.display_name.setReadOnly(builtin)
         self.display_name.setText(profile.display_name)
+        self.text.show_profile(profile)
         self._select_personality(profile.personality)
         self.prompt.setPlainText(profile.instructions)
         self.tools.select(profile.tools)
@@ -311,6 +317,7 @@ class ProfileEditor(QWidget):
         if provider == "fish_audio":
             voice = self.voice.currentText().strip()
         return {
+            **self.text.values(),
             "name": self.name.text().strip(),
             "display_name": self.display_name.text().strip(),
             "instructions": self.prompt.toPlainText(),

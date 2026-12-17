@@ -376,7 +376,8 @@ then clear it after sending the reply. It can also leave a reaction such as
 account and may replace a reaction you made manually. Group reactions
 require a provider with `react_to_group`.
 
-Each group uses the Text chat model with its own history and no desktop tools.
+Each group uses its assigned agent's text model or the **Text chat** default.
+It has its own history and no desktop tools.
 By default, a request includes up to 12 previous messages exchanged with the AI.
 **Group context** allows up to 20 recent messages, including other members’
 discussion, to accompany a request. These messages can go to your model provider.
@@ -398,8 +399,9 @@ agent** applies to guests who inherit it. **Use WhatsApp settings** restores
 the local behavior. **Manage profiles →** opens the library, and **← Back to
 WhatsApp** returns to the same selection. Click **Done** to apply changes.
 
-An assigned profile supplies its assistant name (or profile name) in private
-chats. The verified owner gets its private chat instructions and personality.
+An assigned profile supplies its [text model](docs/agent-profiles.md#choosing-a-text-model)
+and, in private chats, its assistant name (or profile name). The verified
+owner gets its private chat instructions and personality.
 Guests and groups get only its **WhatsApp** instructions and any standard
 personality preset. Group names, signatures, triggers and local instructions
 stay in the group. Groups have no tools. Desktop tools stay on the desktop.
@@ -416,7 +418,8 @@ choose a replacement.
 
 #### Message the dedicated assistant
 
-1. Configure **Settings → Conversation → Text chat**. Open **Integrations →
+1. Configure **Settings → Conversation → Text chat** or choose a text
+   model in the agent profile you plan to assign. Open **Integrations →
    Communications → Configure WhatsApp** and select the **Assistant** number.
 2. Under **Account & permissions**, [verify your personal number](#choose-the-whatsapp-account-role)
    if needed. Turn on **Reply to my private messages**. Private replies
@@ -433,7 +436,7 @@ choose a replacement.
    It uses the private chat name and lists the available ways to chat.
    Reply directly, without a mention or keyword. Leave RoomKit Assistant running.
 
-The welcome is separate from alerts. It requires a configured Text chat model
+The welcome is separate from alerts. It requires a configured chat model
 and a verified address. If WhatsApp hides your number, enable private replies
 in the same settings visit as verification to use the temporary WhatsApp ID.
 Existing chats receive no welcome on upgrade, restart or rename. The welcome
@@ -445,23 +448,24 @@ hidden WhatsApp ID also works. Linking another personal account does not
 grant it access. Replacing the owner or unlinking the assistant clears the
 permission. The assistant ignores its own messages and offline deliveries.
 
-The chat uses the Text chat model and keeps up to 12 recent exchanges in
+The chat uses the agent's text model or the **Text chat** default and
+keeps up to 12 recent exchanges in
 memory, separate from groups and Message yourself. It can offer reply
 buttons and links. It cannot use desktop tools, call people or send messages
 to contacts. You can separately enable [incoming audio calls](#call-your-whatsapp-assistant).
 
-- With **Photos**, send a normal WhatsApp JPEG (up to 8 MiB) to your
-  Text chat vision model. Add a question in the caption or send the
+- With **Photos**, send a normal WhatsApp JPEG (up to 8 MiB) to this
+  chat's vision model. Add a question in the caption or send the
   photo alone for a short description. You can ask a follow-up like
   “Where on the label did you see that?” by text or voice.
 - With **Voice notes**, the speech recognizer selected under
-  **Conversation → Listen** receives the recording. Text chat receives
+  **Conversation → Listen** receives the recording. The chat model receives
   the transcript. Record up to two minutes (4 MiB encoded). You can
   send a voice note directly without replying to an earlier message.
 
 For follow-ups, Assistant keeps up to two recent photos in the owner's
 chat history in memory. Each request can send those photos again to the
-same Text chat model. If you change models, earlier photos are omitted.
+same chat model. If you change models, earlier photos are omitted.
 Captions, voice transcripts and replies remain within the 12-exchange
 window. By default this history ends when the listener stops.
 
@@ -742,7 +746,9 @@ conversation and integration settings.
    suggested permissions before creating the agent. **Manage → Duplicate…**
    copies another profile's explicit choices. Both defaults stay unchanged.
 2. In **Profile**, choose the name people see, a personality and instructions
-   for chat and Live. Text uses your **Text chat** model. Voice can follow
+   for chat and Live. Under **Text replies**, keep **Follow Text chat** or
+   [choose a provider and model](docs/agent-profiles.md#choosing-a-text-model)
+   for this agent's desktop and WhatsApp chats. Voice can follow
    Conversation or use a realtime model and voice from OpenAI GPT-Live,
    OpenAI Realtime, Gemini Live, Fish Audio or Grok. A voice override applies
    to Live, outgoing calls and incoming WhatsApp calls using this profile.

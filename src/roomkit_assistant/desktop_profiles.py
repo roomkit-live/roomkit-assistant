@@ -123,4 +123,4 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
                 voice: profile.voice,
             }
         )
-    return scoped
+    return profile.text_settings(scoped) if typed else scoped

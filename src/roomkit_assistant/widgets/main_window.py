@@ -32,7 +32,11 @@ from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.skill_tasks.store import TaskStore
 from roomkit_assistant.stt_engine import STTEngine
-from roomkit_assistant.text_chat import image_chat_unavailable, text_chat_unavailable
+from roomkit_assistant.text_chat import (
+    CONFIGURATION_HINT,
+    image_chat_unavailable,
+    text_chat_unavailable,
+)
 from roomkit_assistant.update_check import update_service
 from roomkit_assistant.whatsapp_chat import chat_service
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
@@ -529,9 +533,25 @@ class MainWindow(QMainWindow):
         return bool(reason)
 
     def _refresh_text_availability(self) -> None:
-        settings = load_settings()
-        self._controls.set_text_availability(text_chat_unavailable(settings))
-        self._controls.set_image_availability(image_chat_unavailable(settings))
+        self._check_composer(load_settings())
+
+    def _check_composer(self, settings: dict) -> bool:
+        try:
+            scoped = self._history.text_settings(settings)
+        except ValueError as exc:
+            reason = image_reason = str(exc)
+            hint = ""
+        else:
+            reason = text_chat_unavailable(scoped)
+            image_reason = reason or image_chat_unavailable(scoped)
+            hint = (
+                "Settings → Agent profiles → Text replies"
+                if scoped.get("_text_agent_id")
+                else CONFIGURATION_HINT
+            )
+        self._controls.set_text_availability(reason, hint=hint)
+        self._controls.set_image_availability(image_reason)
+        return not reason and not (self._controls.images and image_reason)
 
     def _on_send(self, text: str) -> None:
         text = text.strip()
@@ -546,13 +566,7 @@ class MainWindow(QMainWindow):
         if self._engine.state != EngineState.READY and self._environment_changing():
             return  # the draft stays
         settings = load_settings()
-        reason = text_chat_unavailable(settings)
-        self._controls.set_text_availability(reason)
-        if reason:
-            return
-        image_reason = image_chat_unavailable(settings)
-        self._controls.set_image_availability(image_reason)
-        if images and image_reason:
+        if not self._check_composer(settings):
             return
         # Title generation uses this same LLM even if Live uses a realtime provider.
         settings["conversation_mode"] = "voice_channel"

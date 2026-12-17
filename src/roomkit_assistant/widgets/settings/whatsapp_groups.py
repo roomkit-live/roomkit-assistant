@@ -65,8 +65,7 @@ class WhatsAppGroups(QWidget):
         directory = SettingsSection(
             "WhatsApp groups",
             "Choose which groups can talk to an AI while Assistant is open. "
-            "Get members’ consent first. Each group uses Text chat, with separate memory "
-            "and no personal tools.",
+            "Get members’ consent first. Each group has separate memory and no personal tools.",
         )
         block = QWidget()
         fields = QVBoxLayout(block)
@@ -179,14 +178,14 @@ class WhatsAppGroups(QWidget):
             ),
             (
                 "Photos",
-                "Send addressed photos to the Text chat vision model. Mention the assistant "
+                "Send addressed photos to this group’s vision model. Mention the assistant "
                 "in the caption, use Name or Command, or reply to the assistant with a photo.",
                 self.photos,
             ),
             (
                 "Voice notes",
                 "Requires Replies. Reply to the assistant with a voice note up to two minutes. "
-                "The Listen · STT provider receives the audio. Text chat receives the transcript.",
+                "Listen · STT receives the audio. The group’s model receives the transcript.",
                 self.voice_notes,
             ),
             (
