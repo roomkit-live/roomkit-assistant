@@ -26,6 +26,7 @@ from roomkit_assistant.widgets.settings.controls import (
     SettingRow,
     SettingsToggle,
 )
+from roomkit_assistant.widgets.settings.whatsapp_agent import WhatsAppAgentPicker
 
 
 class OwnerChatSettings(QWidget):
@@ -55,6 +56,8 @@ class OwnerChatSettings(QWidget):
         rows = QVBoxLayout(self.options)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(0)
+        self.agent = WhatsAppAgentPicker("owner", chat.agent_id if chat else "")
+        rows.addWidget(self.agent)
         self.name = QLineEdit()
         self.name.setMaxLength(40)
         self.name.setPlaceholderText("Assistant")
@@ -68,6 +71,8 @@ class OwnerChatSettings(QWidget):
                 self.name,
             )
         )
+        self.agent.changed.connect(lambda: self.name.setEnabled(not self.agent.key))
+        self.name.setEnabled(not self.agent.key)
         self.typing = SettingsToggle("Typing indicator", chat.typing if chat else True)
         rows.addWidget(
             SettingRow(
@@ -262,6 +267,8 @@ class OwnerChatSettings(QWidget):
         self.remember.setChecked(False)
         self.thinking_reaction.setChecked(True)
         self.memory_status.set_status("")
+        self.agent.select("")
+        self.name.setEnabled(True)
         self.name.clear()
         self.typing.setChecked(True)
         self.photos.setChecked(False)
@@ -302,6 +309,7 @@ class OwnerChatSettings(QWidget):
             return "{}"
         return OwnerChat(
             grant=access.chat_grant,
+            agent_id=self.agent.key or "",
             name=" ".join(self.name.text().split()) or "Assistant",
             typing=self.typing.isChecked(),
             thinking_reaction=self.thinking_reaction.isChecked(),

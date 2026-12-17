@@ -69,6 +69,8 @@ def _prompt(
             f"You are {chat.name!r}, an AI assistant talking to an approved guest on WhatsApp. "
             "Only this guest's private chat is available. Never claim to represent the owner."
         )
+        if chat.agent_id:
+            identity += "\n" + settings.get("whatsapp_public_prompt", "") + "\n"
     return (
         f"{identity} Introduce yourself once as an AI assistant. "
         f"Start in the language of locale {language!r}, then follow the caller's language. "

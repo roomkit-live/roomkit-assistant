@@ -41,6 +41,7 @@ class SettingsPanel(QDialog):
         self._restore_size()
         self._settings = load_settings()
         self._pending_profiles: dict[str, str] = {}
+        self._whatsapp_origin: QWidget | None = None
         bind_theme(self, self._apply_style)
         self._specs = {spec.key: spec for spec in PAGE_SPECS}
         self._current_page_key = "general"
@@ -204,6 +205,7 @@ class SettingsPanel(QDialog):
         integrations = self._page_widgets.get("integrations")
         profiles = self._page_widgets.get("agent_profiles")
         if key == "agent_profiles":
+            page.return_chat.clicked.connect(self._return_whatsapp)
             page.default_requested.connect(self._set_call_default)
             page.chat_requested.connect(self._set_chat_default)
         if key in ("conversation", "agent_profiles") and conversation and profiles:
@@ -214,6 +216,12 @@ class SettingsPanel(QDialog):
                 if conversation.agent.currentData():
                     profiles.set_chat_default(conversation.agent.currentData())
         if key == "integrations":
+            for choice in page.communications.agent_pickers:
+                choice.manage.clicked.connect(
+                    lambda checked=False, picker=choice: self._manage_whatsapp(
+                        picker.choice, picker.effective
+                    )
+                )
             page.communications.calls.profiles.manage.clicked.connect(
                 lambda: self._navigate("agent_profiles")
             )
@@ -231,6 +239,16 @@ class SettingsPanel(QDialog):
         if key in ("privacy", "diagnostics") and privacy and diagnostics:
             privacy.recording_directory_changed.connect(diagnostics.set_recording_directory)
             diagnostics.set_recording_directory(privacy.output_dir.text())
+
+    def _manage_whatsapp(self, origin: QWidget, key: str) -> None:
+        self._whatsapp_origin = origin
+        self._navigate("agent_profiles")
+        self.page("agent_profiles").open_whatsapp(key)
+
+    def _return_whatsapp(self) -> None:
+        self._navigate("integrations")
+        self._pending_target = self._whatsapp_origin
+        self._focus_timer.start(0)
 
     def _set_call_default(self, key: str) -> None:
         if integrations := self._page_widgets.get("integrations"):
@@ -360,11 +378,16 @@ class SettingsPanel(QDialog):
         spec = self._specs[key]
         page = self.page(key)
         self._stack.setCurrentWidget(self._scrolls[key])
+        if key == "integrations" and (library := self._page_widgets.get("agent_profiles")):
+            for choice in page.communications.agent_pickers:
+                choice.set_profiles(library.profiles)
         if key == "agent_profiles":
+            page.return_chat.hide()
             pending = self._settings.copy()
             if conversation := self._page_widgets.get("conversation"):
                 pending.update(conversation.attitudes.get_settings())
             if integrations := self._page_widgets.get("integrations"):
+                page.update_assignments(integrations.communications.agent_assignments())
                 for source in (
                     integrations.tools,
                     integrations.mcp,

@@ -42,6 +42,8 @@ def _path(slot: Slot) -> Path:
 def _scope(slot: Slot, chat: OwnerChat) -> bytes:
     # A grant includes the link, verified owner and verification revision.
     identity = f"v1/{slot.value}/{chat.grant}/{chat.photos}/{chat.voice_notes}"
+    if chat.agent_id:
+        identity += f"/agent/{chat.agent_id}"
     return hashlib.sha256(identity.encode("ascii")).digest()
 
 

@@ -24,6 +24,7 @@ from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsSection,
     SettingsTabs,
+    SettingsToggle,
     label,
 )
 from roomkit_assistant.widgets.settings.realtime_gpt_live import _live_models, _live_voices
@@ -56,7 +57,8 @@ class ProfileEditor(QWidget):
         basic.setContentsMargins(0, 0, 0, 0)
         basic.setSpacing(18)
         identity = SettingsSection(
-            "Name and voice", "Voice settings apply to Live and outgoing calls."
+            "Name and voice",
+            "Voice settings apply to Live, outgoing calls and assigned WhatsApp audio calls.",
         )
         fields = QGridLayout()
         fields.setContentsMargins(18, 16, 18, 16)
@@ -101,7 +103,8 @@ class ProfileEditor(QWidget):
 
         self.desktop = SettingsSection(
             "Chat and Live",
-            "Use these instructions in desktop conversations. Text uses your Text chat model.",
+            "Private instructions for desktop chat, Live and your verified WhatsApp chat. "
+            "Text uses your Text chat model.",
         )
         form = self.desktop.content
         form.setContentsMargins(18, 16, 18, 16)
@@ -158,8 +161,37 @@ class ProfileEditor(QWidget):
         self.count = label("", "settingsHint")
         calls.content.addWidget(self.count, 0, Qt.AlignRight)
         calls.content.addWidget(self.instruction_warning)
+        whatsapp = SettingsSection(
+            "Shared WhatsApp instructions",
+            "For approved guests and groups only. They can use a standard personality preset. "
+            "Private instructions, custom personalities and desktop tools stay private.",
+        )
+        self.public_prompt = QTextEdit()
+        self.public_prompt.setAccessibleName("Shared WhatsApp instructions")
+        self.public_prompt.setPlaceholderText("How should this agent help guests and groups?")
+        self.public_prompt.setAcceptRichText(False)
+        self.public_prompt.setFixedHeight(116)
+        self.public_prompt.textChanged.connect(self._changed)
+        prompt_box = QWidget()
+        prompt_layout = QVBoxLayout(prompt_box)
+        prompt_layout.setContentsMargins(16, 16, 16, 16)
+        prompt_layout.addWidget(self.public_prompt)
+        whatsapp.add_widget(prompt_box)
+        self.call_text = SettingsToggle("Text during WhatsApp calls", False)
+        self.call_text.toggled.connect(self._changed)
+        whatsapp.add_row(
+            "Text during WhatsApp calls",
+            "Allow details to be sent only to the caller when also permitted in that chat. "
+            "Web search requires Search the web in Tools and permission in the private chat.",
+            self.call_text,
+        )
         self.tabs = SettingsTabs(
-            [("Profile", general), ("Tools", self.tools), ("Outgoing calls", calls)]
+            [
+                ("Profile", general),
+                ("Tools", self.tools),
+                ("Outgoing calls", calls),
+                ("WhatsApp", whatsapp),
+            ]
         )
         layout.addWidget(self.tabs)
 
@@ -200,6 +232,9 @@ class ProfileEditor(QWidget):
         builtin = profile.id == CONVERSATION
         self.tabs.bar.setCurrentIndex(0)
         self.tabs.bar.setTabVisible(1, not builtin)
+        self.tabs.bar.setTabVisible(3, not builtin)
+        self.public_prompt.setPlainText(profile.whatsapp_instructions)
+        self.call_text.setChecked(profile.whatsapp_call_text)
         self.desktop.setVisible(not builtin)
         self.display_name.setText(profile.display_name)
         self._select_personality(profile.personality)
@@ -262,6 +297,8 @@ class ProfileEditor(QWidget):
             "instructions": self.prompt.toPlainText(),
             "personality": self.personality.currentData() or "",
             "tools": self.tools.values(),
+            "whatsapp_instructions": self.public_prompt.toPlainText(),
+            "whatsapp_call_text": self.call_text.isChecked(),
             "provider": provider,
             "model": self.model.currentText() if provider else "",
             "voice": self.voice.currentData() if provider else "",

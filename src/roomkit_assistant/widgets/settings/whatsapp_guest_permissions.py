@@ -8,6 +8,7 @@ from roomkit_assistant import whatsapp_calls, whatsapp_chat, whatsapp_voice
 from roomkit_assistant.whatsapp_access import Identity
 from roomkit_assistant.whatsapp_guests import GuestPermissions, Guests
 from roomkit_assistant.widgets.settings.controls import SettingsSection, SettingsToggle
+from roomkit_assistant.widgets.settings.whatsapp_agent import WhatsAppAgentPicker
 
 
 class GuestPermissionsEditor(SettingsSection):
@@ -17,6 +18,8 @@ class GuestPermissionsEditor(SettingsSection):
             "Changes apply to the selected guest when you click Done. "
             "New guests start with text only. Each conversation stays separate.",
         )
+        self.agent = WhatsAppAgentPicker("guest", None)
+        self.add_widget(self.agent)
         self._options = {p.guest: p for p in policy.permissions} if policy else {}
         self._guest: Identity | None = None
         source = whatsapp_chat.source_type()
@@ -89,6 +92,7 @@ class GuestPermissionsEditor(SettingsSection):
         calls = self.incoming_calls.isChecked()
         selected = GuestPermissions(
             guest=guest,
+            agent_id=self.agent.key,
             photos=self.photos.isChecked(),
             voice_notes=self.voice_notes.isChecked(),
             reply_mode=self.reply_mode.currentData(),
@@ -108,6 +112,7 @@ class GuestPermissionsEditor(SettingsSection):
         if not guest:
             return
         selected = self._options.get(guest) or GuestPermissions(guest=guest)
+        self.agent.select(selected.agent_id)
         self.photos.setChecked(selected.photos)
         self.photos.setEnabled(self._media or selected.photos)
         self.voice_notes.setChecked(selected.voice_notes)

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 CONVERSATION = "conversation"
+# Empty keeps the existing settings of the WhatsApp conversation.
+WhatsAppAgentId = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{32})?$")]
 LIBRARY_ERROR = "Could not read Agent profiles. Saved profiles have been left unchanged."
 
 # Only these two preferences can override a provider's Conversation configuration.
@@ -44,6 +46,9 @@ class AgentProfile(BaseModel):
     instructions: str = ""
     personality: str = ""
     tools: tuple[str, ...] = ()
+    # Shared with guests and groups. Desktop and outgoing instructions stay private.
+    whatsapp_instructions: str = ""
+    whatsapp_call_text: bool = False
 
     @property
     def voice_summary(self) -> str:
@@ -56,7 +61,14 @@ class AgentProfile(BaseModel):
         if self.id == CONVERSATION:
             if self.name != "Conversation" or self.provider:
                 raise ValueError("Conversation must follow the current voice settings")
-            if self.instructions or self.display_name or self.personality or self.tools:
+            if (
+                self.instructions
+                or self.display_name
+                or self.personality
+                or self.tools
+                or self.whatsapp_instructions
+                or self.whatsapp_call_text
+            ):
                 raise ValueError("Conversation follows the global defaults")
         elif not valid_name(self.name):
             raise ValueError("Invalid agent name")

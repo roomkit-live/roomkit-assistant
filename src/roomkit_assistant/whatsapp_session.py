@@ -12,6 +12,7 @@ from roomkit.providers.ai import AIMessage
 
 from roomkit_assistant import (
     phone_tools,
+    whatsapp_agents,
     whatsapp_calls,
     whatsapp_groups,
     whatsapp_guests,
@@ -268,13 +269,16 @@ class ChatSession:
             if self.text_unavailable(settings):
                 self.problem = "Configure a model in Conversation → Text chat."
                 return InboundResult()
+            chat = self.permissions.owner_chat
+            if chat:
+                settings, chat = whatsapp_agents.private(settings, chat)
             text = message.content.body
             turn = Turn(
                 self.source,
                 recipient,
                 None if selection else mid,
                 active,
-                owner_chat=self.permissions.owner_chat,
+                owner_chat=chat,
                 owner_message=message if self.permissions.owner_chat and not selection else None,
             )
             async with turn.activity.show() as pause_typing:
@@ -290,7 +294,6 @@ class ChatSession:
                         return InboundResult()
                     if not active() or not text:
                         return InboundResult()
-                chat = self.permissions.owner_chat
                 mode, question = whatsapp_voice.request(
                     chat, "" if selection else text, voice=meta.get("private_media") == "voice"
                 )
@@ -353,6 +356,8 @@ class ChatSession:
             )
             self.problem = delivery.warning
             await self._save_history(generation)
+        except whatsapp_agents.UnavailableError:
+            self.problem = whatsapp_agents.MISSING
         except whatsapp_media.MediaError as exc:
             self.problem = str(exc)
         except Exception:

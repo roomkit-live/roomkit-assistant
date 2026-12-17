@@ -13,6 +13,8 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from roomkit.models import InboundMessage, TextContent
 
+from roomkit_assistant.agent_profiles import WhatsAppAgentId
+
 SETTING = "whatsapp_access"
 NUMBER = "whatsapp_owner_number"
 ALERTS = "whatsapp_owner_alerts"
@@ -248,6 +250,7 @@ class ChatPermissions(BaseModel):
 
 
 class PrivateChat(ChatPermissions):
+    agent_id: WhatsAppAgentId = ""
     name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
     typing: bool = True
 

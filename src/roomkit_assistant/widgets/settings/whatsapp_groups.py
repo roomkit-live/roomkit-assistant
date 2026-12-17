@@ -38,6 +38,7 @@ from roomkit_assistant.widgets.settings.controls import (
     navigation_link,
 )
 from roomkit_assistant.widgets.settings.search import normalized
+from roomkit_assistant.widgets.settings.whatsapp_agent import WhatsAppAgentPicker
 
 
 class WhatsAppGroups(QWidget):
@@ -117,6 +118,8 @@ class WhatsAppGroups(QWidget):
         rows = QVBoxLayout(self.details)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(0)
+        self.agent = WhatsAppAgentPicker("group")
+        rows.addWidget(self.agent)
         identity = QWidget()
         form = SettingsForm(identity)
         form.setContentsMargins(20, 12, 20, 12)
@@ -213,7 +216,9 @@ class WhatsAppGroups(QWidget):
             self._drafts.update(self._profiles)
             self._profiles.clear()
             self._drafts = {
-                key: profile.model_copy(update={"audience": "owner", "contextual": False})
+                key: profile.model_copy(
+                    update={"audience": "owner", "contextual": False, "agent_id": ""}
+                )
                 for key, profile in self._drafts.items()
             }
             self._current = ""
@@ -447,6 +452,7 @@ class WhatsAppGroups(QWidget):
             or self._drafts.get(self._current)
             or Profile(audience="owner" if self._dedicated else "others")
         )
+        self.agent.select(profile.agent_id)
         self.name.setText(profile.name)
         self.instructions.setPlainText(profile.instructions)
         self.replies.setChecked(profile.replies)
@@ -477,6 +483,7 @@ class WhatsAppGroups(QWidget):
         if not self._current:
             return
         profile = Profile(
+            agent_id=self.agent.key or "",
             name=" ".join(self.name.text().split()) or "Assistant",
             instructions=self.instructions.toPlainText(),
             audience=self.audience.currentData(),

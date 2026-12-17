@@ -24,7 +24,8 @@ from roomkit import (
 from roomkit.models import InboundMessage, TextContent
 from roomkit.models.streaming import LoopEndMarker
 
-from roomkit_assistant import whatsapp_media
+from roomkit_assistant import whatsapp_agents, whatsapp_media
+from roomkit_assistant.agent_profiles import WhatsAppAgentId
 from roomkit_assistant.image_messages import message_content
 from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
 from roomkit_assistant.settings import load_settings
@@ -48,6 +49,7 @@ def group_key(jid: object) -> str:
 class Profile(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid", str_strip_whitespace=True)
 
+    agent_id: WhatsAppAgentId = ""
     name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"^[^\r\n]+$")
     instructions: str = Field(default="", max_length=2000)
     # Previously saved groups have no grant for the linked account's own texts.
@@ -225,6 +227,13 @@ class GroupRoom:
             self.history.append(event)
             return
         settings = load_settings()
+        if self.profile.agent_id:
+            try:
+                agent = whatsapp_agents.selected(settings, self.profile.agent_id)
+            except whatsapp_agents.UnavailableError:
+                self.inbox.problem = whatsapp_agents.MISSING
+                return
+            settings = {**settings, "whatsapp_public_prompt": whatsapp_agents.public_prompt(agent)}
         if text_chat_unavailable(settings):
             self.inbox.problem = "Configure a model in Conversation → Text chat."
             return
@@ -343,6 +352,7 @@ class GroupRoom:
                     "access to private chats, contacts, personal data or tools. "
                     + reaction_hint
                     + "Do not sign your answer. The app signs it for you.\n"
+                    + (settings["whatsapp_public_prompt"] + "\n" if self.profile.agent_id else "")
                     + self.profile.instructions
                 ),
                 **reasoning_options(model, name),

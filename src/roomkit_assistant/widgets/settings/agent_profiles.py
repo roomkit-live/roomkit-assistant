@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant import desktop_profiles
+from roomkit_assistant import desktop_profiles, whatsapp_permissions
 from roomkit_assistant.agent_profiles import (
     CONVERSATION,
     LIBRARY_ERROR,
@@ -45,13 +45,17 @@ class AgentProfilesPage(QWidget):
         self._default = settings.get("phone_profile_id", CONVERSATION)
         self._chat = settings.get(desktop_profiles.SETTING, CONVERSATION)
         self._active = ""
+        self._whatsapp = whatsapp_permissions.usage(settings)
         self._original: dict[str, AgentProfile] = {}
         self.profiles: dict[str, AgentProfile] = {}
         layout = page_layout(
             self,
             "Agent profiles",
-            "Manage how each agent responds in chat, Live and outgoing calls.",
+            "Manage how each agent responds in chat, Live, WhatsApp and outgoing calls.",
         )
+        self.return_chat = navigation_link("← Back to WhatsApp")
+        self.return_chat.hide()
+        layout.addWidget(self.return_chat, 0, Qt.AlignmentFlag.AlignLeft)
         self.problem = FeedbackLabel()
         layout.addWidget(self.problem)
         self.stack = DetailStack()
@@ -125,6 +129,9 @@ class AgentProfilesPage(QWidget):
             "You can choose another agent when approving a call.",
             self.make_default,
         )
+        self.wa_usage = label("", "settingsHint")
+        self.wa_usage.setContentsMargins(16, 14, 16, 14)
+        usage.add_widget(self.wa_usage)
         body.addWidget(usage)
         self.stack.addWidget(detail)
 
@@ -136,6 +143,17 @@ class AgentProfilesPage(QWidget):
             return
         self.profiles = self._original.copy()
         self._refresh_rows()
+
+    def update_assignments(self, settings: dict) -> None:
+        self._whatsapp = whatsapp_permissions.usage(settings)
+        self._refresh_rows()
+        self._usage()
+
+    def open_whatsapp(self, key: str) -> None:
+        self.return_chat.show()
+        if key and key in self.profiles:
+            self._edit(list(self.profiles).index(key))
+            self.editor.tabs.bar.setCurrentIndex(3)
 
     def set_default(self, key: str) -> None:
         self._default = key
@@ -150,6 +168,12 @@ class AgentProfilesPage(QWidget):
     def _usage(self) -> None:
         if current := self.profiles.get(self._active):
             self.current_name.setText(current.name)
+        count = self._whatsapp[self._active]
+        self.wa_usage.setVisible(bool(count))
+        self.wa_usage.setText(
+            f"WhatsApp · {count} assignment{'s' if count != 1 else ''}. "
+            "Reassign in WhatsApp before removing this agent."
+        )
         self.chat_default.setText("Chat default" if self._active == self._chat else "Make default")
         self.chat_default.setEnabled(self._active in self.profiles and self._active != self._chat)
         selected = self._active == self._default
@@ -171,18 +195,27 @@ class AgentProfilesPage(QWidget):
             status = "Call default" if default else ("Built-in" if builtin else "Available")
             if profile.id == self._chat:
                 status = "Chat & calls" if default else "Chat default"
-            tone = "active" if default or profile.id == self._chat else "neutral"
+            if profile.id in self._whatsapp and status == "Available":
+                status = "WhatsApp"
+            tone = (
+                "active"
+                if default or profile.id == self._chat or profile.id in self._whatsapp
+                else "neutral"
+            )
             if len(profile.call_instructions.strip()) > PHONE_INSTRUCTION_LIMIT:
                 status, tone = "Instructions too long", "error"
             row.set_summary(profile.name, profile.voice_summary, status, tone)
             assert row.remove_button is not None
             row.remove_button.setVisible(not builtin)
-            assigned = default or profile.id == self._chat
+            assigned = default or profile.id == self._chat or profile.id in self._whatsapp
             row.remove_button.setEnabled(not assigned)
-            if assigned:
-                row.remove_button.setToolTip(
-                    "Choose another default before removing this profile."
-                )
+            row.remove_button.setToolTip(
+                "Reassign this profile in WhatsApp before removing it."
+                if profile.id in self._whatsapp
+                else "Choose another default before removing this profile."
+                if assigned
+                else "Remove profile"
+            )
         self.catalog.refresh()
 
     def _list(self) -> None:
@@ -266,7 +299,7 @@ class AgentProfilesPage(QWidget):
 
     def _remove(self, index: int) -> None:
         profile = list(self.profiles.values())[index]
-        if profile.id in (CONVERSATION, self._default, self._chat):
+        if profile.id in (CONVERSATION, self._default, self._chat) or profile.id in self._whatsapp:
             return
         buttons = QMessageBox.StandardButton
         if (

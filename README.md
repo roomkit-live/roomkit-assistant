@@ -368,6 +368,29 @@ History stays in memory for the current connection. Turning WhatsApp off in
 **Communications** pauses calls, messages and replies while preserving settings.
 To remove group permissions, turn off replies for a group or click **Disable all groups**.
 
+### Choose a WhatsApp agent
+
+Existing links keep their local names and permissions. In **Configure WhatsApp**,
+choose the account, then select **Agent profile** in the verified owner's private
+chat, in a group or under **Permissions for this guest**. The **Default guest
+agent** applies to guests who inherit it. **Use WhatsApp settings** restores
+the local behavior. **Manage profiles →** opens the library, and **← Back to
+WhatsApp** returns to the same selection. Click **Done** to apply changes.
+
+An assigned profile supplies its assistant name (or profile name) in private
+chats. The verified owner gets its private chat instructions and personality.
+Guests and groups get only its **WhatsApp** instructions and any standard
+personality preset. Group names, signatures, triggers and local instructions
+stay in the group. Groups have no tools. Desktop tools stay on the desktop.
+
+Search requires both the private chat permission and **Tools → Search the web**
+on the assigned profile, subject to global settings. Texting during a call
+also requires **WhatsApp → Text during WhatsApp calls** on the profile.
+Changing agents clears saved owner chat memory. Changing a profile can
+interrupt a call and clear temporary history on that account. It never
+sends another welcome. A missing agent pauses that conversation until you
+choose a replacement.
+
 ### Chat privately from WhatsApp
 
 #### Message the dedicated assistant
@@ -451,8 +474,8 @@ are independent.
    Speak normally and interrupt when needed. End the call in WhatsApp or click
    **Hang up** in the same settings panel.
 
-The app uses the current Conversation voice setup, either realtime or separate
-speech recognition, chat and synthesis. The microphone on your computer stays
+Incoming calls use the assigned profile's voice override when set. Otherwise
+they use Conversation's realtime or speech recognition, chat and synthesis setup. The microphone on your computer stays
 out of the call. Voice notes, reply mode and permission to place outgoing
 calls are independent. **Maximum call duration** applies from pickup and
 defaults to 120 seconds. Video, group calls and unrecognized callers are
@@ -548,8 +571,8 @@ options. You can leave your own private chat and calls off.
 | Text during calls | Receive details in the caller's chat. Choose **Off** (default), **Only when asked** or **When useful or requested**. |
 | Allow web search | Search from chat and calls when **Search the web** is enabled in **Tools** and the model supports it. |
 
-The name and typing indicator under **All guest conversations** apply to
-all guests on this account. Each guest's messages and calls share a short
+**All guest conversations** controls typing and the name used by guests
+without an assigned profile. Each guest's messages and calls share a short
 history in memory. Restarting the listener clears it. Guests have no access
 to your personal instructions, private history, desktop tools or other chats.
 Tell guests that the configured providers may process messages, photos,
@@ -688,8 +711,8 @@ and must obtain call approval separately.
 
 #### Agent profiles
 
-Use **Settings → Agent profiles** to manage agents for desktop chat, Live
-and outgoing SIP and WhatsApp calls. Existing phone profiles migrate
+Use **Settings → Agent profiles** to manage agents for desktop chat, Live,
+[WhatsApp](#choose-a-whatsapp-agent) and outgoing SIP and WhatsApp calls. Existing phone profiles migrate
 automatically. The built-in **Conversation** agent follows your general
 conversation and integration settings.
 
@@ -722,8 +745,7 @@ with another agent.
 **Call settings →** opens **Integrations → Communications → Calls**.
 Choose a different **Outgoing call agent** there or override it when
 approving one call. Each call gets a separate mission and the enabled
-**Call tools**. WhatsApp private chats, groups and incoming calls keep
-their existing settings. See [Agent profiles](docs/agent-profiles.md)
+**Call tools**. Incoming WhatsApp calls follow the private chat selection. See [Agent profiles](docs/agent-profiles.md)
 for permission and history details.
 
 With GPT-Live, approval starts the model connection alongside SIP dialing.

@@ -15,6 +15,7 @@ from roomkit_assistant.widgets.settings.controls import (
     SettingsSection,
     SettingsToggle,
 )
+from roomkit_assistant.widgets.settings.whatsapp_agent import WhatsAppAgentPicker
 from roomkit_assistant.widgets.settings.whatsapp_guest_permissions import GuestPermissionsEditor
 
 
@@ -118,6 +119,10 @@ class WhatsAppGuests(QWidget):
         layout.insertWidget(2, self.invitations)
 
         self.profile = SettingsSection("All guest conversations")
+        self.agent = WhatsAppAgentPicker("guests", policy.agent_id if policy else "")
+        self.profile.add_widget(self.agent)
+        self.agent.changed.connect(self._default_agent)
+        self._default_agent()
         self.name = QLineEdit()
         self.name.setPlaceholderText("Assistant")
         self.name.setMaxLength(40)
@@ -125,13 +130,13 @@ class WhatsAppGuests(QWidget):
         if policy:
             self.name.setText(policy.name)
         self.profile.add_row(
-            "Assistant name", "The name guests see is independent of your private chat.", self.name
+            "Assistant name", "Used when no profile is selected for a guest.", self.name
         )
         self.typing = SettingsToggle("Typing indicator", policy.typing if policy else True)
         self.profile.add_row(
             "Typing indicator", "Show guests when a reply is being prepared.", self.typing
         )
-        layout.addWidget(self.profile)
+        layout.insertWidget(3, self.profile)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._update)
         self._list()
@@ -158,6 +163,8 @@ class WhatsAppGuests(QWidget):
             self._reviewed = None
             self._approved.clear()
             self.permissions.forget()
+            self.agent.select("")
+            self._default_agent()
             self._list()
             self.name.clear()
             self.number.clear()
@@ -166,6 +173,9 @@ class WhatsAppGuests(QWidget):
             self.notify_requests.setChecked(True)
             self.typing.setChecked(True)
         self._update()
+
+    def _default_agent(self) -> None:
+        self.permissions.agent.set_default(self.agent.key or "")
 
     def _select_guest(self) -> None:
         self.permissions.select(self.approved.currentData())
@@ -329,6 +339,7 @@ class WhatsAppGuests(QWidget):
             return "{}"
         return whatsapp_guests.Guests(
             grant=self._grant,
+            agent_id=self.agent.key or "",
             requests=self.requests.isChecked(),
             notify_requests=self.notify_requests.isChecked(),
             approved=tuple(self._approved),

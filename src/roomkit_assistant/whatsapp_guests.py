@@ -13,7 +13,8 @@ from PySide6.QtCore import QObject, Signal
 from roomkit.models import InboundMessage, TextContent
 from roomkit.providers.ai import AIMessage
 
-from roomkit_assistant import whatsapp_media, whatsapp_voice
+from roomkit_assistant import whatsapp_agents, whatsapp_media, whatsapp_voice
+from roomkit_assistant.agent_profiles import WhatsAppAgentId
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.text_chat import text_chat_unavailable
 from roomkit_assistant.whatsapp_access import (
@@ -47,12 +48,14 @@ class GuestPermissions(ChatPermissions):
     """An override follows one complete approved identity, never a list position."""
 
     guest: Identity
+    agent_id: WhatsAppAgentId | None = None  # None inherits the guest default.
 
 
 class Guests(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     grant: Digest
+    agent_id: WhatsAppAgentId = ""
     requests: bool = False
     notify_requests: bool = True
     approved: tuple[Identity, ...] = Field(default=(), max_length=MAX_GUESTS)
@@ -75,7 +78,10 @@ class Guests(BaseModel):
         return PrivateChat(
             name=self.name,
             typing=self.typing,
-            **(options.model_dump(exclude={"guest"}) if options else {}),
+            agent_id=options.agent_id
+            if options and options.agent_id is not None
+            else self.agent_id,
+            **(options.model_dump(exclude={"guest", "agent_id"}) if options else {}),
         )
 
     def match(self, sender: Sender) -> Identity | None:
@@ -190,7 +196,13 @@ class GuestInbox(Inbox):
             settings = load_settings()
             if text_chat_unavailable(settings):
                 return
-            chat = chats.policy.chat_for(self.guest)
+            try:
+                settings, chat = whatsapp_agents.private(
+                    settings, chats.policy.chat_for(self.guest)
+                )
+            except whatsapp_agents.UnavailableError:
+                self.problem = whatsapp_agents.MISSING
+                return
             turn = Turn(
                 chats.source, self.guest.recipient(sender), None, chats.allowed, guest_chat=chat
             )

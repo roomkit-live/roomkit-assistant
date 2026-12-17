@@ -8,7 +8,13 @@ from typing import Any
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
-from roomkit_assistant import phone_tools, tool_catalog, whatsapp_groups, whatsapp_guests
+from roomkit_assistant import (
+    phone_tools,
+    tool_catalog,
+    whatsapp_agents,
+    whatsapp_groups,
+    whatsapp_guests,
+)
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.message_tools import SEND
 from roomkit_assistant.phone_contacts import LOOKUP
@@ -168,6 +174,19 @@ class CommunicationsPage(QWidget):
             self._notes_stack.addWidget(entry.notes)
             entry.access.changed.connect(self._role_changed)
             entry.guests.waiting_changed.connect(self._guest_count)
+        self.agent_pickers = [
+            picker
+            for account_entry in self._accounts.values()
+            for picker in (
+                account_entry.access.private_chat.agent,
+                account_entry.groups.agent,
+                account_entry.guests.agent,
+                account_entry.guests.permissions.agent,
+            )
+        ]
+        profiles = whatsapp_agents.profiles(settings.get("agent_profiles", ""))
+        for picker in self.agent_pickers:
+            picker.set_profiles(profiles)
         self._slot = Slot.PRIMARY
         self._activate(self._slot)
         self.views = SettingsTabs(
@@ -453,6 +472,13 @@ class CommunicationsPage(QWidget):
         self.lookup.setEnabled(
             self.access.personal and self.whatsapp_enabled.isChecked() and (calls or messages)
         )
+
+    def agent_assignments(self) -> dict:
+        return {
+            key: value
+            for entry in self._accounts.values()
+            for key, value in entry.settings().items()
+        }
 
     def get_settings(self) -> dict:
         self._save_active()

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from roomkit.providers.ai import AIMessage
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import whatsapp_calls
+from roomkit_assistant import whatsapp_agents, whatsapp_calls
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.whatsapp_access import (
     Owner,
@@ -124,7 +124,13 @@ async def _take_call(session: ChatSession, engine: Any, line: Any, caller: _Call
             and session.allowed()
         )
 
-    settings = load_settings()
+    if not active():
+        return
+    try:
+        settings, chat = whatsapp_agents.private(load_settings(), caller.chat, call=True)
+    except whatsapp_agents.UnavailableError:
+        session.call_problem = whatsapp_agents.MISSING
+        return
     session.call_problem = ""
     call = session.call = whatsapp_calls.Call(guest=guest)
     task = asyncio.create_task(
@@ -133,7 +139,7 @@ async def _take_call(session: ChatSession, engine: Any, line: Any, caller: _Call
             caller.address,
             engine,
             settings,
-            caller.chat,
+            chat,
             list(caller.history),
             active,
             lambda body: session.source.send_text(caller.address, body),

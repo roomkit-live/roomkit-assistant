@@ -3,7 +3,8 @@
 ## Available today
 
 **Settings → Agent profiles** is the shared library for [desktop chat, Live
-and outgoing SIP and WhatsApp calls](../README.md#agent-profiles).
+and outgoing SIP and WhatsApp calls](../README.md#agent-profiles), as well as
+[WhatsApp chats and incoming calls](../README.md#choose-a-whatsapp-agent).
 The built-in **Conversation** agent follows global preferences. A custom
 agent has its own display name, instructions, personality preset and allowed
 tools. Text uses the Text chat model. Live and outgoing calls can follow
@@ -50,16 +51,27 @@ share pending edits in Settings. The one-call override in the approval
 dialog leaves the saved selection unchanged. The library stores no line
 credentials, call permissions or conversation history.
 
-## Proposed expansion across Assistant
+## WhatsApp assignments
 
-The following design covers later phases. WhatsApp chats, groups and
-incoming calls still use their existing settings.
+WhatsApp stores an agent ID in each account-bound owner chat, guest policy
+and approved group. A guest can inherit the guest default, select a profile
+or explicitly keep local settings. The [resolver](../src/roomkit_assistant/whatsapp_agents.py)
+runs after identity and access checks. A selected private profile can narrow
+web search and texting during calls. It never grants media or call access.
+Voice notes retain Conversation's transcription and synthesis settings.
 
-For example, use **Matcha** for desktop chat, voice and WhatsApp. Let one
-guest call Matcha to look up a restaurant and receive its address by text.
-Give another guest written replies only. Select **Reception** for outgoing
-calls and switch to Matcha for one call at approval time. That choice leaves
-both defaults untouched.
+Owner instructions and custom personalities stay private. Groups and guests
+receive the profile's shared WhatsApp instructions and a standard preset.
+A group keeps its local name, trigger and instructions. The settings editor
+lists the number of explicit assignments without showing guest identities.
+
+The listener checks referenced profiles along with account grants. A changed
+assignment or profile invalidates the old session, including calls. Private
+owner memory includes the agent ID in its scope, retaining the previous
+format for unassigned chats. Changing agents removes the previous snapshot.
+Welcomes remain keyed by approval and identity alone.
+
+## Further design goals
 
 ## The profile page
 
@@ -124,7 +136,7 @@ starts a fresh context. Unlinking invalidates that account's assignments.
 2. **Desktop chat and Live are connected.** Check session reuse, legacy
    history, thread selection, tool enforcement and the separate outgoing
    agent when changing the library.
-3. **Connect WhatsApp.** Preserve existing names, group triggers, permissions
+3. **WhatsApp is connected.** Preserve existing names, group triggers, permissions
    and approvals. Test two accounts using the same profile, a guest override,
    a missing profile and revocation during a call. Verify that changing a
    profile never sends a second welcome or shares history across chats.

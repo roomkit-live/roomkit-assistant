@@ -10,7 +10,13 @@ from typing import Any
 from PySide6.QtCore import QLocale
 from roomkit.sources import SourceStatus
 
-from roomkit_assistant import whatsapp_calls, whatsapp_media, whatsapp_search, whatsapp_voice
+from roomkit_assistant import (
+    whatsapp_agents,
+    whatsapp_calls,
+    whatsapp_media,
+    whatsapp_search,
+    whatsapp_voice,
+)
 from roomkit_assistant.features import STT_PROVIDER_FEATURES, is_available
 from roomkit_assistant.model_catalog import is_model_downloaded
 from roomkit_assistant.providers import llm_settings, tools_enabled
@@ -233,8 +239,9 @@ class Welcomes:
                 self._failed(key, "Welcome not sent. No verified address is available.")
                 continue
             try:
+                scoped, profile = whatsapp_agents.private(settings, profile)
                 body = introduction(
-                    settings, profile, media=media, voice_replies=whatsapp_voice.supported(source)
+                    scoped, profile, media=media, voice_replies=whatsapp_voice.supported(source)
                 )
                 if not allowed():
                     return
@@ -244,6 +251,8 @@ class Welcomes:
                         self.guest_updates[key] = "Welcome sent."
                         logger.info("WhatsApp guest welcome acknowledged by server")
                     continue
+            except whatsapp_agents.UnavailableError:
+                self._failed(key, whatsapp_agents.MISSING)
             except asyncio.CancelledError:
                 if key in self.guest_updates:
                     self._failed(key, _UNCONFIRMED)

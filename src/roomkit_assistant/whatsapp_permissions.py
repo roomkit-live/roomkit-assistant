@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import inspect
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
 from roomkit_assistant import (
+    whatsapp_agents,
     whatsapp_groups,
     whatsapp_guests,
     whatsapp_media,
 )
+from roomkit_assistant.agent_profiles import AgentProfile
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.whatsapp_access import (
     OWNER_CHAT,
@@ -25,6 +28,38 @@ UPDATE = "Update roomkit-providers to use WhatsApp self-chat."
 RELINK = "The linked account changed. Enable self-chat again for the current account."
 
 
+def assignments(
+    owner: OwnerChat | None,
+    guests: whatsapp_guests.Guests | None,
+    groups: whatsapp_groups.Grants | None,
+) -> list[str]:
+    """Explicit assignments only. An inherited guest choice follows its account."""
+    keys = []
+    if owner:
+        keys.append(owner.agent_id)
+    if guests:
+        keys.append(guests.agent_id)
+        keys.extend(p.agent_id for p in guests.permissions if p.agent_id)
+    if groups:
+        keys.extend(p.agent_id for p in groups.profiles.values())
+    return [key for key in keys if key]
+
+
+def usage(settings: dict) -> Counter[str]:
+    counts: Counter[str] = Counter()
+    for slot in Slot:
+        values = slot.scoped(settings)
+        access = Access.read(slot.raw(settings))
+        counts.update(
+            assignments(
+                OwnerChat.read(values.get(OWNER_CHAT), access),
+                whatsapp_guests.Guests.read(values.get(whatsapp_guests.SETTING), access),
+                whatsapp_groups.Grants.read(values.get(whatsapp_groups.SETTING)),
+            )
+        )
+    return counts
+
+
 @dataclass(frozen=True)
 class Permissions:
     personal: str
@@ -32,6 +67,9 @@ class Permissions:
     access: Access | None
     owner_chat: OwnerChat | None
     guests: whatsapp_guests.Guests | None
+    # Include only referenced records in the live consent check. An unrelated agent
+    # edit must not stop calls or empty chat history on this account.
+    agents: dict[str, AgentProfile] = field(default_factory=dict, repr=False)
 
     @property
     def calls_enabled(self) -> bool:
@@ -68,7 +106,10 @@ class Permissions:
                 groups = groups.model_copy(update={"profiles": unique}) if unique else None
         if not (personal or groups or owner_chat or guests):
             return None
-        return cls(personal, groups, access, owner_chat, guests)
+        keys = set(assignments(owner_chat, guests, groups))
+        available = whatsapp_agents.profiles(load_setting("agent_profiles")) if keys else {}
+        agents = {key: available[key] for key in keys if key in available}
+        return cls(personal, groups, access, owner_chat, guests, agents)
 
 
 def source_type() -> Any:
