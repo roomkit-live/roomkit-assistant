@@ -190,9 +190,9 @@ class WhatsAppGroups(QWidget):
             ),
             (
                 "Group context",
-                "Include up to 20 recent texts, including other members’ discussion, "
-                "when asking the model. Otherwise include only the last 12 messages "
-                "exchanged with the AI.",
+                "Include up to 20 recent texts from the group. When off, only the last "
+                "12 messages exchanged with the AI are included. An agent profile can "
+                "limit this further.",
                 self.contextual,
             ),
         ):

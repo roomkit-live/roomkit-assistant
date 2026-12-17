@@ -12,6 +12,10 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- [Memory](docs/agent-profiles.md#limiting-history) lets each agent limit
+  desktop history and choose separate WhatsApp context for the verified
+  owner, guests and groups. **Permissions** shows which chats can reuse
+  recent messages and which can save history.
 - [Used in](docs/agent-profiles.md#managing-assignments) lets you change
   chat and call defaults and reassign WhatsApp chats from an agent profile.
   See which approved guests follow the guest default and which have their

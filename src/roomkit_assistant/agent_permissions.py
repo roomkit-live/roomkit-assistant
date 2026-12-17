@@ -181,6 +181,18 @@ def desktop(
     off_tools = tool_catalog.disabled_tools(settings)
     integrations = {i.key for i in desktop_profiles.integrations(scoped)}
     result = {}
+    limited = agent.memory.desktop == "session"
+    result["recent_context"] = Permission("Allowed", "Uses the current conversation.")
+    if limited:
+        result["remember"] = off(
+            "This profile keeps new messages until the app closes.", "profile:memory"
+        )
+    elif memory_active(scoped):
+        result["remember"] = Permission(
+            "Allowed", "Saves new conversations on this device.", "privacy"
+        )
+    else:
+        result["remember"] = off("Conversation saving is unavailable or off.", "privacy")
     if not live:
         result["photos"] = failure or photos(scoped)
         result["messages"] = failure or (
@@ -196,6 +208,10 @@ def desktop(
         elif key in off_tools:
             dest = COMMUNICATIONS if key in tool_catalog.PHONE_TOOLS else TOOLS
             result[key] = off("The global tool switch is off in Integrations.", dest)
+        elif limited and key in {"recall_conversations", "start_conversation_task"}:
+            result[key] = off(
+                "This tool requires saved history for this profile.", "profile:memory"
+            )
         elif key not in tool_catalog.APP_TOOL_NAMES:
             tab = {"cli": "cli", "mcp": "mcp", "skill": "skills", "acp": "acp"}.get(
                 key.partition(":")[0], "tools"

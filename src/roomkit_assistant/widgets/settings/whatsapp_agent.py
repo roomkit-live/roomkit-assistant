@@ -88,6 +88,15 @@ class WhatsAppAgentPicker(QWidget):
         if selected and selected.text_provider:
             model = provider_model_label(selected.text_provider, selected.text_model)
             hint = f"Text replies · {model}\n{hint}"
+        if selected:
+            memory = selected.memory
+            mode = {"owner": memory.owner, "group": memory.groups}.get(self.scope, memory.guests)
+            if mode == "off":
+                hint += " This profile starts each message or call without history."
+            elif mode == "replies":
+                hint += " This profile excludes other group discussion."
+            if self.scope == "owner" and mode != "inherit":
+                hint += " This profile pauses Remember private chat."
         self.summary.setText(hint)
 
     def _hint(self) -> str:

@@ -15,6 +15,7 @@ from roomkit_assistant import whatsapp_access as access
 from roomkit_assistant import whatsapp_calls, whatsapp_permissions
 from roomkit_assistant import whatsapp_groups as groups
 from roomkit_assistant import whatsapp_guests as guests
+from roomkit_assistant.agent_profiles import AgentLibrary, AgentMemory
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.whatsapp_accounts import Slot
 from roomkit_assistant.widgets.settings.panel import SettingsPanel
@@ -180,6 +181,57 @@ def panel_for(qtbot):
     page.catalog.rows[1].manage.click()
     page.editor.tabs.bar.setCurrentIndex(4)
     return panel, page, page.editor.permissions
+
+
+def test_memory_draft_drives_permissions_and_preserves_account_choice(qtbot, linked):
+    assign(linked)
+    panel, page, preview = panel_for(qtbot)
+    bar = page.editor.tabs.bar
+    bar.setCurrentIndex(6)
+    memory = page.editor.memory
+    assert "is off" in memory.owner.hint.text()
+    assert "integrations" not in panel._page_widgets
+    limits = AgentMemory(desktop="session", owner="session", guests="off", groups="off")
+    for field, mode in limits.model_dump().items():
+        choice = getattr(memory, field).choice
+        choice.setCurrentIndex(choice.findData(mode))
+    bar.setCurrentIndex(4)
+    assert page.profiles[MATCHA.id].memory == limits
+    assert page.profiles[SECONDARY.id].memory == AgentMemory()
+    assert AgentLibrary.read(load_settings()["agent_profiles"]).profiles[1] == MATCHA
+    assert AgentLibrary.read(page.get_settings()["agent_profiles"]).profiles[1].memory == limits
+    for key, states in (
+        ("remember", ["Off", "Off", "Off", "—", "—"]),
+        ("recent_context", ["Allowed", "Allowed", "Allowed", "Off", "Off"]),
+    ):
+        row = list(preview._titles).index(key)
+        assert [preview.table.item(row, col).text() for col in range(1, 6)] == states
+    preview.table.setCurrentCell(row, 4)
+    preview.link.click()
+    assert bar.currentIndex() == 6
+    memory.desktop.choice.setCurrentIndex(0)
+    memory.privacy_requested.emit()
+    panel.page("privacy").conversation_memory.setChecked(False)
+    panel._sidebar.select_page("agent_profiles")
+    assert "Saving is off" in memory.desktop.hint.text()
+    assert memory.guests.choice.currentData() == "off"
+
+
+def test_memory_choices_fit_after_a_change_at_minimum_width(qtbot, linked):
+    assign(linked)
+    panel, page, _ = panel_for(qtbot)
+    page.editor.tabs.bar.setCurrentIndex(6)
+    memory = page.editor.memory
+    memory.groups.choice.setCurrentIndex(1)
+    memory.guests.choice.setCurrentIndex(1)
+
+    def choices_fit():
+        assert memory.isVisible()
+        for row in (memory.desktop, memory.owner, memory.guests, memory.groups):
+            assert row.rect().contains(row.choice.geometry())
+        assert not panel._scrolls["agent_profiles"].horizontalScrollBar().maximum()
+
+    qtbot.waitUntil(choices_fit)
 
 
 @pytest.mark.parametrize("slot", list(Slot))

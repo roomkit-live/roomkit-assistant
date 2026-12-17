@@ -276,6 +276,9 @@ def settings_stylesheet(theme: str) -> str:
             color: {c["muted"]}; background: transparent;
             border: none; border-bottom: 2px solid transparent;
         }}
+        QDialog#settingsPanel QTabBar#settingsTabs[agentTabs="true"]::tab {{
+            margin-right: 12px;
+        }}
         QDialog#settingsPanel QTabBar#settingsTabs::tab:selected {{
             color: {c["accent"]}; border-bottom-color: {c["accent"]}; font-weight: 600;
         }}

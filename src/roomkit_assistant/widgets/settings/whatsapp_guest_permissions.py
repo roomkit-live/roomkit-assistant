@@ -61,8 +61,8 @@ class GuestPermissionsEditor(SettingsSection):
         self.incoming_calls = SettingsToggle("Answer audio calls", False)
         self.add_row(
             "Answer audio calls",
-            "Auto-answer this guest. Conversation providers receive audio and recent text "
-            "from this guest’s chat."
+            "Auto-answer this guest. Providers receive audio and, if the profile allows, "
+            "recent text from this guest’s chat."
             if self._calls
             else whatsapp_calls.UPDATE,
             self.incoming_calls,

@@ -476,6 +476,11 @@ only. If the keyring is unavailable, Assistant shows a warning and chat can
 continue in memory. Guests, groups and Message yourself have separate sessions
 and never use this saved history.
 
+An assigned agent can [limit history](docs/agent-profiles.md#limiting-history).
+Choosing **Current session** or **No history** for the verified owner
+pauses both reading and updating the encrypted copy. Return to **Follow
+private chat** to use it again if **Remember private chat** is still on.
+
 **Clear memory…** erases both the active and saved owner conversation
 immediately after confirmation. It leaves messages on WhatsApp and allows a
 new history to begin. Turning off memory or private replies, changing photo
@@ -770,6 +775,10 @@ conversation and integration settings.
 6. In **[Used in](docs/agent-profiles.md#managing-assignments)**, choose the
    defaults for new conversations and outgoing calls. Switch between **This
    agent** and **All chats** to review or reassign approved WhatsApp chats.
+7. In **[Memory](docs/agent-profiles.md#limiting-history)**, choose how long
+   to keep new messages in Chat and Live. Set separate limits for the
+   verified WhatsApp owner, guests and groups. Existing profiles keep
+   their previous behavior.
    Close Settings to save.
 
 **Settings → Conversation** also lets you select the default agent for

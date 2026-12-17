@@ -35,11 +35,14 @@ _BASE = {
     "call_text": "Text during calls",
     "read": "Read files",
     "get_agenda": "Daily agenda",
+    "recent_context": "Recent context",
+    "remember": "Save history",
 }
 _LINKS = {
     "profile:text": "Agent text model",
     "profile:tools": "Agent tools",
     "profile:whatsapp": "Agent WhatsApp settings",
+    "profile:memory": "Agent memory",
     checks.TEXT: "Text chat",
     checks.VOICE: "Voice setup",
     "conversation:images": "Images",

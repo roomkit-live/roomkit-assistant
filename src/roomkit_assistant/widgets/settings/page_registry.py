@@ -211,7 +211,12 @@ PAGE_SPECS = (
                 "profil agent profils agents phone agents "
                 "voice model voix modèle instructions duplicate dupliquer "
                 "agent tools outils personnalité effective permissions droits accès WhatsApp "
-                "used in assignments affectations réaffecter invités groupes",
+                "used in assignments affectations réaffecter",
+                "catalog.search",
+            ),
+            SearchTarget(
+                "Agent profiles → Manage → Memory",
+                "profil mémoire historique history context contexte",
                 "catalog.search",
             ),
         ),
@@ -775,8 +780,9 @@ PAGE_SPECS = (
         search=(
             SearchTarget(
                 "Conversation memory",
-                "history conversations mémoire historique confidentialité",
+                "conversations confidentialité",
                 "conversation_memory",
+                aliases=("memory", "mémoire", "history", "historique"),
             ),
             SearchTarget(
                 "Session recording",

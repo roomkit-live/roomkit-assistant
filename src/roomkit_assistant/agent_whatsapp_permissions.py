@@ -32,6 +32,9 @@ CHAT = "chat"
 GROUP = "Group"
 OWNER = "Owner"
 GUEST = "Guest"
+MEMORY = "profile:memory"
+_TEMPORARY = Permission("—", "RoomKit never saves guest or group history to disk.")
+_FRESH = off("Each message or call starts without prior exchanges.", MEMORY)
 
 
 @dataclass(frozen=True)
@@ -113,6 +116,25 @@ def _private(
     settings = ready.settings
     effective = whatsapp_agents.effective_chat(agent, chat)
     result = _media(ready, chat)
+    owner = isinstance(chat, OwnerChat)
+    mode = agent.memory.owner if owner else agent.memory.guests
+    result["recent_context"] = (
+        _FRESH
+        if mode == "off"
+        else Permission(
+            "Allowed", "Only earlier exchanges with this person, including calls.", MEMORY
+        )
+    )
+    if not isinstance(chat, OwnerChat):
+        result["remember"] = _TEMPORARY
+    elif mode != "inherit":
+        result["remember"] = off("This profile pauses reading and saving private history.", MEMORY)
+    elif chat.remember:
+        result["remember"] = Permission(
+            "Allowed", "Private history is encrypted on this device.", CHAT
+        )
+    else:
+        result["remember"] = off("Remember private chat is off on this account.", CHAT)
     result["messages"] = ready.text or Permission(
         "Allowed", "Private text replies are enabled.", CHAT
     )
@@ -253,6 +275,19 @@ def previews(settings: dict, agent: AgentProfile) -> list[Preview]:
             ):
                 problem = off(whatsapp_groups.UPDATE_OWN, "models")
             cells = _media(ready, group)
+            discussion = group.include_discussion and agent.memory.groups == "inherit"
+            cells["recent_context"] = (
+                _FRESH
+                if agent.memory.groups == "off"
+                else Permission(
+                    "Allowed",
+                    "Recent discussion in this group."
+                    if discussion
+                    else "Only exchanges with the assistant in this group.",
+                    MEMORY,
+                )
+            )
+            cells["remember"] = _TEMPORARY
             audience = {
                 "everyone": "everyone",
                 "owner": "the owner only",

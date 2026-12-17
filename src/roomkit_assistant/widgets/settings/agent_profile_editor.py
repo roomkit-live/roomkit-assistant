@@ -21,6 +21,7 @@ from roomkit_assistant.native_realtime import FISH_MODEL
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings import realtime_catalogs as catalogs
 from roomkit_assistant.widgets.settings.agent_assignments import AgentAssignments
+from roomkit_assistant.widgets.settings.agent_memory import MemorySettings
 from roomkit_assistant.widgets.settings.agent_permissions import PermissionPreview
 from roomkit_assistant.widgets.settings.agent_text_model import AgentTextModel
 from roomkit_assistant.widgets.settings.agent_tools import AgentTools
@@ -141,6 +142,8 @@ class ProfileEditor(QWidget):
         form.addLayout(box)
         basic.addWidget(self.desktop)
         self.tools = AgentTools(settings)
+        self.memory = MemorySettings()
+        self.memory.changed.connect(self._changed)
         self.refresh(settings)
         self.prompt.textChanged.connect(self._changed)
         self.display_name.textChanged.connect(self._changed)
@@ -201,8 +204,10 @@ class ProfileEditor(QWidget):
                 ("WhatsApp", whatsapp),
                 ("Permissions", self.permissions),
                 ("Used in", self.assignments),
+                ("Memory", self.memory),
             ]
         )
+        self.tabs.bar.setProperty("agentTabs", True)
         layout.addWidget(self.tabs)
 
         self.provider.currentIndexChanged.connect(self._provider_changed)
@@ -213,6 +218,7 @@ class ProfileEditor(QWidget):
         self.voice.editTextChanged.connect(self._changed)
 
     def refresh(self, settings: dict) -> None:
+        self.memory.refresh(settings)
         self.text.refresh(settings)
         self.tools.refresh(settings)
         current = self.personality.currentData() or ""
@@ -251,6 +257,7 @@ class ProfileEditor(QWidget):
         self.display_name.setReadOnly(builtin)
         self.display_name.setText(profile.display_name)
         self.text.show_profile(profile)
+        self.memory.show_profile(profile)
         self._select_personality(profile.personality)
         self.prompt.setPlainText(profile.instructions)
         self.tools.select(profile.tools)
@@ -321,6 +328,7 @@ class ProfileEditor(QWidget):
             voice = self.voice.currentText().strip()
         return {
             **self.text.values(),
+            "memory": self.memory.values(),
             "name": self.name.text().strip(),
             "display_name": self.display_name.text().strip(),
             "instructions": self.prompt.toPlainText(),

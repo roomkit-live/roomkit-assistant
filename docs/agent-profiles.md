@@ -113,6 +113,42 @@ Granting access leaves device approvals and provider restrictions in place.
 A new session uses the latest saved profile. Closing Settings saves changes.
 An existing task can keep running under the permissions it started with.
 
+### Limiting history
+
+Open **Settings → Agent profiles → Manage → Memory**. Each custom profile
+can limit what RoomKit keeps for follow-ups. The built-in **Conversation**
+agent follows **Privacy & memory**. Existing profiles keep the defaults below.
+
+| Conversation | Default | Other choices |
+| --- | --- | --- |
+| Desktop Chat and Live | **Follow Privacy settings** uses the app's conversation memory setting. | **Until app closes** keeps new messages in this session and disables history search. |
+| WhatsApp verified owner | **Follow private chat** keeps up to 12 exchanges. Restoring them across restarts requires **Remember private chat** on that account. | **Current session** keeps them while the listener runs. **No history** starts each message or call fresh. |
+| WhatsApp guests | **Current session** keeps up to six exchanges per guest, including their own calls. | **No history** starts each message or call fresh. |
+| WhatsApp groups | **Follow each group** keeps up to 12 messages exchanged with the assistant, or 20 recent messages if the group allows discussion context. | **AI exchanges only** excludes other discussion. **No history** uses only the current request. |
+
+For example, Matcha can remember your private conversation across restarts,
+start fresh for every guest request and only follow exchanges addressed to
+Matcha in a family group. To do this, enable **Remember private chat** on
+your verified chat. Choose **Follow private chat**, **No history** for
+guests and **AI exchanges only** for groups. Check **Recent context** and
+**Save history** in **Permissions**, then choose **Done**.
+
+- **Desktop** keeps earlier saved conversations available to open. If you
+  continue one with saving off, new turns stay temporary for that thread
+  even if you enable saving again. Start a new conversation to save again.
+- **WhatsApp** keeps each account, guest and group separate. Guest and
+  group history stays in memory only. A call can follow the conversation
+  until hangup even with **No history**. Changing a profile can interrupt
+  an active call and clears temporary context when the listener restarts.
+- **Saved owner history** stays encrypted and untouched while the profile
+  limits it. Restoring **Follow private chat** can bring that earlier
+  context back. To erase it, choose **Clear memory…** in the owner's
+  [WhatsApp settings](../README.md#chat-privately-from-whatsapp).
+
+These controls apply to RoomKit conversation history. They leave session
+recording, automation logs, WhatsApp's own messages and the model provider's
+data handling unchanged.
+
 ### Effective permissions
 
 Open **Settings → Agent profiles → Manage → Permissions**. The table compares
@@ -217,13 +253,14 @@ Welcomes remain keyed by approval and identity alone.
 
 List profiles by name with a short description and the number of places using
 each one. Offer **New**, **Duplicate** and **Edit**. A duplicate starts with
-no assignments. The editor has four sections.
+no assignments. Keep related settings together in the editor.
 
 | Section | What the owner manages |
 | --- | --- |
 | Identity | Library label, public assistant name, instructions and a personality preset. Keep private owner instructions separate. |
 | Models and voice | Follow the corresponding Conversation settings or choose supported overrides for text and voice. Show which service will process each format. Keep credentials in Providers & keys. |
 | Tools | Select which tools this agent may use. Explain global switches and restrictions in the selected context. Newly installed tools require review. |
+| Memory | Limit history separately for the desktop, the verified owner, guests and groups. |
 | Used in | Show assignments, preview the effect of edits and open the corresponding settings. Mask guest identifiers. Offer reassignment before deletion. |
 
 Keep one editor. A channel shows an **Agent profile** picker, a short summary

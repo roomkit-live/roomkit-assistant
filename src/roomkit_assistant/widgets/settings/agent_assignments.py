@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -23,22 +22,11 @@ from roomkit_assistant.agent_profiles import CONVERSATION, AgentProfile
 from roomkit_assistant.settings import PHONE_INSTRUCTION_LIMIT
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
+    SettingsChoice,
     SettingsSection,
     label,
     navigation_link,
 )
-
-
-class _Choice(QComboBox):
-    def __init__(self, title: str) -> None:
-        super().__init__()
-        self.setAccessibleName(title)
-        self.setProperty("settingsFormField", True)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-
-    def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
-        # Scrolling a long list must never switch a chat to another agent.
-        event.ignore()
 
 
 def _select(combo: QComboBox, key: str | None) -> None:
@@ -67,7 +55,7 @@ class _ChatRow(QFrame):
         copy.addWidget(caption)
         copy.addWidget(self.detail)
         layout.addLayout(copy, 5)
-        self.choice = _Choice(f"Agent for {title}")
+        self.choice = SettingsChoice(f"Agent for {title}")
         caption.setBuddy(self.choice)
         layout.addWidget(self.choice, 5)
         self.open = navigation_link("Open →")
@@ -96,8 +84,8 @@ class AgentAssignments(QWidget):
             "Defaults",
             "Existing chats keep their agent. You can change the agent when approving a call.",
         )
-        self.chat = _Choice("Default agent for new conversations")
-        self.calls = _Choice("Default agent for outgoing calls")
+        self.chat = SettingsChoice("Default agent for new conversations")
+        self.calls = SettingsChoice("Default agent for outgoing calls")
         self.chat_default = QPushButton()
         self.make_default = QPushButton()
         for title, combo, button in (
@@ -143,7 +131,7 @@ class AgentAssignments(QWidget):
         self.controls = QWidget()
         filters = QHBoxLayout(self.controls)
         filters.setContentsMargins(0, 0, 0, 0)
-        self.scope = _Choice("Show WhatsApp assignments")
+        self.scope = SettingsChoice("Show WhatsApp assignments")
         self.scope.addItems(["This agent", "All chats"])
         filters.addWidget(self.scope, 2)
         self.search = QLineEdit()

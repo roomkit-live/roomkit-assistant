@@ -50,7 +50,12 @@ class ChatSession:
         self.grant = account_key(device)
         self.recipient = f"+{device.account}"
         self.source = source
-        exchanges = whatsapp_memory.EXCHANGES if permissions.owner_chat else 6
+        owner = permissions.owner_chat
+        mode = permissions.memory_for(owner.agent_id).owner if owner else "inherit"
+        self._remember = bool(owner and owner.remember and mode == "inherit")
+        exchanges = whatsapp_memory.EXCHANGES if owner else 6
+        if mode == "off":
+            exchanges = 0
         self.history: deque[AIMessage] = deque(maxlen=2 * exchanges)
         self._photo_target: whatsapp_media.PhotoTarget | None = None
         self._speaker = whatsapp_voice.Speaker()
@@ -81,6 +86,7 @@ class ChatSession:
                 self.allowed,
                 whatsapp_replies.answer,
                 self.media_lock,
+                permissions.memory_for,
             )
             if permissions.access and permissions.guests
             else None
@@ -93,6 +99,7 @@ class ChatSession:
                 self.allowed,
                 self.media_lock,
                 owner=permissions.access.owner if permissions.access else None,
+                memory=permissions.memory_for(profile.agent_id),
             )
             for key, profile in profiles.items()
         }
@@ -168,7 +175,7 @@ class ChatSession:
 
     async def restore(self) -> None:
         chat = self.permissions.owner_chat
-        if not chat or not chat.remember or not self.allowed():
+        if not chat or not self._remember or not self.allowed():
             return
         generation = self.generation
         try:
@@ -211,7 +218,7 @@ class ChatSession:
 
     async def _save_history(self, generation: int) -> None:
         chat = self.permissions.owner_chat
-        if not chat or not chat.remember or self._memory_blocked:
+        if not chat or not self._remember or self._memory_blocked:
             return
 
         def active() -> bool:

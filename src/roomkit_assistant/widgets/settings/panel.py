@@ -214,6 +214,7 @@ class SettingsPanel(QDialog):
             page.return_chat.clicked.connect(self._return_whatsapp)
             self._scrolls[key].viewport().installEventFilter(self)
             page.editor.permissions.navigate.connect(self._open_permission)
+            page.editor.memory.privacy_requested.connect(lambda: self._navigate("privacy"))
             page.assignments.change_requested.connect(self._assign_whatsapp)
             page.assignments.open_requested.connect(
                 lambda target: self._open_permission(
@@ -263,9 +264,20 @@ class SettingsPanel(QDialog):
         if index == 5:
             self._show_assignments()
             QTimer.singleShot(0, self, self._reveal_profile_tabs)
+        if index == 6:
+            self._show_memory()
         if index == 1:
             # Wait until SettingsTabs has laid out the list and its toolbar.
             QTimer.singleShot(0, self, self._reveal_agent_tools)
+
+    def _show_memory(self) -> None:
+        pending = self._settings.copy()
+        if privacy := self._page_widgets.get("privacy"):
+            pending.update(privacy.get_settings())
+        if integrations := self._page_widgets.get("integrations"):
+            pending.update(integrations.communications.agent_assignments())
+        self._page_widgets["agent_profiles"].editor.memory.refresh(pending)
+        QTimer.singleShot(0, self, self._reveal_profile_tabs)
 
     def _preview_permissions(self) -> None:
         # Only read existing drafts. Building Communications would inspect linked devices.
@@ -279,9 +291,13 @@ class SettingsPanel(QDialog):
     def _reveal_profile_tabs(self) -> None:
         page = self._page_widgets["agent_profiles"]
         editor = page.editor
-        if editor.permissions.isVisible() or editor.assignments.isVisible():
+        if (
+            editor.permissions.isVisible()
+            or editor.assignments.isVisible()
+            or editor.memory.isVisible()
+        ):
             scroll = self._scrolls["agent_profiles"]
-            bar = page.back if editor.assignments.isVisible() else editor.tabs.bar
+            bar = editor.tabs.bar if editor.permissions.isVisible() else page.back
             scroll.verticalScrollBar().setValue(
                 bar.mapTo(scroll.widget(), bar.rect().topLeft()).y() - 6
             )
@@ -320,7 +336,9 @@ class SettingsPanel(QDialog):
     ) -> None:
         editor = self._page_widgets["agent_profiles"].editor
         focus = None
-        if target == "profile:text":
+        if target == "profile:memory":
+            editor.tabs.bar.setCurrentIndex(6)
+        elif target == "profile:text":
             editor.tabs.bar.setCurrentIndex(0)
             focus = editor.text.provider
         elif target == "profile:tools":
@@ -523,6 +541,8 @@ class SettingsPanel(QDialog):
                 self._preview_permissions()
             if page.editor.tabs.bar.currentIndex() == 5:
                 self._show_assignments()
+            if page.editor.tabs.bar.currentIndex() == 6:
+                self._show_memory()
         if key == "integrations" and (conversation := self._page_widgets.get("conversation")):
             page.events.set_task_model(model_label(conversation.get_settings()))
         self._breadcrumb.setText(f"Settings  /  {spec.group}  /  {spec.title}")

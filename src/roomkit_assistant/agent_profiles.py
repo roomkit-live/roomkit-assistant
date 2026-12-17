@@ -44,6 +44,17 @@ def valid_text_model(model: str) -> bool:
     )
 
 
+class AgentMemory(BaseModel):
+    """Limits on each channel's own history. A profile never holds the history itself."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    desktop: Literal["inherit", "session"] = "inherit"
+    owner: Literal["inherit", "session", "off"] = "inherit"
+    guests: Literal["session", "off"] = "session"
+    groups: Literal["inherit", "replies", "off"] = "inherit"
+
+
 class AgentProfile(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
@@ -63,6 +74,7 @@ class AgentProfile(BaseModel):
     instructions: str = ""
     personality: str = ""
     tools: tuple[str, ...] = ()
+    memory: AgentMemory = AgentMemory()
     # Shared with guests and groups. Desktop and outgoing instructions stay private.
     whatsapp_instructions: str = ""
     whatsapp_call_text: bool = False
@@ -95,6 +107,7 @@ class AgentProfile(BaseModel):
                 raise ValueError("Conversation must follow the current voice settings")
             if (
                 self.text_provider
+                or self.memory != AgentMemory()
                 or self.instructions
                 or self.display_name
                 or self.personality

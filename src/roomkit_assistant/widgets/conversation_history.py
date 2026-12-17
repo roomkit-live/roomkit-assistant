@@ -176,15 +176,18 @@ class ConversationHistory(QObject):
     def prepare(self, settings: dict, *, typed: bool = False) -> tuple[str, str]:
         profile = self._profile(settings)
         self._agent_name = profile.name if profile else ""
+        persistent = bool(settings.get("conversation_memory", True)) and (
+            not profile or profile.memory.desktop == "inherit"
+        )
         if self.current is None:
             self.current = Conversation(
-                persistent=bool(settings.get("conversation_memory", True)),
+                persistent=persistent,
                 profile_id=profile.id if profile else CONVERSATION,
             )
             self._next_profile = ""
             self.window._chat.clear()
         else:
-            self.current.persistent &= bool(settings.get("conversation_memory", True))
+            self.current.persistent &= persistent
         # A private continuation stays private, including roomkit's own events.
         settings["conversation_memory"] = self.current.persistent
         self._title_settings = dict(
@@ -422,7 +425,9 @@ class ConversationHistory(QObject):
         self.drawer.set_agents(names, self._next_profile or load_setting(desktop_profiles.SETTING))
         self._refresh()
         self.drawer.present()
-        if not QSettings().value("room/conversation_memory", True, type=bool) and not self.busy:
+        if not self.busy and self.current and not self.current.persistent:
+            self.drawer.set_notice("New messages in this conversation stay in this app session.")
+        elif not self.busy and not QSettings().value("room/conversation_memory", True, type=bool):
             self.drawer.set_notice("History saving is off. New messages stay in this app session.")
         # Existing saved history can be read/repaired even when new saves are off.
         if self.store.path.exists():

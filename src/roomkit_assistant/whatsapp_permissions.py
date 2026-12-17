@@ -13,7 +13,7 @@ from roomkit_assistant import (
     whatsapp_guests,
     whatsapp_media,
 )
-from roomkit_assistant.agent_profiles import AgentProfile
+from roomkit_assistant.agent_profiles import AgentMemory, AgentProfile
 from roomkit_assistant.settings import load_setting
 from roomkit_assistant.whatsapp_access import (
     OWNER_CHAT,
@@ -70,6 +70,16 @@ class Permissions:
     # Include only referenced records in the live consent check. An unrelated agent
     # edit must not stop calls or empty chat history on this account.
     agents: dict[str, AgentProfile] = field(default_factory=dict, repr=False)
+
+    def memory_for(self, key: str) -> AgentMemory:
+        """Resolve once per inbox against the same grant snapshot as allowed()."""
+        if not key:
+            return AgentMemory()
+        agent = self.agents.get(key)
+        if not agent:
+            # A missing assignment must never restore the account's saved history.
+            return AgentMemory(owner="off", guests="off", groups="off")
+        return agent.memory
 
     @property
     def calls_enabled(self) -> bool:

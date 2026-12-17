@@ -161,8 +161,8 @@ class OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Answer my WhatsApp calls",
-                "Auto-answer audio calls from your verified account only. Conversation "
-                "providers receive audio and recent chat text. Chat remembers spoken replies."
+                "Auto-answer audio calls from your verified account only. Providers receive "
+                "audio. Calls and messages share recent exchanges if the profile allows."
                 if calls_supported
                 else whatsapp_calls.UPDATE,
                 self.incoming_calls,
@@ -204,7 +204,8 @@ class OwnerChatSettings(QWidget):
         rows.addWidget(
             SettingRow(
                 "Remember private chat",
-                "Encrypt 12 exchanges and up to 2 photos locally with the system keyring. "
+                "Allow up to 12 exchanges and 2 photos to be encrypted locally with the system "
+                "keyring. The agent profile can pause saving. "
                 "Disabling this or changing photo or voice note access clears saved memory.",
                 self.remember,
             )

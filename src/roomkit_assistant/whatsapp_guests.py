@@ -14,7 +14,7 @@ from roomkit.models import InboundMessage, TextContent
 from roomkit.providers.ai import AIMessage
 
 from roomkit_assistant import whatsapp_agents, whatsapp_media, whatsapp_voice
-from roomkit_assistant.agent_profiles import WhatsAppAgentId
+from roomkit_assistant.agent_profiles import AgentMemory, WhatsAppAgentId
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.text_chat import text_chat_unavailable
 from roomkit_assistant.whatsapp_access import (
@@ -173,7 +173,8 @@ class GuestInbox(Inbox):
         self.chats = chats
         self.guest = guest
         self.lock = asyncio.Lock()
-        self.history: deque[AIMessage] = deque(maxlen=12)
+        mode = chats.memory_for(chats.policy.chat_for(guest).agent_id).guests
+        self.history: deque[AIMessage] = deque(maxlen=12 if mode == "session" else 0)
         self.seen: deque[str] = deque(maxlen=256)
         self.photo_target: whatsapp_media.PhotoTarget | None = None
         super().__init__(self.process)
@@ -259,7 +260,7 @@ class GuestInbox(Inbox):
             self.photo_target = (
                 target if any(isinstance(m.content, list) for m in self.history) else None
             )
-            if photo:
+            if photo and self.photo_target:
                 chats.remember_photo(self)
 
 
@@ -275,6 +276,7 @@ class GuestChats:
         allowed: Callable[[], bool],
         answer: Answer,
         media_lock: asyncio.Lock,
+        memory_for: Callable[[str], AgentMemory],
     ) -> None:
         self.access = access
         self.policy = policy
@@ -286,6 +288,7 @@ class GuestChats:
         self.model_lock = asyncio.Lock()
         self.speaker = whatsapp_voice.Speaker()
         self.media_lock = media_lock
+        self.memory_for = memory_for
         self._photos: deque[GuestInbox] = deque()
 
     def inbox(self, guest: Identity) -> GuestInbox:

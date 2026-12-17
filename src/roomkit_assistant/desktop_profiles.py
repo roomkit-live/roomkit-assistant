@@ -87,6 +87,8 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
     if permitted["acp_projects"]:
         allowed.add("coding_task_models")
     off = disabled | (tool_catalog.APP_TOOL_NAMES - allowed)
+    if profile.memory.desktop == "session":
+        off = off | {"recall_conversations"}
     name = profile.display_name.strip() or profile.name
     prompt = f"Your name is {name!r}. You are the user's personal AI assistant."
     if profile.instructions.strip():
@@ -101,6 +103,8 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
         "vc_agent_name": name,
         "vc_agent_role": profile.instructions,
     }
+    if profile.memory.desktop == "session":
+        scoped["conversation_memory"] = False
     if "start_conversation_task" in off:
         # Voice Channel also installs RoomKit's short-lived work_in_background tool.
         scoped["vc_background"] = False

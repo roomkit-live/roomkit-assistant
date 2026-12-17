@@ -20,6 +20,7 @@ class SearchTarget:
     disclosure: str = ""
     fallback: str = ""
     unavailable: str = ""
+    aliases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,8 @@ def normalized(text: str) -> str:
 
 
 def find_settings(specs, query: str) -> list[SearchResult]:
-    words = normalized(query).split()
+    query = normalized(query).strip()
+    words = query.split()
     if not words:
         return []
     matches = []
@@ -50,11 +52,14 @@ def find_settings(specs, query: str) -> list[SearchResult]:
             if title in seen:
                 continue
             seen.add(title)
-            haystack = normalized(f"{spec.title} {target.title} {target.keywords}")
+            aliases = tuple(normalized(name) for name in target.aliases)
+            haystack = normalized(
+                f"{spec.title} {target.title} {target.keywords} {' '.join(aliases)}"
+            )
             if all(word in haystack for word in words):
                 score = (
                     0
-                    if normalized(query).strip() == title
+                    if query == title or query in aliases
                     else 1
                     if all(word in title for word in words)
                     else 2

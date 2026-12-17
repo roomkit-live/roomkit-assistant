@@ -25,7 +25,7 @@ from roomkit.models import InboundMessage, TextContent
 from roomkit.models.streaming import LoopEndMarker
 
 from roomkit_assistant import whatsapp_agents, whatsapp_media
-from roomkit_assistant.agent_profiles import WhatsAppAgentId
+from roomkit_assistant.agent_profiles import AgentMemory, WhatsAppAgentId
 from roomkit_assistant.image_messages import message_content
 from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_settings
 from roomkit_assistant.settings import load_settings
@@ -152,13 +152,16 @@ class GroupRoom:
         media_lock: asyncio.Lock | None = None,
         *,
         owner: Owner | None = None,
+        memory: AgentMemory,
     ) -> None:
         self.room = Room(id=key)
         self.profile = profile
         self.owner = owner
         self.source = source
         self.allowed = allowed
-        self.history: deque[RoomEvent] = deque(maxlen=20 if profile.include_discussion else 12)
+        self._discussion = profile.include_discussion and memory.groups == "inherit"
+        limit = 20 if self._discussion else 12
+        self.history: deque[RoomEvent] = deque(maxlen=0 if memory.groups == "off" else limit)
         self.seen: deque[str] = deque(maxlen=256)
         self.inbox = Inbox(self._process)
         self._media_lock = media_lock or asyncio.Lock()
@@ -196,7 +199,7 @@ class GroupRoom:
             )
             if not enabled or not addressed:
                 return
-        elif not text or not (self.profile.include_discussion or addressed):
+        elif not text or not (self._discussion or addressed):
             return
         self.seen.append(mid)
         self.inbox.submit(message)
