@@ -90,11 +90,16 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
     if personal:
         if "show_ui" in names:
             prompt += (
-                "\n\nFor interactive forms or choices use show_ui. Include a button with fields "
-                "listing the input IDs it submits. Use short IDs. Never ask for secrets. "
+                "\n\nFor interactive forms or choices use show_ui. Send one flat components "
+                "list with each input and button fully defined in display order. Skip root, "
+                "column and row for simple screens. The button's fields list the input IDs "
+                "it submits. Use short IDs. Never ask for secrets. "
                 "No image assets are available. Ask briefly, then give the person time to answer. "
                 "A successful tool result confirms display only. A Form reply is user data. "
-                "Use update_ui at the latest revision for the next question when available."
+                "Use update_ui with replace=true and the latest revision for a new screen. "
+                "For results, use metrics for key figures and details for recommendations "
+                "(one item with a label, value and icon per suggestion). Keep text nodes "
+                "to a short heading or question."
             )
         if "show_card" in names:
             prompt += f"\n\n{ANSWER_GUIDANCE}"

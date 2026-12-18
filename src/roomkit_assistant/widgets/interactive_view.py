@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -26,10 +28,11 @@ from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme
 
+_HEADINGS = ("# ", "## ", "### ")
 _ICONS = {
     "calendarToday": "▦",
     "locationOn": "◎",
-    "person": "♙",
+    "person": "👥",
     "payment": "▤",
     "home": "⌂",
     "star": "★",
@@ -42,7 +45,7 @@ def _label(text: str) -> QLabel:
     label = QLabel()
     label.setTextFormat(Qt.PlainText)
     label.setWordWrap(True)
-    label.setText(text)
+    label.setText(re.sub(r"\*\*([^*\n]+)\*\*", r"\1", text))
     return label
 
 
@@ -51,8 +54,16 @@ def _caption(text: str) -> str:
     return text.replace("&", "&&")
 
 
+def _answer(value: Any) -> str:
+    if isinstance(value, bool):
+        return "✓" if value else "✗"
+    if isinstance(value, list):
+        return ", ".join(value) or "—"
+    return str(value) or "—"
+
+
 class InteractiveView(QFrame):
-    submitted = Signal(dict)
+    submitted = Signal(dict, str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -86,6 +97,9 @@ class InteractiveView(QFrame):
         c = colors()
         self.setStyleSheet(f"""
             #interactiveView {{ background: {c["BG_SECONDARY"]}; }}
+            #interactiveView QLabel, #interactiveView #viewChoice {{
+                color: {c["TEXT_PRIMARY"]};
+            }}
             #interactiveView QLabel, #interactiveView QScrollArea,
             #interactiveView QScrollArea QWidget {{ background: transparent; }}
             #interactiveView QLabel#viewHint {{ color: {c["TEXT_SECONDARY"]}; font-size: 12px; }}
@@ -93,6 +107,7 @@ class InteractiveView(QFrame):
                 background: {c["BG_PRIMARY"]}; border-radius: 10px;
             }}
             #viewHeading {{ font-size: 17px; font-weight: 600; }}
+            #viewTitle {{ font-weight: 600; }}
             #interactiveView #viewChoice {{
                 background: {c["BG_PRIMARY"]}; border-radius: 9px; padding: 8px;
             }}
@@ -159,18 +174,30 @@ class InteractiveView(QFrame):
         kind = node["component"]
         if kind == "Text":
             text = node["text"]
-            if text.startswith(("# ", "## ")):
-                label = _label(text.split(" ", 1)[1])
+            if text.startswith(_HEADINGS):
+                title, _, body = text.split(" ", 1)[1].partition("\n")
+                label = _label(title)
                 label.setObjectName("viewHeading")
+                if body.strip():
+                    block = QWidget()
+                    lines = QVBoxLayout(block)
+                    lines.setContentsMargins(0, 0, 0, 0)
+                    lines.addWidget(label)
+                    lines.addWidget(_label(body.strip()))
+                    return block
                 return label
             if text.startswith("**") and text.endswith("**"):
-                text = text[2:-2]
+                label = _label(text[2:-2])
+                label.setObjectName("viewTitle")
+                return label
             return _label(text)
         if kind == "Image":
             # Desktop chat does not provide an asset catalogue. Never fetch model URLs.
             return _label(node["description"])
         if kind == "Icon":
-            return _label(_ICONS[node["name"]])
+            icon = _label(_ICONS[node["name"]])
+            icon.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+            return icon
         if kind == "Divider":
             line = QFrame()
             line.setFrameShape(QFrame.HLine)
@@ -195,6 +222,22 @@ class InteractiveView(QFrame):
         if kind == "Card":
             group.setObjectName("viewCard")
             box.addWidget(self._widget(node["child"]))
+        elif (
+            key == "root"
+            and kind == "Column"
+            and all(self._nodes[child]["component"] == "Text" for child in node["children"])
+        ):
+            # Some models send an outline. Keep the introduction above the
+            # sections and frame each subsequent heading with its paragraphs.
+            section = box
+            for index, child in enumerate(node["children"]):
+                if index and self._nodes[child]["text"].startswith(_HEADINGS):
+                    card = QFrame()
+                    card.setObjectName("viewCard")
+                    box.addWidget(card)
+                    section = QVBoxLayout(card)
+                    section.setContentsMargins(10, 8, 10, 8)
+                section.addWidget(self._widget(child))
         else:
             for child in node["children"]:
                 box.addWidget(self._widget(child))
@@ -224,14 +267,18 @@ class InteractiveView(QFrame):
 
         choices = QButtonGroup(group)
         choices.setExclusive(node["variant"] == "mutuallyExclusive")
-        for option in node["options"]:
+        grid = QGridLayout()
+        box.addLayout(grid)
+        widths = [self.fontMetrics().horizontalAdvance(o["label"]) for o in node["options"]]
+        columns = 2 if len(widths) > 1 and max(widths) <= 120 else 1
+        for index, option in enumerate(node["options"]):
             pick = QPushButton(_caption(option["label"]))
             pick.setObjectName("viewChoice")
             pick.setCheckable(True)
             pick.setChecked(option["value"] in values[key])
             pick.setProperty("value", option["value"])
             choices.addButton(pick)
-            box.addWidget(pick)
+            grid.addWidget(pick, index // columns, index % columns)
 
         def selected() -> None:
             values[key] = [b.property("value") for b in choices.buttons() if b.isChecked()]
@@ -258,8 +305,15 @@ class InteractiveView(QFrame):
                     field,
                 )
                 return
+        # Only the values bound to this button belong in the transcript.
+        summary = [self._nodes[node["child"]]["text"]]
+        for key, value in context.items():
+            if key != "revision":
+                summary.append(f"{self._nodes[key]['label']} · {_answer(value)}")
         self._answered = True
         self._body.hide()
+        if content := self._body.widget():
+            content.setEnabled(False)
         self._toggle.setText("Show")
         for button in self._buttons:
             button.setEnabled(False)
@@ -273,5 +327,16 @@ class InteractiveView(QFrame):
                     "timestamp": datetime.now(UTC).isoformat(),
                     "context": context,
                 },
-            }
+            },
+            "\n".join(summary),
         )
+
+    def retry(self) -> None:
+        """Keep unsent answers editable if the composer is unavailable."""
+        self._answered = False
+        if content := self._body.widget():
+            content.setEnabled(True)
+        self._body.show()
+        self._toggle.setText("Hide")
+        for button in self._buttons:
+            button.setEnabled(self._ready)

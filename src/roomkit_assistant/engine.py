@@ -116,7 +116,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     """Manages roomkit voice sessions and text requests, bridging events to Qt."""
 
     state_changed = Signal(str)  # EngineState values
-    view_reply = Signal(str)  # a validated action for the current desktop text thread
+    view_reply = Signal(str, str)  # validated user message and its display text
     transcription = Signal(str, str, bool, str)  # text, role, is_final, speaker_name
     speaker_identified = Signal(str, float)  # speaker_name, confidence
     mic_audio_level = Signal(float)  # 0.0-1.0
@@ -366,7 +366,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """Why images cannot be shared in the live session, "" when they can."""
         return self._live_images_reason
 
-    async def answer_view(self, message: dict) -> None:
+    async def answer_view(self, message: dict, summary: str) -> None:
         """Route a click through the original room, never an outstanding tool call."""
         from roomkit.models import InboundMessage, TextContent
         from roomkit_tools import InvalidInputError
@@ -392,9 +392,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             if not current():
                 return
             if self.is_text:
-                self.view_reply.emit(text)
+                self.view_reply.emit(text, summary)
                 return
-            self._safe_emit(self.transcription, text, "user", True, "")
+            self._safe_emit(self.transcription, summary, "user", True, "")
             result = await self._kit.process_inbound(
                 InboundMessage(
                     channel_id="voice", sender_id="local-user", content=TextContent(body=text)

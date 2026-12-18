@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 import roomkit_tools
-from PySide6.QtWidgets import QCheckBox, QLabel, QLineEdit, QPushButton, QTabWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QFrame, QLabel, QLineEdit, QPushButton, QTabWidget
 from roomkit.core.exceptions import ToolRefusedError
 from roomkit.providers.ai import AIProvider, AIResponse, AIToolCall
 
@@ -46,7 +47,7 @@ async def test_revision_binding_and_lifecycle(qtbot):
     qtbot.addWidget(panel)
     panel.set_session(EngineState.ACTIVE, typed=False)
     clicks = []
-    panel.submitted.connect(clicks.append)
+    panel.submitted.connect(lambda message, summary: clicks.append(message))
 
     async def call(name, args):
         return await asyncio.wait_for(service.call(name, args, lambda: True, panel.present), 2)
@@ -83,13 +84,28 @@ async def test_revision_binding_and_lifecycle(qtbot):
 
 
 @NATIVE
+async def test_text_outline_becomes_sections_without_interpreting_markup(qtbot):
+    service = InteractiveViews.create()
+    panel = InteractiveView()
+    qtbot.addWidget(panel)
+    lines = ["# Rome", "## Winter", "Visit **the Forum**", "### Summer", "<b>Walk</b>"]
+    nodes = [{"kind": "text", "id": f"t{i}", "text": line} for i, line in enumerate(lines)]
+    await service.call("show_ui", {"components": nodes}, lambda: True, panel.present)
+    cards = panel.findChildren(QFrame, "viewCard")
+    assert len(cards) == 2
+    assert [w.text() for w in cards[0].findChildren(QLabel)] == ["Winter", "Visit the Forum"]
+    last = cards[1].findChildren(QLabel)[-1]
+    assert last.text() == "<b>Walk</b>" and last.textFormat() == Qt.PlainText
+
+
+@NATIVE
 async def test_tabs_and_multiple_choices(qtbot):
     service = InteractiveViews.create()
     panel = InteractiveView()
     qtbot.addWidget(panel)
     panel.set_session(EngineState.READY, typed=True)
     clicks = []
-    panel.submitted.connect(clicks.append)
+    panel.submitted.connect(lambda message, summary: clicks.append((message, summary)))
     screen = {
         "components": [
             {
@@ -99,6 +115,7 @@ async def test_tabs_and_multiple_choices(qtbot):
             },
             {"kind": "text", "id": "one", "text": "Rome"},
             {"kind": "text", "id": "two", "text": "Naples"},
+            {"kind": "text_field", "id": "other", "label": "Other"},
             {
                 "kind": "choice_picker",
                 "id": "options",
@@ -110,12 +127,15 @@ async def test_tabs_and_multiple_choices(qtbot):
         ]
     }
     await service.call("show_ui", screen, lambda: True, panel.present)
+    panel.findChild(QLineEdit).setText("Not part of this action")
     panel.findChild(QTabWidget).setCurrentIndex(1)
     for button in panel.findChildren(QPushButton, "viewChoice"):
         button.click()
     assert not clicks
     panel.findChild(QPushButton, "viewSubmit").click()
-    assert clicks[0]["action"]["context"]["options"] == ["Train", "Bus"]
+    message, summary = clicks[0]
+    assert message["action"]["context"]["options"] == ["Train", "Bus"]
+    assert summary == "Select\nOptions · Train, Bus"
     panel.set_session(EngineState.STOPPING, typed=True)
     assert panel.isHidden() and not panel._values
 
@@ -148,12 +168,15 @@ async def test_voice_reply_is_a_new_user_turn_and_is_scoped(qapp, monkeypatch):
                 "context": {"revision": 1, "city": "Rome", "tour": True},
             },
         }
-        await engine.answer_view(event)
-        await engine.answer_view(event)
+        transcript = []
+        engine.transcription.connect(lambda text, *_: transcript.append(text))
+        await engine.answer_view(event, "Plan\nCity · Rome")
+        await engine.answer_view(event, "Plan\nCity · Rome")
+        assert transcript == ["Plan\nCity · Rome"]
         kit.process_inbound.assert_awaited_once()
         message = kit.process_inbound.await_args.args[0]
         assert message.channel_id == "voice" and message.sender_id == "local-user"
-        assert "Rome" in message.content.body
+        assert '"city":"Rome"' in message.content.body
         engine._state = EngineState.IDLE
         for restricted in (
             settings | {"disabled_tools": '["show_ui"]'},
@@ -178,6 +201,16 @@ class TripProvider(AIProvider):
         if len(self.calls) == 1:
             return AIResponse(
                 content="", tool_calls=[AIToolCall(id="show", name="show_ui", arguments=FORM)]
+            )
+        if len(self.calls) == 3:
+            details = {
+                "kind": "metrics",
+                "id": "itinerary",
+                "items": [{"label": "Length", "value": "3 days", "icon": "calendar"}],
+            }
+            update = {"revision": 1, "replace": True, "components": [details]}
+            return AIResponse(
+                content="", tool_calls=[AIToolCall(id="next", name="update_ui", arguments=update)]
             )
         return AIResponse(content="Choose a city." if len(self.calls) == 2 else "Ready.")
 
@@ -213,15 +246,24 @@ async def test_chat_click_returns_to_the_same_thread_with_draft_intact(qtbot, mo
         room = window._engine._room_id
         window._controls.draft_question("unsent draft")
         window._interactive.findChild(QLineEdit).setText("Rome")
+        window._start_pending = True
+        window._interactive.findChild(QPushButton, "viewSubmit").click()
+        assert not window._interactive._body.isHidden()
+        assert window._interactive.findChild(QLineEdit).isEnabled()
+        window._start_pending = False
         window._interactive.findChild(QPushButton, "viewSubmit").click()
         async with asyncio.timeout(5):
             for _ in range(400):
-                if len(provider.calls) == 3 and window._engine.state == EngineState.READY:
+                if len(provider.calls) == 4 and window._engine.state == EngineState.READY:
                     break
                 await asyncio.sleep(0.01)
-        assert len(provider.calls) == 3
+        assert len(provider.calls) == 4
         assert window._engine._room_id == room and window._controls.has_draft()
-        assert "Rome" in str(provider.calls[-1].messages[-1])
-        assert "unsent draft" not in str(provider.calls[-1].messages[-1])
+        turn = str(next(m for m in reversed(provider.calls[2].messages) if m.role == "user"))
+        assert "Rome" in turn and "revision" in turn and "unsent draft" not in turn
+        replies = [e["text"] for e in window._chat.snapshot() if e.get("role") == "user"]
+        assert replies[-1] == "Plan\nCity · Rome\nGuided tour · ✗"
+        assert window._interactive.findChild(QLineEdit) is None
+        assert any(w.text() == "3 days" for w in window._interactive.findChildren(QLabel))
     finally:
         await window._engine.shutdown()

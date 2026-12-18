@@ -122,7 +122,9 @@ class MainWindow(QMainWindow):
         root.addWidget(self._interactive)
         self._engine.present_view = self._interactive.present
         self._interactive.submitted.connect(self._answer_view)
-        self._engine.view_reply.connect(lambda text: self._on_send(text, from_view=True))
+        self._engine.view_reply.connect(
+            lambda text, summary: self._on_send(text, view_summary=summary)
+        )
 
         # ── VU Meter ──
         self._vu = VUMeter()
@@ -542,7 +544,7 @@ class MainWindow(QMainWindow):
     def _refresh_text_availability(self) -> None:
         self._check_composer(load_settings())
 
-    def _check_composer(self, settings: dict) -> bool:
+    def _check_composer(self, settings: dict, *, with_draft: bool = True) -> bool:
         try:
             scoped = self._history.text_settings(settings)
         except ValueError as exc:
@@ -558,13 +560,24 @@ class MainWindow(QMainWindow):
             )
         self._controls.set_text_availability(reason, hint=hint)
         self._controls.set_image_availability(image_reason)
-        return not reason and not (self._controls.images and image_reason)
+        return not reason and not (with_draft and self._controls.images and image_reason)
 
-    def _answer_view(self, message: dict) -> None:
-        self._engine.create_session_task(self._engine.answer_view(message), name="view_reply")
+    def _answer_view(self, message: dict, summary: str) -> None:
+        if self._engine.is_text and (
+            self._start_pending
+            or self._stt.busy
+            or not self._check_composer(load_settings(), with_draft=False)
+        ):
+            self._interactive.retry()
+            self._chat.add_info("Wait for the chat to be ready, then submit again.")
+            return
+        self._engine.create_session_task(
+            self._engine.answer_view(message, summary), name="view_reply"
+        )
 
-    def _on_send(self, text: str, *, from_view: bool = False) -> None:
+    def _on_send(self, text: str, *, view_summary: str | None = None) -> None:
         text = text.strip()
+        from_view = view_summary is not None
         images = () if from_view else self._controls.images
         if (
             (not text and not images)
@@ -576,7 +589,7 @@ class MainWindow(QMainWindow):
         if self._engine.state != EngineState.READY and self._environment_changing():
             return  # the draft stays
         settings = load_settings()
-        if not self._check_composer(settings):
+        if not self._check_composer(settings, with_draft=not from_view):
             return
         # Title generation uses this same LLM even if Live uses a realtime provider.
         settings["conversation_mode"] = "voice_channel"
@@ -611,7 +624,7 @@ class MainWindow(QMainWindow):
         if images:
             self._chat.add_image_message(text, images)
         else:
-            self._chat.add_transcription(text, "user", True)
+            self._chat.add_transcription(view_summary or text, "user", True)
         self._history.changed()
         if not from_view:
             self._controls.clear_draft()
