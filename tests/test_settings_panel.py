@@ -74,8 +74,36 @@ def test_integrations_groups_skills_servers_and_cli_tools(panel):
         "ACP agents",
         "Event sources",
         "Communications",
+        "Accounts",
     ]
     assert not {"skills", "mcp", "cli_tools", "tools"} & {spec.key for spec in PAGE_SPECS}
+
+
+def test_workspace_permissions_fit_each_row_after_sign_in(panel, qapp, monkeypatch):
+    from types import SimpleNamespace
+
+    from roomkit_assistant import google_account
+
+    monkeypatch.setattr(google_account, "current", lambda: None)
+    panel.show()
+    panel._sidebar.select_page("integrations")
+    integrations = panel.page("integrations")
+    integrations.tabs.bar.setCurrentIndex(7)
+    page = integrations.accounts
+    assert page.services.isHidden()
+
+    account = SimpleNamespace(id="test", email="user@example.com")
+    monkeypatch.setattr(google_account, "current", lambda: account)
+    page.refresh()
+    for width in (1070, panel.minimumWidth(), 1360):
+        panel.resize(width, 767)
+        qapp.processEvents()
+        assert page.services.isVisible()
+        assert panel._scrolls["integrations"].horizontalScrollBar().maximum() == 0
+        for choice in page.choices.values():
+            row = choice.parentWidget()
+            assert row.layout().contentsRect().contains(choice.geometry())
+            assert choice.width() >= choice.sizeHint().width()
 
 
 def test_acp_project_can_browse_cancel_edit_and_save_from_settings(

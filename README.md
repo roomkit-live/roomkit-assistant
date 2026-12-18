@@ -128,6 +128,7 @@ Grant microphone permission when prompted.
 - **Desktop tools** — the assistant can look at your screen, name the window in front, read your selection and the clipboard, paste where you type, set the volume, play or pause, run timers and open applications (roomkit-tools)
 - **Local STT models** — offline dictation with downloadable sherpa-onnx models (Whisper, Parakeet, Zipformer)
 - **MCP tool support** — stdio, SSE and streamable HTTP, with Bearer, raw API key, Basic or OAuth 2.0 authentication
+- **[Google account](docs/features.md#google-account-and-workspace)** — verify your email first, then choose which Google Workspace tools your agents can use
 - **MCP Apps** — interactive tool UIs inline in the chat; saved results reopen with the conversation without running tools again
 - **CLI tools** — declare a local command-line binary and the assistant can run it
 - **Echo cancellation** — WebRTC or Speex AEC for hands-free use
@@ -1054,7 +1055,10 @@ package includes Uzu and Mirai model management. From a source checkout,
 run `uv run --locked --extra all python -m roomkit_assistant`.
 
 **Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
-**ACP agents** and **Event sources**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
+**ACP agents**, **Event sources**, **Communications** and **Accounts**.
+In [Accounts](docs/features.md#google-account-and-workspace), connect Google
+with a Desktop OAuth client. All nine Workspace services start off.
+Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
 skills with a **Browse skills.sh** button at the top and a **Manage sources** link for
 folders/repositories. MCP and CLI editors keep
 environment variables and other advanced options in a disclosure below the main fields.

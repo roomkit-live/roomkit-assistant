@@ -176,6 +176,7 @@ def test_departure_search_keeps_network_access_opt_in(panel, qapp, monkeypatch):
         ("skill sources", 2, 2, "skills.sources.search"),
         ("MCP servers", 0, None, "mcp.catalog.search"),
         ("MCP registry", 0, None, "mcp.discover.search"),
+        ("Google account", 7, None, "accounts.sign_in"),
         ("CLI tools", 1, None, "cli.catalog.search"),
         ("network_devices", 3, None, "tools.network_access"),
         ("OpenWeatherMap", 3, None, "tools.weather.provider"),

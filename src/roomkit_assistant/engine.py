@@ -152,6 +152,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     acp_activity = Signal(object)  # ACPTask from the application's workers
     acp_result = Signal(str, str, str, str)  # room, project, status, output
     skill_approval_requested = Signal(object)  # SkillApproval: may a program run?
+    workspace_approval_requested = Signal(object)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -1088,6 +1089,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         if self._clients.mcp is None:
             self._clients.mcp = MCPManager(mcp_servers)
             await self._clients.mcp.connect_all()
+        self._clients.mcp.ask_workspace = self.workspace_approval_requested.emit
         discovered = self._clients.mcp.get_tools()
 
         if self._clients.mcp.failed_servers:

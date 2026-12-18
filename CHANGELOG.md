@@ -12,6 +12,10 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **[Google account](docs/features.md#google-account-and-workspace)** in
+  Settings → Integrations → Accounts verifies your email independently of
+  Workspace. Enable services individually, test access and review requests
+  from Google before approving them. Gmail and Chat have separate send tools.
 - **Cancel Mac playback echo** can reduce music in the microphone during
   Live and dictation. Enable it separately in Audio & voice and Wake Word.
   Supported RoomKit versions also apply the new stereo filter during standby.

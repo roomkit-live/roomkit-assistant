@@ -540,6 +540,63 @@ enrolled with this model) it answers no one, and the chat says why.
   Data fetched by the page itself is saved too, so views such as the dice tray
   can retrieve their original display data when reopened.
 
+#### Google account and Workspace
+
+Open **Settings → Integrations → Accounts** to connect one Google account
+on this device. You can test your sign-in before granting access to any
+Workspace data. This connection is independent of the API key for Gemini.
+
+1. For a personal account, choose **Google Cloud setup**. In Google's
+   [setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
+   follow **Quick setup for personal use** with **Desktop app** selected.
+   Keep **Use this client for an AI-powered agent** checked and download
+   the OAuth client JSON. Keep the file private and outside the project.
+2. Choose **Connect with Google…** and select the downloaded JSON. Leave
+   Settings open while you sign in through the browser. RoomKit uses PKCE
+   and a temporary loopback listener. The first request asks only for
+   `openid email`. **Test account** checks the verified email with Google.
+   You can stop here with every service off.
+3. To try Workspace, set **Calendar** to **Read only**, choose **Apply
+   access** and approve the requested permissions with the same account.
+   Each change requests the full set of selected permissions again.
+   **Test Workspace** makes a read request, such as listing at most one
+   event. It discards the response without sending it to a model.
+   Docs, Sheets and Slides require a file ID, so their test reports
+   discovery only. Public tool discovery alone cannot verify access.
+4. Choose **Done** to save the service list. In a new conversation, try
+   “What is my next meeting?” Custom agent profiles must also allow
+   the corresponding MCP server under their tool permissions.
+
+You can also enable Gmail, Drive, Docs, Sheets, Slides, Chat, Tasks and
+People. **Read and write** adds tools that can change your data. For
+People, **With directory** adds organization directory search. Chat
+writes require a configured Google Chat app. On a shared Cloud project,
+check the APIs, MCP services, consent screen and user access described
+in Google's setup guide. An administrator can restrict access.
+
+Google may request a [review](https://developers.google.com/workspace/guides/mcp-elicitation)
+for a read or a write. Check the tool, recipients and contents before
+approving. Closing the dialog or letting it expire grants no approval.
+Some actions can run without a prompt. Keep unnecessary services off.
+
+**Privacy and security.** RoomKit stores the connected account and
+renewable credentials in the system keyring. If it is unavailable,
+unlock or configure it before connecting. **Disconnect** forgets this
+connection locally. To revoke Google's grant, visit
+[Google Account connections](https://myaccount.google.com/connections).
+Account changes take effect immediately. Adding the same service manually
+under **MCP servers** creates a separate authorization. For that workflow,
+use the exact Google URL, Streamable HTTP, OAuth 2.0 and the Desktop client
+ID and secret in Advanced options. Empty scopes select read access.
+
+During conversations the selected AI provider can receive tool results
+and conversation history may retain them. RoomKit checks Workspace tool
+arguments and returned text for common attempts to override instructions
+or extract system prompts. These local pattern checks can miss disguised
+attacks or block legitimate text. Treat mail and documents as untrusted.
+Review [Google's security guidance](https://developers.google.com/workspace/guides/configure-mcp-security)
+before enabling access, including project-level protection with Model Armor.
+
 #### Discovering MCP servers
 
 Open **Settings → Integrations → MCP servers → Discover**. Typing filters

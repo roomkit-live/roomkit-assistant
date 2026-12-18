@@ -48,7 +48,11 @@ _ENV_SECRET_MARKERS = frozenset(
     }
 )
 _MCP_OAUTH_SECRET_SUFFIXES = ("tokens", "client_info")
-_MCP_OAUTH_NAMES = (*_MCP_OAUTH_SECRET_SUFFIXES, "url")  # all mcp_auth stores for a server
+_MCP_OAUTH_NAMES = (
+    *_MCP_OAUTH_SECRET_SUFFIXES,
+    "url",
+    "google",
+)  # all mcp_auth stores for a server
 
 
 def _settings_secret_name(key: str) -> str:
@@ -501,6 +505,7 @@ def secret_names(qs: QSettings, setting_keys: Iterable[str]) -> set[str]:
     for it.
     """
     names = {_settings_secret_name(key) for key in setting_keys}
+    names.add("google:account")
     for server in _parse_json_list(qs.value("room/mcp_servers", "")) or []:
         if not isinstance(server, dict):
             continue

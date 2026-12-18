@@ -109,6 +109,22 @@ class SecretStore:
             raise ValueError("Invalid encryption key")
         return key
 
+    def read_private(self, name: str) -> str | None:
+        """Read a credential that must never be copied to the settings fallback."""
+        value = self._get_from_keyring(name)
+        if self._keyring is None or name in self._unread:
+            raise RuntimeError("Keyring unavailable")
+        return value
+
+    def write_private(self, name: str, value: str | None) -> None:
+        """Store or remove a keyring-only credential and verify the change."""
+        if value is None:
+            self._delete_from_keyring(name)
+        elif not self._set_in_keyring(name, value):
+            raise RuntimeError("Keyring unavailable")
+        if self.read_private(name) != value:
+            raise RuntimeError("Keyring unavailable")
+
     def set_secret(self, name: str, value: str) -> None:
         """Store *value* for *name*.
 

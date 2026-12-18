@@ -514,6 +514,14 @@ PAGE_SPECS = (
                 fallback="skills.sources.empty.button",
             ),
             SearchTarget(
+                "Google account and Workspace",
+                "comptes connexion sign in OAuth Gmail Calendar agenda Drive Docs Sheets Slides "
+                "Chat Tasks People contacts MCP",
+                "accounts.sign_in",
+                (("tabs", 7),),
+                fallback="accounts.verify",
+            ),
+            SearchTarget(
                 "MCP servers",
                 "serveurs outils integrations OAuth autorisation skills compétences publiées "
                 "instructions consignes headers en-têtes authorization bearer token basic api key",
