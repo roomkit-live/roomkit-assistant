@@ -256,6 +256,11 @@ class RealtimeMixin:
                 provider_name,
                 prebuffer_ms,
             )
+        if not self._call_apps:
+            from roomkit_assistant import session_playback
+
+            if session_playback.enabled(settings):
+                rt_denoiser = session_playback.SessionPlayback(rt_denoiser)
         recorder, recording_config = build_recorder(settings)
         pipeline = _build_realtime_pipeline(
             aec=aec,

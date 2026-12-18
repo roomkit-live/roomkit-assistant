@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import Any
 
+from roomkit_assistant import session_playback
 from roomkit_assistant.constants import DICTATION_DETECTS
 from roomkit_assistant.dictation_stream import DictationStream
 from roomkit_assistant.engine_audio import local_audio_backend
@@ -111,7 +113,12 @@ class DictationSessionMixin:
             sample_rate = 24000
             input_device = settings.get("input_device")
 
-            transport = LocalAudioBackend(
+            backend_type = LocalAudioBackend
+            if session_playback.enabled(settings):
+                from roomkit_assistant.dictation_playback import PlaybackDictationBackend
+
+                backend_type = PlaybackDictationBackend
+            transport = backend_type(
                 input_sample_rate=sample_rate,
                 output_sample_rate=sample_rate,
                 block_duration_ms=20,
@@ -325,7 +332,12 @@ class DictationSessionMixin:
 
     @staticmethod
     def _dictation_backend(settings: dict) -> Any:
-        return local_audio_backend(
+        backend: Callable[..., Any] = local_audio_backend
+        if session_playback.enabled(settings):
+            from roomkit_assistant.dictation_playback import PlaybackDictationBackend
+
+            backend = PlaybackDictationBackend
+        return backend(
             input_sample_rate=16000,
             output_sample_rate=16000,
             channels=1,

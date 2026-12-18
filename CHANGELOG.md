@@ -12,6 +12,9 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Cancel Mac playback echo** can reduce music in the microphone during
+  Live and dictation. Enable it separately in Audio & voice and Wake Word.
+  Supported RoomKit versions also apply the new stereo filter during standby.
 - [Memory](docs/agent-profiles.md#limiting-history) lets each agent limit
   desktop history and choose separate WhatsApp context for the verified
   owner, guests and groups. **Permissions** shows which chats can reuse

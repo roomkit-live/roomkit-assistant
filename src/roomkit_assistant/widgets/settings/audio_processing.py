@@ -220,8 +220,24 @@ class AudioSettings(QWidget):
         self.refresh_models(settings.get("vc_vad_model", ""), settings.get("vc_turn_detector", ""))
 
     def _add_other_apps_rows(self, section: SettingsSection, settings: dict) -> None:
-        """Other applications lowered during Live (audio_focus). Stays switchable off when
-        this install cannot lower them."""
+        """Independent playback suppression and volume controls."""
+        from roomkit_assistant import session_playback
+
+        label = "Cancel Mac playback echo"
+        self.cancel_playback = SettingsToggle(label, settings.get("cancel_playback") is True)
+        reason = session_playback.unavailable_reason()
+        self.cancel_playback.setEnabled(reason is None or self.cancel_playback.isChecked())
+        section.add_row(
+            label,
+            reason
+            or (
+                "Use audio from all other apps to reduce music picked up by the microphone "
+                "during Live and dictation. Excludes joined calls. The reference stays on "
+                "this Mac. Requires System Audio Recording permission. "
+                "For standby, use the separate switch in Wake Word."
+            ),
+            self.cancel_playback,
+        )
         self.lower_other_apps = SettingsToggle("Lower other apps", audio_focus.enabled(settings))
         reason = audio_focus.unavailable_reason()
         self.lower_other_apps.setEnabled(reason is None or self.lower_other_apps.isChecked())
@@ -397,6 +413,7 @@ class AudioSettings(QWidget):
             "input_device": self.input_combo.currentData(),
             "output_device": self.output_combo.currentData(),
             "lower_other_apps": self.lower_other_apps.isChecked(),
+            "cancel_playback": self.cancel_playback.isChecked(),
             "lower_other_apps_db": self.lower_other_apps_level.currentData(),
             "join_call": self.join_call.isChecked(),
             "vc_call_transcription_only": self.call_transcription_only.isChecked(),

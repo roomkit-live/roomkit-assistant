@@ -1373,10 +1373,17 @@ permissions for the app or terminal that launched it.
 The wake word stands down during a session, during dictation and while Settings
 is open.
 
-On supported Macs, enable **Cancel Mac playback echo** in **Settings > Wake Word**
-to use the left and right speaker signals separately. This requires System Audio
-Recording permission and includes other apps, including calls. The reference stays
-in memory on this Mac. The original microphone still listens in parallel.
+On Apple silicon with macOS 14.2 or later, **Cancel Mac playback echo** has
+two independent switches. **Settings → Wake Word** covers standby.
+**Settings → Audio & voice → Devices** covers Live and dictation, including
+drafts, and skips joined calls. Both default to off. They use System Audio
+Recording permission to read audio from all other apps, including calls.
+The reference stays in memory on the Mac. Microphone audio sent to your
+provider can still contain background sound.
+
+The Live and dictation switch requires RoomKit's stereo playback provider.
+For a checkout using the local SDK before its release, run
+`uv run --no-sync --with-editable '../roomkit[sip]' python -m roomkit_assistant`.
 
 To compare detection in quiet, with an external player and with the Mac speakers,
 close the assistant and run the [wake word lab](docs/wake-word-lab.md) from a checkout.

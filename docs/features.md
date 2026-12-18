@@ -256,20 +256,21 @@ locally and continuously; nothing leaves the machine until the phrase is heard.
   copy. This works before a session starts in either mode and uses more CPU.
   DPDFNet and GTCRN need their local models. If the filter is unavailable,
   the original microphone still works. Select **None** to disable noise reduction.
-- **Cancel Mac playback echo** is off by default. On Apple silicon with macOS 14.2 or later,
-  enable it in Wake Word and allow System Audio Recording if prompted. While waiting
-  for the phrase, the assistant uses the sound of all other apps, including browser
-  videos, music and calls, to reduce speaker echo in a copy of the microphone signal.
-  The filter models the left and right speakers separately. If the device rejects
-  stereo capture, the assistant tries mono. On stereo playback a separate decoder
-  also checks for the phrase after reducing the remaining music. The original
-  microphone stays active. Loud music can still mask a distant voice.
-  This reference stays in memory on the Mac and is never saved or sent to a provider.
-  Listening pauses during Settings, dictation and Live sessions. If access is denied,
-  the regular wake word detection continues. When **Noise reduction** is also on
-  and the microphone picks up speaker echo, the assistant also checks a copy with
-  both filters applied. Sound from an external player can still reach the microphone.
-  **Lower other apps** reduces volume once the phrase is heard.
+- **Cancel Mac playback echo** in Wake Word uses the sound from all other
+  Mac apps, including browser videos, music and calls, to reduce speaker
+  echo in a copy of the microphone signal. The original microphone keeps
+  listening in parallel. Stereo capture falls back to mono when needed.
+  **Noise reduction** can also process a copy for detection.
+- To keep filtering during conversations and dictation, turn on the separate
+  **Cancel Mac playback echo** switch in **Audio & voice → Devices**.
+  It covers both Live modes and dictation, including drafts. Joined calls skip it.
+  It requires a RoomKit SDK with stereo playback suppression. The added audio
+  delay is about 120 ms. **Lower other apps** controls volume independently.
+- Both switches default to off. They need Apple silicon, macOS 14.2 or later
+  and System Audio Recording permission. The reference stays in memory on
+  the Mac. The selected provider receives microphone audio, which can still
+  contain background sound. Loud music can mask speech. External speakers
+  playing from a different device have no matching reference.
 - When the wake word is on and cannot listen (no phrase, no model), a notification says
   what is missing.
 - **Replay** — the request said right after the phrase reaches the provider: sessions

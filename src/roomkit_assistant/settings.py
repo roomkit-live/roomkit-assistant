@@ -111,6 +111,7 @@ _DEFAULTS = {
     "vc_call_transcription_only": False,
     # Other applications lowered while a Live session lasts (audio_focus), and how far (dB)
     "lower_other_apps": False,
+    "cancel_playback": False,
     "lower_other_apps_db": -15,
     "stt_enabled": True,
     "stt_hotkey": _DEFAULT_HOTKEY,
