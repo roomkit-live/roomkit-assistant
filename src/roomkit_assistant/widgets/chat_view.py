@@ -68,7 +68,7 @@ def _sentence_end(text: str) -> int | None:
     return match.end() if match else None
 
 
-def _fade_in(widget: QWidget) -> None:
+def fade_in(widget: QWidget) -> None:
     """Fade a freshly inserted row from transparent to opaque.
 
     The opacity effect is removed once the animation lands: leaving it in
@@ -442,7 +442,7 @@ class ChatView(QScrollArea):
                 turn.setToolTip(reserved.toolTip())
                 self._discard_pending_user()
                 self._layout.insertWidget(index, turn)
-                _fade_in(turn)
+                fade_in(turn)
             else:
                 self._insert_bubble(turn)
             self._current_bubble = turn
@@ -520,7 +520,7 @@ class ChatView(QScrollArea):
 
     def _insert_row(self, widget: QWidget) -> None:
         self._layout.insertWidget(self._next_row(), widget)
-        _fade_in(widget)
+        fade_in(widget)
 
     def _insert_status_row(self, widget: QWidget) -> None:
         self._insert_row(widget)

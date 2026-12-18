@@ -1,11 +1,13 @@
 """Styles local to the conversation's interactive panel."""
 
 
-def view_style(c: dict[str, str]) -> str:
+def view_style(c: dict[str, str], *, immersive: bool) -> str:
     accent = c["ACCENT_BRAND"]
     base, panel, hover = c["BG_PRIMARY"], c["BG_SECONDARY"], c["BG_TERTIARY"]
     text, body = c["TEXT_PRIMARY"], c["BUBBLE_AI_TEXT"]
     muted = "#C3C1CB" if base == "#1C1C1E" else "#595764"
+    title_size = 17 if immersive else 16
+    action_padding = 12 if immersive else 8
     return f"""
         #interactiveView, #interactiveView QWidget {{
             background: transparent; color: {text};
@@ -21,7 +23,7 @@ def view_style(c: dict[str, str]) -> str:
         }}
         #interactiveView QFrame#viewRule {{ background: {hover}; }}
         #interactiveView QLabel#viewHeader {{
-            font-size: 16px; font-weight: 600;
+            font-size: {title_size}px; font-weight: 600;
         }}
         #interactiveView QLabel#viewText {{
             font-size: 14px; color: {body};
@@ -34,13 +36,19 @@ def view_style(c: dict[str, str]) -> str:
         }}
         #interactiveView QLabel#viewTitle {{ font-size: 14px; font-weight: 600; }}
         #interactiveView QPushButton {{
-            background: {base}; border-radius: 10px; padding: 8px;
+            background: {base}; border-radius: 10px; padding: {action_padding}px 8px;
             border: 1px solid transparent;
         }}
         #interactiveView QPushButton#viewToggle, #interactiveView QPushButton#viewClose {{
             border-radius: 14px; padding: 0; background: {hover};
         }}
-        #interactiveView QPushButton#viewToggle {{ background: transparent; }}
+        #interactiveView QPushButton#viewToggle,
+        #interactiveView QPushButton#viewResize {{
+            padding: 0; background: transparent;
+        }}
+        #interactiveView QPushButton#viewBack {{
+            padding: 0; background: transparent; color: {accent}; font-size: 14px;
+        }}
         #interactiveView QPushButton#viewTab {{
             padding: 0; background: {base}; border-radius: 9px;
         }}
@@ -60,7 +68,8 @@ def view_style(c: dict[str, str]) -> str:
             border: 1px solid {accent};
         }}
         #interactiveView QLineEdit {{
-            padding: 8px 10px; background: {base}; border: 1px solid {hover}; border-radius: 9px;
+            padding: {action_padding}px 10px; background: {base};
+            border: 1px solid {hover}; border-radius: 9px;
         }}
         #interactiveView QLineEdit:focus {{ border-color: {accent}; }}
     """
