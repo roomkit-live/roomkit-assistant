@@ -12,6 +12,7 @@ from .compression import ALTERNATIVE, CURRENT, ReferenceChoice
 
 BLOCK_MS = 20
 WARMUP = 100
+PROMPT_MS = 2000
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,10 @@ class Condition:
 
     def window(self, index: int) -> int:
         return (index - WARMUP) // self.window_blocks
+
+    def speaking_prompt(self, index: int) -> bool:
+        offset = (index - WARMUP) % self.window_blocks
+        return 1 <= self.window(index) <= self.trials and offset * BLOCK_MS < PROMPT_MS
 
     def cue(self, index: int) -> str | None:
         if index == 0:
@@ -66,6 +71,7 @@ class Score:
         self.clipped = 0
         self.paired = 0
         self.active = 0
+        self._prompt_playback_ms = [0] * condition.trials
         self.total = 0
 
     def add(self, observation: Observation) -> None:
@@ -78,7 +84,10 @@ class Score:
         self.clipped += int(observation.clipped)
         if "reference" in observation.power:
             self.paired += 1
-            self.active += int(observation.power["reference"] > 1e-8)
+            if observation.power["reference"] > 1e-8:
+                self.active += 1
+                if self.condition.speaking_prompt(index):
+                    self._prompt_playback_ms[slot - 1] += BLOCK_MS
         for name, power in observation.power.items():
             self._windows[slot][name] += power
             self._window_counts[slot][name] += 1
@@ -126,6 +135,12 @@ class Score:
             if self._selector:
                 tests["alternative"] = self._summary([n for n in self.names if n in ALTERNATIVE])
                 tests["adaptive"] = self._summary(["adaptive"])
+            elif "reflections" in self.names:
+                tests["room_listener"] = combination("raw", "reflections", "reflections_residual")
+            elif "webrtc" in self.names:
+                tests["webrtc_listener"] = combination("raw", "webrtc")
+                if "webrtc_agc" in self.names:
+                    tests["agc_listener"] = combination("raw", "webrtc_agc")
             else:
                 tests["mono_baseline"] = combination("raw", "mono")
                 tests["stereo_only"] = combination("raw", "stereo")
@@ -138,7 +153,7 @@ class Score:
                 warnings.append("Little or no Mac playback. Check the player and permission.")
             elif "side" in ambient and ambient["side"] < ambient["reference"] - 30:
                 warnings.append("The two playback channels were nearly identical.")
-        return {
+        report = {
             "scenario": condition.scenario,
             "distance": condition.distance,
             "trials": condition.trials,
@@ -159,3 +174,7 @@ class Score:
             "scored_blocks": self.total - WARMUP,
             "warnings": warnings,
         }
+        if "agc_listener" in tests or "room_listener" in tests:
+            report["prompt_ms"] = PROMPT_MS
+            report["prompt_playback_ms"] = self._prompt_playback_ms
+        return report

@@ -57,6 +57,114 @@ to ten seconds. The following 30-second run uses four-second windows.
 uv run --no-sync python -m roomkit_assistant.wakeword.lab --visual --scenario mac --distance far --trials 5 --interval 4
 ```
 
+## Compare WebRTC echo cancellation, gain control and denoising
+
+Run both echo cancellers on the same microphone blocks and Mac playback.
+This experiment uses the existing RoomKit WebRTC provider. It leaves the
+desktop listener and conversation settings unchanged.
+
+```bash
+uv run --no-sync python -m roomkit_assistant.wakeword.lab --visual --scenario mac --compare-webrtc --distance far --trials 5 --interval 4
+```
+
+The current filter uses stereo playback. WebRTC receives the average of the
+two channels to match the mono microphone. Each 20 ms playback block is fed
+before its microphone block. WebRTC estimates the delay automatically. The
+lab keeps its estimate across prompts and resets it on a playback gap.
+
+The lab applies WebRTC automatic gain control (AGC) to a copy of the same
+echo-cancelled microphone signal. The gain stage has echo cancellation
+bypassed and receives no playback. It never changes the hardware volume.
+Choose a music passage long enough to cover all five prompts.
+
+Read these rows in the terminal or version 6 JSON report.
+
+- **webrtc** runs echo cancellation alone. **webrtc+noise** then applies
+  the selected denoiser to the echo-cancelled signal. Compare **raw** and
+  **raw+noise** to see what the same denoiser does without echo cancellation.
+- **webrtc_agc** adds gain after echo cancellation. **webrtc_agc+noise**
+  feeds that same amplified signal through the selected denoiser.
+- **webrtc_listener** combines the two raw and two WebRTC paths without
+  AGC. **agc_listener** shares the raw paths and uses the two amplified
+  paths. **current** combines the raw paths with the existing stereo and
+  residual filters. Each listener counts at most one hit per prompt. Check
+  the individual paths for detections shared with the raw microphone.
+- **Gain control** counts prompts gained or lost by switching from
+  **webrtc_listener** to **agc_listener**. **Playback per prompt** reports
+  how many milliseconds of each green prompt had a playback reference
+  above −80 dBFS. A song ending during a prompt can change its difficulty.
+  Version 5 reports predate the gain comparison and per-prompt playback times.
+- **--denoise** selects the separate noise reduction stage. It defaults to
+  DPDFNet. Use `--denoise webrtc` for WebRTC noise suppression or
+  `--denoise none` to omit all **+noise** paths.
+
+Choose one comparison per run. Each experiment replaces the mono baseline
+and the extra residual denoising pass. Use `--simulate` in place of
+`--visual` to run with a WAV example and no devices.
+
+## Compare delayed reflections
+
+Use `--compare-reflections` with the Mac scenario to compare the desktop
+filter with a lab-only stereo filter. The new filter models delayed copies
+of each speaker and mild distortion over a 256 ms range. Every 200 ms it
+checks a new estimate against 128 ms of audio excluded from the fit. A gap
+resets the estimate. This experiment leaves the desktop listener unchanged.
+
+In version 7 reports, **current** and **room_listener** share the raw
+microphone and its denoised signal. Each adds its own echo-cancelled signal,
+a denoised copy and a separate residual suppression path. The new paths are
+**reflections**, **reflections+noise** and **reflections_residual**.
+
+### Offline benchmark
+
+The following commands use synthetic stereo music and never open audio
+devices. Provide one mono PCM16 WAV per trial, each at 8–48 kHz and up to
+three seconds long. Keep the same file order across runs. The benchmark
+uses balanced sensitivity and DPDFNet. Reports contain measurements only.
+
+```bash
+uv run --no-sync python -m roomkit_assistant.wakeword.lab.benchmark \
+  --phrase "$WAKE_PHRASE" --voices examples/target/*.wav \
+  --levels -6 -15 --seed 41 --output room-results.json
+uv run --no-sync python -m roomkit_assistant.wakeword.lab.benchmark \
+  --phrase "$WAKE_PHRASE" --controls examples/control/*.wav --levels -6
+uv run --no-sync python -m roomkit_assistant.wakeword.lab.benchmark \
+  --phrase "$WAKE_PHRASE" --music-only --scenes moving
+```
+
+Each example is mixed into the microphone alone. Levels are dB relative
+to the RMS of the simulated microphone background during that clip, before
+filtering. Each condition also has two music-only windows. With `--controls`
+use phrases unrelated to the wake phrase. Every detection in a control or
+music-only run counts as a false wake, including hits in the trial columns.
+
+For development, select `--scenes direct room moving` and a separate seed.
+These scenes add early reflections, late reflections and shifting delays
+respectively. Reserve `holdout`, which includes a diffuse echo tail, for
+evaluation after tuning. Simulations cannot establish real-room performance.
+
+## Study cancellation before gain
+
+`lab.subbands.SubbandPath` is an experimental filter for paired blocks. It
+does not open devices, save audio or change the desktop listener. Pass
+20 ms of stereo playback and mono microphone PCM16 at 16 kHz to
+`process(playback, microphone)`. Keep one instance per continuous stream.
+Call `reset()` after a gap or device change. The three returned mono signals
+are delayed by three blocks (60 ms). Account for this delay when comparing
+them to the microphone.
+
+1. `cancelled` uses four overlapping spectra of the common and difference
+   signals from both speakers. Each frequency has a separate acoustic fit.
+2. `suppressed` also reduces residual music using the recent energy removed
+   from each band.
+3. `amplified` adds 12 dB by default while the reference is aligned, with
+   a soft limit on peaks. No hardware volume setting changes.
+
+Evaluate each signal independently. Check music alone, unrelated speech,
+quiet speech and shifting speaker delays. This experiment can miss weak
+phrases that the existing paths detect. It is not a replacement for those
+paths. The separate room reflection benchmark above does not use this filter.
+
 ## Compare loud speaker playback
 
 Close Assistant and start music on the Mac at a comfortable level. Use one run

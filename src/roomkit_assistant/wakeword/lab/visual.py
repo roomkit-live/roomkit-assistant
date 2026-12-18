@@ -69,7 +69,7 @@ class CueWindow(QDialog):
         self.header.setText(
             f"{c.scenario.upper()}    /    {c.distance.upper()}         {attempt} of {c.trials}"
         )
-        speak = 1 <= slot <= c.trials and (index - WARMUP) % c.window_blocks < 100
+        speak = c.speaking_prompt(index)
         until = WARMUP + (max(slot, 0) + 1) * c.window_blocks - index
         seconds = (until * BLOCK_MS + 999) // 1000
         if speak:

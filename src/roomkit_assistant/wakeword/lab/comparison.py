@@ -13,6 +13,8 @@ from roomkit.voice.pipeline.resampler import SincResamplerProvider
 from roomkit_assistant.wakeword.echo import PlaybackPath
 
 from .compression import compressed_reference
+from .room_echo import RoomPath
+from .webrtc import WebRTCPath
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,23 @@ def _power(data: bytes) -> float:
     return float(samples @ samples) / len(samples)
 
 
+def _references(
+    ref: AudioFrame | None, powers: dict[str, float], *, compress: bool
+) -> dict[str, bytes]:
+    if ref is None:
+        return {}
+    if (ref.sample_rate, ref.channels, ref.sample_width, len(ref.data)) != (16000, 2, 2, 1280):
+        raise ValueError("Expected 20 ms of 16 kHz stereo PCM16 playback")
+    powers["reference"] = _power(ref.data)
+    # Sum in a wider type so loud samples cannot wrap around.
+    stereo = np.frombuffer(ref.data, "<i2").reshape(-1, 2).astype(float)
+    side = (stereo[:, 0] - stereo[:, 1]) / 65536.0
+    powers["side"] = float(side @ side) / len(side)
+    if compress:
+        return {"stereo": ref.data, "compressed": compressed_reference(stereo)}
+    return {"stereo": ref.data, "mono": stereo.mean(axis=1).astype("<i2").tobytes()}
+
+
 class Comparison:
     """Share model weights and keep the decoder and filter states separate."""
 
@@ -48,24 +67,36 @@ class Comparison:
         mac: bool,
         *,
         compare_compression: bool = False,
+        compare_webrtc: bool = False,
+        compare_reflections: bool = False,
     ):
+        experiments = sum((compare_compression, compare_webrtc, compare_reflections))
+        if experiments > 1:
+            raise ValueError("Choose one playback comparison per run")
         self.detector = detector
         self.denoiser = denoiser
+        self._webrtc = WebRTCPath() if mac and compare_webrtc else None
         self._resampler = SincResamplerProvider()
-        self._filters: dict[str, PlaybackPath] = {}
+        self._filters: dict[str, PlaybackPath | RoomPath] = {}
         self._residuals: dict[str, str] = {}
         if mac:
-            # Reuse the mono baseline's budget. Both stereo paths get independent
-            # filters and decoders but exactly the same capture and playback timing.
+            # Each experiment replaces the mono baseline and extra residual denoising.
             if compare_compression:
                 self._filters["compressed"] = PlaybackPath(2)
                 self._residuals["compressed"] = "compressed_residual"
-            else:
+            elif compare_reflections:
+                self._filters["reflections"] = RoomPath()
+                self._residuals["reflections"] = "reflections_residual"
+            elif not self._webrtc:
                 self._filters["mono"] = PlaybackPath(1)
             self._filters["stereo"] = PlaybackPath(2)
             self._residuals["stereo"] = "residual"
-        self.names = ["raw", *self._filters, *self._residuals.values()]
-        self._denoised = ["raw", *self._filters] if compare_compression else self.names.copy()
+        self._denoised = ["raw", *self._filters]
+        if self._webrtc:
+            self._denoised.extend(("webrtc", "webrtc_agc"))
+        self.names = [*self._denoised, *self._residuals.values()]
+        if not experiments:
+            self._denoised.extend(self._residuals.values())
         if denoiser:
             self.names.extend(name + "+noise" for name in self._denoised)
 
@@ -79,6 +110,8 @@ class Comparison:
         self._resampler.reset("mic")
         for path in self._filters.values():
             path.reset()
+        if self._webrtc:
+            self._webrtc.reset()
         if self.denoiser:
             for name in self._denoised:
                 self.denoiser.reset(name)
@@ -88,42 +121,39 @@ class Comparison:
         matches: set[str] = set()
         delays: dict[str, float] = {}
 
-        def check(frame: AudioFrame, name: str) -> None:
+        def detect(frame: AudioFrame, name: str) -> None:
             powers[name] = _power(frame.data)
             if self.detector.process(frame, name) is not None:
                 matches.add(name)
                 self.detector.reset(name)
 
+        def check(frame: AudioFrame, name: str, *, denoise: bool = True) -> None:
+            detect(frame, name)
+            if self.denoiser and denoise and name in self._denoised:
+                detect(self.denoiser.process(frame, name), name + "+noise")
+
         raw = self._resampler.resample(pair.mic, 16000, 1, 2, "mic")
         check(raw, "raw")
-        if self.denoiser:
-            check(self.denoiser.process(raw, "raw"), "raw+noise")
         if self._filters:
-            ref = pair.reference
-            if ref is not None:
-                if (ref.sample_rate, ref.channels, ref.sample_width, len(ref.data)) != (
-                    16000,
-                    2,
-                    2,
-                    1280,
-                ):
-                    raise ValueError("Expected 20 ms of 16 kHz stereo PCM16 playback")
-                powers["reference"] = _power(ref.data)
-                # Sum in a wider type so loud samples cannot wrap around.
-                stereo = np.frombuffer(ref.data, "<i2").reshape(-1, 2).astype(float)
-                side = (stereo[:, 0] - stereo[:, 1]) / 65536.0
-                powers["side"] = float(side @ side) / len(side)
-                references = {"stereo": ref.data}
-                if "compressed" in self._filters:
-                    references["compressed"] = compressed_reference(stereo)
-                else:
-                    references["mono"] = stereo.mean(axis=1).astype("<i2").tobytes()
+            references = _references(
+                pair.reference, powers, compress="compressed" in self._filters
+            )
+            if self._webrtc:
+                if references and not pair.discontinuity:
+                    cancelled, amplified = self._webrtc.process(references["mono"], raw)
+                    check(cancelled, "webrtc")
+                    check(amplified, "webrtc_agc")
+                elif self._webrtc.running:
+                    self._webrtc.reset()
+                    self._reset_filter("webrtc")
+                    self._reset_filter("webrtc_agc")
             for name, path in self._filters.items():
                 residual = self._residuals.get(name)
                 running = path.running
                 data = None
-                if ref is not None and not (pair.discontinuity and running):
-                    data = path.process(references[name], raw.data)
+                if references and not (pair.discontinuity and running):
+                    source = "stereo" if name == "reflections" else name
+                    data = path.process(references[source], raw.data)
                 if data is None:
                     if running:
                         path.reset()
@@ -131,15 +161,9 @@ class Comparison:
                         if residual:
                             self._reset_filter(residual)
                     continue
-                mic = replace(raw, data=data)
-                check(mic, name)
-                if self.denoiser and path.confirmed:
-                    check(self.denoiser.process(mic, name), name + "+noise")
+                check(replace(raw, data=data), name, denoise=path.confirmed)
                 if residual and path.residual is not None:
-                    reduced = replace(raw, data=path.residual)
-                    check(reduced, residual)
-                    if self.denoiser and residual in self._denoised:
-                        check(self.denoiser.process(reduced, residual), residual + "+noise")
+                    check(replace(raw, data=path.residual), residual)
                 if path.delay_ms is not None:
                     delays[name] = path.delay_ms - pair.skew_ms
         pcm = np.frombuffer(pair.mic.data, "<i2")
@@ -154,4 +178,6 @@ class Comparison:
 
     def close(self) -> None:
         self.reset()
+        if self._webrtc:
+            self._webrtc.close()
         self._resampler.close()
