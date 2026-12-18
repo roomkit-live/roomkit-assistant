@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -49,6 +51,9 @@ class Tap:
 @pytest.fixture
 def tap(monkeypatch):
     fake = Tap()
+    # PlaybackReference imports this exception even when the system tap is simulated.
+    devices = SimpleNamespace(UnsupportedError=NotImplementedError)
+    monkeypatch.setitem(sys.modules, "roomkit_devices", devices)
     monkeypatch.setattr(playback, "available", lambda: True)
     monkeypatch.setattr(playback, "permission_denied", lambda: False)
     monkeypatch.setattr(playback, "SystemPlayback", lambda channels: fake)
