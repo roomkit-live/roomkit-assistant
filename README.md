@@ -189,6 +189,28 @@ extra is included with `gemini` and `all`. Published wheels support CPython
 on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
 Other Gemini models continue to use the existing Google adapter.
 
+### Interactive views in chat and Voice Channel
+
+Try “Show me an interactive packing form with checkboxes and a submit button.”
+The agent can use `show_ui`, `update_ui` and `dismiss_ui` to build and revise a
+native panel above the composer. The chevron collapses the panel and keeps your
+choices. The × closes it and discards unsent answers without messaging the agent.
+A button sends its ID and the selected fields to the same conversation. Submitted
+replies can enter chat history. Never enter passwords or other secrets.
+
+The tools appear with an A2UI-capable [roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ui.md)
+build. Older installations keep the usual chat. To try a sibling source checkout
+in an existing development environment, run the following from this directory.
+
+```sh
+uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
+```
+
+Use **Settings → Integrations → Tools → Conversation** to disable the tools.
+For a custom agent, grant the three tools in its profile. The panel uses image
+descriptions and loads no remote content. Realtime sessions, calls, background
+tasks and automations do not receive these tools.
+
 ### Direct weather forecasts
 
 Assistant includes the weather adapters from

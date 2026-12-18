@@ -49,6 +49,7 @@ from roomkit_assistant.widgets.composer_dictation import ComposerDictation
 from roomkit_assistant.widgets.conversation_composer import ConversationComposer
 from roomkit_assistant.widgets.conversation_history import ConversationHistory
 from roomkit_assistant.widgets.conversation_home import ConversationHeader, ConversationSurface
+from roomkit_assistant.widgets.interactive_view import InteractiveView
 from roomkit_assistant.widgets.session_drawer import SessionDrawer
 from roomkit_assistant.widgets.session_info import SessionInfoBar
 from roomkit_assistant.widgets.session_loading import SessionLoading
@@ -117,6 +118,15 @@ class MainWindow(QMainWindow):
         # native here for Qt 5's native web view; on macOS that left MCP Apps
         # in native child views inside the scroll area, and the conversation
         # area showed blank or a shifted copy of the window mid-session.
+
+        self._interactive = InteractiveView()
+        root.addWidget(self._interactive)
+        self._engine.present_view = self._interactive.present
+        self._interactive.dismissed.connect(self._engine.dismiss_view)
+        self._interactive.submitted.connect(self._answer_view)
+        self._engine.view_reply.connect(
+            lambda text, summary: self._on_send(text, view_summary=summary)
+        )
 
         # ── VU Meter ──
         self._vu = VUMeter()
@@ -539,7 +549,7 @@ class MainWindow(QMainWindow):
     def _refresh_text_availability(self) -> None:
         self._check_composer(load_settings())
 
-    def _check_composer(self, settings: dict) -> bool:
+    def _check_composer(self, settings: dict, *, with_draft: bool = True) -> bool:
         try:
             scoped = self._history.text_settings(settings)
         except ValueError as exc:
@@ -555,11 +565,25 @@ class MainWindow(QMainWindow):
             )
         self._controls.set_text_availability(reason, hint=hint)
         self._controls.set_image_availability(image_reason)
-        return not reason and not (self._controls.images and image_reason)
+        return not reason and not (with_draft and self._controls.images and image_reason)
 
-    def _on_send(self, text: str) -> None:
+    def _answer_view(self, message: dict, summary: str) -> None:
+        if self._engine.is_text and (
+            self._start_pending
+            or self._stt.busy
+            or not self._check_composer(load_settings(), with_draft=False)
+        ):
+            self._interactive.retry()
+            self._chat.add_info("Wait for the chat to be ready, then submit again.")
+            return
+        self._engine.create_session_task(
+            self._engine.answer_view(message, summary), name="view_reply"
+        )
+
+    def _on_send(self, text: str, *, view_summary: str | None = None) -> None:
         text = text.strip()
-        images = self._controls.images
+        from_view = view_summary is not None
+        images = () if from_view else self._controls.images
         if (
             (not text and not images)
             or self._stt.busy
@@ -570,7 +594,7 @@ class MainWindow(QMainWindow):
         if self._engine.state != EngineState.READY and self._environment_changing():
             return  # the draft stays
         settings = load_settings()
-        if not self._check_composer(settings):
+        if not self._check_composer(settings, with_draft=not from_view):
             return
         # Title generation uses this same LLM even if Live uses a realtime provider.
         settings["conversation_mode"] = "voice_channel"
@@ -605,9 +629,10 @@ class MainWindow(QMainWindow):
         if images:
             self._chat.add_image_message(text, images)
         else:
-            self._chat.add_transcription(text, "user", True)
+            self._chat.add_transcription(view_summary or text, "user", True)
         self._history.changed()
-        self._controls.clear_draft()
+        if not from_view:
+            self._controls.clear_draft()
         self._controls.set_state(EngineState.CONNECTING, text_mode=True)
         self._controls.focus_input()
         self._history.drawer.set_busy(True)
@@ -698,6 +723,7 @@ class MainWindow(QMainWindow):
             and self._engine.in_call
             and self._call_relay.running
         )
+        self._interactive.set_session(state, text_mode)
         self._controls.set_state(state, text_mode=text_mode)
         welcome_visible = state in (EngineState.IDLE, EngineState.ERROR)
         self._header.setVisible(welcome_visible)

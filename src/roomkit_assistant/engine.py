@@ -57,6 +57,7 @@ from roomkit_assistant.image_generation import (
     images_requested,
 )
 from roomkit_assistant.images import ImageAttachment
+from roomkit_assistant.interactive_views import InteractiveViews
 from roomkit_assistant.mcp_config import enabled_mcp_servers
 from roomkit_assistant.mcp_manager import MCPManager
 from roomkit_assistant.message_backends import enabled_services
@@ -115,6 +116,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     """Manages roomkit voice sessions and text requests, bridging events to Qt."""
 
     state_changed = Signal(str)  # EngineState values
+    view_reply = Signal(str, str)  # validated user message and its display text
     transcription = Signal(str, str, bool, str)  # text, role, is_final, speaker_name
     speaker_identified = Signal(str, float)  # speaker_name, confidence
     mic_audio_level = Signal(float)  # 0.0-1.0
@@ -364,6 +366,55 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     def live_images_unavailable(self) -> str:
         """Why images cannot be shared in the live session, "" when they can."""
         return self._live_images_reason
+
+    def dismiss_view(self) -> None:
+        # Capture the original session before a switch to another conversation.
+        if views := self._services.views:
+            self.create_session_task(views.dismiss(), name="dismiss_view")
+
+    async def answer_view(self, message: dict, summary: str) -> None:
+        """Route a click through the original room, never an outstanding tool call."""
+        from roomkit.models import InboundMessage, TextContent
+        from roomkit_tools import InvalidInputError
+
+        views = self._services.views
+        room = self._room_id
+        expected = EngineState.READY if self.is_text else EngineState.ACTIVE
+
+        def current() -> bool:
+            return (
+                views is self._services.views
+                and self._room_id == room
+                and not self.in_call
+                and not self._event_started
+                and self.state == expected
+                and "show_ui" not in self._disabled_tools
+            )
+
+        if views is None or not current():
+            return
+        try:
+            text = await views.reply(message)
+            if not current():
+                return
+            if self.is_text:
+                self.view_reply.emit(text, summary)
+                return
+            self._safe_emit(self.transcription, summary, "user", True, "")
+            result = await self._kit.process_inbound(
+                InboundMessage(
+                    channel_id="voice", sender_id="local-user", content=TextContent(body=text)
+                ),
+                room_id=room,
+            )
+            if current() and (result.blocked or result.error):
+                self.session_notice.emit("Could not send the form reply.")
+        except InvalidInputError:
+            if current():
+                self.session_notice.emit("That form has changed. Use the current view.")
+        except Exception:
+            if current():
+                self.session_notice.emit("Could not send the form reply.")
 
     def share_images(self, images: tuple[ImageAttachment, ...]) -> None:
         """Images the user shares while Live: a turn of theirs, answered aloud."""
@@ -1001,6 +1052,16 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
             if any(t["name"] in {"manage_watches", "manage_automations"} for t in builtin):
                 builtin.append(dict(NOTIFICATIONS_TOOL))
+        if (
+            self.present_view is not None
+            and "show_ui" not in off
+            and not self.in_call
+            and not self._event_started
+            and (self.is_text or settings.get("conversation_mode") == "voice_channel")
+        ):
+            services.views = InteractiveViews.create()
+            if services.views is not None:
+                builtin.extend(services.views.definitions())
         self._setup_checklist(builtin, off)
         self._setup_recipe(builtin, off)
         self._setup_clocks(builtin, off)

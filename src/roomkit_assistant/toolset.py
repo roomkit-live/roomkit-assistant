@@ -24,7 +24,7 @@ from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES
 from roomkit_assistant.network_tools import NETWORK_TOOL_NAMES
 from roomkit_assistant.phone_tools import PHONE_TOOLS
-from roomkit_assistant.tool_catalog import APP_TOOL_NAMES
+from roomkit_assistant.tool_catalog import APP_TOOL_NAMES, VIEW_TOOLS
 
 _PLAYBACK_HINT = (
     "If no device is active, call get_devices. Refresh it on each requested retry. "
@@ -67,6 +67,7 @@ SESSION_TOOLS = frozenset(
         "manage_checklist",
         "manage_recipe",
         "show_card",
+        *VIEW_TOOLS,
         "get_home_status",
         "control_home_device",
         "get_agenda",
