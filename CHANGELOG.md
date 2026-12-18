@@ -11,7 +11,7 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-18
+## [0.9.1] - 2026-12-18
 
 ### Added
 - **[Microsoft account](docs/features.md#microsoft-account-and-graph)** in
@@ -56,6 +56,9 @@ Each released section is the source for that version's GitHub release notes.
   timers and the agenda. Sensitive actions still require individual choices.
 
 ### Fixed
+- The stereo wake word test now runs on Linux without the macOS audio
+  driver. This test blocked publication of v0.9.0, so v0.9.1 is the first
+  published release in the 0.9 series.
 - Late transcripts and playback captions from a previous Live call can no
   longer appear in the next call in the same conversation.
 - Settings on macOS shows the full tab labels and tool filter counts in
@@ -1539,8 +1542,8 @@ phone numbers, QR codes, private messages and account details.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.0...HEAD
-[0.9.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...v0.9.0
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...v0.9.1
 [0.8.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.5.0...v0.6.0
