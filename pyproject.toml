@@ -8,7 +8,7 @@ exclude = ["/artifacts", "/.claude"]
 
 [project]
 name = "roomkit-assistant"
-version = "0.8.0"
+version = "0.9.1"
 description = "Voice Assistant — PySide6 desktop app wrapping roomkit"
 license = "MIT"
 readme = { content-type = "text/markdown", text = """
@@ -34,9 +34,9 @@ requires-python = ">=3.12"
 dependencies = [
     "PySide6-Essentials>=6.7",
     "qasync>=0.27",
-    "roomkit[acp,local-audio,webrtc-aec]>=0.124.0",
-    "roomkit-devices[call,focus]==0.3.0 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
-    "mcp>=2.2.0",
+    "roomkit[acp,local-audio,mcp,webrtc-aec]>=0.125.0",
+    "roomkit-devices[call,focus]==0.6.0 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mcp>=2.3.0,<3",
     "pydantic>=2.10",
     "markdown-it-py[linkify]>=3.0",
     "httpx>=0.27",
@@ -51,27 +51,27 @@ dependencies = [
 
 [project.optional-dependencies]
 # ── Cloud backends ────────────────────────────────────────────────────────
-anthropic = ["roomkit[anthropic]>=0.124.0"]
+anthropic = ["roomkit[anthropic]>=0.125.0"]
 # Also covers the "Local (vLLM / Ollama)" LLM provider and xAI Grok realtime,
 # both of which speak the OpenAI wire protocol through the `openai` SDK.
-openai = ["roomkit[openai,realtime-openai]>=0.124.0", "roomkit-auth>=0.2.0"]
-gemini = ["roomkit[gemini,realtime-gemini]>=0.124.0", "roomkit-assistant[native-realtime]"]
+openai = ["roomkit[openai,realtime-openai]>=0.125.0", "roomkit-auth>=0.2.0"]
+gemini = ["roomkit[gemini,realtime-gemini]>=0.125.0", "roomkit-assistant[native-realtime]"]
 # Gemini Live 1, Gemini Live Duplex 1 and Fish Audio use the same native bridge.
 native-realtime = [
-    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
+    "roomkit-providers>=0.2.0,<0.3 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
 ]
 # `deepgram` is the STT SDK (dictation + Voice Channel), `realtime-deepgram`
 # the websocket transport for the Voice Agent.  Both ship in this extra.
-deepgram = ["roomkit[deepgram,realtime-deepgram]>=0.124.0"]
-elevenlabs = ["roomkit[elevenlabs,realtime-elevenlabs]>=0.124.0"]
-gradium = ["roomkit[gradium]>=0.124.0"]
+deepgram = ["roomkit[deepgram,realtime-deepgram]>=0.125.0"]
+elevenlabs = ["roomkit[elevenlabs,realtime-elevenlabs]>=0.125.0"]
+gradium = ["roomkit[gradium]>=0.125.0"]
 # Microsoft Foundry speech: MAI-Transcribe (websocket) and Azure Speech TTS,
 # MAI-Voice included (REST).  No Azure SDK: roomkit speaks the wire protocol.
-azure-speech = ["roomkit[azure-speech]>=0.124.0"]
+azure-speech = ["roomkit[azure-speech]>=0.125.0"]
 # Meta Muse Voice Transcribe: streaming STT over Meta's websocket, no SDK.
-meta-stt = ["roomkit[meta-stt]>=0.124.0"]
+meta-stt = ["roomkit[meta-stt]>=0.125.0"]
 # TypeSafe's Jev answers the Voice Channel's speaking decision (~150 ms a call).
-typesafe = ["roomkit[typesafe]>=0.124.0"]
+typesafe = ["roomkit[typesafe]>=0.125.0"]
 
 # ── Local inference ───────────────────────────────────────────────────────
 # sherpa-onnx powers local STT, VAD and speaker diarization.
@@ -81,7 +81,7 @@ typesafe = ["roomkit[typesafe]>=0.124.0"]
 # explicitly until the upstream metadata is fixed.  2.x carries no espeak-ng
 # (GPL), which 1.x builds embed.
 local-voice = [
-    "roomkit[sherpa-onnx]>=0.124.0",
+    "roomkit[sherpa-onnx]>=0.125.0",
     "sherpa-onnx>=2.0.4",
     "sherpa-onnx-core>=2.0.4",
 ]
@@ -90,23 +90,23 @@ local-voice = [
 # interpreter installed from Components, outside the app's transformers graph.
 mlx-audio = [
     "huggingface-hub>=0.34",
-    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0'",
+    "roomkit-providers>=0.2.0,<0.3 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0'",
 ]
 
 # Voice-cloning TTS, deliberately outside `all`: qwen-tts pulls torch, several
 # GB for an optional voice.  Same reasoning roomkit applies to its own `buzz` /
 # `livekit` extras.  pocket-tts and smart-turn (below) stay out too; qwen3-tts
 # and smart-turn pin conflicting transformers versions ([tool.uv] conflicts).
-qwen3-tts = ["roomkit[qwen-tts]>=0.124.0"]
+qwen3-tts = ["roomkit[qwen-tts]>=0.125.0"]
 
 # A local GGUF model with nothing else to install: roomkit downloads a pinned
 # llama-server build (SHA-256 checked) and the model at first use, and speaks
 # to it over the OpenAI API.  The extra itself is light (openai).
-llamacpp = ["roomkit[llamacpp]>=0.124.0"]
+llamacpp = ["roomkit[llamacpp]>=0.125.0"]
 
 # Mirai model management uses Uzu on macOS 27+ (Darwin 26+) Apple silicon.
 uzu = [
-    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '26.0'",
+    "roomkit-providers>=0.2.0,<0.3 ; implementation_name == 'cpython' and sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '26.0'",
 ]
 
 # Phonon and WhatsApp Personal share the native wheels on macOS 26+
@@ -114,26 +114,26 @@ uzu = [
 # original Phonon runtime. Both reuse the Hub cache.
 phonon = [
     "huggingface-hub>=0.34",
-    "roomkit-providers>=0.1.0,<0.2 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
+    "roomkit-providers>=0.2.0,<0.3 ; implementation_name == 'cpython' and ((sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25.0') or (sys_platform == 'linux' and platform_machine == 'x86_64'))",
     "ptts>=0.9.0 ; implementation_name != 'cpython' or ((sys_platform != 'darwin' or platform_machine != 'arm64' or platform_release < '25.0') and (sys_platform != 'linux' or platform_machine != 'x86_64'))",
 ]
 
 # Kyutai's Pocket TTS: local, CPU-friendly, voice cloning from a clip.  Outside
 # `all` like qwen3-tts: pocket-tts pulls torch (the CUDA build on Linux).
-pocket-tts = ["roomkit[pocket-tts]>=0.124.0"]
+pocket-tts = ["roomkit[pocket-tts]>=0.125.0"]
 
 # Vui Nano (fluxions.ai): replies generated inside the conversation, the user's
 # voice included.  English only, a CUDA GPU for real time, and vui-tts runs on
 # Python 3.12 alone: roomkit's extra installs nothing on 3.13, and the app says
 # so (features.Feature.python_below).  Outside `all`: it pulls torch.
-vui = ["roomkit[vui]>=0.124.0"]
+vui = ["roomkit[vui]>=0.125.0"]
 
 # Smart Turn turn detector (Voice Channel): onnxruntime runs the model and
 # transformers' WhisperFeatureExtractor feeds it. Outside `all`: it needs
 # transformers>=5.5, which qwen-tts's 4.57.3 pin refuses.
-smart-turn = ["roomkit[smart-turn]>=0.124.0"]
+smart-turn = ["roomkit[smart-turn]>=0.125.0"]
 
-sip = ["roomkit[sip]>=0.124.0", "aiosipua[rtp]>=0.7.1", "aiortp[g722]>=0.8.0"]
+sip = ["roomkit[sip]>=0.125.0", "aiosipua[rtp]>=0.7.1", "aiortp[g722]>=0.8.0"]
 
 # ── Desktop features ──────────────────────────────────────────────────────
 # Global hotkey + system-wide dictation. Needs a local STT model to transcribe.

@@ -261,6 +261,10 @@ class VoiceChannelMixin:
         from roomkit.voice.pipeline import AudioPipelineConfig
 
         vad = self._build_vc_vad(settings, stt_provider_name, inference_device)
+        if not self._call_apps:
+            from roomkit_assistant.session_playback import voice_processing
+
+            denoiser, vad = voice_processing(settings, denoiser, vad)
         # An STT that tells the voices apart (Muse) replaces the local stage.
         diarization = None
         if self._speakers is None:

@@ -256,20 +256,21 @@ locally and continuously; nothing leaves the machine until the phrase is heard.
   copy. This works before a session starts in either mode and uses more CPU.
   DPDFNet and GTCRN need their local models. If the filter is unavailable,
   the original microphone still works. Select **None** to disable noise reduction.
-- **Cancel Mac playback echo** is off by default. On Apple silicon with macOS 14.2 or later,
-  enable it in Wake Word and allow System Audio Recording if prompted. While waiting
-  for the phrase, the assistant uses the sound of all other apps, including browser
-  videos, music and calls, to reduce speaker echo in a copy of the microphone signal.
-  The filter models the left and right speakers separately. If the device rejects
-  stereo capture, the assistant tries mono. On stereo playback a separate decoder
-  also checks for the phrase after reducing the remaining music. The original
-  microphone stays active. Loud music can still mask a distant voice.
-  This reference stays in memory on the Mac and is never saved or sent to a provider.
-  Listening pauses during Settings, dictation and Live sessions. If access is denied,
-  the regular wake word detection continues. When **Noise reduction** is also on
-  and the microphone picks up speaker echo, the assistant also checks a copy with
-  both filters applied. Sound from an external player can still reach the microphone.
-  **Lower other apps** reduces volume once the phrase is heard.
+- **Cancel Mac playback echo** in Wake Word uses the sound from all other
+  Mac apps, including browser videos, music and calls, to reduce speaker
+  echo in a copy of the microphone signal. The original microphone keeps
+  listening in parallel. Stereo capture falls back to mono when needed.
+  **Noise reduction** can also process a copy for detection.
+- To keep filtering during conversations and dictation, turn on the separate
+  **Cancel Mac playback echo** switch in **Audio & voice → Devices**.
+  It covers both Live modes and dictation, including drafts. Joined calls skip it.
+  It requires a RoomKit SDK with stereo playback suppression. The added audio
+  delay is about 120 ms. **Lower other apps** controls volume independently.
+- Both switches default to off. They need Apple silicon, macOS 14.2 or later
+  and System Audio Recording permission. The reference stays in memory on
+  the Mac. The selected provider receives microphone audio, which can still
+  contain background sound. Loud music can mask speech. External speakers
+  playing from a different device have no matching reference.
 - When the wake word is on and cannot listen (no phrase, no model), a notification says
   what is missing.
 - **Replay** — the request said right after the phrase reaches the provider: sessions
@@ -297,13 +298,14 @@ the session ends, a failed start included. The wake word lowers them as soon as 
 is heard, before the session exists. The assistant's voice and the app's sounds keep their
 level. Typed turns, dictation and a joined call leave the other apps as they are; with
 "Join a call" on, the wake word lowers nothing before the session knows whether it joins
-one. macOS asks once to let the app record system audio; refused, the session goes on and
+one. macOS asks once to let the app record system audio. If you decline, the session goes on and
 the chat says the others were not lowered. Nothing stays lowered if the app quits or dies.
 
 It is roomkit's audio focus (RFC §12.13) over roomkit-devices' `SystemDucking`: each Live
 session's local transport holds the app's one focus, and the wake word holds it under
-"wake-word" until the start ends. Needs Apple silicon with macOS 14.2 or later (roomkit
-0.122, roomkit-devices 0.3.0); anywhere else the switch is off and says why.
+"wake-word" until the start ends. This feature needs Apple silicon with macOS 14.2 or later.
+The desktop app includes RoomKit 0.125.0 and RoomKit Devices 0.6.0 on Apple silicon.
+On other platforms the switch is off and says why.
 (`audio_focus.py`)
 
 ### Conversation memory
@@ -538,6 +540,131 @@ enrolled with this model) it answers no one, and the chat says why.
   historical output stays readable after it ends.
   Data fetched by the page itself is saved too, so views such as the dice tray
   can retrieve their original display data when reopened.
+
+#### Google account and Workspace
+
+Open **Settings → Integrations → Accounts → Google** to connect one Google account
+on this device. You can test your sign-in before granting access to any
+Workspace data. This connection is independent of the API key for Gemini.
+
+1. For a personal account, choose **Google Cloud setup**. In Google's
+   [setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
+   follow **Quick setup for personal use** with **Desktop app** selected.
+   Keep **Use this client for an AI-powered agent** checked and download
+   the OAuth client JSON. Keep the file private and outside the project.
+2. Choose **Connect with Google…** and select the downloaded JSON. Leave
+   Settings open while you sign in through the browser. RoomKit uses PKCE
+   and a temporary loopback listener. The first request asks only for
+   `openid email`. **Test account** checks the verified email with Google.
+   You can stop here with every service off.
+3. To try Workspace, set **Calendar** to **Read only**, choose **Apply
+   access** and approve the requested permissions with the same account.
+   Each change requests the full set of selected permissions again.
+   **Test Workspace** makes a read request, such as listing at most one
+   event. It discards the response without sending it to a model.
+   Docs, Sheets and Slides require a file ID, so their test reports
+   discovery only. Public tool discovery alone cannot verify access.
+4. Choose **Done** to save the service list. In a new conversation, try
+   “What is my next meeting?” Custom agent profiles must also allow
+   the corresponding MCP server under their tool permissions.
+
+You can also enable Gmail, Drive, Docs, Sheets, Slides, Chat, Tasks and
+People. **Read and write** adds tools that can change your data. For
+People, **With directory** adds organization directory search. Chat
+writes require a configured Google Chat app. On a shared Cloud project,
+check the APIs, MCP services, consent screen and user access described
+in Google's setup guide. An administrator can restrict access.
+
+Google may request a [review](https://developers.google.com/workspace/guides/mcp-elicitation)
+for a read or a write. Check the tool, recipients and contents before
+approving. Closing the dialog or letting it expire grants no approval.
+Some actions can run without a prompt. Keep unnecessary services off.
+
+**Privacy and security.** RoomKit stores the connected account and
+renewable credentials in the system keyring. If it is unavailable,
+unlock or configure it before connecting. **Disconnect** forgets this
+connection locally. To revoke Google's grant, visit
+[Google Account connections](https://myaccount.google.com/connections).
+Account changes take effect immediately. Adding the same service manually
+under **MCP servers** creates a separate authorization. For that workflow,
+use the exact Google URL, Streamable HTTP, OAuth 2.0 and the Desktop client
+ID and secret in Advanced options. Empty scopes select read access.
+
+During conversations the selected AI provider can receive tool results
+and conversation history may retain them. RoomKit checks Workspace tool
+arguments and returned text for common attempts to override instructions
+or extract system prompts. These local pattern checks can miss disguised
+attacks or block legitimate text. Treat mail and documents as untrusted.
+Review [Google's security guidance](https://developers.google.com/workspace/guides/configure-mcp-security)
+before enabling access, including project-level protection with Model Armor.
+
+#### Microsoft account and Graph
+
+Open **Settings → Integrations → Accounts → Microsoft**. RoomKit uses
+[Microsoft Graph delegated permissions](https://learn.microsoft.com/en-us/graph/permissions-overview)
+with one personal, work or school account. Google stays connected separately.
+
+**First sign-in**
+
+1. If you see **Application (client) ID**, paste the public ID provided by
+   your organization or follow the registration steps below. A preconfigured
+   installation skips this field.
+2. Choose **Connect with Microsoft…**, pick an account in the browser and
+   return to RoomKit. **Test account** checks your profile. The first request
+   includes only `User.Read` and `offline_access` to read your profile and
+   keep you signed in. All service selectors start at **Off**.
+3. Try **Outlook Calendar → Read only → Apply access**. Pick the same account.
+   Choose **Test services** to check each enabled service with a read of at
+   most one item ID. RoomKit discards the sample without calling a model.
+4. Choose **Done** to save the service list. In a new conversation, try
+   “What's my next Outlook meeting?” For a custom agent, allow the relevant
+   Microsoft service under **MCP servers** in its tool permissions. RoomKit
+   groups these tools with MCP servers and sends requests directly to Graph.
+
+**Register a desktop app once**
+
+The person registering the app needs permission to create applications in
+an Entra directory. An organization may require administrator approval.
+
+1. Click **Entra setup** to open [App registrations](https://aka.ms/appregistrations).
+   Choose **New registration**, name it and select **Any Entra ID Tenant +
+   Personal Microsoft accounts**. See [Microsoft's registration guide](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+2. Under **Authentication → Add a platform → Mobile and desktop applications**,
+   add the redirect URI `http://localhost` and save. RoomKit uses a temporary
+   local port and PKCE with the [system browser](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-registration).
+3. Copy **Application (client) ID** from **Overview**. RoomKit needs only this
+   public ID. You can also set `ROOMKIT_MICROSOFT_CLIENT_ID` in RoomKit's
+   launch environment to offer one-click sign-in with this registration.
+
+If Microsoft shows `unauthorized_client` and “not enabled for consumers”,
+check the **Application (client) ID** and **Supported account types** on
+the app's **Overview** page. An organization-only registration excludes
+personal accounts. For a dedicated RoomKit registration, follow
+[Microsoft's instructions to change the supported accounts](https://learn.microsoft.com/en-us/entra/identity-platform/howto-modify-supported-accounts)
+and choose the option that includes both organizations and personal accounts.
+If the browser stays on the error page, click **Cancel** in RoomKit before
+starting a new sign-in.
+
+| Service | Read only | Additional action with approval |
+| --- | --- | --- |
+| Outlook Calendar | List events in the default calendar | Create a personal event without guests |
+| Outlook Mail | List recent Inbox messages and read a message | Send plain text to one recipient |
+| OneDrive | List files and folders | Create a folder |
+| Outlook Contacts | List contacts or filter by name | Add a contact |
+| Microsoft To Do | List task lists and tasks | Add a task |
+
+List tools return up to 20 items. RoomKit asks you to approve each change or
+email. The [Microsoft permissions](https://learn.microsoft.com/en-us/graph/permissions-reference)
+for writing to a service can cover more operations than the tools above.
+During conversations your AI provider can receive tool results. Only enable
+services you trust. The local screening of external text can miss malicious
+instructions.
+
+RoomKit stores credentials in the system keyring. **Off → Apply access**
+disables a service locally. **Disconnect** forgets the Microsoft connection
+on this device. To revoke a grant at Microsoft, use your account's application
+permissions or contact your administrator. Reconnecting creates a new
+connection with every service off.
 
 #### Discovering MCP servers
 

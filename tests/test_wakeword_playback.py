@@ -39,6 +39,8 @@ def reference(index, channels=2):
 
 @pytest.fixture
 def devices(monkeypatch):
+    # Exercise the original fallback independently of the installed RoomKit version.
+    monkeypatch.setattr(playback.playback_filter, "supported", lambda: False)
     fake = SimpleNamespace(
         UnsupportedError=NotImplementedError,
         AudioCapture=Mock(),

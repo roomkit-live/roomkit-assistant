@@ -298,7 +298,10 @@ class STTEngine(DictationSessionMixin, QObject):
         elif objects.is_local:
             await self._stop_local_recording(objects)
         else:
-            if self._to_input and objects.transport is not None and objects.session is not None:
+            from roomkit_assistant.dictation_playback import PlaybackDictationBackend
+
+            drain = self._to_input or isinstance(objects.transport, PlaybackDictationBackend)
+            if drain and objects.transport is not None and objects.session is not None:
                 await objects.transport.stop_listening(objects.session)
             if not self._accumulated_text:
                 # Composer sessions disable server VAD and commit once, on

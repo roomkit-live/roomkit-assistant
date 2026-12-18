@@ -97,7 +97,7 @@ Grant microphone permission when prompted.
   volume when the session ends. This option is off by default.
 - **Join a call** (Apple silicon, macOS 14.2+) — both Live voice modes can hear you and the
   other participants and speak into the call. Install the
-  [RoomKit Microphone driver](https://github.com/roomkit-live/roomkit-devices/blob/v0.3.0/README.md#installing-the-driver)
+  [RoomKit Microphone driver](https://github.com/roomkit-live/roomkit-devices/blob/v0.6.0/README.md#installing-the-driver)
   once, enable **Settings → Audio & voice → Join a call**, and choose **RoomKit Microphone**
   in Zoom, Meet or Teams. Start **Live** while the call is using that microphone. Wear
   headphones and allow system audio recording when macOS asks. GPT-Live’s **While speaking**
@@ -128,6 +128,8 @@ Grant microphone permission when prompted.
 - **Desktop tools** — the assistant can look at your screen, name the window in front, read your selection and the clipboard, paste where you type, set the volume, play or pause, run timers and open applications (roomkit-tools)
 - **Local STT models** — offline dictation with downloadable sherpa-onnx models (Whisper, Parakeet, Zipformer)
 - **MCP tool support** — stdio, SSE and streamable HTTP, with Bearer, raw API key, Basic or OAuth 2.0 authentication
+- **[Google account](docs/features.md#google-account-and-workspace)** — verify your email first, then choose which Google Workspace tools your agents can use
+- **[Microsoft account](docs/features.md#microsoft-account-and-graph)** — sign in with a personal, work or school account and choose Outlook, OneDrive and To Do tools individually
 - **MCP Apps** — interactive tool UIs inline in the chat; saved results reopen with the conversation without running tools again
 - **CLI tools** — declare a local command-line binary and the assistant can run it
 - **Echo cancellation** — WebRTC or Speex AEC for hands-free use
@@ -182,7 +184,7 @@ Duplex and Fish Audio count connected time, including silence. Disconnect when
 finished. Assistant disables photo prompts on both. The Duplex greeting is part
 of the initial instructions, so you may need to speak first.
 
-These options use `roomkit-providers` 0.1.0 or later. The `native-realtime`
+These options use `roomkit-providers` 0.2.x. The `native-realtime`
 extra is included with `gemini` and `all`. Published wheels support CPython
 on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
 Other Gemini models continue to use the existing Google adapter.
@@ -229,7 +231,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the
-[roomkit-providers 0.1.0](https://pypi.org/project/roomkit-providers/0.1.0/)
+[roomkit-providers 0.2.0](https://pypi.org/project/roomkit-providers/0.2.0/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -1075,7 +1077,12 @@ package includes Uzu and Mirai model management. From a source checkout,
 run `uv run --locked --extra all python -m roomkit_assistant`.
 
 **Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
-**ACP agents** and **Event sources**. Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
+**ACP agents**, **Event sources**, **Communications** and **Accounts**.
+In **Accounts**, connect [Google](docs/features.md#google-account-and-workspace)
+with a Desktop OAuth client or [Microsoft](docs/features.md#microsoft-account-and-graph)
+with a public application ID. You can keep both accounts connected. All
+services start off.
+Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
 skills with a **Browse skills.sh** button at the top and a **Manage sources** link for
 folders/repositories. MCP and CLI editors keep
 environment variables and other advanced options in a disclosure below the main fields.
@@ -1394,10 +1401,17 @@ permissions for the app or terminal that launched it.
 The wake word stands down during a session, during dictation and while Settings
 is open.
 
-On supported Macs, enable **Cancel Mac playback echo** in **Settings > Wake Word**
-to use the left and right speaker signals separately. This requires System Audio
-Recording permission and includes other apps, including calls. The reference stays
-in memory on this Mac. The original microphone still listens in parallel.
+On Apple silicon with macOS 14.2 or later, **Cancel Mac playback echo** has
+two independent switches. **Settings → Wake Word** covers standby.
+**Settings → Audio & voice → Devices** covers Live and dictation, including
+drafts, and skips joined calls. Both default to off. They use System Audio
+Recording permission to read audio from all other apps, including calls.
+The reference stays in memory on the Mac. Microphone audio sent to your
+provider can still contain background sound.
+
+The Live and dictation switch requires RoomKit's stereo playback provider.
+For a checkout using the local SDK before its release, run
+`uv run --no-sync --with-editable '../roomkit[sip]' python -m roomkit_assistant`.
 
 To compare detection in quiet, with an external player and with the Mac speakers,
 close the assistant and run the [wake word lab](docs/wake-word-lab.md) from a checkout.

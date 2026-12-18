@@ -12,6 +12,8 @@ import pytest
     [
         ("roomkit.voice.stt", "STTMode StreamingSTTAdapter"),
         ("roomkit.voice.tts", "TTSMode"),
+        ("roomkit.voice.pipeline", "PlaybackDenoiserProvider DenoisedVADProvider"),
+        ("roomkit.tools", "MCPAnswer MCPToolProvider"),
         (
             "roomkit_tools",
             "NetworkEventSource ScheduleEventSource Schedule ChecklistTool HomeControlTool "

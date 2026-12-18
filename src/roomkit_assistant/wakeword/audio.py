@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from roomkit.voice import WakeWordDetection, WakeWordDetector
 from roomkit.voice.pipeline.resampler import SincResamplerProvider
 
-from roomkit_assistant.wakeword.playback import DELAY_MS, RESIDUAL_DELAY_MS, PlaybackReference
+from roomkit_assistant.wakeword.playback import RESIDUAL_DELAY_MS, PlaybackReference
 
 if TYPE_CHECKING:
     from roomkit.voice.audio_frame import AudioFrame
@@ -170,7 +170,7 @@ class EnhancedDetector(WakeWordDetector):
                 except Exception:
                     self._replay = {}
                     logger.warning("Replaying original wake microphone", exc_info=True)
-                return replace(match, elapsed_ms=match.elapsed_ms + DELAY_MS)
+                return replace(match, elapsed_ms=match.elapsed_ms + reference.delay_ms)
         except Exception:
             self._stop_playback(stream)
             self._references[stream] = None

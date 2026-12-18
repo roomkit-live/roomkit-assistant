@@ -59,6 +59,7 @@ from roomkit_assistant.widgets.tool_activity_controller import ToolActivityContr
 from roomkit_assistant.widgets.update_notice import UpdateNotice
 from roomkit_assistant.widgets.voice_name_dialog import ask_voice_name
 from roomkit_assistant.widgets.vu_meter import VUMeter
+from roomkit_assistant.widgets.workspace_approval import show_approval
 
 logger = logging.getLogger(__name__)
 
@@ -247,6 +248,9 @@ class MainWindow(QMainWindow):
         self._engine.speaker_named.connect(self._chat.name_voice)
         self._engine.skill_approval_requested.connect(
             lambda approval: show_skill_approval(self, approval)
+        )
+        self._engine.workspace_approval_requested.connect(
+            lambda approval: show_approval(self, approval)
         )
         self._engine.acp_permission.connect(self._acp_permissions.ask)
         self._engine.acp_activity.connect(self._agent_activity.update_task)

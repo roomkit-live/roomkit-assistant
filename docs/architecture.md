@@ -644,43 +644,45 @@ and playback cancellation each have their own decoder state and share the recogn
 weights. The first match opens a session. The replay mark accounts for the matching
 filter's delay and includes the request immediately following the phrase.
 
-With **Cancel Mac playback echo** enabled, [wakeword/playback.py](../src/roomkit_assistant/wakeword/playback.py)
-opens one stereo system tap on the listening worker. Unsupported stereo falls back
-to mono. Permission errors stop the attempt. The tap covers other processes and
-excludes this process. A 60 ms microphone queue pairs 20 ms blocks by monotonic
-timestamp without blocking on the tap. [wakeword/echo.py](../src/roomkit_assistant/wakeword/echo.py)
-estimates a shared playback delay and separate acoustic responses for the left and
-right speakers. It accounts for correlation between channels and subtracts the predicted echo
-when that lowers the block's energy. The reference stays local to the worker and
-never enters the microphone backlog. A match, suspension or shutdown resets the
-stream and releases the tap. A failed tap leaves the other detectors running.
-A missing, malformed or discontinuous block drops the playback filter, its replay
-and the two associated decoder histories. Silent playback keeps a 1.5 s tail so a
-phrase already in progress can finish.
+### Local playback suppression
 
-This is a capture-side operation before the session. A stereo reference and mono
-microphone cannot be passed directly into the RoomKit pipeline AEC, which requires
-matching channel counts under RFC §§12.3.1 and 12.3.4. The [lab](wake-word-lab.md)
-and the wake listener run the same paired signal filter.
+The switches in Wake Word (`wakeword_cancel_playback`) and Audio & voice
+(`cancel_playback`) are separate opt-ins. Both default to off. The former
+covers standby. The latter covers Live and dictation. A joined call bypasses
+the extra stage so the remote participants stay audible.
 
-Once the microphone contains measurable speaker echo, the detector can also apply the
-selected noise reduction to the echo-reduced signal. This stream has separate denoiser
-and recognizer state. Its replay compensates for both delays, including DPDFNet's
-50 ms delay across 20 ms blocks. The last blocks retain echo-reduced audio while
-the denoiser is still processing them.
+[SystemPlayback](../src/roomkit_assistant/wakeword/playback.py) opens a stereo
+system tap on a worker. The tap covers other processes and excludes this app.
+[PlaybackFilter](../src/roomkit_assistant/playback_filter.py) waits 60 ms to
+pair 20 ms blocks by their monotonic capture times. RoomKit's
+`PlaybackDenoiserProvider` (§12.3.2) adds 60 ms and suppresses correlated
+playback at 16 kHz. A missing reference keeps the delayed microphone at unity
+gain. A failed tap leaves the microphone usable. The reference stays in memory
+on the Mac and never enters frame metadata, the microphone backlog or a model.
+The filtered microphone can still contain audible background sound.
 
-On stereo playback, [wakeword/residual.py](../src/roomkit_assistant/wakeword/residual.py)
-estimates the remaining music in each frequency band from the component already
-removed. The result goes to a separate decoder. Its 40 ms windows overlap by
-20 ms. The replay uses the previous microphone timestamp, compensates for the
-extra 20 ms in the wake mark and keeps the last echo-reduced block. A fault in
-this additional filter or decoder leaves the other paths available.
+**Standby.** The original detector remains armed. When the microphone picks
+up speaker echo, separate decoders listen to the filtered signal and an
+optional noise-reduced copy. They stay active for 1.5 s after suppression.
+The replay mark accounts for both delays and the copy denoiser's latency.
+[WakeMicSource](../src/roomkit_assistant/wakeword/replay.py) replaces only
+matching microphone blocks in the first replay, using up to four seconds of
+filtered audio at the session rate. Detection-only processing stays out of
+this replay. A match, suspension or shutdown releases the tap. On older
+SDKs or a device that supports only mono, standby uses the original filter.
 
-When a playback filter recognizes the phrase, [wakeword/replay.py](../src/roomkit_assistant/wakeword/replay.py)
-uses up to four seconds of echo-reduced microphone audio for that mark's first replay.
-The worker restores the input sample rate. Replay replaces only blocks with matching
-capture timestamps and sizes. The original backlog, subsequent live input and matches
-from the other detectors keep the original microphone signal.
+**Live.** [SessionPlayback](../src/roomkit_assistant/session_playback.py)
+runs on the inbound DSP worker after the provider's usual AEC. Each session
+opens its own tap. Historical blocks have no new reference. The adapter
+restores the original sample rate and block length. In Voice Channel mode
+with a local VAD and DPDFNet, `DenoisedVADProvider` uses a copy to find
+speech and maps its boundaries back to the recognition samples, compensating
+for DPDFNet's 50 ms delay. Other denoisers keep their existing role.
+
+**Dictation.** [PlaybackDictationBackend](../src/roomkit_assistant/dictation_playback.py)
+filters on a worker for offline, streaming and OpenAI dictation. Stop ends
+microphone capture and drains pending samples before finalization. Cancelling
+discards the remaining queue. A new dictation gets a fresh filter.
 
 `wakeword/listener.py` pauses detection during sessions, dictation and Settings.
 With the wake word off, the source stops and sessions open the device themselves.

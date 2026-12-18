@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from roomkit_assistant.google_account import GoogleError
+from roomkit_assistant.google_workspace import ENDPOINTS
 from roomkit_assistant.mcp_bundle import BundleError
 from roomkit_assistant.mcp_bundle_install import Preview, uninstall_bundle
 from roomkit_assistant.mcp_config import (
@@ -67,7 +69,12 @@ MCP_TRANSPORTS = [
 class _MCPPage(QWidget):
     def __init__(self, settings: dict, parent=None) -> None:
         super().__init__(parent)
-        self._servers = parse_mcp_servers(settings.get("mcp_servers", "[]"))
+        servers = parse_mcp_servers(settings.get("mcp_servers", "[]"))
+        # Accounts edits these in place. The profile editor and save-on-close
+        # both read this page's full list of configured servers.
+        self.google_servers = [s for s in servers if s.get("auth") == "google"]
+        self.microsoft_servers = [s for s in servers if s.get("auth") == "microsoft"]
+        self._servers = [s for s in servers if s.get("auth") not in ("google", "microsoft")]
         self._editing_row = -1
         self._oauth_pending: set[str] = set()
         self._oauth_outcomes: dict[tuple[str, str], tuple[str, bool]] = {}
@@ -101,7 +108,7 @@ class _MCPPage(QWidget):
         layout.addWidget(
             CatalogNotice(
                 "Enabled servers connect at conversation start or during voice standby. "
-                "Connections are not tested here.",
+                "To connect Google Workspace, open the Accounts tab.",
             )
         )
         edit_page = QWidget()
@@ -628,7 +635,24 @@ class _MCPPage(QWidget):
     def _refresh_oauth_status(self, server_name: str, server_url: str | None = None) -> None:
         """Authorization belongs to a server identity and URL, not the visible form."""
         from roomkit_assistant.mcp_auth import has_oauth_tokens
+        from roomkit_assistant.workspace_client import manual_authorized
 
+        google = server_url in ENDPOINTS
+        if self._auth_combo.currentData() == "oauth2":
+            self._auth_hint.setText(
+                "Use a Google Desktop client for an AI agent in Advanced options. Leave scopes "
+                "empty for read access. Google will also verify your email. For one shared "
+                "Google account, use Integrations → Accounts."
+                if google
+                else "Authorize this server in your browser. "
+                "roomkit assistant manages its access token."
+            )
+        self._oauth_client_id.setPlaceholderText(
+            "Google Desktop client ID" if google else "Auto-detected via dynamic registration"
+        )
+        self._oauth_client_secret.setPlaceholderText(
+            "Google Desktop client secret" if google else "Leave empty for public clients"
+        )
         pending = server_name in self._oauth_pending
         self._authorize_btn.setEnabled(not pending)
         self._clear_token_btn.setEnabled(not pending)
@@ -637,7 +661,11 @@ class _MCPPage(QWidget):
         elif outcome := self._oauth_outcomes.get((server_name, server_url or "")):
             text, ok = outcome
             self._oauth_status.set_status(text, "success" if ok else "error")
-        elif server_name and has_oauth_tokens(server_name, server_url):
+        elif server_name and (
+            manual_authorized(server_name, server_url or "")
+            if google
+            else has_oauth_tokens(server_name, server_url)
+        ):
             self._oauth_status.set_status(
                 "Token stored · server connectivity not tested", "success"
             )
@@ -684,6 +712,19 @@ class _MCPPage(QWidget):
         """The token can finish storing after the dialog or this editor is left."""
         self._oauth_pending.add(server_name)
         try:
+            if server_url in ENDPOINTS:
+                from roomkit_assistant.cleanup import app_sockets
+                from roomkit_assistant.workspace_client import authorize_manual
+
+                async with app_sockets():
+                    await authorize_manual(
+                        server_name, server_url, client_id or "", client_secret or "", scopes or ""
+                    )
+                self._oauth_outcomes[(server_name, server_url)] = (
+                    "Google authorized · server connectivity not tested",
+                    True,
+                )
+                return
             from roomkit_assistant.mcp_auth import create_oauth_provider, has_oauth_tokens
 
             provider, callback_server = await create_oauth_provider(
@@ -724,6 +765,8 @@ class _MCPPage(QWidget):
             )
         except TimeoutError:
             self._oauth_outcomes[(server_name, server_url)] = ("Authorization timed out", False)
+        except GoogleError as exc:
+            self._oauth_outcomes[(server_name, server_url)] = (str(exc), False)
         except Exception as exc:
             self._oauth_outcomes[(server_name, server_url)] = (
                 f"Authorization failed: {exc}",
@@ -765,7 +808,8 @@ class _MCPPage(QWidget):
         An entry "Add server" made and nobody filled in is not saved: it is
         not a server, and the next session would try to launch it.
         """
-        return json.dumps([srv for srv in self._servers if not is_blank_mcp_server(srv)])
+        manual = [srv for srv in self._servers if not is_blank_mcp_server(srv)]
+        return json.dumps(manual + self.google_servers + self.microsoft_servers)
 
     def get_settings(self) -> dict:
         """Return this page's settings slice."""

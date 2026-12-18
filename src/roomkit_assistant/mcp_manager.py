@@ -26,6 +26,8 @@ from typing import Any
 from roomkit_assistant.app_logging import activity, debug_enabled
 from roomkit_assistant.cli_exec import resolve_command, search_path
 from roomkit_assistant.env_config import parse_env_block
+from roomkit_assistant.google_account import GoogleError
+from roomkit_assistant.google_workspace import ENDPOINTS
 from roomkit_assistant.mcp_config import (
     invalid_header_lines,
     mcp_server_problem,
@@ -42,6 +44,10 @@ from roomkit_assistant.mcp_skills import (
     declares_skills,
     skill_label,
 )
+from roomkit_assistant.microsoft_account import MicrosoftError
+from roomkit_assistant.microsoft_graph import PREFIX as MICROSOFT_PREFIX
+from roomkit_assistant.microsoft_graph import GraphClient
+from roomkit_assistant.workspace_client import Approval, WorkspaceClient
 
 _CONNECT_TIMEOUT = 10  # seconds per connection step, per server
 _STANDBY_CHECK_TIMEOUT = 2  # seconds for servers connected ahead to answer
@@ -127,6 +133,9 @@ async def _list_all_tools(session: Any, name: str) -> list[Any]:
     out twice), or past ``_MAX_TOOL_PAGES``, ends the reading with the tools
     read so far.
     """
+    if isinstance(session, (WorkspaceClient, GraphClient)):
+        return await session.tools()
+
     from mcp.types import PaginatedRequestParams
 
     tools: list[Any] = []
@@ -242,7 +251,27 @@ class MCPManager:
 
     def __init__(self, server_configs: list[dict[str, Any]], *, standby: bool = False) -> None:
         self._configs = [cfg for cfg in server_configs if server_enabled(cfg)]
+        # Reserve service aliases before parallel discovery. A manual entry
+        # and the connected account may refer to the same service.
+        self._graph_prefixes = tuple(
+            f"{MICROSOFT_PREFIX}{cfg['microsoft_service']}__"
+            for cfg in self._configs
+            if cfg.get("auth") == "microsoft" and cfg.get("microsoft_service")
+        )
+        self._workspace_prefixes: dict[str, str] = {}
+        named = zip(_unique_names(self._configs), self._configs, strict=True)
+        for name, cfg in sorted(named, key=lambda pair: pair[1].get("auth") != "google"):
+            product = ENDPOINTS.get(str(cfg.get("url", "")))
+            if not product or cfg.get("transport") != "streamable_http":
+                continue
+            prefix = f"mcp__{product}__"
+            index = 1
+            while prefix in self._workspace_prefixes.values():
+                index += 1
+                prefix = f"mcp__{product}_{index}__"
+            self._workspace_prefixes[name] = prefix
         self._standby = standby
+        self.ask_workspace: Callable[[Approval], None] | None = None
         self._tools: list[dict[str, Any]] = []
         self._tool_to_session: dict[str, Any] = {}  # tool name → ClientSession
         self._tool_to_server: dict[str, str] = {}  # tool name → server name
@@ -369,6 +398,10 @@ class MCPManager:
                 await self._close_event.wait()
                 logger.debug("MCP server %r shutting down", name)
 
+        except (GoogleError, MicrosoftError) as exc:
+            self._sign_in_needed.add(name)
+            self.failed_servers.append(name)
+            logger.warning("MCP server %r: %s", name, exc)
         except TimeoutError:
             logger.error("MCP server %r: timed out after %ds", name, timeout)
             self.failed_servers.append(name)
@@ -415,16 +448,35 @@ class MCPManager:
 
     def describe_failures(self) -> str:
         """The servers that failed, in a line for the chat; empty when none did."""
-        return ", ".join(
-            f"{name} (sign in first: Settings → Integrations → MCP servers → Authorize in browser)"
-            if name in self._sign_in_needed
-            else name
-            for name in self.failed_servers
-        )
+        accounts = {
+            name
+            for name, cfg in zip(_unique_names(self._configs), self._configs, strict=True)
+            if cfg.get("auth") in ("google", "microsoft")
+        }
+        failures = []
+        for name in self.failed_servers:
+            if name not in self._sign_in_needed:
+                failures.append(name)
+            elif name in accounts:
+                failures.append(f"{name} (check Settings → Integrations → Accounts)")
+            else:
+                failures.append(
+                    f"{name} (sign in first: Settings → Integrations → MCP servers"
+                    " → Authorize in browser)"
+                )
+        return ", ".join(failures)
 
     def _register_tools(self, session: Any, tools: list[Any], name: str) -> None:
         """Record a server's tools in the shared lookup tables."""
         for tool in tools:
+            if not isinstance(session, GraphClient) and tool.name.startswith(self._graph_prefixes):
+                logger.warning("MCP tool %r uses a reserved Microsoft name", tool.name)
+                continue
+            if not isinstance(session, WorkspaceClient) and tool.name.startswith(
+                tuple(self._workspace_prefixes.values())
+            ):
+                logger.warning("MCP tool %r uses a reserved Google Workspace name", tool.name)
+                continue
             if tool.name in self._tool_to_session:
                 logger.warning(
                     "MCP server %r tool %r ignored: name already registered by %r",
@@ -543,6 +595,19 @@ class MCPManager:
         from mcp.client.stdio import stdio_client
 
         transport = cfg.get("transport", "stdio")
+
+        if cfg.get("auth") == "microsoft" or transport == "microsoft_graph":
+            graph = GraphClient(cfg)
+            stack.push_async_callback(graph.close)
+            return graph
+
+        if cfg.get("auth") == "google" or (
+            transport != "stdio" and str(cfg.get("url", "")).strip() in ENDPOINTS
+        ):
+            workspace = WorkspaceClient(cfg, _request_headers(cfg))
+            workspace.prefix = self._workspace_prefixes.get(name, workspace.prefix)
+            stack.push_async_callback(workspace.close)
+            return workspace
 
         if transport == "stdio":
             cwd = None
@@ -725,6 +790,19 @@ class MCPManager:
         if mcp_session is None:
             # roomkit reads this envelope as "not served here", not a result.
             return json.dumps({"error": f"Unknown tool: {name}"})
+
+        if isinstance(mcp_session, (WorkspaceClient, GraphClient)):
+            try:
+                return await mcp_session.call(name, arguments, self.ask_workspace)
+            except (GoogleError, MicrosoftError) as exc:
+                raise ToolFailedError(str(exc)) from None
+            except Exception:
+                provider = (
+                    "Microsoft" if isinstance(mcp_session, GraphClient) else "Google Workspace"
+                )
+                raise ToolFailedError(
+                    f"{provider} call failed. Check access in Settings → Integrations."
+                ) from None
 
         try:
             result = await asyncio.wait_for(
