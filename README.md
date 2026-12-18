@@ -97,7 +97,7 @@ Grant microphone permission when prompted.
   volume when the session ends. This option is off by default.
 - **Join a call** (Apple silicon, macOS 14.2+) — both Live voice modes can hear you and the
   other participants and speak into the call. Install the
-  [RoomKit Microphone driver](https://github.com/roomkit-live/roomkit-devices/blob/v0.3.0/README.md#installing-the-driver)
+  [RoomKit Microphone driver](https://github.com/roomkit-live/roomkit-devices/blob/v0.6.0/README.md#installing-the-driver)
   once, enable **Settings → Audio & voice → Join a call**, and choose **RoomKit Microphone**
   in Zoom, Meet or Teams. Start **Live** while the call is using that microphone. Wear
   headphones and allow system audio recording when macOS asks. GPT-Live’s **While speaking**
@@ -184,7 +184,7 @@ Duplex and Fish Audio count connected time, including silence. Disconnect when
 finished. Assistant disables photo prompts on both. The Duplex greeting is part
 of the initial instructions, so you may need to speak first.
 
-These options use `roomkit-providers` 0.1.0 or later. The `native-realtime`
+These options use `roomkit-providers` 0.2.x. The `native-realtime`
 extra is included with `gemini` and `all`. Published wheels support CPython
 on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
 Other Gemini models continue to use the existing Google adapter.
@@ -210,7 +210,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the
-[roomkit-providers 0.1.0](https://pypi.org/project/roomkit-providers/0.1.0/)
+[roomkit-providers 0.2.0](https://pypi.org/project/roomkit-providers/0.2.0/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.

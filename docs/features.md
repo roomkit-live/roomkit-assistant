@@ -298,13 +298,14 @@ the session ends, a failed start included. The wake word lowers them as soon as 
 is heard, before the session exists. The assistant's voice and the app's sounds keep their
 level. Typed turns, dictation and a joined call leave the other apps as they are; with
 "Join a call" on, the wake word lowers nothing before the session knows whether it joins
-one. macOS asks once to let the app record system audio; refused, the session goes on and
+one. macOS asks once to let the app record system audio. If you decline, the session goes on and
 the chat says the others were not lowered. Nothing stays lowered if the app quits or dies.
 
 It is roomkit's audio focus (RFC §12.13) over roomkit-devices' `SystemDucking`: each Live
 session's local transport holds the app's one focus, and the wake word holds it under
-"wake-word" until the start ends. Needs Apple silicon with macOS 14.2 or later (roomkit
-0.122, roomkit-devices 0.3.0); anywhere else the switch is off and says why.
+"wake-word" until the start ends. This feature needs Apple silicon with macOS 14.2 or later.
+The desktop app includes RoomKit 0.125.0 and RoomKit Devices 0.6.0 on Apple silicon.
+On other platforms the switch is off and says why.
 (`audio_focus.py`)
 
 ### Conversation memory

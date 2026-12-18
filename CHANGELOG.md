@@ -11,6 +11,8 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-18
+
 ### Added
 - **[Microsoft account](docs/features.md#microsoft-account-and-graph)** in
   Settings → Integrations → Accounts supports personal, work and school
@@ -20,9 +22,11 @@ Each released section is the source for that version's GitHub release notes.
   Settings → Integrations → Accounts verifies your email independently of
   Workspace. Enable services individually, test access and review requests
   from Google before approving them. Gmail and Chat have separate send tools.
-- **Cancel Mac playback echo** can reduce music in the microphone during
-  Live and dictation. Enable it separately in Audio & voice and Wake Word.
-  Supported RoomKit versions also apply the new stereo filter during standby.
+- **Cancel Mac playback echo** can reduce music picked up by the microphone
+  during Live, dictation and standby on Apple silicon Macs running macOS 14.2
+  or later. Enable it separately in Audio & voice and Wake Word.
+- The [wake word lab](docs/wake-word-lab.md) compares playback filters,
+  WebRTC echo cancellation and gain control with repeatable room simulations.
 - [Memory](docs/agent-profiles.md#limiting-history) lets each agent limit
   desktop history and choose separate WhatsApp context for the verified
   owner, guests and groups. **Permissions** shows which chats can reuse
@@ -43,6 +47,9 @@ Each released section is the source for that version's GitHub release notes.
   why a capability is available or blocked and where to change it.
 
 ### Changed
+- RoomKit 0.125.0 supplies stereo playback suppression. The desktop builds
+  include MCP 2.3.0, RoomKit Providers 0.2.0 on supported platforms and
+  RoomKit Devices 0.6.0 on Apple silicon.
 - [Agent profiles](docs/agent-profiles.md#choosing-tools) now show tool counts
   by category. Add or remove filtered results, review unavailable permissions
   and undo edits. Quick shortcuts cover web research, reading documents,
@@ -55,6 +62,11 @@ Each released section is the source for that version's GitHub release notes.
   Agent profiles.
 - Undoing a tool selection restores the original order and avoids an
   unnecessary profile revision that could restart WhatsApp conversations.
+
+### Security
+- The optional [Qwen3-TTS extra](docs/release-0.6.0.md#qwen3-tts-follow-up)
+  still requires packages with open security advisories. The core install,
+  `[all]` and the desktop apps exclude this extra.
 
 ## [0.8.0] - 2026-12-17
 
@@ -1527,7 +1539,8 @@ phone numbers, QR codes, private messages and account details.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.5.0...v0.6.0
