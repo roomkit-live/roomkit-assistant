@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
         self._interactive = InteractiveView()
         root.addWidget(self._interactive)
         self._engine.present_view = self._interactive.present
+        self._interactive.dismissed.connect(self._engine.dismiss_view)
         self._interactive.submitted.connect(self._answer_view)
         self._engine.view_reply.connect(
             lambda text, summary: self._on_send(text, view_summary=summary)

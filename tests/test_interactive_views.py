@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 import roomkit_tools
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QFrame, QLabel, QLineEdit, QPushButton, QTabWidget
+from PySide6.QtWidgets import QCheckBox, QFrame, QLabel, QLineEdit, QPushButton
 from roomkit.core.exceptions import ToolRefusedError
 from roomkit.providers.ai import AIProvider, AIResponse, AIToolCall
 
@@ -128,7 +128,11 @@ async def test_tabs_and_multiple_choices(qtbot):
     }
     await service.call("show_ui", screen, lambda: True, panel.present)
     panel.findChild(QLineEdit).setText("Not part of this action")
-    panel.findChild(QTabWidget).setCurrentIndex(1)
+    tabs = panel.findChildren(QPushButton, "viewTab")
+    assert [button.accessibleName() for button in tabs] == ["One", "Two"]
+    tabs[1].click()
+    assert tabs[1].isChecked() and not tabs[0].isChecked()
+    assert any(w.text() == "Naples" and w.isVisibleTo(panel) for w in panel.findChildren(QLabel))
     for button in panel.findChildren(QPushButton, "viewChoice"):
         button.click()
     assert not clicks
@@ -138,6 +142,40 @@ async def test_tabs_and_multiple_choices(qtbot):
     assert summary == "Select\nOptions · Train, Bus"
     panel.set_session(EngineState.STOPPING, typed=True)
     assert panel.isHidden() and not panel._values
+
+
+@NATIVE
+async def test_close_discards_inputs_and_rejects_late_updates(qtbot):
+    service = InteractiveViews.create()
+    panel = InteractiveView()
+    qtbot.addWidget(panel)
+    panel.set_session(EngineState.READY, typed=True)
+    submitted = []
+    panel.submitted.connect(lambda message, summary: submitted.append(message))
+    await service.call("show_ui", FORM, lambda: True, panel.present)
+    field = panel.findChild(QLineEdit)
+    field.setText("Unsent")
+    toggle = panel.findChild(QPushButton, "viewToggle")
+    toggle.click()
+    assert panel._body.isHidden() and not panel.isHidden()
+    toggle.click()
+    assert field.text() == "Unsent" and not panel._body.isHidden()
+    toggle.click()
+    close = panel.findChild(QPushButton, "viewClose")
+    assert close.isVisibleTo(panel)
+    with qtbot.waitSignal(panel.dismissed, timeout=1000):
+        close.click()
+    assert panel.isHidden() and panel._body.widget() is None
+    assert not panel._values and not panel._nodes and not submitted
+    # A replacement already being rendered must not undo the local dismissal.
+    patch = {"revision": 1, "replace": True, **FORM}
+    await service.call("update_ui", patch, lambda: True, panel.present)
+    assert panel.isHidden() and not panel._values
+    await service.dismiss()
+    with pytest.raises(ToolRefusedError, match="closed"):
+        await service.call("update_ui", patch, lambda: True, panel.present)
+    await service.call("show_ui", FORM, lambda: True, panel.present)
+    assert not panel.isHidden() and panel.findChild(QLineEdit).text() == ""
 
 
 @NATIVE
@@ -198,9 +236,12 @@ class TripProvider(AIProvider):
 
     async def generate(self, context):
         self.calls.append(context)
-        if len(self.calls) == 1:
+        if len(self.calls) in (1, 5):
             return AIResponse(
-                content="", tool_calls=[AIToolCall(id="show", name="show_ui", arguments=FORM)]
+                content="",
+                tool_calls=[
+                    AIToolCall(id=f"show{len(self.calls)}", name="show_ui", arguments=FORM)
+                ],
             )
         if len(self.calls) == 3:
             details = {
@@ -254,7 +295,11 @@ async def test_chat_click_returns_to_the_same_thread_with_draft_intact(qtbot, mo
         window._interactive.findChild(QPushButton, "viewSubmit").click()
         async with asyncio.timeout(5):
             for _ in range(400):
-                if len(provider.calls) == 4 and window._engine.state == EngineState.READY:
+                if (
+                    len(provider.calls) == 4
+                    and window._engine.state == EngineState.READY
+                    and not window._start_pending
+                ):
                     break
                 await asyncio.sleep(0.01)
         assert len(provider.calls) == 4
@@ -265,5 +310,15 @@ async def test_chat_click_returns_to_the_same_thread_with_draft_intact(qtbot, mo
         assert replies[-1] == "Plan\nCity · Rome\nGuided tour · ✗"
         assert window._interactive.findChild(QLineEdit) is None
         assert any(w.text() == "3 days" for w in window._interactive.findChildren(QLabel))
+        # Closing the result ends only this surface. The room and draft stay live.
+        window._interactive.findChild(QPushButton, "viewClose").click()
+        assert window._interactive.isHidden()
+        assert len(provider.calls) == 4
+        assert window._engine._room_id == room and window._controls.has_draft()
+        window._on_send("Another form")
+        await asyncio.wait_for(window._request_task, 5)
+        assert len(provider.calls) == 6 and window._engine._room_id == room
+        assert not window._interactive.isHidden()
+        assert window._interactive.findChild(QLineEdit).text() == ""
     finally:
         await window._engine.shutdown()

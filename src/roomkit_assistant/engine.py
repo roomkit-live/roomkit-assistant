@@ -367,6 +367,11 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         """Why images cannot be shared in the live session, "" when they can."""
         return self._live_images_reason
 
+    def dismiss_view(self) -> None:
+        # Capture the original session before a switch to another conversation.
+        if views := self._services.views:
+            self.create_session_task(views.dismiss(), name="dismiss_view")
+
     async def answer_view(self, message: dict, summary: str) -> None:
         """Route a click through the original room, never an outstanding tool call."""
         from roomkit.models import InboundMessage, TextContent

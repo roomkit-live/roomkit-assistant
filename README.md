@@ -193,7 +193,8 @@ Other Gemini models continue to use the existing Google adapter.
 
 Try “Show me an interactive packing form with checkboxes and a submit button.”
 The agent can use `show_ui`, `update_ui` and `dismiss_ui` to build and revise a
-native panel above the composer. You can hide it while reading the conversation.
+native panel above the composer. The chevron collapses the panel and keeps your
+choices. The × closes it and discards unsent answers without messaging the agent.
 A button sends its ID and the selected fields to the same conversation. Submitted
 replies can enter chat history. Never enter passwords or other secrets.
 
