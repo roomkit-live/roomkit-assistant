@@ -3,14 +3,32 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 import html
 import logging
+import secrets
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger(__name__)
 
 _CALLBACK_PATH = "/callback"
+
+
+def pkce_pair() -> tuple[str, str]:
+    """Create a fresh verifier and its S256 challenge for a desktop sign-in."""
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return verifier, base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+class OAuthCallbackError(RuntimeError):
+    """Keep the OAuth error code separate from the provider's free-form text."""
+
+    def __init__(self, code: str, description: str) -> None:
+        super().__init__(f"OAuth error: {description}")
+        self.code = code
 
 
 class OAuthCallback(NamedTuple):
@@ -51,6 +69,11 @@ class LocalOAuthCallbackServer:
     def redirect_uri(self) -> str:
         return f"http://127.0.0.1:{self._port}{self._path}"
 
+    @property
+    def localhost_uri(self) -> str:
+        """Microsoft registers the localhost hostname with a variable port."""
+        return f"http://localhost:{self._port}{self._path}"
+
     async def wait_for_callback(self, timeout: float = 300) -> OAuthCallback:
         """Wait for the browser redirect."""
         assert self._future is not None  # noqa: S101
@@ -89,7 +112,7 @@ class LocalOAuthCallbackServer:
                 )
                 await self._send_response(writer, 200, body)
                 if self._future and not self._future.done():
-                    self._future.set_exception(RuntimeError(f"OAuth error: {desc}"))
+                    self._future.set_exception(OAuthCallbackError(error, desc))
                 return
 
             code = params.get("code", [None])[0]

@@ -79,21 +79,27 @@ def test_integrations_groups_skills_servers_and_cli_tools(panel):
     assert not {"skills", "mcp", "cli_tools", "tools"} & {spec.key for spec in PAGE_SPECS}
 
 
-def test_workspace_permissions_fit_each_row_after_sign_in(panel, qapp, monkeypatch):
+@pytest.mark.parametrize("provider", ["google", "microsoft"])
+def test_account_permissions_fit_each_row_after_sign_in(panel, qapp, monkeypatch, provider):
     from types import SimpleNamespace
 
-    from roomkit_assistant import google_account
+    from roomkit_assistant import google_account, microsoft_account
 
-    monkeypatch.setattr(google_account, "current", lambda: None)
+    backend = google_account if provider == "google" else microsoft_account
+    monkeypatch.setattr(backend, "current", lambda: None)
     panel.show()
     panel._sidebar.select_page("integrations")
     integrations = panel.page("integrations")
     integrations.tabs.bar.setCurrentIndex(7)
-    page = integrations.accounts
+    if provider == "microsoft":
+        integrations.account_tabs.bar.setCurrentIndex(1)
+        page = integrations.microsoft
+    else:
+        page = integrations.accounts
     assert page.services.isHidden()
 
-    account = SimpleNamespace(id="test", email="user@example.com")
-    monkeypatch.setattr(google_account, "current", lambda: account)
+    account = SimpleNamespace(id="test", email="user@example.com", label="user@example.com")
+    monkeypatch.setattr(backend, "current", lambda: account)
     page.refresh()
     for width in (1070, panel.minimumWidth(), 1360):
         panel.resize(width, 767)

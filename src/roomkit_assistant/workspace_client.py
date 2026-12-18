@@ -85,9 +85,15 @@ _INJECTION = re.compile(
 )
 
 
-def screen(text: str) -> None:
+def suspicious_content(text: str) -> bool:
     normalized = unicodedata.normalize("NFKC", text)
-    if _INJECTION.search(normalized.translate({0x200B: None, 0xFEFF: None, 0x2060: None})):
+    return bool(
+        _INJECTION.search(normalized.translate({0x200B: None, 0xFEFF: None, 0x2060: None}))
+    )
+
+
+def screen(text: str) -> None:
+    if suspicious_content(text):
         raise GoogleError("Blocked a possible instruction injection in Google Workspace content.")
 
 
@@ -99,6 +105,7 @@ class Approval:
     title: str
     choices: dict[str, str]
     future: asyncio.Future[str | None]
+    provider: str = "Google"
 
     def answer(self, choice: str | None) -> None:
         if not self.future.done():

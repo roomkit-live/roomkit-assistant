@@ -687,6 +687,7 @@ class SettingsPanel(QDialog):
     def done(self, result: int) -> None:
         if integrations := self._page_widgets.get("integrations"):
             integrations.accounts.cancel_pending()
+            integrations.microsoft.cancel_pending()
         # Esc, Done, and the title-bar close all save exactly once.
         self._save()
         QSettings().setValue("ui/settings_size", self.size())

@@ -8,8 +8,6 @@ grant an existing agent access to their data.
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
 import json
 import secrets
 import time
@@ -20,7 +18,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from roomkit_assistant.oauth_callback import LocalOAuthCallbackServer
+from roomkit_assistant.oauth_callback import LocalOAuthCallbackServer, pkce_pair
 from roomkit_assistant.secret_store import get_secret_store
 
 ACCOUNT_KEY = "google:account"
@@ -171,9 +169,7 @@ async def connect(
     if before and (not account_id or before.client != client or before.resource != resource):
         raise GoogleError("Disconnect the current account before switching Google clients.")
     state = secrets.token_urlsafe(32)
-    verifier = secrets.token_urlsafe(64)
-    digest = hashlib.sha256(verifier.encode("ascii")).digest()
-    challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    verifier, challenge = pkce_pair()
     callback = LocalOAuthCallbackServer(path="/", state=state)
     try:
         await callback.start()

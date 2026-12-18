@@ -2,7 +2,7 @@
 
 from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
-from roomkit_assistant.widgets.settings.accounts_page import AccountsPage
+from roomkit_assistant.widgets.settings.accounts_page import AccountsPage, MicrosoftPage
 from roomkit_assistant.widgets.settings.acp_page import ACPPage
 from roomkit_assistant.widgets.settings.cli_tools_page import _CliToolsPage
 from roomkit_assistant.widgets.settings.communications_page import CommunicationsPage
@@ -30,6 +30,11 @@ class IntegrationsPage(QWidget):
         self.skills = _SkillsPage(settings)
         self.mcp = _MCPPage(settings)
         self.accounts = AccountsPage(self.mcp.google_servers)
+        self.microsoft = MicrosoftPage(self.mcp.microsoft_servers)
+        self.account_tabs = SettingsTabs(
+            [("Google", self.accounts), ("Microsoft", self.microsoft)]
+        )
+        self.account_tabs.current_changed.connect(self._refresh_account)
         self.cli = _CliToolsPage(settings)
         self.tools = ToolsPage(settings)
         self.communications = CommunicationsPage(settings, self.tools.toggles)
@@ -46,7 +51,7 @@ class IntegrationsPage(QWidget):
                 ("ACP agents", self.acp),
                 ("Event sources", self.events),
                 ("Communications", self.communications),
-                ("Accounts", self.accounts),
+                ("Accounts", self.account_tabs),
             ]
         )
         layout.addWidget(self.tabs)
@@ -69,10 +74,16 @@ class IntegrationsPage(QWidget):
         if parent is not None:
             parent.verticalScrollBar().setValue(0)
 
+    def _refresh_account(self) -> None:
+        if not self.account_tabs.isHidden():
+            page = self.microsoft if self.account_tabs.bar.currentIndex() else self.accounts
+            page.refresh()
+
     def _refresh_tab(self) -> None:
-        self.tool_search.setVisible(self.communications.isHidden() and self.accounts.isHidden())
-        if not self.accounts.isHidden():
-            self.accounts.refresh()
+        self.tool_search.setVisible(
+            self.communications.isHidden() and self.account_tabs.isHidden()
+        )
+        self._refresh_account()
         self._stack.setCurrentIndex(0)
         if not self.tools.isHidden():
             self.tools.home.refresh(self.mcp.get_settings())

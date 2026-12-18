@@ -44,6 +44,9 @@ from roomkit_assistant.mcp_skills import (
     declares_skills,
     skill_label,
 )
+from roomkit_assistant.microsoft_account import MicrosoftError
+from roomkit_assistant.microsoft_graph import PREFIX as MICROSOFT_PREFIX
+from roomkit_assistant.microsoft_graph import GraphClient
 from roomkit_assistant.workspace_client import Approval, WorkspaceClient
 
 _CONNECT_TIMEOUT = 10  # seconds per connection step, per server
@@ -130,7 +133,7 @@ async def _list_all_tools(session: Any, name: str) -> list[Any]:
     out twice), or past ``_MAX_TOOL_PAGES``, ends the reading with the tools
     read so far.
     """
-    if isinstance(session, WorkspaceClient):
+    if isinstance(session, (WorkspaceClient, GraphClient)):
         return await session.tools()
 
     from mcp.types import PaginatedRequestParams
@@ -250,6 +253,11 @@ class MCPManager:
         self._configs = [cfg for cfg in server_configs if server_enabled(cfg)]
         # Reserve service aliases before parallel discovery. A manual entry
         # and the connected account may refer to the same service.
+        self._graph_prefixes = tuple(
+            f"{MICROSOFT_PREFIX}{cfg['microsoft_service']}__"
+            for cfg in self._configs
+            if cfg.get("auth") == "microsoft" and cfg.get("microsoft_service")
+        )
         self._workspace_prefixes: dict[str, str] = {}
         named = zip(_unique_names(self._configs), self._configs, strict=True)
         for name, cfg in sorted(named, key=lambda pair: pair[1].get("auth") != "google"):
@@ -390,7 +398,7 @@ class MCPManager:
                 await self._close_event.wait()
                 logger.debug("MCP server %r shutting down", name)
 
-        except GoogleError as exc:
+        except (GoogleError, MicrosoftError) as exc:
             self._sign_in_needed.add(name)
             self.failed_servers.append(name)
             logger.warning("MCP server %r: %s", name, exc)
@@ -443,7 +451,7 @@ class MCPManager:
         accounts = {
             name
             for name, cfg in zip(_unique_names(self._configs), self._configs, strict=True)
-            if cfg.get("auth") == "google"
+            if cfg.get("auth") in ("google", "microsoft")
         }
         failures = []
         for name in self.failed_servers:
@@ -461,6 +469,9 @@ class MCPManager:
     def _register_tools(self, session: Any, tools: list[Any], name: str) -> None:
         """Record a server's tools in the shared lookup tables."""
         for tool in tools:
+            if not isinstance(session, GraphClient) and tool.name.startswith(self._graph_prefixes):
+                logger.warning("MCP tool %r uses a reserved Microsoft name", tool.name)
+                continue
             if not isinstance(session, WorkspaceClient) and tool.name.startswith(
                 tuple(self._workspace_prefixes.values())
             ):
@@ -584,6 +595,11 @@ class MCPManager:
         from mcp.client.stdio import stdio_client
 
         transport = cfg.get("transport", "stdio")
+
+        if cfg.get("auth") == "microsoft" or transport == "microsoft_graph":
+            graph = GraphClient(cfg)
+            stack.push_async_callback(graph.close)
+            return graph
 
         if cfg.get("auth") == "google" or (
             transport != "stdio" and str(cfg.get("url", "")).strip() in ENDPOINTS
@@ -775,14 +791,17 @@ class MCPManager:
             # roomkit reads this envelope as "not served here", not a result.
             return json.dumps({"error": f"Unknown tool: {name}"})
 
-        if isinstance(mcp_session, WorkspaceClient):
+        if isinstance(mcp_session, (WorkspaceClient, GraphClient)):
             try:
                 return await mcp_session.call(name, arguments, self.ask_workspace)
-            except GoogleError as exc:
+            except (GoogleError, MicrosoftError) as exc:
                 raise ToolFailedError(str(exc)) from None
             except Exception:
+                provider = (
+                    "Microsoft" if isinstance(mcp_session, GraphClient) else "Google Workspace"
+                )
                 raise ToolFailedError(
-                    "Google Workspace call failed. Check access in Settings → Integrations."
+                    f"{provider} call failed. Check access in Settings → Integrations."
                 ) from None
 
         try:

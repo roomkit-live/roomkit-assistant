@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import webbrowser
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
+    QLineEdit,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -20,7 +22,10 @@ from shiboken6 import isValid
 
 from roomkit_assistant import google_account as google
 from roomkit_assistant import google_workspace as workspace
+from roomkit_assistant import microsoft_account as microsoft
+from roomkit_assistant import microsoft_graph as graph
 from roomkit_assistant.cleanup import app_sockets
+from roomkit_assistant.microsoft_operations import SERVICES as MICROSOFT_SERVICES
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsChoice,
@@ -42,7 +47,34 @@ def _button(title: str, *, primary: bool = False) -> QPushButton:
     return button
 
 
-class AccountsPage(QWidget):
+class _AccountPage(QWidget):
+    """Shared layout, permission selectors and cancellable browser actions."""
+
+    provider: str
+    product: str
+    description: str
+    help_text: str
+    setup_title: str
+    setup_url: str
+    titles: dict[str, str]
+    hints: dict[str, str]
+    extended_labels: dict[str, str]
+
+    def _saved(self) -> dict[str, bool]:
+        raise NotImplementedError
+
+    def _identity(self) -> tuple[str, str]:
+        raise NotImplementedError
+
+    def _choose_client(self) -> None:
+        raise NotImplementedError
+
+    def _forget(self) -> None:
+        raise NotImplementedError
+
+    async def _run(self, action: str, path: Path | None, selection: dict[str, bool]) -> str:
+        raise NotImplementedError
+
     def __init__(self, servers: list[dict]) -> None:
         super().__init__()
         self.servers = servers
@@ -52,26 +84,20 @@ class AccountsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(22)
-        account = SettingsSection(
-            "Google account",
-            "Verify your email in the browser. Workspace access is optional.",
-        )
+        account = SettingsSection(f"{self.provider} account", self.description)
         layout.addWidget(account)
         account.content.setContentsMargins(18, 16, 18, 16)
         account.content.setSpacing(12)
         self.identity = label("", "settingsRowTitle")
         self.identity.setTextFormat(Qt.PlainText)
         account.content.addWidget(self.identity)
-        self.help = label(
-            "Create a Desktop app client for an AI-powered agent. Download its JSON "
-            "and select it here. RoomKit saves credentials in the system keyring.",
-            "settingsHint",
-        )
+        self.help = label(self.help_text, "settingsHint")
         account.content.addWidget(self.help)
+        self._add_setup_fields(account.content)
         actions = QHBoxLayout()
-        self.setup = _button("Google Cloud setup ↗")
-        self.setup.clicked.connect(lambda: webbrowser.open(_SETUP))
-        self.sign_in = _button("Connect with Google…", primary=True)
+        self.setup = _button(self.setup_title)
+        self.setup.clicked.connect(lambda: webbrowser.open(self.setup_url))
+        self.sign_in = _button(f"Connect with {self.provider}…", primary=True)
         self.sign_in.clicked.connect(self._choose_client)
         self.verify = _button("Test account")
         self.verify.clicked.connect(lambda: self._start("verify"))
@@ -87,32 +113,28 @@ class AccountsPage(QWidget):
         account.content.addWidget(self.status)
 
         self.services = SettingsSection(
-            "Google Workspace",
-            "Off by default. Apply access to confirm the selected permissions with Google. "
+            f"{self.provider} {self.product}",
+            f"Off by default. Apply access to confirm permissions with {self.provider}. "
             "Only enabled services are available to your agents.",
         )
         layout.addWidget(self.services)
         self.choices: dict[str, QComboBox] = {}
-        for key, service in workspace.SERVICES.items():
-            choice = SettingsChoice(service.title)
+        for key, title in self.titles.items():
+            choice = SettingsChoice(title)
             choice.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             choice.setMinimumWidth(166)
             choice.addItem("Off", None)
             choice.addItem("Read only", False)
-            choice.addItem("With directory" if key == "people" else "Read and write", True)
+            choice.addItem(self.extended_labels.get(key, "Read and write"), True)
             choice.currentIndexChanged.connect(self._changed)
             self.choices[key] = choice
-            hint = {
-                "people": "Profile and contacts. Directory requires an organization account.",
-                "chat": "Writing requires a configured Chat app in Google Cloud.",
-            }.get(key, "")
-            self.services.add_row(service.title, hint, choice)
+            self.services.add_row(title, self.hints.get(key, ""), choice)
         self.controls = QWidget()
         row = QHBoxLayout(self.controls)
         row.setContentsMargins(0, 0, 0, 0)
         self.apply = _button("Apply access", primary=True)
         self.apply.clicked.connect(lambda: self._start("apply"))
-        self.test = _button("Test Workspace")
+        self.test = _button(f"Test {self.product}")
         self.test.clicked.connect(lambda: self._start("test"))
         row.addWidget(self.apply)
         row.addWidget(self.test)
@@ -122,20 +144,13 @@ class AccountsPage(QWidget):
         layout.addWidget(self.service_status)
         self.notice = label(
             "Tests read a small sample where possible and discard it. During conversations "
-            "Workspace results can reach your AI provider. Local checks block common injected "
+            "service results can reach your AI provider. Local checks block common injected "
             "instructions but can miss attacks. Only enable access you trust.",
             "settingsHint",
         )
         layout.addWidget(self.notice)
         self._restore()
         self._render()
-
-    def _saved(self) -> dict[str, bool]:
-        return {
-            workspace.service_for(s): s.get("google_extended") is True
-            for s in self.servers
-            if str(s.get("url")) in workspace.ENDPOINTS and s.get("transport") == "streamable_http"
-        }
 
     def _restore(self) -> None:
         saved = self._saved()
@@ -157,20 +172,19 @@ class AccountsPage(QWidget):
         if self._task:
             return
         try:
-            account = google.current()
-        except google.GoogleError as exc:
+            self._account_id, identity = self._identity()
+        except (google.GoogleError, microsoft.MicrosoftError) as exc:
             self.status.set_status(str(exc), "error")
             return
-        self._account_id = account.id if account else ""
-        self.identity.setText(account.email if account else "Not connected")
+        self.identity.setText(identity or "Not connected")
         self._render()
 
     def _render(self) -> None:
         connected = bool(self._account_id)
         pending = self._task is not None
         self.cancel.setVisible(pending)
-        for widget in (self.setup, self.help, self.sign_in):
-            widget.setVisible(not connected and not pending)
+        self.sign_in.setVisible(not connected and not pending)
+        self._show_setup(not connected and not pending)
         for widget in (self.sign_out, self.verify):
             widget.setVisible(connected and not pending)
         self.services.setVisible(connected)
@@ -182,24 +196,24 @@ class AccountsPage(QWidget):
         )
         self.apply.setEnabled(not pending and bool(self.servers or self._selection()))
 
-    def _choose_client(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Google Desktop app credentials", "", "JSON (*.json)"
-        )
-        if path:
-            self._start("connect", Path(path))
+    def _add_setup_fields(self, layout: QVBoxLayout) -> None:
+        """An optional client field, before the connection buttons."""
+
+    def _show_setup(self, visible: bool) -> None:
+        self.setup.setVisible(visible)
+        self.help.setVisible(visible)
 
     def _disconnect(self) -> None:
         try:
-            google.disconnect()
-        except google.GoogleError as exc:
+            self._forget()
+        except (google.GoogleError, microsoft.MicrosoftError) as exc:
             self.status.set_status(str(exc), "error")
             return
         self.servers.clear()
         self._restore()
         self.service_status.set_status("")
         self.status.set_status(
-            "Disconnected on this device. Manage grants in your Google Account."
+            f"Disconnected on this device. Manage grants in your {self.provider} account."
         )
         self.refresh()
 
@@ -212,7 +226,7 @@ class AccountsPage(QWidget):
             return
         feedback = self.service_status if action in ("apply", "test") else self.status
         feedback.set_status(
-            "Waiting for Google in your browser…"
+            f"Waiting for {self.provider} in your browser…"
             if action in ("connect", "apply")
             else "Testing…",
             "active",
@@ -229,15 +243,56 @@ class AccountsPage(QWidget):
                 message = done.result()
             except asyncio.CancelledError:
                 feedback.set_status("Cancelled.")
-            except google.GoogleError as exc:
+            except (google.GoogleError, microsoft.MicrosoftError) as exc:
                 feedback.set_status(str(exc), "error")
             except Exception:
-                feedback.set_status("Could not complete the Google request. Try again.", "error")
+                feedback.set_status(
+                    f"Could not complete the {self.provider} request. Try again.", "error"
+                )
             else:
                 feedback.set_status(message, "success")
             self.refresh()
 
         task.add_done_callback(finished)
+
+
+class AccountsPage(_AccountPage):
+    provider = "Google"
+    product = "Workspace"
+    description = "Verify your email in the browser. Workspace access is optional."
+    setup_title = "Google Cloud setup ↗"
+    setup_url = _SETUP
+    help_text = (
+        "Create a Desktop app client for an AI-powered agent. Download its JSON "
+        "and select it here. RoomKit saves credentials in the system keyring."
+    )
+    titles = {key: service.title for key, service in workspace.SERVICES.items()}
+    hints = {
+        "people": "Profile and contacts. Directory requires an organization account.",
+        "chat": "Writing requires a configured Chat app in Google Cloud.",
+    }
+    extended_labels = {"people": "With directory"}
+
+    def _identity(self) -> tuple[str, str]:
+        account = google.current()
+        return (account.id, account.email) if account else ("", "")
+
+    def _forget(self) -> None:
+        google.disconnect()
+
+    def _saved(self) -> dict[str, bool]:
+        return {
+            workspace.service_for(s): s.get("google_extended") is True
+            for s in self.servers
+            if str(s.get("url")) in workspace.ENDPOINTS and s.get("transport") == "streamable_http"
+        }
+
+    def _choose_client(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Google Desktop app credentials", "", "JSON (*.json)"
+        )
+        if path:
+            self._start("connect", Path(path))
 
     async def _run(self, action: str, path: Path | None, selection: dict[str, bool]) -> str:
         async with app_sockets():
@@ -262,3 +317,91 @@ class AccountsPage(QWidget):
             self.servers[:] = workspace.servers(account.id, selection)
             self.status.set_status("")
             return "Workspace access updated." if selection else "All Workspace services are off."
+
+
+class MicrosoftPage(_AccountPage):
+    provider = "Microsoft"
+    product = "services"
+    description = (
+        "Sign in with a personal, work or school account. Only your profile and continued "
+        "access are requested at sign-in."
+    )
+    setup_title = "Entra setup ↗"
+    setup_url = "https://aka.ms/appregistrations"
+    help_text = (
+        "In Entra, set Supported account types to “Any Entra ID Tenant + Personal Microsoft "
+        "accounts”. Under Mobile and desktop applications, add http://localhost as the redirect "
+        "URI. Paste the Application (client) ID below. No client secret is needed."
+    )
+    titles = {key: service.title for key, service in MICROSOFT_SERVICES.items()}
+    hints = {
+        "calendar": "List events or create a personal event.",
+        "mail": "Read messages or send a plain text email.",
+        "onedrive": "List files and folders or create a folder.",
+        "contacts": "Find or add a contact.",
+        "todo": "List tasks or add a task.",
+    }
+    extended_labels = {"mail": "Read and send"}
+
+    def _add_setup_fields(self, layout: QVBoxLayout) -> None:
+        self._default_id = os.environ.get("ROOMKIT_MICROSOFT_CLIENT_ID", "").strip()
+        self.client_id = QLineEdit(self._default_id)
+        self.client_id.setAccessibleName("Microsoft Application (client) ID")
+        self.client_id.setPlaceholderText("Application (client) ID")
+        self.client_id.setMaxLength(64)
+        self.client_id.setClearButtonEnabled(True)
+        self.client_id.setProperty("settingsFormField", True)
+        layout.addWidget(self.client_id)
+
+    def __init__(self, servers: list[dict]) -> None:
+        super().__init__(servers)
+        self.notice.setText(
+            "RoomKit asks before each change or email. Tests read one ID per service and "
+            "discard it. During conversations your AI provider may receive Microsoft data. "
+            "Only enable services you trust."
+        )
+
+    def _show_setup(self, visible: bool) -> None:
+        super()._show_setup(visible and not self._default_id)
+        self.client_id.setVisible(visible and not self._default_id)
+
+    def _identity(self) -> tuple[str, str]:
+        account = microsoft.current()
+        return (account.id, account.label) if account else ("", "")
+
+    def _choose_client(self) -> None:
+        if not self.client_id.text().strip():
+            self.status.set_status("Paste the Application (client) ID from Entra.", "error")
+            self.client_id.setFocus()
+            return
+        self._start("connect")
+
+    def _forget(self) -> None:
+        microsoft.disconnect()
+
+    def _saved(self) -> dict[str, bool]:
+        return {
+            s["microsoft_service"]: s.get("microsoft_extended") is True
+            for s in self.servers
+            if s.get("microsoft_service") in self.titles
+        }
+
+    async def _run(self, action: str, path: Path | None, selection: dict[str, bool]) -> str:
+        async with app_sockets():
+            if action == "connect":
+                await microsoft.connect(self.client_id.text())
+                self.servers.clear()
+                self._restore()
+                return "Signed in. No Microsoft services enabled."
+            if action == "verify":
+                label = await microsoft.verify(self._account_id)
+                return f"Verified by Microsoft · {label}"
+            if action == "test":
+                return await graph.test_services(self.servers)
+            account = microsoft.require(self._account_id)
+            await microsoft.connect(
+                account.client_id, scopes=graph.requested_scopes(selection), account_id=account.id
+            )
+            self.servers[:] = graph.servers(account.id, selection)
+            self.status.set_status("")
+            return "Microsoft access updated." if selection else "All Microsoft services are off."

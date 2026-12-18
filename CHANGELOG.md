@@ -12,6 +12,10 @@ Each released section is the source for that version's GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **[Microsoft account](docs/features.md#microsoft-account-and-graph)** in
+  Settings → Integrations → Accounts supports personal, work and school
+  sign-in. Choose Outlook Calendar, Mail, OneDrive, Contacts and To Do
+  independently. Review each creation or email before RoomKit submits it.
 - **[Google account](docs/features.md#google-account-and-workspace)** in
   Settings → Integrations → Accounts verifies your email independently of
   Workspace. Enable services individually, test access and review requests

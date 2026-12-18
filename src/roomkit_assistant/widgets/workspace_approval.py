@@ -1,4 +1,4 @@
-"""Non-blocking, per-call review of Google Workspace's approval choices."""
+"""Non-blocking, per-call review of connected account actions."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from roomkit_assistant.workspace_client import Approval
 
 def show_approval(parent: QWidget, request: Approval) -> QDialog:
     dialog = QDialog(parent)
-    dialog.setWindowTitle(f"Google {request.service} · {request.tool}")
+    dialog.setWindowTitle(f"{request.provider} {request.service} · {request.tool}")
     dialog.setAttribute(Qt.WA_DeleteOnClose)
     layout = QVBoxLayout(dialog)
     # The message can contain external recipients, user data, links or HTML.

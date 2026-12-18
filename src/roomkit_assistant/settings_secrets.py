@@ -505,7 +505,7 @@ def secret_names(qs: QSettings, setting_keys: Iterable[str]) -> set[str]:
     for it.
     """
     names = {_settings_secret_name(key) for key in setting_keys}
-    names.add("google:account")
+    names.update(("google:account", "microsoft:account"))
     for server in _parse_json_list(qs.value("room/mcp_servers", "")) or []:
         if not isinstance(server, dict):
             continue

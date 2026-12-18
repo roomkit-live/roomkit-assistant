@@ -129,6 +129,7 @@ Grant microphone permission when prompted.
 - **Local STT models** — offline dictation with downloadable sherpa-onnx models (Whisper, Parakeet, Zipformer)
 - **MCP tool support** — stdio, SSE and streamable HTTP, with Bearer, raw API key, Basic or OAuth 2.0 authentication
 - **[Google account](docs/features.md#google-account-and-workspace)** — verify your email first, then choose which Google Workspace tools your agents can use
+- **[Microsoft account](docs/features.md#microsoft-account-and-graph)** — sign in with a personal, work or school account and choose Outlook, OneDrive and To Do tools individually
 - **MCP Apps** — interactive tool UIs inline in the chat; saved results reopen with the conversation without running tools again
 - **CLI tools** — declare a local command-line binary and the assistant can run it
 - **Echo cancellation** — WebRTC or Speex AEC for hands-free use
@@ -1056,8 +1057,10 @@ run `uv run --locked --extra all python -m roomkit_assistant`.
 
 **Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
 **ACP agents**, **Event sources**, **Communications** and **Accounts**.
-In [Accounts](docs/features.md#google-account-and-workspace), connect Google
-with a Desktop OAuth client. All nine Workspace services start off.
+In **Accounts**, connect [Google](docs/features.md#google-account-and-workspace)
+with a Desktop OAuth client or [Microsoft](docs/features.md#microsoft-account-and-graph)
+with a public application ID. You can keep both accounts connected. All
+services start off.
 Search each list by name, use **Manage** on an entry to edit it, or add a new one. Skills shows installed
 skills with a **Browse skills.sh** button at the top and a **Manage sources** link for
 folders/repositories. MCP and CLI editors keep

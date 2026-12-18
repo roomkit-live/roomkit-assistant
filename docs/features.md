@@ -542,7 +542,7 @@ enrolled with this model) it answers no one, and the chat says why.
 
 #### Google account and Workspace
 
-Open **Settings → Integrations → Accounts** to connect one Google account
+Open **Settings → Integrations → Accounts → Google** to connect one Google account
 on this device. You can test your sign-in before granting access to any
 Workspace data. This connection is independent of the API key for Gemini.
 
@@ -596,6 +596,74 @@ or extract system prompts. These local pattern checks can miss disguised
 attacks or block legitimate text. Treat mail and documents as untrusted.
 Review [Google's security guidance](https://developers.google.com/workspace/guides/configure-mcp-security)
 before enabling access, including project-level protection with Model Armor.
+
+#### Microsoft account and Graph
+
+Open **Settings → Integrations → Accounts → Microsoft**. RoomKit uses
+[Microsoft Graph delegated permissions](https://learn.microsoft.com/en-us/graph/permissions-overview)
+with one personal, work or school account. Google stays connected separately.
+
+**First sign-in**
+
+1. If you see **Application (client) ID**, paste the public ID provided by
+   your organization or follow the registration steps below. A preconfigured
+   installation skips this field.
+2. Choose **Connect with Microsoft…**, pick an account in the browser and
+   return to RoomKit. **Test account** checks your profile. The first request
+   includes only `User.Read` and `offline_access` to read your profile and
+   keep you signed in. All service selectors start at **Off**.
+3. Try **Outlook Calendar → Read only → Apply access**. Pick the same account.
+   Choose **Test services** to check each enabled service with a read of at
+   most one item ID. RoomKit discards the sample without calling a model.
+4. Choose **Done** to save the service list. In a new conversation, try
+   “What's my next Outlook meeting?” For a custom agent, allow the relevant
+   Microsoft service under **MCP servers** in its tool permissions. RoomKit
+   groups these tools with MCP servers and sends requests directly to Graph.
+
+**Register a desktop app once**
+
+The person registering the app needs permission to create applications in
+an Entra directory. An organization may require administrator approval.
+
+1. Click **Entra setup** to open [App registrations](https://aka.ms/appregistrations).
+   Choose **New registration**, name it and select **Any Entra ID Tenant +
+   Personal Microsoft accounts**. See [Microsoft's registration guide](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+2. Under **Authentication → Add a platform → Mobile and desktop applications**,
+   add the redirect URI `http://localhost` and save. RoomKit uses a temporary
+   local port and PKCE with the [system browser](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-desktop-app-registration).
+3. Copy **Application (client) ID** from **Overview**. RoomKit needs only this
+   public ID. You can also set `ROOMKIT_MICROSOFT_CLIENT_ID` in RoomKit's
+   launch environment to offer one-click sign-in with this registration.
+
+If Microsoft shows `unauthorized_client` and “not enabled for consumers”,
+check the **Application (client) ID** and **Supported account types** on
+the app's **Overview** page. An organization-only registration excludes
+personal accounts. For a dedicated RoomKit registration, follow
+[Microsoft's instructions to change the supported accounts](https://learn.microsoft.com/en-us/entra/identity-platform/howto-modify-supported-accounts)
+and choose the option that includes both organizations and personal accounts.
+If the browser stays on the error page, click **Cancel** in RoomKit before
+starting a new sign-in.
+
+| Service | Read only | Additional action with approval |
+| --- | --- | --- |
+| Outlook Calendar | List events in the default calendar | Create a personal event without guests |
+| Outlook Mail | List recent Inbox messages and read a message | Send plain text to one recipient |
+| OneDrive | List files and folders | Create a folder |
+| Outlook Contacts | List contacts or filter by name | Add a contact |
+| Microsoft To Do | List task lists and tasks | Add a task |
+
+List tools return up to 20 items. RoomKit asks you to approve each change or
+email. The [Microsoft permissions](https://learn.microsoft.com/en-us/graph/permissions-reference)
+for writing to a service can cover more operations than the tools above.
+During conversations your AI provider can receive tool results. Only enable
+services you trust. The local screening of external text can miss malicious
+instructions.
+
+RoomKit stores credentials in the system keyring. **Off → Apply access**
+disables a service locally. **Disconnect** forgets the Microsoft connection
+on this device. To revoke a grant at Microsoft, use your account's application
+permissions or contact your administrator. Reconnecting creates a new
+connection with every service off.
 
 #### Discovering MCP servers
 
