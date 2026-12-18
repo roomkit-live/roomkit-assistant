@@ -49,6 +49,7 @@ from roomkit_assistant.widgets.composer_dictation import ComposerDictation
 from roomkit_assistant.widgets.conversation_composer import ConversationComposer
 from roomkit_assistant.widgets.conversation_history import ConversationHistory
 from roomkit_assistant.widgets.conversation_home import ConversationHeader, ConversationSurface
+from roomkit_assistant.widgets.interactive_view import InteractiveView
 from roomkit_assistant.widgets.session_drawer import SessionDrawer
 from roomkit_assistant.widgets.session_info import SessionInfoBar
 from roomkit_assistant.widgets.session_loading import SessionLoading
@@ -116,6 +117,12 @@ class MainWindow(QMainWindow):
         # native here for Qt 5's native web view; on macOS that left MCP Apps
         # in native child views inside the scroll area, and the conversation
         # area showed blank or a shifted copy of the window mid-session.
+
+        self._interactive = InteractiveView()
+        root.addWidget(self._interactive)
+        self._engine.present_view = self._interactive.present
+        self._interactive.submitted.connect(self._answer_view)
+        self._engine.view_reply.connect(lambda text: self._on_send(text, from_view=True))
 
         # ── VU Meter ──
         self._vu = VUMeter()
@@ -553,9 +560,12 @@ class MainWindow(QMainWindow):
         self._controls.set_image_availability(image_reason)
         return not reason and not (self._controls.images and image_reason)
 
-    def _on_send(self, text: str) -> None:
+    def _answer_view(self, message: dict) -> None:
+        self._engine.create_session_task(self._engine.answer_view(message), name="view_reply")
+
+    def _on_send(self, text: str, *, from_view: bool = False) -> None:
         text = text.strip()
-        images = self._controls.images
+        images = () if from_view else self._controls.images
         if (
             (not text and not images)
             or self._stt.busy
@@ -603,7 +613,8 @@ class MainWindow(QMainWindow):
         else:
             self._chat.add_transcription(text, "user", True)
         self._history.changed()
-        self._controls.clear_draft()
+        if not from_view:
+            self._controls.clear_draft()
         self._controls.set_state(EngineState.CONNECTING, text_mode=True)
         self._controls.focus_input()
         self._history.drawer.set_busy(True)
@@ -694,6 +705,7 @@ class MainWindow(QMainWindow):
             and self._engine.in_call
             and self._call_relay.running
         )
+        self._interactive.set_session(state, text_mode)
         self._controls.set_state(state, text_mode=text_mode)
         welcome_visible = state in (EngineState.IDLE, EngineState.ERROR)
         self._header.setVisible(welcome_visible)

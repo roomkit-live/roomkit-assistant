@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 SETTING = "disabled_tools"
+VIEW_TOOLS = ("show_ui", "update_ui", "dismiss_ui")
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,24 @@ CATALOG: tuple[ToolEntry, ...] = (
         "Conversation",
         "Assistant cards",
         "Show music, timers, forecasts and other results on the full-screen home.",
+    ),
+    ToolEntry(
+        "show_ui",
+        "Conversation",
+        "Interactive views",
+        "Show forms and choices in chat or Voice Channel with a compatible roomkit-tools.",
+    ),
+    ToolEntry(
+        "update_ui",
+        "Conversation",
+        "Update interactive views",
+        "Edit the current view or replace it with the next question.",
+    ),
+    ToolEntry(
+        "dismiss_ui",
+        "Conversation",
+        "Dismiss interactive views",
+        "Close the current interactive view.",
     ),
     ToolEntry(
         "start_conversation_task",

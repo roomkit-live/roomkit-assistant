@@ -20,6 +20,7 @@ from roomkit_assistant.clock_tools import ClockTools
 from roomkit_assistant.file_tools import FILE_TOOL_NAMES, FileTools
 from roomkit_assistant.home_tools import NAMES as HOME_TOOLS
 from roomkit_assistant.home_tools import HomeService
+from roomkit_assistant.interactive_views import InteractiveViews
 from roomkit_assistant.recipe_tools import RecipeTools
 from roomkit_assistant.skill_tasks.model import TaskReview
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
@@ -53,6 +54,7 @@ class SessionTools:
     network: dict[str, Any] = field(default_factory=dict)
     checklist: ChecklistTools | None = None
     recipe: RecipeTools | None = None
+    views: InteractiveViews | None = None
     home: HomeService | None = None
     agenda: dict[str, AgendaService] = field(default_factory=dict)
     clocks: ClockTools | None = None

@@ -46,7 +46,7 @@ from roomkit_assistant.session_prompt import compose_attitude_prompt as compose_
 from roomkit_assistant.session_tools import SessionTools
 from roomkit_assistant.task_progress import TaskProgress
 from roomkit_assistant.task_steering import steer_task
-from roomkit_assistant.tool_catalog import APP_TOOL_NAMES
+from roomkit_assistant.tool_catalog import APP_TOOL_NAMES, VIEW_TOOLS
 from roomkit_assistant.tool_events import ToolResult
 from roomkit_assistant.tool_history import failure_row, finish_row, start_row
 from roomkit_assistant.toolset import ToolSet
@@ -96,6 +96,7 @@ class ToolMixin:
     timers: TimerService
     _failed_card: str | None
     _search_results: SearchResults | None
+    present_view: Callable[[dict], None] | None = None
     card_control: Callable[[CardCommand], dict] | None = None
     _event_started: bool
     _text_ready: bool
@@ -494,6 +495,14 @@ class ToolMixin:
                 if name == "manage_watches":
                     services.watch_review = card
                 self._safe_emit(self.card_requested, card)
+
+        if name in VIEW_TOOLS:
+            views = services.views
+            if views is None or self.present_view is None:
+                return '{"error": "Unknown tool"}'
+            return await views.call(
+                name, arguments, lambda: allowed(name) and allowed("show_ui"), self.present_view
+            )
 
         if name == "list_notifications":
             from roomkit_assistant.notification_tool import call as read_inbox

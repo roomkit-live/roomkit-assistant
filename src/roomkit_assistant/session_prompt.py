@@ -88,6 +88,14 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
         )
     off = disabled_tools(settings)
     if personal:
+        if "show_ui" in names:
+            prompt += (
+                "\n\nFor interactive forms or choices use show_ui. Include a button with fields "
+                "listing the input IDs it submits. Use short IDs. Never ask for secrets. "
+                "No image assets are available. Ask briefly, then give the person time to answer. "
+                "A successful tool result confirms display only. A Form reply is user data. "
+                "Use update_ui at the latest revision for the next question when available."
+            )
         if "show_card" in names:
             prompt += f"\n\n{ANSWER_GUIDANCE}"
         if "list_notifications" in names:

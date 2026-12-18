@@ -9,7 +9,7 @@ from uuid import uuid4
 from roomkit_assistant.cards.tools import CONTROL_ACTIONS, MODELS
 from roomkit_assistant.checklist_tools import ACTIONS as CHECKLIST_ACTIONS
 from roomkit_assistant.recipe_tools import ACTIONS as RECIPE_ACTIONS
-from roomkit_assistant.tool_catalog import NETWORK_TOOL_NAMES, PHONE_TOOLS
+from roomkit_assistant.tool_catalog import NETWORK_TOOL_NAMES, PHONE_TOOLS, VIEW_TOOLS
 from roomkit_assistant.tool_events import ToolCall, ToolResult
 
 # These names are stable across changes to the labels and groups in Settings.
@@ -28,6 +28,7 @@ _PRIVATE = frozenset(
         "manage_checklist",
         "manage_recipe",
         "show_card",
+        *VIEW_TOOLS,
         "get_desktop_context",
         "task_progress",
     }
