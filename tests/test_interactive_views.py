@@ -136,6 +136,12 @@ async def test_tabs_and_multiple_choices(qtbot):
     for button in panel.findChildren(QPushButton, "viewChoice"):
         button.click()
     assert not clicks
+    assert panel.immersive
+    panel.back_to_chat()
+    assert not panel.immersive and panel._body.isHidden()
+    panel._toggle.click()
+    assert panel.immersive and tabs[1].isChecked()
+    assert not clicks
     panel.findChild(QPushButton, "viewSubmit").click()
     message, summary = clicks[0]
     assert message["action"]["context"]["options"] == ["Train", "Bus"]
@@ -287,6 +293,19 @@ async def test_chat_click_returns_to_the_same_thread_with_draft_intact(qtbot, mo
         room = window._engine._room_id
         window._controls.draft_question("unsent draft")
         window._interactive.findChild(QLineEdit).setText("Rome")
+        panel = window._interactive
+        assert panel.immersive and window._conversation_stack.isHidden()
+        assert not window._controls.isHidden()
+        panel._back.click()
+        assert not window._conversation_stack.isHidden() and panel._body.isHidden()
+        assert window._controls.has_draft() and len(provider.calls) == 2
+        panel._toggle.click()
+        assert window._conversation_stack.isHidden() and panel.immersive
+        assert panel.findChild(QLineEdit).text() == "Rome"
+        qtbot.keyClick(window, Qt.Key_Escape)
+        assert not window._conversation_stack.isHidden()
+        panel._toggle.click()
+        assert panel.immersive and window._controls.has_draft()
         window._start_pending = True
         window._interactive.findChild(QPushButton, "viewSubmit").click()
         assert not window._interactive._body.isHidden()
@@ -310,6 +329,7 @@ async def test_chat_click_returns_to_the_same_thread_with_draft_intact(qtbot, mo
         assert replies[-1] == "Plan\nCity · Rome\nGuided tour · ✗"
         assert window._interactive.findChild(QLineEdit) is None
         assert any(w.text() == "3 days" for w in window._interactive.findChildren(QLabel))
+        assert not panel.immersive and not window._conversation_stack.isHidden()
         # Closing the result ends only this surface. The room and draft stay live.
         window._interactive.findChild(QPushButton, "viewClose").click()
         assert window._interactive.isHidden()
@@ -320,5 +340,8 @@ async def test_chat_click_returns_to_the_same_thread_with_draft_intact(qtbot, mo
         assert len(provider.calls) == 6 and window._engine._room_id == room
         assert not window._interactive.isHidden()
         assert window._interactive.findChild(QLineEdit).text() == ""
+        assert window._conversation_stack.isHidden()
+        panel._close.click()
+        assert not window._conversation_stack.isHidden()
     finally:
         await window._engine.shutdown()

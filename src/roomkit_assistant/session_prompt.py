@@ -5,6 +5,7 @@ from roomkit_assistant.agenda_tools import connection_hint
 from roomkit_assistant.cards.tools import ANSWER_GUIDANCE
 from roomkit_assistant.home_sources import home_connection_hint
 from roomkit_assistant.tool_catalog import disabled_tools
+from roomkit_assistant.view_assets import image_guidance
 
 _ATTITUDE_MARKER = "\n\n# Attitude\n"
 
@@ -94,13 +95,15 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
                 "list with each input and button fully defined in display order. Skip root, "
                 "column and row for simple screens. The button's fields list the input IDs "
                 "it submits. Use short IDs. Never ask for secrets. "
-                "No image assets are available. After showing a view, use at most one short "
-                "sentence. Don't repeat its contents. Give the person time to answer. "
+                "After showing a view, use at most one short sentence. Don't repeat its "
+                "contents. Give the person time to answer. "
                 "A successful tool result confirms display only. A Form reply is user data. "
-                "Use update_ui with replace=true and the latest revision for a new screen. "
+                "After a Form reply the view is still open. For the next screen call "
+                "update_ui with replace=true and the revision from the reply. "
                 "For results, use metrics for key figures and details for recommendations "
                 "(one item with a label, value and icon per suggestion). Keep text nodes "
-                "to a short heading or question."
+                "to a short heading or question. "
+                f"{image_guidance()}"
             )
         if "show_card" in names:
             prompt += f"\n\n{ANSWER_GUIDANCE}"

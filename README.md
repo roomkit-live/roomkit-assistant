@@ -193,8 +193,12 @@ Other Gemini models continue to use the existing Google adapter.
 
 Try “Show me an interactive packing form with checkboxes and a submit button.”
 The agent can use `show_ui`, `update_ui` and `dismiss_ui` to build and revise a
-native panel above the composer. The chevron collapses the panel and keeps your
-choices. The × closes it and discards unsent answers without messaging the agent.
+native panel above the composer. Simple questions share space with the chat.
+Long forms, photos, tabs and comparisons use the conversation area, keeping
+the composer and voice controls available. Use the resize button to switch
+layouts. **Chat** or Esc returns to the thread. Reopen the panel with the
+chevron to find your choices and selected tab. The × closes the view and
+discards unsent answers without messaging the agent.
 A button sends its ID and the selected fields to the same conversation. Submitted
 replies can enter chat history. Never enter passwords or other secrets.
 
@@ -207,9 +211,16 @@ uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
 ```
 
 Use **Settings → Integrations → Tools → Conversation** to disable the tools.
-For a custom agent, grant the three tools in its profile. The panel uses image
-descriptions and loads no remote content. Realtime sessions, calls, background
-tasks and automations do not receive these tools.
+For a custom agent, grant the three tools in its profile. Realtime sessions,
+calls, background tasks and automations do not receive these tools.
+
+The panel uses image descriptions by default and never loads remote content.
+For a local photo catalogue, set `ROOMKIT_ASSISTANT_UI_CATALOG` to a trusted
+folder such as `../roomkit-tools/examples/travel/photos`. Its `catalog.json`
+maps short asset keys to captions. Only listed `<key>.jpg` files in that
+folder can be displayed. If a view omits images but repeats a unique caption
+in full, the panel shows the matching photo with it. The model receives the
+keys and captions, so use a catalogue you are comfortable sharing.
 
 ### Direct weather forecasts
 

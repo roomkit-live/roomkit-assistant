@@ -121,6 +121,7 @@ class MainWindow(QMainWindow):
 
         self._interactive = InteractiveView()
         root.addWidget(self._interactive)
+        self._interactive.immersive_changed.connect(self._conversation_stack.setHidden)
         self._engine.present_view = self._interactive.present
         self._interactive.dismissed.connect(self._engine.dismiss_view)
         self._interactive.submitted.connect(self._answer_view)
@@ -906,6 +907,9 @@ class MainWindow(QMainWindow):
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if self.isFullScreen() and event.key() == Qt.Key_Escape:
             self.assistant_mode.escape()
+            return
+        if event.key() == Qt.Key_Escape and self._interactive.immersive:
+            self._interactive.back_to_chat()
             return
         super().keyPressEvent(event)
 

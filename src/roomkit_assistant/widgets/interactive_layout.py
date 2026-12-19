@@ -20,7 +20,9 @@ from PySide6.QtWidgets import (
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme
+from roomkit_assistant.view_assets import caption_asset
 from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.interactive_photo import ViewPhoto
 
 _HEADINGS = ("# ", "## ", "### ")
 _ICONS = {
@@ -119,6 +121,7 @@ class ViewLayout:
     def __init__(self, nodes: dict[str, dict], control: Callable[[dict], QWidget]) -> None:
         self.nodes = nodes
         self.control = control
+        self._has_images = any(n["component"] == "Image" for n in nodes.values())
 
     def page(self) -> tuple[str, QWidget]:
         """Keep the agent's title visible while scrolling or reading the chat."""
@@ -134,13 +137,22 @@ class ViewLayout:
         node = self.nodes[key]
         kind = node["component"]
         if kind == "Text":
-            return _text(node["text"])
+            text = node["text"]
+            url = None if self._has_images else caption_asset(text)
+            if url and (photo := ViewPhoto.load(url, text)):
+                figure = QWidget()
+                stack = QVBoxLayout(figure)
+                stack.setContentsMargins(0, 0, 0, 0)
+                stack.addWidget(photo)
+                stack.addWidget(label(text, "viewCaption"))
+                return figure
+            if text.strip() != "---":
+                return _text(text)
         if kind == "Image":
-            # No remote fetches or model-selected files.
-            return label(node["description"])
+            return ViewPhoto.load(node["url"], node["description"]) or label(node["description"])
         if kind == "Icon":
             return icon(_ICONS[node["name"]])
-        if kind == "Divider":
+        if kind in ("Divider", "Text"):
             line = QFrame()
             line.setObjectName("viewRule")
             line.setFixedHeight(1)
@@ -164,12 +176,34 @@ class ViewLayout:
         group = QWidget()
         column = QVBoxLayout(group)
         column.setContentsMargins(0, 0, 0, 0)
+        if (
+            root
+            and len(children) in (2, 3)
+            and all(
+                self.nodes[key]["component"] == "Button"
+                and len(self.nodes[self.nodes[key]["child"]]["text"]) <= 12
+                for key in children
+            )
+        ):
+            row = QHBoxLayout()
+            for key in children:
+                row.addWidget(self._widget(key), 1)
+            column.addLayout(row)
+            return group
         divided = any(self.nodes[key]["component"] == "Divider" for key in children)
         column.setSpacing(10 if root or divided else 5)
-        column.setAlignment(Qt.AlignTop)
+        last_action = (
+            root
+            and self.nodes[children[-1]]["component"] == "Button"
+            and sum(self.nodes[key]["component"] == "Button" for key in children) == 1
+        )
+        if not last_action:
+            column.setAlignment(Qt.AlignTop)
         outline = root and all(self.nodes[key]["component"] == "Text" for key in children)
         section = column
         for key in children:
+            if last_action and key == children[-1]:
+                column.addStretch(1)
             if outline and self.nodes[key]["text"].startswith(_HEADINGS):
                 card = QFrame()
                 card.setObjectName("viewCard")
