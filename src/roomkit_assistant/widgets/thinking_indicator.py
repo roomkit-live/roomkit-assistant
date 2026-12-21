@@ -13,8 +13,11 @@ from roomkit_assistant.theme_live import bind_theme
 class ThinkingIndicator(QLabel):
     """Animate the ellipsis without changing the label or reflowing the chat."""
 
-    def __init__(self, text: str = "Thinking", *, inset: int = 24) -> None:
+    def __init__(
+        self, text: str = "Thinking", *, inset: int = 24, inherit_style: bool = False
+    ) -> None:
         super().__init__(text)
+        self._inherit_style = inherit_style
         self.setAccessibleName(text)
         self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.setContentsMargins(inset, 2, 30, 2)
@@ -28,6 +31,8 @@ class ThinkingIndicator(QLabel):
     def _render_theme(self) -> None:
         c = colors()
         self._accent = QColor(c["ACCENT_BRAND"])
+        if self._inherit_style:
+            return
         self.setStyleSheet(
             f"color: {c['TEXT_SECONDARY']}; font-size: 12px; background: transparent;"
         )

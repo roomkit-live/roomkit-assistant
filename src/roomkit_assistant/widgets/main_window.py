@@ -10,7 +10,14 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtWidgets import QApplication, QDialog, QMainWindow, QStackedWidget, QVBoxLayout
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QHBoxLayout,
+    QMainWindow,
+    QStackedWidget,
+    QVBoxLayout,
+)
 
 from roomkit_assistant.alert_delivery import AlertDelivery
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
@@ -132,7 +139,10 @@ class MainWindow(QMainWindow):
         # ── VU Meter ──
         self._vu = VUMeter()
         self._vu.hide()  # audio feedback only occupies space during Live
-        root.addWidget(self._vu)
+        self._meter_row = QHBoxLayout()
+        self._meter_row.addWidget(self._vu)
+        root.addLayout(self._meter_row)
+        self._interactive.voice_meter_changed.connect(self._place_voice_meter)
 
         # ── Composer ──
         self._summary_indicator = SummaryIndicator()
@@ -230,6 +240,8 @@ class MainWindow(QMainWindow):
         self._engine.text_reply_stopped.connect(self._chat.stop_text_reply)
         self._engine.mic_audio_level.connect(self._vu.set_mic_level)
         self._engine.speaker_audio_level.connect(self._vu.set_speaker_level)
+        self._engine.ai_speaking.connect(self._interactive.voice_speaking)
+        self._engine.voice_turn_finished.connect(self._interactive.finish_voice_turn)
         self._engine.reply_interrupted.connect(self._on_reply_interrupted)
         self._engine.reply_talked_over.connect(self._on_reply_talked_over)
         self._engine.error_occurred.connect(self._on_error)
@@ -577,9 +589,20 @@ class MainWindow(QMainWindow):
             self._interactive.retry()
             self._chat.add_info("Wait for the chat to be ready, then submit again.")
             return
-        self._engine.create_session_task(
+        task = self._engine.create_session_task(
             self._engine.answer_view(message, summary), name="view_reply"
         )
+
+        def sent(_: asyncio.Future) -> None:
+            # Voice awaits the turn in answer_view. Text hands it off to _on_send.
+            if self._engine.is_text and self._request_task is not None:
+                self._request_task.add_done_callback(
+                    lambda _: self._interactive.finish_action(message)
+                )
+            else:
+                self._interactive.finish_action(message)
+
+        task.add_done_callback(sent)
 
     def _on_send(self, text: str, *, view_summary: str | None = None) -> None:
         text = text.strip()
@@ -713,6 +736,16 @@ class MainWindow(QMainWindow):
     def _on_desktop_sharing(self, active: bool) -> None:
         self._info_bar.set_desktop_sharing(self._engine.desktop_sharing if active else None)
 
+    def _place_voice_meter(self, inside: bool) -> None:
+        # Reuse the same widget so mute, playback and the assistant home
+        # keep receiving audio levels when the user switches back to chat.
+        self._vu.set_compact(inside)
+        if inside:
+            self._interactive.footer.addWidget(self._vu, 0, Qt.AlignCenter)
+        else:
+            self._meter_row.addWidget(self._vu)
+        self._vu.show()
+
     def _on_state_changed(self, state: str) -> None:
         self._history.drawer.set_busy(
             state not in (EngineState.IDLE, EngineState.ERROR, EngineState.READY)
@@ -801,6 +834,8 @@ class MainWindow(QMainWindow):
         if self._engine.is_text and role == "assistant":
             self._chat.add_text_reply(text, is_final)
         else:
+            if role == "user" and is_final and text.strip() and not self._engine.is_text:
+                self._interactive.voice_answer()
             if role == "assistant" and text:
                 self._summary_indicator.voice_reply()
             self._chat.add_transcription(text, role, is_final, speaker_name)
@@ -873,6 +908,7 @@ class MainWindow(QMainWindow):
         self._history.changed()
 
     def _on_error(self, msg: str) -> None:
+        self._interactive.finish_voice_turn()
         self._summary_indicator.voice_reply()
         logger.error("Engine error: %s", msg)
         self._chat.add_error(msg)

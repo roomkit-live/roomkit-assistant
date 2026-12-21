@@ -63,6 +63,24 @@ async def test_an_unknown_attitude_is_refused_listing_the_custom_ones_too(engine
 # -- the session prompt, shared by both modes ---------------------------------
 
 
+def test_ask_the_visible_question_aloud_only_in_voice_sessions(qapp):
+    from roomkit_assistant.toolset import ToolSet
+
+    engine = Engine()
+    settings = {"conversation_mode": "voice_channel"}
+    engine._toolset = ToolSet(builtin=[{"name": "show_ui"}], cli=[], mcp=[])
+    for mode in ("voice_channel", "realtime"):
+        prompt = engine._compose_session_prompt({"conversation_mode": mode})
+        assert "ask that question aloud once" in prompt
+        assert "spoken answer or a click" in prompt
+    # Chat uses the same Voice Channel settings without a microphone.
+    engine._text_request = "Trip"
+    assert "ask that question aloud" not in engine._compose_session_prompt(settings)
+    engine._text_request = None
+    engine._toolset = None
+    assert "ask that question aloud" not in engine._compose_session_prompt(settings)
+
+
 def test_the_session_prompt_appends_the_selected_attitude(qapp):
     from roomkit_assistant.engine import Engine
 

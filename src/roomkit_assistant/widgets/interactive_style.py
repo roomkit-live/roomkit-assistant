@@ -8,6 +8,21 @@ def view_style(c: dict[str, str], *, immersive: bool) -> str:
     muted = "#C3C1CB" if base == "#1C1C1E" else "#595764"
     title_size = 17 if immersive else 16
     action_padding = 12 if immersive else 8
+    voice_question = (
+        """
+        #interactiveView #viewVoiceQuestion QLabel#viewTitle {
+            font-size: 21px; font-weight: 600; padding-bottom: 12px;
+        }
+        #interactiveView #viewVoiceQuestion QPushButton#viewChoice {
+            padding: 15px 8px;
+        }
+        #interactiveView #viewVoiceQuestion QPushButton#viewChoice QLabel#viewButtonText {
+            font-size: 15px; padding: 16px 9px;
+        }
+    """
+        if immersive
+        else ""
+    )
     return f"""
         #interactiveView, #interactiveView QWidget {{
             background: transparent; color: {text};
@@ -25,16 +40,24 @@ def view_style(c: dict[str, str], *, immersive: bool) -> str:
         #interactiveView QLabel#viewHeader {{
             font-size: {title_size}px; font-weight: 600;
         }}
-        #interactiveView QLabel#viewText {{
+        #interactiveView QTextBrowser {{
+            padding: 0; border: none; margin: 0;
+        }}
+        #interactiveView #viewText {{
             font-size: 14px; color: {body};
         }}
-        #interactiveView QLabel#viewCaption, #interactiveView QLabel#viewHint {{
+        #interactiveView #viewCaption, #interactiveView QLabel#viewHint {{
             color: {muted}; font-size: 12px;
         }}
-        #interactiveView QLabel#viewHeading, #interactiveView QLabel#viewValue {{
+        #interactiveView QLabel#viewHint {{ min-height: 26px; }}
+        #interactiveView QLabel#viewProgress {{
+            background: rgba(148, 122, 230, 0.14); border-radius: 12px;
+            color: {text}; font-weight: 600; font-size: 13px;
+        }}
+        #interactiveView #viewHeading, #interactiveView #viewValue {{
             font-size: 17px; font-weight: 600;
         }}
-        #interactiveView QLabel#viewTitle {{ font-size: 14px; font-weight: 600; }}
+        #interactiveView #viewTitle {{ font-size: 14px; font-weight: 600; }}
         #interactiveView QPushButton {{
             background: {base}; border-radius: 10px; padding: {action_padding}px 8px;
             border: 1px solid transparent;
@@ -59,10 +82,17 @@ def view_style(c: dict[str, str], *, immersive: bool) -> str:
             background: rgba(148, 122, 230, 0.17); border: 1px solid {accent};
         }}
         #interactiveView QPushButton#viewChoice:checked,
-        #interactiveView QPushButton#viewSubmit:enabled {{
-            background: {accent}; color: {base}; font-weight: 600;
+        #interactiveView QPushButton#viewSubmit:enabled {{ background: {accent}; }}
+        #interactiveView QLabel#viewButtonText {{
+            padding: {action_padding + 1}px 9px; font-weight: 500;
         }}
-        #interactiveView QPushButton#viewSubmit:disabled {{ color: {muted}; }}
+        #interactiveView QPushButton#viewChoice QLabel#viewButtonText[chosen="true"],
+        #interactiveView QPushButton#viewSubmit QLabel#viewButtonText:enabled {{
+            color: {base}; font-weight: 600;
+        }}
+        #interactiveView QPushButton#viewSubmit QLabel#viewButtonText:disabled {{
+            color: {muted};
+        }}
         #interactiveView QPushButton:hover,
         #interactiveView QPushButton[keyboardFocus="true"] {{
             border: 1px solid {accent};
@@ -72,4 +102,5 @@ def view_style(c: dict[str, str], *, immersive: bool) -> str:
             border: 1px solid {hover}; border-radius: 9px;
         }}
         #interactiveView QLineEdit:focus {{ border-color: {accent}; }}
+        {voice_question}
     """

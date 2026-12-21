@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QGridLayout,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
     QToolTip,
     QVBoxLayout,
     QWidget,
@@ -24,9 +25,26 @@ from roomkit_assistant.widgets.interactive_panel import InteractivePanel
 from roomkit_assistant.widgets.interactive_photo import ViewPhoto
 
 
-def _caption(text: str) -> str:
-    # A label chosen by a model must not create a keyboard shortcut.
-    return text.replace("&", "&&")
+def _button(title: str, role: str) -> KeyboardButton:
+    # Plain text inside the control wraps and cannot create a keyboard shortcut.
+    button = KeyboardButton()
+    button.setObjectName(role)
+    button.setAccessibleName(title)
+    button.setCursor(Qt.PointingHandCursor)
+    button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
+    caption = label(title, "viewButtonText")
+    caption.setAlignment(Qt.AlignCenter)
+    caption.setAttribute(Qt.WA_TransparentForMouseEvents)
+    inside = QVBoxLayout(button)
+    inside.setContentsMargins(0, 0, 0, 0)
+    inside.addWidget(caption)
+
+    def selected(checked: bool) -> None:
+        caption.setProperty("chosen", checked)
+        caption.setStyleSheet(caption.styleSheet())
+
+    button.toggled.connect(selected)
+    return button
 
 
 def _answer(value: Any) -> str:
@@ -35,6 +53,26 @@ def _answer(value: Any) -> str:
     if isinstance(value, list):
         return ", ".join(value) or "—"
     return str(value) or "—"
+
+
+class _ViewCheckBox(QCheckBox):
+    """Keep the native switch and let its caption share the available width."""
+
+    def __init__(self, title: str) -> None:
+        super().__init__()
+        self.setAccessibleName(title)
+        self.setCursor(Qt.PointingHandCursor)
+        indicator = self.sizeHint()
+        self.setMinimumHeight(indicator.height())
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        line = QVBoxLayout(self)
+        line.setContentsMargins(indicator.width() + 6, 2, 0, 2)
+        caption = label(title)
+        caption.setAttribute(Qt.WA_TransparentForMouseEvents)
+        line.addWidget(caption)
+
+    def hitButton(self, pos: QPoint) -> bool:  # noqa: N802
+        return self.rect().contains(pos)
 
 
 class InteractiveView(InteractivePanel):
@@ -47,28 +85,72 @@ class InteractiveView(InteractivePanel):
         self._surface = ""
         self._buttons: list[QPushButton] = []
         self._ready = self._answered = False
-        self._typed = self._waiting = False
+        self._responding = self._waiting = False
+        self._revision = 0
+        self._voice_wait = QTimer(self)
+        self._voice_wait.setSingleShot(True)
+        self._voice_wait.setInterval(30_000)
+        self._voice_wait.timeout.connect(self.finish_voice_turn)
+        self._voice_pending = False
+        self._voice_reply_started = False
 
     def _clear(self) -> None:
+        self.finish_voice_turn()
         super()._clear()
         self._waiting = False
+        self._answered = False
         self._surface = ""
         self._values.clear()
         self._buttons.clear()
         self._nodes.clear()
 
     def set_session(self, state: str, typed: bool) -> None:
+        self._voice = not typed and state == EngineState.ACTIVE
         if state in (EngineState.STOPPING, EngineState.IDLE, EngineState.ERROR):
             self._clear()
-        self._typed = typed
-        if typed and state == EngineState.ACTIVE:
+        self._responding = typed and state in (EngineState.CONNECTING, EngineState.ACTIVE)
+        if self._responding and self._surface:
             self._waiting = self.immersive
-        elif typed and state == EngineState.READY and self._waiting:
+            # A submission already shows its own status. For ordinary chat turns
+            # only mirror the chat's activity when the panel covers the thread.
+            if self.immersive and self._progress.isHidden():
+                self._show_progress("Thinking")
+        elif typed and state == EngineState.READY:
             # A text-only answer must be readable even if the user was in a form.
-            self._waiting = False
-            if self.immersive:
+            self._show_progress()
+            if self._waiting and self.immersive:
                 self._expand(False)
+            self._waiting = False
         self._ready = state == (EngineState.READY if typed else EngineState.ACTIVE)
+        for button in self._buttons:
+            button.setEnabled(self._ready and not self._answered and not self._voice_pending)
+
+    def voice_answer(self) -> None:
+        # A spoken answer is a conversation turn. Do not submit the form,
+        # consume a revision or send a second copy of the transcript.
+        if self._voice and self._surface and not self._answered:
+            self._voice_pending = True
+            self._voice_reply_started = False
+            self._voice_wait.start()
+            self._show_progress("Preparing next step")
+            for button in self._buttons:
+                button.setEnabled(False)
+
+    def voice_speaking(self, speaking: bool) -> None:
+        if not self._voice_pending:
+            return
+        if speaking:
+            self._voice_reply_started = True
+        elif self._voice_reply_started:
+            # An earlier utterance can end after the user has spoken over it.
+            self.finish_voice_turn()
+
+    def finish_voice_turn(self) -> None:
+        if not self._voice_pending:
+            return
+        self._voice_wait.stop()
+        self._voice_pending = False
+        self._show_progress()
         for button in self._buttons:
             button.setEnabled(self._ready and not self._answered)
 
@@ -94,10 +176,12 @@ class InteractiveView(InteractivePanel):
                 continue
             else:
                 page = message["updateComponents"]
+            self.finish_voice_turn()
             self._nodes = {item["id"]: item for item in page["components"]}
+            self._revision = result["revision"]
             self._buttons.clear()
             self._answered = False
-            title, content = ViewLayout(self._nodes, self._control).page()
+            title, content = ViewLayout(self._nodes, self._control, voice=self._voice).page()
             self._waiting = False
             kinds = [n["component"] for n in self._nodes.values()]
             fields = sum(k in ("TextField", "CheckBox", "ChoicePicker") for k in kinds)
@@ -110,12 +194,11 @@ class InteractiveView(InteractivePanel):
                 or kinds.count("Card") > 1
             )
             self._present_page(title, content, rich=rich, actions=bool(self._buttons))
+            self._show_progress("Finishing reply" if self._responding else "")
 
     def _control(self, node: dict) -> QWidget:
         if node["component"] == "Button":
-            button = KeyboardButton(_caption(self._nodes[node["child"]]["text"]))
-            button.setObjectName("viewSubmit")
-            button.setCursor(Qt.PointingHandCursor)
+            button = _button(self._nodes[node["child"]]["text"], "viewSubmit")
             button.setEnabled(self._ready)
             button.clicked.connect(lambda: self._submit(node))
             self._buttons.append(button)
@@ -127,7 +210,7 @@ class InteractiveView(InteractivePanel):
         values = self._values
         title = node["label"]
         if node["component"] == "CheckBox":
-            check = QCheckBox(_caption(title))
+            check = _ViewCheckBox(title)
             check.setChecked(values[key])
             check.toggled.connect(lambda checked: values.update({key: checked}))
             return check
@@ -151,9 +234,7 @@ class InteractiveView(InteractivePanel):
         widths = [self.fontMetrics().horizontalAdvance(o["label"]) for o in node["options"]]
         columns = 2 if len(widths) > 1 and max(widths) <= 120 else 1
         for index, option in enumerate(node["options"]):
-            pick = KeyboardButton(_caption(option["label"]))
-            pick.setObjectName("viewChoice")
-            pick.setCursor(Qt.PointingHandCursor)
+            pick = _button(option["label"], "viewChoice")
             pick.setCheckable(True)
             pick.setChecked(option["value"] in values[key])
             pick.setProperty("value", option["value"])
@@ -167,7 +248,12 @@ class InteractiveView(InteractivePanel):
         return group
 
     def _submit(self, node: dict) -> None:
-        if self._answered or not self._ready or self._nodes.get(node["id"]) is not node:
+        if (
+            self._voice_pending
+            or self._answered
+            or not self._ready
+            or self._nodes.get(node["id"]) is not node
+        ):
             return
         event = node["action"]["event"]
         context = {
@@ -191,9 +277,8 @@ class InteractiveView(InteractivePanel):
             if key != "revision":
                 summary.append(f"{self._nodes[key]['label']} · {_answer(value)}")
         self._answered = True
-        self._hint.hide()
-        if not self.immersive or not self._typed:
-            self._expand(False)
+        self._has_actions = False
+        self._show_progress("Preparing next step")
         if content := self._body.widget():
             content.setEnabled(False)
         for button in self._buttons:
@@ -212,9 +297,22 @@ class InteractiveView(InteractivePanel):
             "\n".join(summary),
         )
 
+    def finish_action(self, message: dict) -> None:
+        """Reveal the chat if the turn ended without replacing this exact page."""
+        action = message["action"]
+        if (
+            self._answered
+            and action["surfaceId"] == self._surface
+            and action["context"]["revision"] == self._revision
+        ):
+            self._show_progress()
+            self._expand(False)
+
     def retry(self) -> None:
         """Keep unsent answers editable if the composer is unavailable."""
         self._answered = False
+        self._has_actions = bool(self._buttons)
+        self._show_progress()
         if content := self._body.widget():
             content.setEnabled(True)
         self._expand(True)

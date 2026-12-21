@@ -17,6 +17,7 @@ from roomkit_assistant.cleanup import cleanup_stale_fds
 
 if TYPE_CHECKING:
     from roomkit_assistant.engine import Engine
+    from roomkit_assistant.session_tools import SessionTools
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -38,6 +39,7 @@ class CallbackMixin:
 
     _state: EngineState
     _session: Any
+    _services: SessionTools
     _session_settings: dict
     _spk_rms_queue: collections.deque[float]
 
@@ -109,10 +111,14 @@ class CallbackMixin:
     def _on_speech_end(self, _s: Any) -> None:
         self._safe_emit(self.user_speaking, False)  # type: ignore[attr-defined]
 
-    def _on_response_start(self, _s: Any) -> None:
+    def _on_response_start(self, session: Any) -> None:
+        if session is self._session and self._services.views is not None:
+            self._services.views.live_speech(True)
         self._safe_emit(self.ai_speaking, True)  # type: ignore[attr-defined]
 
-    def _on_response_end(self, _s: Any) -> None:
+    def _on_response_end(self, session: Any) -> None:
+        if session is self._session and self._services.views is not None:
+            self._services.views.live_speech(False)
         self._safe_emit(self.ai_speaking, False)  # type: ignore[attr-defined]
 
     def _on_provider_error(self, session: Any, code: str, message: str) -> None:
@@ -120,6 +126,8 @@ class CallbackMixin:
         if self._state not in (EngineState.ACTIVE, EngineState.CONNECTING):  # type: ignore[attr-defined]
             logger.debug("Suppressed provider error (%s): %s: %s", self._state, code, message)  # type: ignore[attr-defined]
             return
+        if session is self._session and self._services.views is not None:
+            self._services.views.finish_live_response()
         friendly = friendly_error(code, message)
         logger.warning("Provider error: %s: %s → %s", code, message, friendly)
         if self._state == EngineState.ACTIVE and _has_ended(session):  # type: ignore[attr-defined]

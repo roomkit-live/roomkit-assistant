@@ -56,8 +56,13 @@ def caption_asset(text: str) -> str | None:
     return f"asset://roomkit/{keys[0]}" if len(keys) == 1 else None
 
 
+def image_catalogue() -> dict[str, str]:
+    """Only the keys and captions the agent can use, never local paths."""
+    return {key: title for key, (_, title) in _images().items()}
+
+
 def image_guidance() -> str:
-    available = {key: title for key, (_, title) in _images().items()}
+    available = image_catalogue()
     if not available:
         return "No image assets are available."
     return (

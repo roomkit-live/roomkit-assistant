@@ -43,6 +43,7 @@ class _FakeEngine(QObject):
     transcription = Signal(str, str, bool, str)
     user_speaking = Signal(bool)
     ai_speaking = Signal(bool)
+    voice_turn_finished = Signal()
     reply_interrupted = Signal(int)
     mic_audio_level = Signal(float)
     speaker_identified = Signal(str, float)
@@ -206,6 +207,22 @@ async def test_a_failed_turn_says_why_in_the_chat():
     )
 
     assert notices == ["The assistant could not answer: anthropic: 401 invalid x-api-key"]
+
+
+async def test_only_the_current_voice_turn_releases_a_pending_form():
+    engine, kit = _setup()
+    finished = []
+    engine.voice_turn_finished.connect(lambda: finished.append(True))
+    reply = _hook(kit, "on_ai_response")
+    await reply(SimpleNamespace(channel_id="ai", room_id="elsewhere"), None)
+    assert not finished
+    await reply(SimpleNamespace(channel_id="ai", room_id="conversation"), None)
+    assert len(finished) == 1
+    await _hook(kit, "on_error")(
+        SimpleNamespace(metadata={"error": "unavailable"}),
+        SimpleNamespace(room=SimpleNamespace(id="conversation")),
+    )
+    assert len(finished) == 2
 
 
 async def test_a_prompt_too_long_for_llama_cpp_says_what_to_raise():

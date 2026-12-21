@@ -63,6 +63,7 @@ from roomkit_assistant.mcp_config import enabled_mcp_servers
 from roomkit_assistant.mcp_manager import MCPManager
 from roomkit_assistant.message_backends import enabled_services
 from roomkit_assistant.model_cache import ModelCache, close_model
+from roomkit_assistant.native_realtime import gemini_duplex
 from roomkit_assistant.providers import tools_enabled
 from roomkit_assistant.session_cleanup import SessionCleanup
 from roomkit_assistant.session_clients import SessionClients
@@ -125,6 +126,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     user_speaking = Signal(bool)
     user_transcript_pending = Signal()
     ai_speaking = Signal(bool)
+    voice_turn_finished = Signal()  # generation ended, including silent or failed replies
     # roomkit cut the assistant's voice (barge-in): ms of the reply heard, -1 unknown
     reply_interrupted = Signal(int)
     # The user started speaking over the reply of a full-duplex voice
@@ -400,6 +402,17 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                 return
             if self.is_text:
                 self.view_reply.emit(text, summary)
+                return
+            if views.gemini_live:
+                # Live has no AIChannel to consume a voice-room message. A click
+                # is a new user turn in the original provider session.
+                def sent() -> None:
+                    if current():
+                        self._safe_emit(self.transcription, summary, "user", True, "")
+
+                accepted = await views.send_live_reply(self._channel, self._session, text, sent)
+                if not accepted and current():
+                    self.session_notice.emit("Could not send the form reply.")
                 return
             self._safe_emit(self.transcription, summary, "user", True, "")
             result = await self._kit.process_inbound(
@@ -1055,14 +1068,24 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
             if any(t["name"] in {"manage_watches", "manage_automations"} for t in builtin):
                 builtin.append(dict(NOTIFICATIONS_TOOL))
+        # Gemini Duplex cannot accept a text turn for the user's button click.
+        gemini_live = (
+            not self.is_text
+            and settings.get("conversation_mode", "realtime") == "realtime"
+            and settings.get("provider", "gemini") == "gemini"
+            and not gemini_duplex(settings)
+        )
         if (
             self.present_view is not None
             and "show_ui" not in off
             and not self.in_call
+            and not settings.get("join_call")
             and not self._event_started
-            and (self.is_text or settings.get("conversation_mode") == "voice_channel")
+            and (
+                self.is_text or settings.get("conversation_mode") == "voice_channel" or gemini_live
+            )
         ):
-            services.views = InteractiveViews.create()
+            services.views = InteractiveViews.create(gemini_live=gemini_live)
             if services.views is not None:
                 builtin.extend(services.views.definitions())
         self._setup_checklist(builtin, off)

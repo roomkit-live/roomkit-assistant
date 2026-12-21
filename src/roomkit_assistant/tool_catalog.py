@@ -78,7 +78,7 @@ CATALOG: tuple[ToolEntry, ...] = (
         "show_ui",
         "Conversation",
         "Interactive views",
-        "Show forms and choices in chat or Voice Channel with a compatible roomkit-tools.",
+        "Show forms and choices in chat, Voice Channel or Gemini Live (except Duplex).",
     ),
     ToolEntry(
         "update_ui",

@@ -137,6 +137,8 @@ class ToolMixin:
             settings,
             names,
             voice_note=voice_note,
+            voice=not self.is_text,
+            live_views=self._services.views is not None and self._services.views.gemini_live,
             personal=not self.in_call
             and not self._event_started
             and not settings.get("join_call"),

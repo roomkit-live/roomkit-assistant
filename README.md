@@ -189,18 +189,30 @@ extra is included with `gemini` and `all`. Published wheels support CPython
 on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
 Other Gemini models continue to use the existing Google adapter.
 
-### Interactive views in chat and Voice Channel
+### Interactive views in chat, Voice Channel and Gemini Live
 
 Try “Show me an interactive packing form with checkboxes and a submit button.”
 The agent can use `show_ui`, `update_ui` and `dismiss_ui` to build and revise a
-native panel above the composer. Simple questions share space with the chat.
-Long forms, photos, tabs and comparisons use the conversation area, keeping
-the composer and voice controls available. Use the resize button to switch
+native panel above the composer. In text chat, simple questions share space
+with the thread. Long forms, photos, tabs and comparisons use the conversation
+area. In voice sessions, even a short question opens at full height. The audio
+meter moves into the panel footer and the call controls stay available.
+Use the resize button to switch
 layouts. **Chat** or Esc returns to the thread. Reopen the panel with the
 chevron to find your choices and selected tab. The × closes the view and
 discards unsent answers without messaging the agent.
-A button sends its ID and the selected fields to the same conversation. Submitted
-replies can enter chat history. Never enter passwords or other secrets.
+A button sends its ID and the selected fields to the same conversation. The
+panel keeps your answers visible and shows an animated status at the bottom
+while the agent works. In voice sessions the agent is prompted to ask each
+new question aloud once. Answer by voice or use the controls. After a spoken
+answer the panel shows the same progress indicator without submitting a second
+reply. When a button leads to a reply without a new view, the panel folds to
+reveal the chat. Submitted replies can
+enter chat history. Never enter passwords or other secrets.
+
+Markdown links and web addresses in the panel's text open in your default
+browser when you click them. Hover over a link to see its destination.
+Opening a link leaves the form and its answers in place.
 
 The tools appear with an A2UI-capable [roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ui.md)
 build. Older installations keep the usual chat. To try a sibling source checkout
@@ -211,12 +223,14 @@ uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
 ```
 
 Use **Settings → Integrations → Tools → Conversation** to disable the tools.
-For a custom agent, grant the three tools in its profile. Realtime sessions,
-calls, background tasks and automations do not receive these tools.
+For a custom agent, grant the three tools in its profile. For realtime voice,
+choose Gemini Live (for example, `gemini-live-1`). Gemini Live Duplex cannot
+accept the text turn sent by a form. Other realtime providers, calls,
+background tasks and automations also do not receive these tools.
 
 The panel uses image descriptions by default and never loads remote content.
 For a local photo catalogue, set `ROOMKIT_ASSISTANT_UI_CATALOG` to a trusted
-folder such as `../roomkit-tools/examples/travel/photos`. Its `catalog.json`
+folder such as `../roomkit-examples/python/desktop/ui/travel/photos`. Its `catalog.json`
 maps short asset keys to captions. Only listed `<key>.jpg` files in that
 folder can be displayed. If a view omits images but repeats a unique caption
 in full, the panel shows the matching photo with it. The model receives the

@@ -226,6 +226,9 @@ def _register_vc_assistant_hooks(kit: Any, engine: Any, tts_filter: Any) -> None
         # (input/output + cache counters since roomkit 0.42).  A background
         # worker's model is another one, priced as itself.
         task = getattr(event, "channel_id", "") == BACKGROUND_WORKER
+        room_id = getattr(event, "room_id", None)
+        if not task and room_id and room_id == getattr(engine, "_room_id", None):
+            engine.voice_turn_finished.emit()
         try:
             usage = dict(getattr(event, "usage", {}) or {})
             if usage:
@@ -279,6 +282,9 @@ def _register_vc_error_hooks(kit: Any, engine: Any) -> None:
     async def _on_turn_error(event, context):
         if app_task_room(context):
             return  # The application reports the failed task in its own conversation.
+        room_id = getattr(getattr(context, "room", None), "id", None)
+        if room_id and room_id == getattr(engine, "_room_id", None):
+            engine.voice_turn_finished.emit()
         error = str((getattr(event, "metadata", None) or {}).get("error") or "").strip()
         if LOCAL_TOOL_REFUSAL in error:
             return  # register_local_tool_hint names the setting to change instead

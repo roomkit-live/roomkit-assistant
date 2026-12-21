@@ -20,6 +20,7 @@ from roomkit_assistant.widgets.buttons import KeyboardButton
 from roomkit_assistant.widgets.chat_view import fade_in
 from roomkit_assistant.widgets.interactive_layout import icon, label
 from roomkit_assistant.widgets.interactive_style import view_style
+from roomkit_assistant.widgets.thinking_indicator import ThinkingIndicator
 
 _COMPACT_HEIGHT = 322
 
@@ -37,6 +38,7 @@ def _action(name: str, description: str) -> KeyboardButton:
 
 class InteractivePanel(QFrame):
     immersive_changed = Signal(bool)
+    voice_meter_changed = Signal(bool)
     dismissed = Signal()
 
     def __init__(self) -> None:
@@ -44,6 +46,8 @@ class InteractivePanel(QFrame):
         self.setObjectName("interactiveView")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self._large = False
+        self._voice = False
+        self._meter_inside = False
         self._folded = False
         self._has_actions = False
         self._body = QScrollArea()
@@ -81,8 +85,17 @@ class InteractivePanel(QFrame):
         self._body.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._body.setFrameShape(QFrame.NoFrame)
         layout.addWidget(self._body, 1)
+        self.footer = QHBoxLayout()
+        self.footer.setSpacing(8)
+        layout.addLayout(self.footer)
         self._hint = label("Replies go to this chat. Never enter secrets.", "viewHint")
-        layout.addWidget(self._hint)
+        self.footer.addWidget(self._hint, 1)
+        # Outside the scrolling form so a submitted (disabled) page still animates.
+        self._progress = ThinkingIndicator(inset=12, inherit_style=True)
+        self._progress.setObjectName("viewProgress")
+        self._progress.setContentsMargins(12, 5, 36, 5)
+        self._progress.hide()
+        self.footer.addWidget(self._progress, 1, Qt.AlignHCenter)
         bind_theme(self, self._style)
         self.hide()
 
@@ -137,7 +150,10 @@ class InteractivePanel(QFrame):
 
     def _expand(self, expanded: bool) -> None:
         self._body.setVisible(expanded)
-        self._hint.setVisible(expanded and self._has_actions)
+        if self._meter_inside != (self._voice and expanded):
+            self._meter_inside = self._voice and expanded
+            self.voice_meter_changed.emit(self._meter_inside)
+        self._hint.setVisible(expanded and self._has_actions and self._progress.isHidden())
         large = self.immersive
         if large != (self.sizePolicy().verticalPolicy() == QSizePolicy.Expanding):
             policy = QSizePolicy(
@@ -152,12 +168,20 @@ class InteractivePanel(QFrame):
         if expanded:
             self._fit()
 
+    def _show_progress(self, text: str = "") -> None:
+        self._progress.setText(text)
+        self._progress.setAccessibleName(text)
+        self._progress.setVisible(bool(text))
+        self._hint.setVisible(not text and self._has_actions and not self._body.isHidden())
+
     def _dismiss(self) -> None:
         self._clear()
         self.dismissed.emit()
 
     def _clear(self) -> None:
         self.hide()
+        self._has_actions = False
+        self._show_progress()
         self._title.clear()
         self._large = self._folded = False
         self._expand(False)
@@ -171,7 +195,7 @@ class InteractivePanel(QFrame):
             tab.clicked.connect(self._fit)
         content.ensurePolished()
         self._has_actions = actions
-        self._large = rich or self._page_height(content) > _COMPACT_HEIGHT
+        self._large = self._voice or rich or self._page_height(content) > _COMPACT_HEIGHT
         self._body.verticalScrollBar().setValue(0)
         self._expand(not self._folded)
         self.show()

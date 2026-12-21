@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -22,6 +23,7 @@ from roomkit_assistant.theme import colors
 from roomkit_assistant.theme_live import bind_theme
 from roomkit_assistant.view_assets import caption_asset
 from roomkit_assistant.widgets.buttons import KeyboardButton
+from roomkit_assistant.widgets.interactive_links import linked_text, may_have_link
 from roomkit_assistant.widgets.interactive_photo import ViewPhoto
 
 _HEADINGS = ("# ", "## ", "### ")
@@ -37,8 +39,38 @@ _ICONS = {
 }
 
 
+class _ViewLabel(QLabel):
+    """Let a long word break only when normal word wrapping cannot fit it."""
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        hint = super().minimumSizeHint()
+        # Three metric captions share the viewport with their icons and gutters.
+        hint.setWidth(min(hint.width(), 80))
+        return hint
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        if width >= super().minimumSizeHint().width():
+            return super().heightForWidth(width)
+        margins = self.contentsMargins()
+        available = max(1, width - margins.left() - margins.right())
+        bounds = self.fontMetrics().boundingRect(
+            QRect(0, 0, available, 0), Qt.TextWrapAnywhere, self.text()
+        )
+        return bounds.height() + margins.top() + margins.bottom()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        if self.width() >= super().minimumSizeHint().width():
+            super().paintEvent(event)
+            return
+        with QPainter(self) as painter:
+            painter.setPen(self.palette().windowText().color())
+            painter.drawText(
+                self.contentsRect(), int(self.alignment()) | Qt.TextWrapAnywhere, self.text()
+            )
+
+
 def label(text: str, role: str = "viewText") -> QLabel:
-    item = QLabel()
+    item = _ViewLabel()
     item.setObjectName(role)
     item.setTextFormat(Qt.PlainText)
     item.setWordWrap(True)
@@ -62,21 +94,26 @@ def icon(name: str, size: int = 18) -> QLabel:
     return item
 
 
+def _prose(text: str, role: str = "viewText") -> QWidget:
+    # Only display text can navigate. Captions on controls belong to their action.
+    return linked_text(text, role) or label(text, role)
+
+
 def _text(text: str) -> QWidget:
     if text.startswith(_HEADINGS):
         title, _, body = text.split(" ", 1)[1].partition("\n")
-        heading = label(title, "viewHeading")
+        heading = _prose(title, "viewHeading")
         if body.strip():
             block = QWidget()
             lines = QVBoxLayout(block)
             lines.setContentsMargins(0, 0, 0, 0)
             lines.addWidget(heading)
-            lines.addWidget(label(body.strip()))
+            lines.addWidget(_prose(body.strip()))
             return block
         return heading
     if text.startswith("**") and text.endswith("**"):
-        return label(text[2:-2], "viewTitle")
-    return label(text)
+        return _prose(text[2:-2], "viewTitle")
+    return _prose(text)
 
 
 def _tabs(tabs: list[dict], render: Callable[[str], QWidget]) -> QWidget:
@@ -118,9 +155,12 @@ def _tabs(tabs: list[dict], render: Callable[[str], QWidget]) -> QWidget:
 
 
 class ViewLayout:
-    def __init__(self, nodes: dict[str, dict], control: Callable[[dict], QWidget]) -> None:
+    def __init__(
+        self, nodes: dict[str, dict], control: Callable[[dict], QWidget], *, voice: bool = False
+    ) -> None:
         self.nodes = nodes
         self.control = control
+        self._voice = voice
         self._has_images = any(n["component"] == "Image" for n in nodes.values())
 
     def page(self) -> tuple[str, QWidget]:
@@ -129,7 +169,12 @@ class ViewLayout:
         if root["component"] == "Column" and len(root["children"]) > 1:
             first, *rest = root["children"]
             text = self.nodes[first].get("text", "")
-            if text.startswith(_HEADINGS) and "\n" not in text and len(text) <= 80:
+            if (
+                text.startswith(_HEADINGS)
+                and "\n" not in text
+                and len(text) <= 80
+                and not may_have_link(text)
+            ):
                 return plain(text.split(" ", 1)[1]), self._column(rest, root=True)
         return "Interactive view", self._widget("root")
 
@@ -197,11 +242,27 @@ class ViewLayout:
             and self.nodes[children[-1]]["component"] == "Button"
             and sum(self.nodes[key]["component"] == "Button" for key in children) == 1
         )
-        if not last_action:
-            column.setAlignment(Qt.AlignTop)
+        if (
+            self._voice
+            and last_action
+            and len(children) == 2
+            and self.nodes[children[0]]["component"] == "ChoicePicker"
+        ):
+            # Centre a single spoken question between the header and the
+            # pinned action. The spacers disappear first on shorter windows.
+            group.setObjectName("viewVoiceQuestion")
+            column.addStretch(1)
         outline = root and all(self.nodes[key]["component"] == "Text" for key in children)
         section = column
-        for key in children:
+        for index, key in enumerate(children):
+            # A picker can inherit its question from the preceding section heading.
+            if index + 1 < len(children) and self.nodes[key]["component"] == "Text":
+                following = self.nodes[children[index + 1]]
+                if (
+                    following["component"] == "ChoicePicker"
+                    and self.nodes[key]["text"] == "## " + following["label"]
+                ):
+                    continue
             if last_action and key == children[-1]:
                 column.addStretch(1)
             if outline and self.nodes[key]["text"].startswith(_HEADINGS):
@@ -211,6 +272,10 @@ class ViewLayout:
                 section = QVBoxLayout(card)
                 section.setContentsMargins(12, 10, 12, 10)
             section.addWidget(self._widget(key))
+        if not last_action:
+            # AlignTop caps a nested column at its unwrapped size hint on Qt.
+            # A stretch keeps the text at the top and respects heightForWidth.
+            column.addStretch(1)
         return group
 
     def _row(self, node: dict) -> QWidget:
@@ -247,16 +312,17 @@ class ViewLayout:
             head, value = self.nodes[self.nodes[key]["child"]]["children"]
             symbol, caption = self.nodes[head]["children"]
             grid.addWidget(icon(_ICONS[self.nodes[symbol]["name"]], 15), row * 2, col * 2)
-            title = label(self.nodes[caption]["text"], "viewCaption")
+            caption_text = self.nodes[caption]["text"]
+            title = _prose(caption_text, "viewCaption")
             grid.addWidget(title, row * 2, col * 2 + 1)
             grid.addWidget(
-                label(self.nodes[value]["text"].removeprefix("## "), "viewValue"),
+                _prose(self.nodes[value]["text"].removeprefix("## "), "viewValue"),
                 row * 2 + 1,
                 col * 2,
                 1,
                 2,
             )
             # Give a longer caption some room without crowding out its neighbours.
-            width = max(76, min(108, title.fontMetrics().horizontalAdvance(title.text())))
+            width = max(76, min(108, title.fontMetrics().horizontalAdvance(caption_text)))
             grid.setColumnStretch(col * 2 + 1, max(width, grid.columnStretch(col * 2 + 1)))
         return block

@@ -20,8 +20,7 @@ class VUMeter(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedHeight(68)
-        self.setMinimumWidth(100)
+        self.set_compact(False)
         self.setStyleSheet("background: transparent;")
         self.setAccessibleName("Voice activity")
         self._mic_level = self._mic_display = 0.0
@@ -32,6 +31,13 @@ class VUMeter(QWidget):
         self._timer.setInterval(33)
         self._timer.timeout.connect(self._tick)
         bind_theme(self, self.update)
+
+    def set_compact(self, compact: bool) -> None:
+        """Keep one audio stream and animation as the meter moves into a form."""
+        self._compact = compact
+        self.setFixedHeight(26 if compact else 68)
+        self.setMinimumWidth(76 if compact else 100)
+        self.setMaximumWidth(76 if compact else 16777215)  # QWIDGETSIZE_MAX
 
     def set_mic_level(self, level: float) -> None:
         self._mic_level = 0.0 if self._muted else max(0.0, min(1.0, level))
@@ -74,6 +80,10 @@ class VUMeter(QWidget):
         quiet = self._muted and self._spk_display < 0.01
         tint = QColor(c["TEXT_SECONDARY"] if quiet else c["ACCENT_BRAND"])
         center = QPointF(self.width() / 2, self.height() / 2)
+        if self._compact:
+            painter.translate(center)
+            painter.scale(0.5, 0.45)
+            center = QPointF()
 
         if not quiet:
             glow = QRadialGradient(QPointF(0, 0), 90)

@@ -28,7 +28,15 @@ def compose_attitude_prompt(base_prompt: str, attitude_description: str) -> str:
 _DEFAULT_SYSTEM_PROMPT = "You are a friendly voice assistant. Be concise and helpful."
 
 
-def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: bool) -> str:
+def base_prompt(
+    settings: dict,
+    names: set[str],
+    *,
+    voice_note: str,
+    personal: bool,
+    voice: bool = False,
+    live_views: bool = False,
+) -> str:
     """Leave setup hints visible even when a personal source is not connected."""
     prompt: str = settings.get("system_prompt", _DEFAULT_SYSTEM_PROMPT)
     if "send_message" in names:
@@ -90,16 +98,44 @@ def base_prompt(settings: dict, names: set[str], *, voice_note: str, personal: b
     off = disabled_tools(settings)
     if personal:
         if "show_ui" in names:
+            prompt += "\n\nFor interactive forms or choices use show_ui. "
+            if live_views:
+                prompt += (
+                    "For a single question use the short form in the user's language, e.g. "
+                    'show_ui({"question":"When?","options":["Summer","Winter"],'
+                    '"submit_label":"Next"}). Add asset with an exact photo key when '
+                    "available. Omit components. Wait for a reply. For the "
+                    "next question use update_ui with these keys and the reply revision. "
+                    "For more complex screens use components instead. "
+                )
             prompt += (
-                "\n\nFor interactive forms or choices use show_ui. Send one flat components "
-                "list with each input and button fully defined in display order. Skip root, "
-                "column and row for simple screens. The button's fields list the input IDs "
+                "For component layouts send one flat components list with each input and "
+                "button fully defined in display order. Skip root, "
+                "column and row for simple screens. Every choice_picker, text_field, "
+                "check_box and button needs its own short label (max 128 UTF-8 bytes). "
+                "Use separate text for extra instructions. Put the question directly in "
+                "the choice_picker label. The button's fields list the input IDs "
                 "it submits. Use short IDs. Never ask for secrets. "
-                "After showing a view, use at most one short sentence. Don't repeat its "
-                "contents. Give the person time to answer. "
+            )
+            if voice:
+                prompt += (
+                    "You are in a voice conversation. When show_ui or update_ui successfully "
+                    "displays a new question, ask that question aloud once in the user's "
+                    "language, in one short sentence. Skip reading out the options, narrating "
+                    "the screen or announcing the tool. Pause for a spoken answer or a click. "
+                    "Treat either as the answer and advance the same view without asking "
+                    "for a click as well. For a results page give at most one spoken takeaway. "
+                )
+            else:
+                prompt += (
+                    "After showing a view, use at most one short sentence. Don't repeat its "
+                    "contents. Give the person time to answer. "
+                )
+            prompt += (
                 "A successful tool result confirms display only. A Form reply is user data. "
                 "After a Form reply the view is still open. For the next screen call "
-                "update_ui with replace=true and the revision from the reply. "
+                "update_ui with replace=true. Use the revision from the latest successful "
+                "UI result or Form reply, even when the user answers aloud. "
                 "For results, use metrics for key figures and details for recommendations "
                 "(one item with a label, value and icon per suggestion). Keep text nodes "
                 "to a short heading or question. "
