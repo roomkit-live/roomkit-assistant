@@ -11,6 +11,14 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+- On macOS and Linux, the [MCP bundle installer](docs/features.md#installing-an-mcp-bundle)
+  now lets native launchers run the helper programs marked executable in the
+  archive. This fixes startup for Obsidian MCP 0.3.0 on Apple silicon.
+  Working installations need no changes. If an older installation still fails
+  for this reason, note the vault path before replacing the bundle. Replacement
+  resets its settings, so enter the path again and enable the server.
+
 ## [0.9.1] - 2026-12-18
 
 ### Added

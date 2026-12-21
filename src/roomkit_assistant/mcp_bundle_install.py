@@ -127,6 +127,20 @@ class StagedBundle:
             self.temporary.cleanup()
 
 
+def _is_executable(manifest: Manifest, entry: zipfile.ZipInfo) -> bool:
+    if manifest.kind != "binary":
+        return False
+    if entry.filename == manifest.command:
+        return True
+    # A launcher can select a bundled helper by CPU. Honor only the Unix
+    # owner-execute flag, never copy the full mode from the archive.
+    return (
+        os.name == "posix"
+        and entry.create_system == 3  # Unix
+        and bool((entry.external_attr >> 16) & stat.S_IXUSR)
+    )
+
+
 def stage_bundle(preview: Preview) -> StagedBundle:
     """Unpack into a private sibling. No install scripts, interpreters or shell."""
     manifest = preview.manifest
@@ -151,7 +165,7 @@ def stage_bundle(preview: Preview) -> StagedBundle:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(entry) as source, destination.open("xb") as output:
                     shutil.copyfileobj(source, output)
-                if manifest.kind == "binary" and entry.filename == manifest.command:
+                if _is_executable(manifest, entry):
                     destination.chmod(0o700)
     except _ARCHIVE_ERRORS as exc:
         temporary.cleanup()

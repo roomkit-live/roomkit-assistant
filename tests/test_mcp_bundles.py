@@ -3,6 +3,7 @@
 import json
 import os
 import stat
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -160,6 +161,51 @@ def test_binary_uses_the_installed_executable_and_platform_overrides(tmp_path):
     assert command == str(cwd / executable)
     assert os.access(command, os.X_OK)
     assert args == [str(Path.home())] and env["LOCAL"] == env["COMMON"] == "yes"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix executable permissions")
+def test_binary_launcher_can_run_its_bundled_helper(tmp_path):
+    spec = manifest("binary")
+    spec["server"]["entry_point"] = "server/launch.sh"
+    # Obsidian MCP 0.3.0 stores Unix permissions without file type bits.
+    helper = zipfile.ZipInfo("server/obsidian-mcp-darwin-arm64")
+    helper.create_system = 3
+    helper.external_attr = 0o755 << 16
+    files = {
+        "server/launch.sh": '#!/bin/sh\nexec ./server/obsidian-mcp-darwin-arm64 "$@"\n',
+        helper: "#!/bin/sh\necho ready\n",
+        "server/data.json": "{}",
+    }
+    server = install(write_bundle(tmp_path, spec, files))
+    command, args, env, cwd = installed_manifest(server).launch(server)
+    assert stat.S_IMODE((cwd / helper.filename).stat().st_mode) == 0o700
+    assert not os.access(cwd / "server/data.json", os.X_OK)
+    result = subprocess.run(
+        [command, *args], cwd=cwd, env=env, capture_output=True, check=True, timeout=5
+    )
+    assert result.stdout == b"ready\n"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix executable permissions")
+@pytest.mark.parametrize(
+    ("kind", "system", "mode", "executable"),
+    [
+        ("binary", 3, 0o6777, True),  # Drop setuid, setgid and all group/other permissions.
+        ("binary", 3, 0o655, False),  # No owner execute bit.
+        ("binary", 0, 0o755, False),  # DOS attributes are not Unix permissions.
+        ("node", 3, 0o755, False),
+    ],
+)
+def test_bundle_helper_permissions(tmp_path, kind, system, mode, executable):
+    helper = zipfile.ZipInfo("bin/helper")
+    helper.create_system = system
+    helper.external_attr = (stat.S_IFREG | mode) << 16
+    server = install(write_bundle(tmp_path, manifest(kind), {helper: "data"}))
+    installed = bundle_dir(server["id"]) / helper.filename
+    if executable:
+        assert stat.S_IMODE(installed.stat().st_mode) == 0o700
+    else:
+        assert not os.access(installed, os.X_OK)
 
 
 def test_missing_runtime_and_uv_default_entry(tmp_path, monkeypatch):
