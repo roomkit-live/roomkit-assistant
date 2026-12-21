@@ -154,6 +154,7 @@ _DEFAULTS = {
     "recording_output_dir": "",  # empty = <data dir>/recordings (see paths.py)
     "theme": "dark",
     "mcp_servers": "[]",
+    "account_tools": "[]",
     # JSON array of {enabled, name, command, description, seed_help, help_depth, timeout}
     "cli_tools": "[]",
     "acp_projects": "[]",
@@ -644,6 +645,12 @@ def load_settings() -> dict:
             val = hydrate_cli_tool_secrets(val, qs, store)
         val = _coerce_loaded(key, default, val)
         out[key] = val
+    from roomkit_assistant import account_config
+
+    if not qs.contains("room/account_tools"):
+        out.pop(account_config.SETTING)
+    out = account_config.migrate(out)
+    out.setdefault(account_config.SETTING, "[]")
     if invalid_profiles:
         out["agent_profiles"] = "invalid"
     if not qs.contains("room/whatsapp_enabled"):

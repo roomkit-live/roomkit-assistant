@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from roomkit_assistant.account_config import upgrade_grants
 from roomkit_assistant.native_realtime import FISH_MODEL, check_fish_voice
 from roomkit_assistant.providers import MODEL_FIELDS
 
@@ -78,6 +79,11 @@ class AgentProfile(BaseModel):
     # Shared with guests and groups. Desktop and outgoing instructions stay private.
     whatsapp_instructions: str = ""
     whatsapp_call_text: bool = False
+
+    @field_validator("tools")
+    @classmethod
+    def _legacy_account_grants(cls, tools: tuple[str, ...]) -> tuple[str, ...]:
+        return upgrade_grants(tools)
 
     def text_settings(self, settings: dict) -> dict:
         """Override only the model on this chat. Keep credentials and tuning shared."""

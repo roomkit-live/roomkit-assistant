@@ -273,6 +273,7 @@ class AgentTools(QWidget):
     def _configure(self) -> None:
         group = self._group()
         target = {
+            "Accounts": "accounts",
             "MCP servers": "mcp",
             "CLI tools": "cli",
             "Skills": "skills",

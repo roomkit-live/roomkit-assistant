@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+
+from roomkit_assistant.account_config import upgrade_grants
 
 SETTING = "agent_tool_sets"
 
@@ -98,6 +100,11 @@ class ToolSets(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
     version: Literal[1] = 1
     sets: dict[str, tuple[str, ...]] = {}
+
+    @field_validator("sets")
+    @classmethod
+    def _legacy_grants(cls, sets: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        return {name: upgrade_grants(keys) for name, keys in sets.items()}
 
     @model_validator(mode="after")
     def _validate(self) -> Self:

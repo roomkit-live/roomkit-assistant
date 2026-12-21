@@ -585,6 +585,7 @@ def test_integrations_contributes_each_nested_page_once(panel):
         "acp_projects",
         "cli_tools",
         "mcp_servers",
+        "account_tools",
         "skill_sources",
         "enabled_skills",
         "tool_search_mode",

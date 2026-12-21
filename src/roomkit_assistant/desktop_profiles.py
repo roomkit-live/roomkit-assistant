@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from roomkit_assistant import tool_catalog
+from roomkit_assistant import account_config, tool_catalog
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agent_profiles import CONVERSATION, VOICE_KEYS, AgentLibrary, AgentProfile
 from roomkit_assistant.cli_tools_config import enabled_cli_tools
@@ -47,6 +47,7 @@ def _list(raw: object) -> list:
 def integrations(settings: dict) -> Iterator[Integration]:
     """Only a stable reference, never a command, credential or path, enters a profile."""
     for group, setting, prefix, enabled in (
+        ("Accounts", account_config.SETTING, "account", account_config.enabled),
         ("MCP servers", "mcp_servers", "mcp", enabled_mcp_servers),
         ("CLI tools", "cli_tools", "cli", enabled_cli_tools),
     ):
@@ -78,6 +79,7 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
     permitted: dict[str, list] = {
         "cli_tools": [],
         "mcp_servers": [],
+        account_config.SETTING: [],
         "enabled_skills": [],
         "acp_projects": [],
     }

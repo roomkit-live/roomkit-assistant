@@ -24,8 +24,9 @@ from roomkit_assistant import google_account as google
 from roomkit_assistant import google_workspace as workspace
 from roomkit_assistant import microsoft_account as microsoft
 from roomkit_assistant import microsoft_graph as graph
+from roomkit_assistant.account_config import SERVICES as MICROSOFT_SERVICES
+from roomkit_assistant.account_config import microsoft_services
 from roomkit_assistant.cleanup import app_sockets
-from roomkit_assistant.microsoft_operations import SERVICES as MICROSOFT_SERVICES
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
     SettingsChoice,
@@ -75,9 +76,9 @@ class _AccountPage(QWidget):
     async def _run(self, action: str, path: Path | None, selection: dict[str, bool]) -> str:
         raise NotImplementedError
 
-    def __init__(self, servers: list[dict]) -> None:
+    def __init__(self, connections: list[dict]) -> None:
         super().__init__()
-        self.servers = servers
+        self.connections = connections
         self._account_id = ""
         self._task: asyncio.Task | None = None
         self.destroyed.connect(lambda: self.cancel_pending())
@@ -192,9 +193,9 @@ class _AccountPage(QWidget):
         self.controls.setVisible(connected)
         self.notice.setVisible(connected)
         self.test.setEnabled(
-            not pending and bool(self.servers) and self._saved() == self._selection()
+            not pending and bool(self.connections) and self._saved() == self._selection()
         )
-        self.apply.setEnabled(not pending and bool(self.servers or self._selection()))
+        self.apply.setEnabled(not pending and bool(self.connections or self._selection()))
 
     def _add_setup_fields(self, layout: QVBoxLayout) -> None:
         """An optional client field, before the connection buttons."""
@@ -209,7 +210,7 @@ class _AccountPage(QWidget):
         except (google.GoogleError, microsoft.MicrosoftError) as exc:
             self.status.set_status(str(exc), "error")
             return
-        self.servers.clear()
+        self.connections.clear()
         self._restore()
         self.service_status.set_status("")
         self.status.set_status(
@@ -283,7 +284,7 @@ class AccountsPage(_AccountPage):
     def _saved(self) -> dict[str, bool]:
         return {
             workspace.service_for(s): s.get("google_extended") is True
-            for s in self.servers
+            for s in self.connections
             if str(s.get("url")) in workspace.ENDPOINTS and s.get("transport") == "streamable_http"
         }
 
@@ -298,7 +299,7 @@ class AccountsPage(_AccountPage):
         async with app_sockets():
             if path is not None:
                 await google.connect(google.DesktopClient.load(path))
-                self.servers.clear()
+                self.connections.clear()
                 self._restore()
                 return "Identity verified. No Workspace permissions requested."
             if action == "verify":
@@ -307,14 +308,14 @@ class AccountsPage(_AccountPage):
             if action == "test":
                 from roomkit_assistant.workspace_client import test_services
 
-                return await test_services(self.servers)
+                return await test_services(self.connections)
             account = google.current()
             if not account or account.id != self._account_id:
                 raise google.GoogleError("Reconnect your Google account first.")
             await google.connect(
                 account.client, scopes=workspace.requested_scopes(selection), account_id=account.id
             )
-            self.servers[:] = workspace.servers(account.id, selection)
+            self.connections[:] = workspace.servers(account.id, selection)
             self.status.set_status("")
             return "Workspace access updated." if selection else "All Workspace services are off."
 
@@ -339,7 +340,7 @@ class MicrosoftPage(_AccountPage):
         "mail": "Read messages or send a plain text email.",
         "onedrive": "List files and folders or create a folder.",
         "contacts": "Find or add a contact.",
-        "todo": "List tasks or add a task.",
+        "todo": "Read, create, edit or delete tasks and task lists.",
     }
     extended_labels = {"mail": "Read and send"}
 
@@ -353,11 +354,11 @@ class MicrosoftPage(_AccountPage):
         self.client_id.setProperty("settingsFormField", True)
         layout.addWidget(self.client_id)
 
-    def __init__(self, servers: list[dict]) -> None:
-        super().__init__(servers)
+    def __init__(self, connections: list[dict]) -> None:
+        super().__init__(connections)
         self.notice.setText(
-            "RoomKit asks before each change or email. Tests read one ID per service and "
-            "discard it. During conversations your AI provider may receive Microsoft data. "
+            "RoomKit asks before each change or email. Tests request one item per service "
+            "and discard it. During conversations your AI provider may receive Microsoft data. "
             "Only enable services you trust."
         )
 
@@ -381,27 +382,27 @@ class MicrosoftPage(_AccountPage):
 
     def _saved(self) -> dict[str, bool]:
         return {
-            s["microsoft_service"]: s.get("microsoft_extended") is True
-            for s in self.servers
-            if s.get("microsoft_service") in self.titles
+            s["service"]: s.get("write") is True
+            for s in self.connections
+            if s.get("service") in self.titles
         }
 
     async def _run(self, action: str, path: Path | None, selection: dict[str, bool]) -> str:
         async with app_sockets():
             if action == "connect":
                 await microsoft.connect(self.client_id.text())
-                self.servers.clear()
+                self.connections.clear()
                 self._restore()
                 return "Signed in. No Microsoft services enabled."
             if action == "verify":
                 label = await microsoft.verify(self._account_id)
                 return f"Verified by Microsoft · {label}"
             if action == "test":
-                return await graph.test_services(self.servers)
+                return await graph.test_services(self.connections)
             account = microsoft.require(self._account_id)
             await microsoft.connect(
                 account.client_id, scopes=graph.requested_scopes(selection), account_id=account.id
             )
-            self.servers[:] = graph.servers(account.id, selection)
+            self.connections[:] = microsoft_services(account.id, selection)
             self.status.set_status("")
             return "Microsoft access updated." if selection else "All Microsoft services are off."

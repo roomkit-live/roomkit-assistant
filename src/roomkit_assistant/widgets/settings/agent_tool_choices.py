@@ -29,6 +29,7 @@ _BATCH = frozenset(
 ).union(*QUICK_ADD.values())
 
 _HINTS = {
+    "Accounts": "Allow this service with the access selected in Accounts.",
     "MCP servers": "Allow tools, instructions and skills enabled for this server.",
     "CLI tools": "Allow this command with your computer’s permissions.",
     "Skills": "Allow this enabled skill in chat and Live.",
@@ -95,6 +96,7 @@ def options(settings: dict) -> dict[str, Option]:
 def unavailable(key: str) -> Option:
     """Keep a disappeared grant removable without showing its ID."""
     title = {
+        "account": "account service",
         "mcp": "MCP server",
         "cli": "CLI tool",
         "acp": "ACP project",

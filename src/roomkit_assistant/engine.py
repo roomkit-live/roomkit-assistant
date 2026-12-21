@@ -28,6 +28,7 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from roomkit_assistant import desktop_context, desktop_profiles
+from roomkit_assistant.account_tools import AccountTools
 from roomkit_assistant.acp_model import MODEL_TOOL
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agent_profiles import CONVERSATION
@@ -1007,6 +1008,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         mcp_tools = await self._setup_mcp_tools(settings)
         off = disabled_tools(settings)
         self._disabled_tools = off
+        if self._services.accounts:
+            self._services.accounts.close()
         services = self._services = SessionTools()
 
         def display(card: Any) -> None:
@@ -1068,6 +1071,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._setup_agenda(settings, builtin, off)
         self._setup_home(settings, builtin, off)
         if not self.in_call:
+            services.accounts = AccountTools(self.workspace_approval_requested.emit)
+            builtin += services.accounts.install(settings, self.session_notice.emit)
             builtin += services.install_lookups(settings, off, display, self.session_notice.emit)
             builtin += services.install_network(settings, off, self.session_notice.emit)
         builtin += await services.install_files_and_web(
@@ -1225,6 +1230,9 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
     async def _cleanup(self) -> None:
         """Tear the session down, in the order the fixes below depend on."""
         cleanup = SessionCleanup()
+        with cleanup.step("account tools"):
+            if self._services.accounts:
+                self._services.accounts.close()
         with cleanup.step("approvals"):
             self._skill_approvals.cancel_all()
         with cleanup.step("speaker meter"):

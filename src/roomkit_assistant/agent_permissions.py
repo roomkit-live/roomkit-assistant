@@ -213,9 +213,13 @@ def desktop(
                 "This tool requires saved history for this profile.", "profile:memory"
             )
         elif key not in tool_catalog.APP_TOOL_NAMES:
-            tab = {"cli": "cli", "mcp": "mcp", "skill": "skills", "acp": "acp"}.get(
-                key.partition(":")[0], "tools"
-            )
+            tab = {
+                "account": "accounts",
+                "cli": "cli",
+                "mcp": "mcp",
+                "skill": "skills",
+                "acp": "acp",
+            }.get(key.partition(":")[0], "tools")
             target = "integrations:" + tab
             result[key] = (
                 (

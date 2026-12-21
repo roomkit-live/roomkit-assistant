@@ -73,8 +73,7 @@ class _MCPPage(QWidget):
         # Accounts edits these in place. The profile editor and save-on-close
         # both read this page's full list of configured servers.
         self.google_servers = [s for s in servers if s.get("auth") == "google"]
-        self.microsoft_servers = [s for s in servers if s.get("auth") == "microsoft"]
-        self._servers = [s for s in servers if s.get("auth") not in ("google", "microsoft")]
+        self._servers = [s for s in servers if s.get("auth") != "google"]
         self._editing_row = -1
         self._oauth_pending: set[str] = set()
         self._oauth_outcomes: dict[tuple[str, str], tuple[str, bool]] = {}
@@ -809,7 +808,7 @@ class _MCPPage(QWidget):
         not a server, and the next session would try to launch it.
         """
         manual = [srv for srv in self._servers if not is_blank_mcp_server(srv)]
-        return json.dumps(manual + self.google_servers + self.microsoft_servers)
+        return json.dumps(manual + self.google_servers)
 
     def get_settings(self) -> dict:
         """Return this page's settings slice."""

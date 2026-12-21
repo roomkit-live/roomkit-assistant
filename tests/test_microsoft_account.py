@@ -12,12 +12,15 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+import roomkit_tools
 import shiboken6
 from PySide6.QtCore import QSettings
 
 from roomkit_assistant import google_workspace
 from roomkit_assistant import microsoft_account as ms
 from roomkit_assistant import microsoft_graph as graph
+from roomkit_assistant.account_config import microsoft_services
+from roomkit_assistant.account_tools import AccountTools
 from roomkit_assistant.secret_store import SecretStore, set_secret_store_for_tests
 from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
@@ -119,6 +122,16 @@ async def oauth(monkeypatch, vault):
         assert request.method == "GET"
         if request.url.path == "/v1.0/me":
             return httpx.Response(200, json=data.user)
+        if request.url.path.startswith("/v1.0/me/todo/"):
+            # Some Graph deployments accept the ID-only probe but reject other selects.
+            if request.url.params.get("$select") not in (None, "id"):
+                return httpx.Response(400, json={"error": {"code": "invalidRequest"}})
+            if request.url.path == "/v1.0/me/todo/lists":
+                item = {"id": "L=", "displayName": "Suivi", "isOwner": True}
+            else:
+                assert request.url.path == "/v1.0/me/todo/lists/L=/tasks"
+                item = {"id": "T", "title": "Appeler", "status": "notStarted", "body": "private"}
+            return httpx.Response(200, json={"value": [item], "@odata.nextLink": "private-url"})
         assert request.url.params["$top"] == "1" and request.url.params["$select"] == "id"
         return httpx.Response(200, json={"value": [{"id": "private-sample"}]})
 
@@ -130,6 +143,35 @@ async def oauth(monkeypatch, vault):
     monkeypatch.setattr(ms.httpx, "AsyncClient", open_client)
     yield data
     await asyncio.gather(*replies)
+
+
+@pytest.mark.parametrize("write", [False, True])
+async def test_todo_service_check_and_tools_work_when_graph_rejects_select(oauth, write):
+    pytest.importorskip("roomkit_tools.accounts", exc_type=ModuleNotFoundError)
+    selection = {"todo": write}
+    account = await ms.connect(CLIENT, scopes=graph.requested_scopes(selection))
+    configs = microsoft_services(account.id, selection)
+    assert await graph.test_services(configs) == "Read verified · Microsoft To Do"
+    manager = AccountTools(None)
+    try:
+        manager.install({"account_tools": configs}, pytest.fail)
+        lists = await manager.call("microsoft_todo_list_task_lists", {})
+        assert json.loads(lists) == {
+            "result": [{"id": "L=", "displayName": "Suivi"}],
+            "more_available": True,
+        }
+        tasks = await manager.call("microsoft_todo_list_tasks", {"list_id": "L="})
+        assert json.loads(tasks) == {
+            "result": [{"id": "T", "title": "Appeler", "status": "notStarted"}],
+            "more_available": True,
+        }
+        assert [dict(r.url.params) for r in oauth.requests if "/todo/" in r.url.path] == [
+            {"$top": "1"},
+            {"$top": "20"},
+            {"$top": "20"},
+        ]
+    finally:
+        manager.close()
 
 
 @pytest.mark.parametrize("source", ["browser", "token"])
@@ -236,9 +278,14 @@ async def test_settings_preserve_google_and_manual_servers(qapp, oauth):
         view.choices["mail"].setCurrentIndex(2)
         view.choices["calendar"].setCurrentIndex(1)
         await view._run("apply", None, view._selection())
-        assert "verified" in await view._run("test", None, {})
+        if hasattr(roomkit_tools, "MicrosoftGraph"):
+            assert "verified" in await view._run("test", None, {})
+        else:
+            with pytest.raises(ms.MicrosoftError, match="roomkit-tools"):
+                await view._run("test", None, {})
         save_settings(page.get_settings())
-        raw = QSettings().value("room/mcp_servers")
+        assert json.loads(QSettings().value("room/mcp_servers")) == original
+        raw = QSettings().value("room/account_tools")
         assert not any(s in raw for s in ("private", "alice@", CLIENT))
         reopened = IntegrationsPage(load_settings())
         reopened.tabs.bar.setCurrentIndex(7)
@@ -315,13 +362,18 @@ async def test_one_click_preconfigured_account_then_calendar_only(qapp, oauth, m
         await finish(view.apply)
         assert view.test.isEnabled()
         assert oauth.browser[-1]["scope"] == ["offline_access User.Read Calendars.ReadBasic"]
-        await finish(view.test)
-        assert "Read verified" in view.service_status.text()
-        assert "private-sample" not in view.service_status.text()
-        assert oauth.requests[-1].url.path == "/v1.0/me/calendar/calendarView"
+        if hasattr(roomkit_tools, "MicrosoftGraph"):
+            await finish(view.test)
+            assert "Read verified" in view.service_status.text()
+            assert "private-sample" not in view.service_status.text()
+            assert oauth.requests[-1].url.path == "/v1.0/me/calendar/calendarView"
+        else:
+            with pytest.raises(ms.MicrosoftError, match="roomkit-tools"):
+                await finish(view.test)
+            assert "roomkit-tools" in view.service_status.text()
         view.choices["calendar"].setCurrentIndex(0)
         await finish(view.apply)
-        assert not view.servers and not ms.current().scopes and len(oauth.browser) == 2
+        assert not view.connections and not ms.current().scopes and len(oauth.browser) == 2
         view.sign_out.click()
         assert not ms.current() and view.services.isHidden()
     finally:

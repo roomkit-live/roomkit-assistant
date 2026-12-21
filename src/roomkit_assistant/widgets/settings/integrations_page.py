@@ -1,9 +1,14 @@
 """Skills, external servers and local tools share one Settings destination."""
 
+import json
+
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
+from roomkit_assistant import account_config, apple_mail
 from roomkit_assistant.widgets.settings.accounts_page import AccountsPage, MicrosoftPage
 from roomkit_assistant.widgets.settings.acp_page import ACPPage
+from roomkit_assistant.widgets.settings.apple_page import ApplePage
 from roomkit_assistant.widgets.settings.cli_tools_page import _CliToolsPage
 from roomkit_assistant.widgets.settings.communications_page import CommunicationsPage
 from roomkit_assistant.widgets.settings.controls import SettingsTabs, page_layout
@@ -27,16 +32,27 @@ class IntegrationsPage(QWidget):
         layout = page_layout(
             overview, "Integrations", "Give your assistant the tools and skills it needs."
         )
+        settings = account_config.migrate(settings)
         self.skills = _SkillsPage(settings)
         self.mcp = _MCPPage(settings)
+        self.tools = ToolsPage(settings)
         self.accounts = AccountsPage(self.mcp.google_servers)
-        self.microsoft = MicrosoftPage(self.mcp.microsoft_servers)
-        self.account_tabs = SettingsTabs(
-            [("Google", self.accounts), ("Microsoft", self.microsoft)]
-        )
+        services = account_config.entries(settings.get(account_config.SETTING))
+        self._microsoft = [s for s in services if s.get("provider") == "microsoft"]
+        self._apple = [s for s in services if s.get("provider") == "apple"]
+        self.microsoft = MicrosoftPage(self._microsoft)
+        tabs: list[tuple[str, QWidget]] = [
+            ("Google", self.accounts),
+            ("Microsoft", self.microsoft),
+        ]
+        self.apple = None
+        if apple_mail.available():
+            self.apple = ApplePage(self._apple, self.tools)
+            self.apple.folders_requested.connect(self._show_folders)
+            tabs.append(("Apple", self.apple))
+        self.account_tabs = SettingsTabs(tabs)
         self.account_tabs.current_changed.connect(self._refresh_account)
         self.cli = _CliToolsPage(settings)
-        self.tools = ToolsPage(settings)
         self.communications = CommunicationsPage(settings, self.tools.toggles)
         self._stack.addWidget(self.communications.detail)
         self.communications.detail_requested.connect(self._show_whatsapp)
@@ -76,8 +92,23 @@ class IntegrationsPage(QWidget):
 
     def _refresh_account(self) -> None:
         if not self.account_tabs.isHidden():
-            page = self.microsoft if self.account_tabs.bar.currentIndex() else self.accounts
-            page.refresh()
+            page = (self.accounts, self.microsoft, self.apple)[
+                self.account_tabs.bar.currentIndex()
+            ]
+            if page is not None:
+                page.refresh()
+
+    def _show_folders(self) -> None:
+        self.tabs.bar.setCurrentIndex(3)
+        QTimer.singleShot(0, self, self._focus_folders)
+
+    def _focus_folders(self) -> None:
+        self.tools.add_folder.setFocus()
+        parent = self.parentWidget()
+        while parent is not None and not isinstance(parent, QScrollArea):
+            parent = parent.parentWidget()
+        if isinstance(parent, QScrollArea):
+            parent.ensureWidgetVisible(self.tools.folder_section)
 
     def _refresh_tab(self) -> None:
         self.tool_search.setVisible(
@@ -113,8 +144,12 @@ class IntegrationsPage(QWidget):
                 self.mcp.views.bar.setCurrentIndex(1)
                 self.mcp.discover.search.clear()
 
+    def account_settings(self) -> dict:
+        return {account_config.SETTING: json.dumps(self._microsoft + self._apple)}
+
     def get_settings(self) -> dict:
         return {
+            **self.account_settings(),
             **self.skills.get_settings(),
             **self.mcp.get_settings(),
             **self.cli.get_settings(),

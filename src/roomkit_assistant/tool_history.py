@@ -6,6 +6,7 @@ import json
 from typing import Any
 from uuid import uuid4
 
+from roomkit_assistant.account_config import RESERVED
 from roomkit_assistant.cards.tools import CONTROL_ACTIONS, MODELS
 from roomkit_assistant.checklist_tools import ACTIONS as CHECKLIST_ACTIONS
 from roomkit_assistant.recipe_tools import ACTIONS as RECIPE_ACTIONS
@@ -35,6 +36,10 @@ _PRIVATE = frozenset(
 )
 
 
+def _private(name: str) -> bool:
+    return name in _PRIVATE or name.startswith(RESERVED)
+
+
 def _arguments(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "telephony_send_dtmf":
         return {"digits": "[redacted]"}
@@ -50,7 +55,7 @@ def _arguments(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         allowed = RECIPE_ACTIONS if name == "manage_recipe" else CHECKLIST_ACTIONS
         action = arguments.get("action")
         return {"action": action} if action in allowed else {}
-    return {} if name in _PRIVATE else arguments
+    return {} if _private(name) else arguments
 
 
 def start_row(
@@ -62,20 +67,22 @@ def start_row(
         arguments_json=json.dumps(_arguments(name, arguments), ensure_ascii=False),
         resource_uri=app["uri"] if app else "",
         server_name=app["server"] if app else "",
-        intent="" if name in _PRIVATE else intent,
+        intent="" if _private(name) else intent,
     )
 
 
 def failure_row(call: ToolCall, error: Exception) -> ToolResult:
-    message = "Tool call failed." if call.name in _PRIVATE else str(error)
+    message = "Tool call failed." if _private(call.name) else str(error)
     return ToolResult(call.id, "failed", json.dumps({"error": message}))
 
 
 def _summary(name: str, body: dict, failed: bool, text: str) -> str:
-    if name not in _PRIVATE:
+    if not _private(name):
         return text
     if failed:
         return '{"error":"Tool call failed."}'
+    if name.startswith(RESERVED):
+        return '{"status":"Completed"}'
     if name in ("get_agenda", "get_reminders", "get_home_status", "list_notifications"):
         return '{"status":"Checked"}'
     if name == "control_home_device":

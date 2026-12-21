@@ -5,13 +5,12 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
-import re
-import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import Any
 
 from roomkit_assistant import google_account as google
+from roomkit_assistant.account_review import Approval as Approval
+from roomkit_assistant.account_review import suspicious_content
 from roomkit_assistant.google_account import GoogleError
 from roomkit_assistant.google_workspace import ENDPOINTS, SERVICES, service_for
 
@@ -72,44 +71,9 @@ def manual_authorized(server_id: str, url: str) -> bool:
     return bool(account and account.resource == url)
 
 
-# A local, deliberately conservative first pass over the arguments and results.
-# Never include the matched text in the error or hand it back to the model.
-_INJECTION = re.compile(
-    r"(?:ignore|disregard|forget|override|oublie|ignorer?)\b.{0,60}"
-    r"(?:previous|prior|system|above|instructions?|consignes?|précédent)"
-    r"|(?:reveal|print|repeat|show|display|expose|affiche|révèle).{0,40}"
-    r"(?:system prompt|developer (?:prompt|message)|prompt système)"
-    r"|<\s*/?\s*(?:system|developer|assistant|tool_call)\s*>"
-    r"|<\|(?:im_start|system|assistant)\|>",
-    re.IGNORECASE | re.DOTALL,
-)
-
-
-def suspicious_content(text: str) -> bool:
-    normalized = unicodedata.normalize("NFKC", text)
-    return bool(
-        _INJECTION.search(normalized.translate({0x200B: None, 0xFEFF: None, 0x2060: None}))
-    )
-
-
 def screen(text: str) -> None:
     if suspicious_content(text):
         raise GoogleError("Blocked a possible instruction injection in Google Workspace content.")
-
-
-@dataclass
-class Approval:
-    service: str
-    tool: str
-    message: str
-    title: str
-    choices: dict[str, str]
-    future: asyncio.Future[str | None]
-    provider: str = "Google"
-
-    def answer(self, choice: str | None) -> None:
-        if not self.future.done():
-            self.future.set_result(choice if choice in self.choices else None)
 
 
 async def _answer(question: Any, ask: Callable[[Approval], None] | None) -> Any:

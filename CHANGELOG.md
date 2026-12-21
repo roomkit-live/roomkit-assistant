@@ -11,7 +11,25 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- [Microsoft To Do](docs/features.md#microsoft-account-and-graph) now supports
+  creating, renaming and deleting lists and editing, completing, reopening and
+  deleting tasks. RoomKit asks before each change and shows the current name
+  before an edit or deletion.
+- On macOS, **Settings → Integrations → Accounts → [Apple](docs/features.md#apple-apps-and-icloud-drive-on-mac)**
+  brings together read-only Mail, Calendar and Reminders access and a folder
+  picker for iCloud Drive. Mail starts off and uses the accounts on this Mac.
+
+### Changed
+- Apple Mail and Microsoft 365 use native account tools from `roomkit-tools`.
+  Agent permissions appear under **Accounts**. Existing selections and
+  connection-specific grants are migrated automatically. Google Workspace
+  continues to use its MCP servers.
+
 ### Fixed
+- [Microsoft To Do](docs/features.md#microsoft-account-and-graph) can now list
+  task lists and tasks on accounts where **Test services** passed but Graph
+  rejected the tool's field selection. RoomKit filters the fields locally.
 - On macOS and Linux, the [MCP bundle installer](docs/features.md#installing-an-mcp-bundle)
   now lets native launchers run the helper programs marked executable in the
   archive. This fixes startup for Obsidian MCP 0.3.0 on Apple silicon.

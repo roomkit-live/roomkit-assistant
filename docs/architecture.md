@@ -89,6 +89,7 @@ graph TB
 | **Engine mixins** | `engine_text.py`, `engine_vc.py`, `engine_realtime.py`, `engine_tools.py`, `engine_callbacks.py` | Mode-specific builders, dispatch and provider callbacks |
 | **Session lifetime** | `session_kit.py`, `session_clients.py`, `session_cleanup.py`, `model_cache.py` | Session attachments, client shutdown and application-owned models |
 | **Shared session behavior** | `session_prompt.py`, `session_skills.py`, `session_usage.py` | Instructions derived from available tools, local and remote skills, usage and cost |
+| **Account tools** | `account_tools.py`, `account_config.py`, `microsoft_graph.py`, `account_review.py` | Select native Apple Mail and Microsoft Graph operations per conversation, bind credentials, review changes and screen results |
 | **Conversation tools** | `session_tools.py`, `tool_history.py`, `widgets/tool_activity_controller.py` | Built-in services, saved activity and MCP widgets |
 | **Session builders** | `engine_vc_helpers.py`, `vc_stt.py`, `realtime_providers.py`, `live_backend.py`, `engine_audio.py` | Stateless builders: VC STT (and the turn VAD a turnless one needs)/LLM/barge-in/TTS filter/Smart Turn; realtime provider configs and per-provider audio wiring; what GPT-Live is told of its backend's tools; AEC/denoiser/VAD/diarization/recorder pipelines |
 | **Tools** | `toolset.py`, `builtin_tools.py`, `cli_tools.py`, `cli_exec.py`, `cli_help.py` | Tool grouping by source, channel options, built-ins, CLI tools seeded from `--help` |
@@ -113,6 +114,25 @@ graph TB
 | **Former name** | `former_name.py` | The one-time move off RoomKit UI's data folder, QSettings store and keyring service, before anything reads them |
 | **Providers** | `providers/`, `tts/` | Lazy factory registries for LLM providers and TTS backends; each LLM role's settings (conversation, background tasks, text chat) |
 | **Widgets** | `widgets/` | Main window, chat, VU meter, compact welcome and composer, loading overlay, grouped settings workspace |
+
+### Account tools and MCP
+
+Implement reusable operations, input validation and provider-specific
+request construction in `roomkit-tools`. Assistant selects the enabled
+operations and handles desktop sign-in, keyring storage, per-agent grants,
+approval dialogs and the authenticated HTTP transport. Apple Mail sessions
+keep listed IDs within a single conversation. Microsoft Graph operations
+carry an account ID and service-specific scopes on the host side.
+
+`account_tools` holds connection metadata. The settings loader separates
+older account entries from `mcp_servers` and keeps the connection IDs.
+Agent profiles and saved tool sets upgrade those grants to `account:<id>`.
+Only real MCP sessions, including Google Workspace, go to `MCPManager`.
+A fallback without MCP keeps the native account tools.
+
+For development with the matching sibling checkout, run
+`uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant`.
+The published 0.6.0 wheel predates the account APIs.
 
 ## Conversation boundaries
 

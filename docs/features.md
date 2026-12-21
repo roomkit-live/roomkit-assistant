@@ -575,6 +575,19 @@ writes require a configured Google Chat app. On a shared Cloud project,
 check the APIs, MCP services, consent screen and user access described
 in Google's setup guide. An administrator can restrict access.
 
+The available actions depend on the [tools published by Google](https://developers.google.com/workspace/guides/mcp-server-tools)
+and your permissions. RoomKit uses the `/mcp/v1` endpoint for connected accounts.
+
+| Google service | What you can do with extended access |
+| --- | --- |
+| Calendar | Find, create, edit and delete events |
+| Tasks | List, create, edit, complete, reopen, delete and restore tasks. Create and rename lists |
+| Gmail | Read, draft, edit drafts, send, label, move to Trash and restore messages |
+| Drive | Find and create files, edit metadata, upload revisions and move files to Trash |
+| Docs, Sheets, Slides | Read and edit content. Use Drive to manage the files |
+| Chat | Read and send messages, manage memberships and reactions |
+| People | Search contacts and the directory |
+
 Google may request a [review](https://developers.google.com/workspace/guides/mcp-elicitation)
 for a read or a write. Check the tool, recipients and contents before
 approving. Closing the dialog or letting it expire grants no approval.
@@ -614,12 +627,14 @@ with one personal, work or school account. Google stays connected separately.
    includes only `User.Read` and `offline_access` to read your profile and
    keep you signed in. All service selectors start at **Off**.
 3. Try **Outlook Calendar → Read only → Apply access**. Pick the same account.
-   Choose **Test services** to check each enabled service with a read of at
-   most one item ID. RoomKit discards the sample without calling a model.
+   Choose **Test services** to check each enabled service. RoomKit requests
+   one list for Microsoft To Do and one item ID for other services, then
+   discards the samples without calling a model.
 4. Choose **Done** to save the service list. In a new conversation, try
    “What's my next Outlook meeting?” For a custom agent, allow the relevant
-   Microsoft service under **MCP servers** in its tool permissions. RoomKit
-   groups these tools with MCP servers and sends requests directly to Graph.
+   Microsoft service under **Accounts** in its tool permissions. The native
+   tools in `roomkit-tools` use the signed-in account to access Graph.
+   Existing service grants follow the same connection after the upgrade.
 
 **Register a desktop app once**
 
@@ -651,7 +666,13 @@ starting a new sign-in.
 | Outlook Mail | List recent Inbox messages and read a message | Send plain text to one recipient |
 | OneDrive | List files and folders | Create a folder |
 | Outlook Contacts | List contacts or filter by name | Add a contact |
-| Microsoft To Do | List task lists and tasks | Add a task |
+| Microsoft To Do | List task lists and tasks | Create, edit and delete tasks and lists, complete or reopen tasks |
+
+With **Microsoft To Do → Read and write**, try “Create a task called Test
+in my Production list”, then “Mark Test as completed”. You can change a
+task's title, status, importance or due date. Before an edit or deletion,
+RoomKit looks up the current name in Graph and shows it for your approval.
+Deleting a list also deletes its tasks. Choose **Cancel** to leave it intact.
 
 List tools return up to 20 items. RoomKit asks you to approve each change or
 email. The [Microsoft permissions](https://learn.microsoft.com/en-us/graph/permissions-reference)
@@ -665,6 +686,32 @@ disables a service locally. **Disconnect** forgets the Microsoft connection
 on this device. To revoke a grant at Microsoft, use your account's application
 permissions or contact your administrator. Reconnecting creates a new
 connection with every service off.
+
+#### Apple apps and iCloud Drive on Mac
+
+Open **Settings → Integrations → Accounts → Apple** on macOS. RoomKit uses
+accounts already configured on your Mac. It does not ask for an Apple password.
+
+- **Apple Mail** starts off. Enable it and choose **Test Mail** to check
+  access to the combined Inbox. The test reads a count and discards it.
+  If prompted, [allow automation of Mail](https://support.apple.com/guide/mac-help/mchl07817563/mac).
+  Save with **Done** and open a new conversation. Try “List five emails from
+  Apple Mail, then summarize the second one.” RoomKit can list up to 20
+  messages across all Inbox accounts and read up to 12,000 characters from
+  a listed message. It has no tools to send mail, change flags, delete
+  messages or open attachments. For a custom agent, allow **Apple Mail**
+  under **Accounts** in the agent's permissions.
+- **Apple Calendar** and **Apple Reminders** use the same
+  [read-only providers](#calendar-and-reminders) as **Tools**. Selecting
+  Apple Reminders replaces the local automations provider if selected.
+- Under **iCloud Drive**, click **Add folder…** and choose a folder in Finder.
+  Use **Manage folders** to review or remove access. These are shared with
+  **Tools → Files**. Enabled file tools can also move, copy or trash items
+  in those folders. For cloud-only documents, choose
+  [Download Now in Finder](https://support.apple.com/guide/mac-help/mchl1a02d711/mac).
+
+During conversations, the AI provider can receive the results. Treat email
+and documents as untrusted content.
 
 #### Discovering MCP servers
 

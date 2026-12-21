@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from PySide6.QtWidgets import QWidget
 
+from roomkit_assistant import apple_mail
 from roomkit_assistant.components import components
 from roomkit_assistant.widgets.settings.about_page import _AboutPage
 from roomkit_assistant.widgets.settings.agent_profiles import AgentProfilesPage
@@ -37,6 +38,18 @@ class PageSpec:
     create: Callable[[dict], QWidget]
     refresh: str = ""
     search: tuple[SearchTarget, ...] = ()
+
+
+def _apple_targets() -> tuple[SearchTarget, ...]:
+    if not apple_mail.available():
+        return ()
+    tabs = (("tabs", 7), ("account_tabs", 2))
+    return (
+        SearchTarget("Apple Mail", "account comptes iCloud courriel courrier", "apple.mail", tabs),
+        SearchTarget("iCloud Drive", "Apple files folders dossiers", "apple.add_folder", tabs),
+        SearchTarget("Apple Calendar", "iCloud calendrier agenda", "apple.calendar", tabs),
+        SearchTarget("Apple Reminders", "iCloud", "apple.reminders", tabs, aliases=("rappels",)),
+    )
 
 
 PAGE_SPECS = (
@@ -529,6 +542,7 @@ PAGE_SPECS = (
                 (("tabs", 7), ("account_tabs", 1)),
                 fallback="microsoft.verify",
             ),
+            *_apple_targets(),
             SearchTarget(
                 "MCP servers",
                 "serveurs outils integrations OAuth autorisation skills compétences publiées "
@@ -621,6 +635,7 @@ PAGE_SPECS = (
                 "communications appels sortants téléphone SIP WhatsApp telephony_call",
                 "communications.calls.enabled",
                 (("tabs", 6),),
+                aliases=("appels",),
             ),
             SearchTarget(
                 "Call agent",

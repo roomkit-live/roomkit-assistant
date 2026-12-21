@@ -14,6 +14,7 @@ from uuid import UUID
 
 import httpx
 
+from roomkit_assistant.account_config import GRAPH as GRAPH
 from roomkit_assistant.oauth_callback import (
     LocalOAuthCallbackServer,
     OAuthCallbackError,
@@ -22,7 +23,6 @@ from roomkit_assistant.oauth_callback import (
 from roomkit_assistant.secret_store import get_secret_store
 
 ACCOUNT_KEY = "microsoft:account"
-GRAPH = "https://graph.microsoft.com/v1.0/me"
 _AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
 _LOCK = asyncio.Lock()
 _CLIENT_HELP = (
@@ -99,6 +99,7 @@ async def _response_data(response: httpx.Response) -> dict:
 async def _request(
     url: str,
     *,
+    method: str,
     form: dict | None = None,
     token: str = "",
     params: dict | None = None,
@@ -112,7 +113,6 @@ async def _request(
             "Authorization": f"Bearer {token}",
             "Prefer": 'outlook.body-content-type="text"',
         }
-    method = "GET" if form is None and body is None else "POST"
     try:
         async with (
             httpx.AsyncClient(timeout=20, follow_redirects=False) as client,
@@ -122,6 +122,8 @@ async def _request(
         ):
             if response.status_code == 429:
                 raise MicrosoftError("Microsoft is rate limiting requests. Try again later.")
+            if method == "GET" and response.status_code == 400:
+                raise MicrosoftError("Microsoft Graph rejected the read request (HTTP 400).")
             if form is not None and response.status_code in (400, 401, 403):
                 try:
                     error = await _response_data(response)
@@ -146,7 +148,7 @@ async def _request(
                 return {}
             return await _response_data(response)
     except (httpx.HTTPError, ValueError):
-        if body is not None:
+        if form is None and method != "GET":
             raise MicrosoftError(
                 "Could not confirm the Microsoft action. Check before retrying."
             ) from None
@@ -156,9 +158,16 @@ async def _request(
 
 
 async def graph(
-    token: str, path: str, *, params: dict | None = None, body: dict | None = None
+    token: str,
+    path: str,
+    *,
+    params: dict | None = None,
+    body: dict | None = None,
+    method: str | None = None,
 ) -> dict:
-    return await _request(GRAPH + path, token=token, params=params, body=body)
+    if method is None:
+        method = "POST" if body is not None else "GET"
+    return await _request(GRAPH + path, method=method, token=token, params=params, body=body)
 
 
 async def _identity(token: str) -> tuple[str, str]:
@@ -182,7 +191,9 @@ async def _exchange(
     client_id: str, scopes: tuple[str, ...], **grant: str
 ) -> tuple[str, str, float]:
     data = await _request(
-        _AUTHORITY + "/token", form={"client_id": client_id, "scope": _scope(scopes), **grant}
+        _AUTHORITY + "/token",
+        method="POST",
+        form={"client_id": client_id, "scope": _scope(scopes), **grant},
     )
     access = data.get("access_token")
     refresh = data.get("refresh_token") or grant.get("refresh_token")

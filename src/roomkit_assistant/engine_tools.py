@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from roomkit_assistant import desktop_context, desktop_profiles, network_tools, phone_tools
+from roomkit_assistant.account_config import RESERVED
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
 from roomkit_assistant.agenda_tools import AgendaService
@@ -495,6 +496,12 @@ class ToolMixin:
                 if name == "manage_watches":
                     services.watch_review = card
                 self._safe_emit(self.card_requested, card)
+
+        if name.startswith(RESERVED):
+            if services.accounts is None or not allowed(name):
+                return '{"error": "Unknown tool"}'
+            result = await services.accounts.call(name, arguments)
+            return result if allowed(name) else '{"error":"Private source access ended"}'
 
         if name in VIEW_TOOLS:
             views = services.views

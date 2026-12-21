@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from roomkit_assistant import network_tools, route_tools, weather_tools
+from roomkit_assistant.account_tools import AccountTools
 from roomkit_assistant.agenda_tools import SETTINGS as AGENDA_SETTINGS
 from roomkit_assistant.agenda_tools import AgendaService
 from roomkit_assistant.cards.follow_up.model import FollowUpCard
@@ -46,6 +47,7 @@ _LOOKUPS: dict[str, LookupFactory] = {
 
 @dataclass
 class SessionTools:
+    accounts: AccountTools | None = None
     watch_review: FollowUpCard | None = None
     task_review: TaskReview | None = None
     search_reports: dict[str, str] = field(default_factory=dict)

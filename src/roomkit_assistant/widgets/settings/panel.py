@@ -111,7 +111,15 @@ class SettingsPanel(QDialog):
             self._focus_timer.start(0)
         if key == "conversation" and section == "personality":
             page.tabs.bar.setCurrentIndex(3)
-        tool_tabs = {"mcp": 0, "cli": 1, "skills": 2, "tools": 3, "acp": 4, "communications": 6}
+        tool_tabs = {
+            "mcp": 0,
+            "cli": 1,
+            "skills": 2,
+            "tools": 3,
+            "acp": 4,
+            "communications": 6,
+            "accounts": 7,
+        }
         if key == "integrations" and section in tool_tabs:
             page.tabs.bar.setCurrentIndex(tool_tabs[section])
             page.reveal_search_target()
@@ -528,6 +536,7 @@ class SettingsPanel(QDialog):
                     pending.update(source_page.get_settings())
             if integrations := self._page_widgets.get("integrations"):
                 page.update_assignments(integrations.communications.agent_assignments())
+                pending.update(integrations.account_settings())
                 for source in (
                     integrations.tools,
                     integrations.mcp,
@@ -688,6 +697,8 @@ class SettingsPanel(QDialog):
         if integrations := self._page_widgets.get("integrations"):
             integrations.accounts.cancel_pending()
             integrations.microsoft.cancel_pending()
+            if integrations.apple is not None:
+                integrations.apple.cancel_pending()
         # Esc, Done, and the title-bar close all save exactly once.
         self._save()
         QSettings().setValue("ui/settings_size", self.size())

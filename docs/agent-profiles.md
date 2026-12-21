@@ -51,7 +51,10 @@ When available, history search only includes threads with the same agent ID.
 The [session resolver](../src/roomkit_assistant/desktop_profiles.py) uses
 the selected profile at session start. A blank agent starts with no
 tool grants. In **Tools**, choose individual app tools, CLI tools, local
-skills, ACP projects and MCP servers. The MCP setting covers the server's
+skills, ACP projects, account services and MCP servers. **Accounts** lists
+Apple Mail and the enabled Microsoft services. Each grant is bound to a
+connection. Reconnecting requires a fresh grant for a custom agent.
+Google Workspace stays under **MCP servers**. The MCP setting covers the server's
 enabled tools, instructions and skills. **Background tasks** covers both
 work during Live and written tasks that continue afterwards. Grant the
 corresponding file or web tools for research.

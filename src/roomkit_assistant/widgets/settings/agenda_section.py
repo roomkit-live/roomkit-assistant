@@ -10,10 +10,13 @@ class AgendaSettings:
     def __init__(
         self, section: SettingsSection, settings: dict, toggles: dict[str, SettingsToggle]
     ) -> None:
+        self.available: set[str] = set()
+
         def add(name: str, label: str, hint: str) -> QComboBox:
             box = QComboBox()
             box.addItem("Not connected", "")
             for key, provider in providers(name).items():
+                self.available.add(key)
                 box.addItem(provider.label, key)
             selected = settings.get(SETTINGS[name], "")
             if selected and box.findData(selected) < 0:

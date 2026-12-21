@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from roomkit_assistant.account_review import Approval
 from roomkit_assistant.widgets.dialogs import open_dialog
-from roomkit_assistant.workspace_client import Approval
 
 
 def show_approval(parent: QWidget, request: Approval) -> QDialog:

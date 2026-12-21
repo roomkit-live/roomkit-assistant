@@ -18,6 +18,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from roomkit_assistant.account_config import RESERVED
 from roomkit_assistant.cli_exec import ProcessRegistry, resolve_command, run_sync, truncate
 from roomkit_assistant.cli_help import probe_help
 from roomkit_assistant.cli_tools_config import (
@@ -91,7 +92,7 @@ class CliToolManager:
         # Dispatch order is builtin → CLI → MCP, so a builtin name silently
         # shadows a CLI tool of the same name. Refuse rather than advertise
         # something that can never be reached.
-        if name in APP_TOOL_NAMES:
+        if name in APP_TOOL_NAMES or name.startswith(RESERVED):
             self._reject(declared, f"{name!r} collides with a built-in tool")
             return None
         if name in self._specs:

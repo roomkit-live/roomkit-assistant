@@ -25,8 +25,8 @@ USAGE = {
         "RoomKit Assistant looks for devices when you enable network tools or events."
     ),
     "NSAppleEventsUsageDescription": (
-        "RoomKit Assistant reads and controls music and checks the active browser tab "
-        "for sites you select in Desktop context."
+        "RoomKit Assistant reads your Inbox when you enable Apple Mail, controls music "
+        "and checks the active browser tab for sites you select in Desktop context."
     ),
 }
 
