@@ -157,8 +157,8 @@ def test_editor_drafts_return_from_integrations_and_save_only_profile_grants(qtb
     picker.shortcuts["Web research"].click()
     assert page.profiles[agent.id].tools == ("web_fetch", "web_search")
     picker.configure.click()
-    integrations = panel.page("integrations")
-    assert integrations.tabs.bar.currentIndex() == 3
+    integrations = panel.page("tools_skills")
+    assert integrations.tabs.bar.currentIndex() == 1
     integrations.tools.toggles["web_fetch"].setChecked(False)
     panel._sidebar.select_page("agent_profiles")
     assert page.editor.tabs.bar.currentIndex() == 1
@@ -217,3 +217,17 @@ def test_native_picker_fits_settings_and_accepts_keyboard_navigation(qtbot, widt
     assert skill.accessibleName() == long_name
     assert not panel._scrolls["agent_profiles"].horizontalScrollBar().maximum()
     assert not picker.listing.horizontalScrollBar().maximum()
+
+
+def test_configure_follows_single_matching_category(picker):
+    picker.refresh({"mcp_servers": '[{"id":"notes","name":"Obsidian","command":"demo"}]'})
+    destinations = []
+    picker.configure_requested.connect(destinations.append)
+    for query in ("Obsidian", "telephony_call", "web_fetch"):
+        picker.search.setText(query)
+        picker.configure.click()
+    assert destinations == [
+        "tools_skills:mcp",
+        "integrations:communications",
+        "tools_skills:tools",
+    ]

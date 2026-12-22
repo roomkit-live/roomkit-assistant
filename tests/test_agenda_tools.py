@@ -259,7 +259,7 @@ def test_connection_guidance_only_for_missing_sources(qapp, sources):
     prompt = engine._compose_session_prompt(settings)
     assert "Calendar provider" in prompt
     assert "Reminders provider" not in prompt
-    assert "Settings → Integrations → Tools → Calendar and reminders" in prompt
+    assert "Settings → Tools & Skills → Built-in tools → Calendar and reminders" in prompt
     assert "Calendar provider" not in engine._compose_session_prompt(CONNECTED)
     for option in ({"disabled_tools": '["get_agenda"]'}, {"join_call": True}):
         assert "Calendar provider" not in engine._compose_session_prompt({**settings, **option})

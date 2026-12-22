@@ -1,6 +1,6 @@
 """The web (roomkit-tools): search it and read a page.
 
-``web_search`` runs on the service Settings → Integrations → Tools chooses:
+``web_search`` runs on the service Settings → Tools & Skills → Built-in tools chooses:
 Exa's hosted search without an account (roomkit-tools' default), or OpenAI's
 web search with the OpenAI key of Settings → Providers and a model that
 supports it. ``web_fetch`` reads a public HTTP(S) page; roomkit-tools refuses
@@ -46,7 +46,7 @@ def search_unavailable(settings: dict[str, Any]) -> str:
         if not str(settings.get("openai_api_key") or "").strip():
             return "OpenAI web search needs an OpenAI key (Settings → Providers)."
         if not search_model(settings):
-            return "OpenAI web search needs a model (Integrations → Tools)."
+            return "OpenAI web search needs a model (Tools & Skills → Built-in tools)."
     return ""
 
 

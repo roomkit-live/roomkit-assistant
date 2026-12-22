@@ -75,15 +75,17 @@ def options(settings: dict) -> dict[str, Option]:
         blocked = ""
         if tool.name in off:
             section = (
-                "Communications" if tool.group in tool_catalog.COMMUNICATION_GROUPS else "Tools"
+                "Integrations → Communications"
+                if tool.group in tool_catalog.COMMUNICATION_GROUPS
+                else "Tools & Skills → Built-in tools"
             )
-            blocked = f"Disabled in Integrations → {section}."
+            blocked = f"Disabled in {section}."
         elif tool.name in tool_catalog.NETWORK_TOOL_NAMES and not settings.get(
             "network_tools_enabled"
         ):
-            blocked = "Allow network tools is off in Integrations → Tools."
+            blocked = "Allow network tools is off in Tools & Skills → Built-in tools."
         elif tool.name == "get_desktop_context" and not settings.get("desktop_context_enabled"):
-            blocked = "Desktop sharing is off in Integrations → Tools."
+            blocked = "Desktop sharing is off in Tools & Skills → Built-in tools."
         result[tool.name] = Option(tool.name, tool.group, title, hint, blocked)
     for item in desktop_profiles.integrations(settings):
         # Qt tooltips auto-detect rich text. Keep integration labels literal.
@@ -107,5 +109,5 @@ def unavailable(key: str) -> Option:
         "Unavailable",
         f"Unavailable {title}",
         "Remove this permission.",
-        "Missing or disabled in Integrations.",
+        "Missing or disabled in Settings.",
     )

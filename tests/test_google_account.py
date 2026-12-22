@@ -210,7 +210,7 @@ async def test_account_page_roundtrip_and_disconnect(qapp, oauth, tmp_path):
     page = IntegrationsPage({"mcp_servers": '[{"id":"my","name":"other","command":"python"}]'})
     other = None
     try:
-        page.tabs.bar.setCurrentIndex(7)
+        page.tabs.bar.setCurrentIndex(0)
         view = page.accounts
         assert not view._selection()
         await view._run("connect", path, {})
@@ -224,7 +224,7 @@ async def test_account_page_roundtrip_and_disconnect(qapp, oauth, tmp_path):
         raw = QSettings().value("room/mcp_servers")
         assert not any(x in raw for x in ("private-", "desktop-secret", "user@example.com"))
         other = IntegrationsPage(load_settings())
-        other.tabs.bar.setCurrentIndex(7)
+        other.tabs.bar.setCurrentIndex(0)
         assert other.accounts._selection() == {"calendar": False, "gmail": True}
         assert len(other.mcp._servers) == 1
         assert len(json.loads(other.get_settings()["mcp_servers"])) == 3

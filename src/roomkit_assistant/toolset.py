@@ -41,7 +41,7 @@ _SUMMARY_MAX = 200
 # The narrowest rule across the providers this app speaks to (CLAUDE.md).
 _PROVIDER_TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
-# Tool Search (Settings → Integrations): "auto" lets roomkit decide from the
+# Tool Search (Settings → Tools & Skills → General): "auto" lets roomkit decide from the
 # thresholds (never with a local model), "on" always hides the catalogue
 # behind find_tools, "off" puts every tool in the model's context.  The
 # thresholds are roomkit's defaults (channels/_tool_search_constants.py,
@@ -265,7 +265,7 @@ class ToolSet:
 def tool_search_options(
     settings: dict, *, realtime: bool, local_model: bool = False
 ) -> dict[str, Any]:
-    """A roomkit channel's Tool Search arguments, from Settings → Integrations.
+    """A roomkit channel's Tool Search arguments, from Settings → Tools & Skills → General.
 
     A realtime channel decides on a tool count, which also caps how many
     tools are live at once.  An AIChannel decides on the schemas' tokens and

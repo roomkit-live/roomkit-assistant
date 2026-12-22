@@ -96,7 +96,7 @@ leaves all profiles unchanged. Close Settings to save.
   **Timers** or **Agenda** to your current selection. Hover over a shortcut to
   see the tools it would add. **Read documents** lets the agent list folders
   and read text and PDFs within your configured folders.
-- Both **Integrations → Tools** and the profile's **Tools** tab start with
+- Both **Tools & Skills → Built-in tools** and the profile's **Tools** tab start with
   categories collapsed. Each heading shows the selected and total counts.
   Click a heading to open it, or choose **Expand all**. Folding a section
   leaves its settings unchanged.
@@ -110,7 +110,7 @@ leaves all profiles unchanged. Close Settings to save.
   **Remove all** and **Remove matches** also revoke individual choices and
   unavailable entries in their scope.
 - **Selected** lists grants. **Unavailable** includes disabled tools and
-  previously selected integrations that have disappeared. Open **Integrations**
+  previously selected integrations that have disappeared. Open **Tools & Skills** or **Integrations**
   to review global settings, then return to **Agent profiles** in the sidebar.
 - **Undo** reverses one edit at a time. A shortcut or bulk change counts as one
   edit. Leaving the profile, changing the catalogue or closing Settings ends
@@ -158,7 +158,7 @@ approval process below.
 #### Scheduled skills
 
 For a [daily search](features.md#try-a-daily-job-or-rental-digest), enable the
-skill in **Integrations → Skills**, then select it individually under the
+skill in **Tools & Skills → Skills**, then select it individually under the
 agent's **Tools**. Allow **Scheduled skills**, **Search the web** and
 **Read web pages** both globally and for that agent. The **Monitoring** tool
 set includes both web tools. Applying a set keeps individual choices up to you.

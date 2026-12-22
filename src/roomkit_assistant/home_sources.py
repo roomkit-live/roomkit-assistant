@@ -53,7 +53,7 @@ def home_connection_hint(settings: dict, off: frozenset[str]) -> str:
     return (
         "The smart home provider has no valid read-only connection. If asked about home "
         "states and no other connected source can answer, explain how to select the saved "
-        "Hubitat server in Settings → Integrations → Tools → Smart home → Connection. "
+        "Hubitat server in Settings → Tools & Skills → Built-in tools → Smart home → Connection. "
         "General MCP access can stay off. Do not guess the device state."
     )
 

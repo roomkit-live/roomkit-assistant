@@ -26,9 +26,11 @@ def weather_backend(settings: dict[str, Any]) -> Any:
     if provider == "openweathermap":
         key = str(settings.get("openweathermap_api_key") or "").strip()
         if not key:
-            raise ValueError("OpenWeatherMap needs an API key in Integrations → Tools → Weather.")
+            raise ValueError(
+                "OpenWeatherMap needs an API key in Tools & Skills → Built-in tools → Weather."
+            )
         return OpenWeatherMap(api_key=key)
-    raise ValueError("Choose a weather provider in Integrations → Tools → Weather.")
+    raise ValueError("Choose a weather provider in Tools & Skills → Built-in tools → Weather.")
 
 
 def _requested_forecast(text: str) -> str:

@@ -22,7 +22,7 @@ from roomkit_assistant.native_realtime import NATIVE_GEMINI
 from roomkit_assistant.providers import llm_settings, tools_enabled
 from roomkit_assistant.text_chat import image_chat_unavailable, text_chat_unavailable
 
-TOOLS = "integrations:tools"
+TOOLS = "tools_skills:tools"
 COMMUNICATIONS = "integrations:communications"
 TEXT = "conversation:text"
 VOICE = "conversation:voice"
@@ -80,7 +80,7 @@ def model_tools(settings: dict, *, voice: bool) -> Permission | None:
 
 def web_problem(settings: dict) -> Permission | None:
     if "web_search" in tool_catalog.disabled_tools(settings):
-        return off("Search the web is off in Integrations → Tools.", TOOLS)
+        return off("Search the web is off in Tools & Skills → Built-in tools.", TOOLS)
     if reason := web_tools.search_unavailable(settings):
         return off(reason, "providers" if not settings.get("openai_api_key") else TOOLS)
     return None
@@ -109,8 +109,8 @@ def _scheduled(settings: dict, scoped: dict) -> Permission:
             )
         return off(
             "Enable a supported skill such as news-watch or morning-briefing in "
-            "Integrations → Skills. Custom skills cannot run on a schedule.",
-            "integrations:skills",
+            "Tools & Skills → Skills. Custom skills cannot run on a schedule.",
+            "tools_skills:skills",
         )
     disabled = tool_catalog.disabled_tools(scoped)
     global_off = tool_catalog.disabled_tools(settings)
@@ -149,7 +149,7 @@ def _dependency(key: str, settings: dict, *, live: bool) -> Permission | None:
         return web_problem(settings)
     if key in file_tools.FILE_TOOL_NAMES:
         if not file_tools.chosen_folders(settings):
-            return off("Choose at least one folder in Integrations → Tools.", TOOLS)
+            return off("Choose at least one folder in Tools & Skills → Built-in tools.", TOOLS)
         return Permission("Allowed", "Limited to the selected folders that are reachable.", TOOLS)
     if key in agenda_tools.SETTINGS:
         source = settings.get(agenda_tools.SETTINGS[key])
@@ -265,7 +265,7 @@ def desktop(
             result[key] = off("Denied in this profile’s Conversation settings.", "profile:tools")
         elif key in off_tools:
             dest = COMMUNICATIONS if key in tool_catalog.PHONE_TOOLS else TOOLS
-            result[key] = off("The global tool switch is off in Integrations.", dest)
+            result[key] = off("The global tool switch is off.", dest)
         elif limited and key in {"recall_conversations", "start_conversation_task"}:
             result[key] = off(
                 "This tool requires saved history for this profile.", "profile:memory"
@@ -280,7 +280,7 @@ def desktop(
                 "skill": "skills",
                 "acp": "acp",
             }.get(key.partition(":")[0], "tools")
-            target = "integrations:" + tab
+            target = ("integrations:" if tab in {"accounts", "acp"} else "tools_skills:") + tab
             result[key] = (
                 (
                     model

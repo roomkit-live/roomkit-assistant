@@ -43,7 +43,7 @@ def linked(qtbot, tmp_path, monkeypatch):
     )
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.configure.click()
     return device, page, page.communications.whatsapp
 
@@ -69,7 +69,7 @@ async def test_switch_from_stale_marker_to_another_qr_account(qtbot, monkeypatch
     save_settings({"whatsapp_enabled": True, WHATSAPP_MESSAGES: True})
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.configure.click()
     link = page.communications.whatsapp
     link.unlink_button.click()

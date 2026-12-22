@@ -71,7 +71,7 @@ async def dialog_for(qapp, task, button="phone_destination"):
 def test_messages_are_opt_in_independently_of_calls(qtbot, device):
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
     assert not comm.calls.enabled.isChecked()
     comm.whatsapp_enabled.click()

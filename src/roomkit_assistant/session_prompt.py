@@ -159,7 +159,8 @@ def base_prompt(
                 "Read list or status for fresh state across conversations. A request needs "
                 "local approval. A reference value is not a verified reading. "
                 "For share price alerts use the stock source only. If unavailable, "
-                "direct the user to Stock follow-ups in Settings → Integrations → Tools."
+                "direct the user to Stock follow-ups in Settings → Tools & Skills → "
+                "Built-in tools."
             )
             if "web_fetch" in names:
                 prompt += (

@@ -24,13 +24,13 @@ Demander « Lance un minuteur de cinq minutes pour le thé », puis « Ajoute un
 
 ## Essayer la météo
 
-Dans **Settings → Integrations → Tools → Weather**, choisir **Open-Meteo** sans clé ou **OpenWeatherMap** avec une clé. Saisir une ville par défaut permet de demander « Quel temps fait-il ? » sans la nommer.
+Dans **Settings → Tools & Skills → Built-in tools → Weather**, choisir **Open-Meteo** sans clé ou **OpenWeatherMap** avec une clé. Saisir une ville par défaut permet de demander « Quel temps fait-il ? » sans la nommer.
 
 ## Essayer les nouvelles cartes
 
 [Aperçu des dix cartes de résultats](cartes-apercu.png) · [Météo entre les courses et l’agenda](meteo-cartes.png). Ces captures montrent les composants Qt de l’application avec des exemples fictifs.
 
-Relancer RoomKit, passer en plein écran avec **F11**, puis démarrer **Live**. Vérifier que **Settings → Integrations → Tools → Conversation → Assistant cards** est activé. Le modèle choisit d’afficher la carte. S’il donne uniquement une réponse orale, lui demander « Affiche la carte correspondante ».
+Relancer RoomKit, passer en plein écran avec **F11**, puis démarrer **Live**. Vérifier que **Settings → Tools & Skills → Built-in tools → Conversation → Assistant cards** est activé. Le modèle choisit d’afficher la carte. S’il donne uniquement une réponse orale, lui demander « Affiche la carte correspondante ».
 
 | Demande à essayer | Ce que tu peux vérifier |
 | --- | --- |

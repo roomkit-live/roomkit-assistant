@@ -12,7 +12,7 @@ from roomkit_assistant.toolset import (
     DEFAULT_TOOL_SEARCH_WINDOW_PCT,
     tool_search_options,
 )
-from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
+from roomkit_assistant.widgets.settings.tools_skills_page import ToolsSkillsPage
 
 _TOOLS = [
     AITool(
@@ -146,7 +146,7 @@ async def test_below_the_thresholds_the_tools_stay_in_the_prompt(qapp):
 
 
 def test_the_section_saves_what_the_engine_reads(qapp):
-    page = IntegrationsPage(
+    page = ToolsSkillsPage(
         {
             **_DEFAULTS,
             "tool_search_mode": "on",
@@ -170,7 +170,7 @@ def test_the_section_saves_what_the_engine_reads(qapp):
     [("auto", True, True), ("on", True, False), ("off", False, False)],
 )
 def test_only_the_thresholds_a_mode_uses_are_editable(qapp, mode, count, budget):
-    page = IntegrationsPage({**_DEFAULTS, "tool_search_mode": mode})
+    page = ToolsSkillsPage({**_DEFAULTS, "tool_search_mode": mode})
     try:
         section = page.tool_search
         # Forced on, the count still caps how many tools a realtime model sees.

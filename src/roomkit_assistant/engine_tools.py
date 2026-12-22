@@ -275,7 +275,7 @@ class ToolMixin:
         """Keep dispatch and provider failure semantics separate from UI events."""
 
         if name in self._disabled_tools:  # type: ignore[attr-defined]
-            # Turned off in Integrations → Tools: never declared, never run.
+            # Turned off in Tools & Skills → Built-in tools: never declared, never run.
             return '{"error": "Unknown tool"}'
         # A model may still request a tool missing from this channel's declarations.
         if self._session_settings.get(desktop_profiles.SETTING, CONVERSATION) != CONVERSATION and (

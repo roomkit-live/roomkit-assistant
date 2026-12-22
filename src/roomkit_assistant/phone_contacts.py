@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
+from io import StringIO
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
 
@@ -19,6 +21,14 @@ LOOKUP = "whatsapp_find_contact"
 MAX_MATCHES = 50
 _NUMBER = re.compile(r"\+[1-9][0-9]{1,14}")
 _EXTENSION = re.compile(r"[0-9]{1,12}")
+
+
+def compact_number(value: str) -> str:
+    return re.sub(r"[ ().-]", "", value)
+
+
+def valid_number(number: str, *, extensions: bool) -> bool:
+    return bool(_NUMBER.fullmatch(number) or (extensions and _EXTENSION.fullmatch(number)))
 
 
 def _normalize(value: str) -> str:
@@ -46,12 +56,58 @@ class ContactSource:
         return self.allowed is None or self.allowed()
 
 
-def saved_contacts(directory: str) -> ContactSource:
-    rows = []
+def _saved_rows(directory: str) -> Iterable[tuple[str, str]]:
     for line in directory.splitlines():
         name, sep, number = line.partition("=")
         if sep and (name := _clean(name)):
-            rows.append((name, number.strip(), _normalize(name)))
+            yield name, number.strip()
+
+
+@dataclass
+class ContactImport:
+    lines: list[str] = field(default_factory=list)
+    duplicates: int = 0
+    invalid: list[int] = field(default_factory=list)
+
+
+def preview_contacts_csv(text: str, directory: str) -> ContactImport:
+    """Parse a two-column CSV without replacing contacts or merging distinct numbers."""
+    result = ContactImport()
+    seen = {(name.casefold(), compact_number(number)) for name, number in _saved_rows(directory)}
+    reader = csv.reader(
+        StringIO(text.lstrip("\ufeff")), delimiter=";", skipinitialspace=True, strict=True
+    )
+    first = True
+    for fields in reader:
+        if not fields or (len(fields) == 1 and not fields[0].strip()):
+            continue
+        if first:
+            first = False
+            header = [_normalize(field.strip()) for field in fields]
+            if (
+                len(header) == 2
+                and header[0] in ("nom", "name")
+                and header[1] in ("tel", "telephone", "phone", "phone number")
+            ):
+                continue
+        if len(fields) != 2 or any(len(value.splitlines()) > 1 for value in fields):
+            result.invalid.append(reader.line_num)
+            continue
+        name, number = _clean(fields[0]), compact_number(fields[1].strip())
+        if not name or "=" in name or not valid_number(number, extensions=True):
+            result.invalid.append(reader.line_num)
+            continue
+        key = name.casefold(), number
+        if key in seen:
+            result.duplicates += 1
+            continue
+        seen.add(key)
+        result.lines.append(f"{name} = {number}")
+    return result
+
+
+def saved_contacts(directory: str) -> ContactSource:
+    rows = [(name, number, _normalize(name)) for name, number in _saved_rows(directory)]
 
     def search(query: str) -> Iterable[tuple[str, str]]:
         parts = _normalize(query).split()
@@ -69,10 +125,7 @@ class Contact:
     source: ContactSource | None = None
 
     def valid(self, extensions: bool) -> bool:
-        return bool(
-            _NUMBER.fullmatch(self.number)
-            or (extensions and self.source is not None and _EXTENSION.fullmatch(self.number))
-        )
+        return valid_number(self.number, extensions=extensions and self.source is not None)
 
 
 @dataclass(frozen=True)
@@ -95,7 +148,7 @@ class PhoneRequest:
         query = query.strip()
         if not query:
             return []
-        number = re.sub(r"[ ().-]", "", query)
+        number = compact_number(query)
         if _NUMBER.fullmatch(number):
             return [Contact("", number)]
         results: dict[str, Contact] = {}

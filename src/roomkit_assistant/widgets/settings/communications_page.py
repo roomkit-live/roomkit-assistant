@@ -1,4 +1,4 @@
-"""Communications overview and its persistent WhatsApp detail view."""
+"""Communications overview with saved contacts and WhatsApp settings."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from roomkit_assistant import (
     agent_whatsapp_permissions as wa,
@@ -35,6 +35,7 @@ from roomkit_assistant.widgets.settings.controls import (
 )
 from roomkit_assistant.widgets.settings.integration_controls import DetailStack
 from roomkit_assistant.widgets.settings.phone_section import PhoneSettings
+from roomkit_assistant.widgets.settings.saved_contacts_page import SavedContactsPage
 from roomkit_assistant.widgets.settings.sip_section import SipAccount
 from roomkit_assistant.widgets.settings.whatsapp import WhatsAppLink, WhatsAppSelfChat
 from roomkit_assistant.widgets.settings.whatsapp_access import WhatsAppAccess
@@ -119,19 +120,10 @@ class CommunicationsPage(QWidget):
 
         self.calls = PhoneSettings(settings, tool_rows("Calls"))
         layout.addWidget(self.calls)
-        contacts = SettingsSection("Contacts", "Shared by calls and messages.")
-        self.contacts = QTextEdit()
-        self.contacts.setAcceptRichText(False)
-        self.contacts.setFixedWidth(226)
-        self.contacts.setFixedHeight(92)
-        self.contacts.setObjectName("phone_contacts")
-        self.contacts.setPlaceholderText("Marie = +15145550123\nReception = 101")
-        self.contacts.setPlainText(settings.get("phone_contacts", ""))
-        contacts.add_row(
-            "Saved contacts",
-            "One name = international number per line. Extensions work with SIP only.",
-            self.contacts,
-        )
+        contacts = SettingsSection("Contacts")
+        self.contacts = SavedContactsPage(settings.get("phone_contacts", ""))
+        self.manage_contacts = navigation_link("Manage contacts →")
+        contacts.add_row("Saved contacts", "Shared by calls and messages.", self.manage_contacts)
         layout.addWidget(contacts)
 
         self.detail = QWidget()
@@ -553,5 +545,5 @@ class CommunicationsPage(QWidget):
             **self._accounts[Slot.PRIMARY].settings(),
             **self._accounts[Slot.SECOND].settings(),
             "whatsapp_enabled": self.whatsapp_enabled.isChecked(),
-            "phone_contacts": self.contacts.toPlainText(),
+            "phone_contacts": self.contacts.serialize(),
         }

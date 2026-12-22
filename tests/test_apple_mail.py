@@ -138,7 +138,7 @@ async def test_apple_settings_share_existing_tools_and_preserve_other_accounts(
         }
     )
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(7)
+    page.tabs.bar.setCurrentIndex(0)
     page.account_tabs.bar.setCurrentIndex(2)
     apple = page.apple
     assert not apple.mail.isChecked() and not apple.test.isEnabled()
@@ -165,8 +165,9 @@ async def test_apple_settings_share_existing_tools_and_preserve_other_accounts(
     folder.mkdir(parents=True)
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(folder))
     apple.add_folder.click()
-    apple.manage.click()
-    assert page.tabs.bar.currentIndex() == 3
+    with qtbot.waitSignal(page.navigate_requested) as request:
+        apple.manage.click()
+    assert request.args == ["tools_skills:folders"]
     saved = page.get_settings()
     assert saved["reminders_provider"] == "apple-reminders"
     assert saved["calendar_provider"] == "apple-calendar"

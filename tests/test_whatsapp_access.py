@@ -179,7 +179,7 @@ async def test_role_verification_ui_and_revocation(qtbot, device):
     save_settings({"whatsapp_enabled": True, WHATSAPP_MESSAGES: True})
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
     comm.configure.click()
     ui = comm.access

@@ -1,6 +1,6 @@
 """Files (roomkit-tools): what the assistant lists, reads, moves, copies and puts
 in the Trash in the folders the user lets it reach — Downloads, Desktop and
-Documents unless Settings → Integrations → Tools names others.
+Documents unless Settings → Tools & Skills → Built-in tools names others.
 
 The tools are roomkit-tools' own (``list``, ``read``, ``pdf_read``, ``move``,
 ``copy``, ``make_directory``, ``trash``), on one roomkit-tools ``Workspace``

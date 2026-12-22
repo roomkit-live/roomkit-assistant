@@ -313,11 +313,15 @@ class ConversationTasks(QObject):
                 )
             tools = await FileTools.create(settings, permitted(allowed))
             if tools is None:
-                raise _UnavailableError("Check file tools and folders in Settings → Integrations.")
+                raise _UnavailableError(
+                    "Check file tools and folders in Tools & Skills → Built-in tools."
+                )
         elif source == "web":
             tools, missing = WebTools.create(settings, permitted(frozenset(WEB_TOOL_NAMES)))
             if tools is None:
-                raise _UnavailableError(missing or "Check web tools in Settings → Integrations.")
+                raise _UnavailableError(
+                    missing or "Check web tools in Tools & Skills → Built-in tools."
+                )
         async with app_sockets():
             try:
                 provider = create_ai_provider(name, settings, role=role)

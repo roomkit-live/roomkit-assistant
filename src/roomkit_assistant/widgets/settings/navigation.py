@@ -32,11 +32,12 @@ class SettingsNavigation(QListWidget):
                 group = spec.group
                 heading = QListWidgetItem()
                 heading.setFlags(Qt.NoItemFlags)
-                heading.setSizeHint(QSize(0, 36))
+                heading.setSizeHint(QSize(0, 30))
                 self.addItem(heading)
                 self.setItemWidget(heading, label(group.upper(), "settingsNavGroup", wrap=False))
             item = QListWidgetItem(spec.title)
             item.setData(Qt.UserRole, spec.key)
+            item.setToolTip(spec.title)
             item.setSizeHint(QSize(0, 36))
             self.addItem(item)
             self._items[spec.key] = item

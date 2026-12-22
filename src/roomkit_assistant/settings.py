@@ -164,7 +164,7 @@ _DEFAULTS = {
     "tool_search_threshold": 20,  # tools: realtime, and a model whose window is unknown
     "tool_search_threshold_tokens": 8000,  # Voice Channel: the tools' schema tokens
     "tool_search_window_pct": 10,  # Voice Channel: % of the model's context window
-    # Integrations → Tools (tool_catalog.py): the app tools turned off, a JSON
+    # Tools & Skills → Built-in tools (tool_catalog.py): the app tools turned off, a JSON
     # array of names, so a tool a release adds starts on.
     "disabled_tools": "[]",
     # The folders the file tools reach (file_tools.py): a JSON array of paths,

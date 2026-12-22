@@ -106,7 +106,7 @@ async def test_unlink_stops_listener_without_interrupting_a_borrowed_line(
     linked.unlink = AsyncMock()
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.configure.click()
     link = page.communications.whatsapp
     assert not link.button.isEnabled() and link.unlink_button.isEnabled()
@@ -147,7 +147,7 @@ def test_self_chat_requires_a_separate_local_grant_and_never_follows_another_acc
     save_settings({WHATSAPP_MESSAGES: True})
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.whatsapp_enabled.setChecked(True)
     page.communications.configure.click()
     row = page.communications.self_chat
@@ -173,7 +173,7 @@ def test_missing_or_old_provider_never_falls_back_to_an_unfiltered_session(
     monkeypatch.setattr(chat, "source_type", lambda: None)
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.whatsapp_enabled.setChecked(True)
     page.communications.configure.click()
     row = page.communications.self_chat

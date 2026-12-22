@@ -50,7 +50,7 @@ src/roomkit_assistant/
 ├── stt_engine.py, stt_sessions.py, dictation_stream.py, hotkey.py, front_app.py, tray.py, sounds.py
 ├── desktop_tools.py     # roomkit-tools' desktop tools (and dictation's paste)
 ├── file_tools.py, web_tools.py   # roomkit-tools' file tools (chosen folders) and web tools
-├── tool_catalog.py      # The app's own tools for Integrations → Tools, and those turned off
+├── tool_catalog.py      # The app's own tools for Tools & Skills → Built-in tools, and those turned off
 ├── speaker_manager.py, enrollment.py
 ├── speaker_roster.py, speaker_naming.py   # Voices Meta Muse tells apart: names, the user's voice, name_speaker
 ├── model_catalog.py, model_download.py, model_manager.py, download_flight.py
@@ -203,7 +203,7 @@ Tools are grouped by source (`ToolSet`: built-in, CLI, MCP). Every channel built
 takes `toolset.channel_options()`, which turns off roomkit's own per-call timeout (the app
 bounds MCP calls at 60 s and each CLI tool at its own timeout) and pins the built-ins
 against Tool Search. `toolset.tool_search_options(settings, realtime=...)` adds the Tool
-Search mode and thresholds from Settings → Integrations: a realtime channel takes the
+Search mode and thresholds from Settings → Tools & Skills → General. A realtime channel takes the
 tool count, an AIChannel the schema-token budget and the share of its model's context
 window too (the count only when the window is unknown). Automatic is off for a local
 Voice Channel LLM (`local_model=`, `engine_vc_helpers.LOCAL_LLMS`). A failed call raises `roomkit.ToolFailedError` or `ToolRefusedError`,

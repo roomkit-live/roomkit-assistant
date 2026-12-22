@@ -226,7 +226,7 @@ class AgentTools(QWidget):
             ),
             1,
         )
-        self.configure = navigation_link("Integrations →")
+        self.configure = navigation_link("Tools & Skills →")
         self.configure.clicked.connect(self._configure)
         footer.addWidget(self.configure)
         layout.addLayout(footer)
@@ -390,8 +390,12 @@ class AgentTools(QWidget):
             self.categories.setCurrentItem(self._items[""])
         self._category_changed()
 
-    def _configure(self) -> None:
+    def _destination(self) -> tuple[str, str]:
         group = self._group()
+        if not group:
+            matches = [name for name in self._sections if self._shown[name]]
+            if len(matches) == 1:
+                group = matches[0]
         target = {
             "Accounts": "accounts",
             "MCP servers": "mcp",
@@ -402,7 +406,14 @@ class AgentTools(QWidget):
             "Messages": "communications",
             "Contacts": "communications",
         }.get(group, "tools")
-        self.configure_requested.emit(f"integrations:{target}")
+        page = (
+            "integrations" if target in {"accounts", "acp", "communications"} else "tools_skills"
+        )
+        return page, target
+
+    def _configure(self) -> None:
+        page, target = self._destination()
+        self.configure_requested.emit(f"{page}:{target}")
 
     def _filtered(self, words: list[str]) -> set[str]:
         candidates = self._options.keys() | self._selected
@@ -504,6 +515,8 @@ class AgentTools(QWidget):
         self._update_actions(shown)
 
     def _update_actions(self, shown: set[str]) -> None:
+        page, _ = self._destination()
+        self.configure.setText("Integrations →" if page == "integrations" else "Tools && Skills →")
         unavailable_count = sum(bool(self._catalog[k].blocked) for k in self._selected)
         summary = f"{len(self._selected)} selected"
         if unavailable_count:

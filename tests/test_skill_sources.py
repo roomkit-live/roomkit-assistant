@@ -20,9 +20,9 @@ def skills(qtbot):
     panel.resize(panel.minimumSize())
     panel.show()
     panel.activateWindow()
-    panel._navigate("integrations")
-    integrations = panel.page("integrations")
-    integrations.tabs.bar.setCurrentIndex(2)
+    panel._navigate("tools_skills")
+    integrations = panel.page("tools_skills")
+    integrations.tabs.bar.setCurrentIndex(4)
     qtbot.waitExposed(panel)
     return integrations.skills
 
@@ -210,7 +210,7 @@ def test_success_is_visible_when_a_long_skills_list_was_scrolled(skills, tmp_pat
     skills._add_source()
     skills.editor.path.setText(str(collection))
     skills.editor.save.click()
-    scroll = panel._scrolls["integrations"]
+    scroll = panel._scrolls["tools_skills"]
     bar = scroll.verticalScrollBar()
     qtbot.waitUntil(lambda: bar.maximum() > 1000)
     bar.setValue(bar.maximum())

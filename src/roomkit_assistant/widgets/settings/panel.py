@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
@@ -25,10 +27,12 @@ from roomkit_assistant.task_model import model_label
 from roomkit_assistant.theme_live import apply_theme, bind_theme
 from roomkit_assistant.widgets.navigation_brand import NavigationBrand
 from roomkit_assistant.widgets.settings.controls import label
+from roomkit_assistant.widgets.settings.integrations_page import INTEGRATION_TABS, IntegrationsPage
 from roomkit_assistant.widgets.settings.navigation import SettingsNavigation
 from roomkit_assistant.widgets.settings.page_registry import PAGE_SPECS
 from roomkit_assistant.widgets.settings.search import SearchResult, SearchResults, find_settings
 from roomkit_assistant.widgets.settings.style import settings_colors, settings_stylesheet
+from roomkit_assistant.widgets.settings.tools_skills_page import TOOL_TABS, ToolsSkillsPage
 
 
 class SettingsPanel(QDialog):
@@ -104,6 +108,9 @@ class SettingsPanel(QDialog):
 
     def _navigate(self, key: str) -> None:
         key, _, section = key.partition(":")
+        # Keep links from older permission previews and notifications working.
+        if key == "integrations" and section in TOOL_TABS:
+            key = "tools_skills"
         self._sidebar.select_page(key)
         page = self.page(key)
         if key == "conversation" and section == "agent":
@@ -111,21 +118,16 @@ class SettingsPanel(QDialog):
             self._focus_timer.start(0)
         if key == "conversation" and section == "personality":
             page.tabs.bar.setCurrentIndex(3)
-        tool_tabs = {
-            "mcp": 0,
-            "cli": 1,
-            "skills": 2,
-            "tools": 3,
-            "acp": 4,
-            "communications": 6,
-            "accounts": 7,
-        }
-        if key == "integrations" and section in tool_tabs:
-            page.tabs.bar.setCurrentIndex(tool_tabs[section])
-            page.reveal_search_target()
-            self._scrolls[key].verticalScrollBar().setValue(0)
+        if key in ("tools_skills", "integrations"):
+            tabs = TOOL_TABS if key == "tools_skills" else INTEGRATION_TABS
+            if section in tabs:
+                page.tabs.bar.setCurrentIndex(tabs[section])
+                page.reveal_search_target()
+                self._scrolls[key].verticalScrollBar().setValue(0)
+        if key == "tools_skills" and section == "folders":
+            page.show_folders()
         if key == "integrations" and section == "calls":
-            page.tabs.bar.setCurrentIndex(6)
+            page.tabs.bar.setCurrentIndex(INTEGRATION_TABS["communications"])
             page.reveal_search_target("communications.calls.profiles.choice")
             self._pending_target = page.communications.calls.profiles.choice
             self._focus_timer.start(0)
@@ -177,7 +179,12 @@ class SettingsPanel(QDialog):
         page = self._page_widgets.get(key)
         if page is not None:
             return page
-        page = self._specs[key].create(self._settings)
+        if key == "integrations":
+            # Google edits the MCP list, Apple and Communications share built-in controls.
+            catalog = cast(ToolsSkillsPage, self.page("tools_skills"))
+            page = IntegrationsPage(self._settings, catalog=catalog)
+        else:
+            page = self._specs[key].create(self._settings)
         self._page_widgets[key] = page
         self._page_layouts[key].addWidget(page)
         if hasattr(page, "navigate_requested"):
@@ -290,7 +297,7 @@ class SettingsPanel(QDialog):
     def _preview_permissions(self) -> None:
         # Only read existing drafts. Building Communications would inspect linked devices.
         pending = self._settings.copy()
-        for key in ("providers", "privacy", "conversation", "integrations"):
+        for key in ("providers", "privacy", "conversation", "tools_skills", "integrations"):
             if page := self._page_widgets.get(key):
                 pending.update(page.get_settings())
         self._page_widgets["agent_profiles"].preview_permissions(pending)
@@ -366,7 +373,7 @@ class SettingsPanel(QDialog):
                 self.page(page).tabs.bar.setCurrentIndex(
                     {"voice": 0, "text": 1, "images": 2}[section]
                 )
-            elif target == "integrations:tools":
+            elif target == "tools_skills:tools":
                 tools = self.page(page).tools
                 focus = tools.toggles.get("web_search" if key == "call_search" else key)
                 if focus:
@@ -532,20 +539,13 @@ class SettingsPanel(QDialog):
         if key == "agent_profiles":
             page.return_chat.hide()
             pending = self._settings.copy()
-            for source_key in ("conversation", "providers"):
+            for source_key in ("conversation", "providers", "tools_skills"):
                 if source_page := self._page_widgets.get(source_key):
                     pending.update(source_page.get_settings())
             if integrations := self._page_widgets.get("integrations"):
                 page.update_assignments(integrations.communications.agent_assignments())
                 pending.update(integrations.account_settings())
-                for source in (
-                    integrations.tools,
-                    integrations.mcp,
-                    integrations.cli,
-                    integrations.skills,
-                    integrations.acp,
-                ):
-                    pending.update(source.get_settings())
+                pending.update(integrations.acp.get_settings())
             page.editor.refresh(pending)
             if page.editor.tabs.bar.currentIndex() == 4:
                 self._preview_permissions()
@@ -564,7 +564,7 @@ class SettingsPanel(QDialog):
         self._search.clear()
         self._sidebar.select_page("integrations")
         page = self.page("integrations")
-        page.tabs.bar.setCurrentIndex(6)
+        page.tabs.bar.setCurrentIndex(INTEGRATION_TABS["communications"])
         page.reveal_search_target("communications.guests.pending")
         guests = page.communications.guests
         if guests.pending.isVisibleTo(page):
@@ -607,14 +607,14 @@ class SettingsPanel(QDialog):
             page.llms.browse("mirai" if target.control == "llms.mirai_search" else "hf")
         for path, index in target.tabs:
             self._resolve(page, path).bar.setCurrentIndex(index)
-        if result.page in {"providers", "integrations"}:
+        if result.page in {"providers", "integrations", "tools_skills"}:
             page.reveal_search_target(target.control)
         elif hasattr(page, "reveal_search_target"):
             page.reveal_search_target()
         if target.disclosure:
             self._resolve(page, target.disclosure).set_expanded(True)
         widget = self._resolve(page, target.control) if target.control else page
-        if result.page == "integrations" and target.control.startswith("tools."):
+        if result.page == "tools_skills" and target.control.startswith("tools."):
             page.tools.reveal(widget)
         if (not widget.isVisibleTo(page) or not widget.isEnabled()) and target.fallback:
             widget = self._resolve(page, target.fallback)

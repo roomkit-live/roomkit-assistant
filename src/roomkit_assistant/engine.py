@@ -729,7 +729,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
 
     def _tool_group(self, name: str) -> str:
         """Where a tool comes from, as the session panel groups it: the app's
-        own by their group in Integrations → Tools, then CLI tools, then the
+        own by their group in Tools & Skills → Built-in tools, then CLI tools, then the
         MCP server that serves it."""
         if group := tool_group_of(name):
             return group
@@ -990,7 +990,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         session_builtins = []
         if self._speakers is not None and "name_speaker" not in disabled_tools(settings):
             # The assistant names the voices it hears introduced, unless the
-            # user turned the tool off (Integrations → Tools).
+            # user turned the tool off (Tools & Skills → Built-in tools).
             session_builtins.append(NAME_SPEAKER_TOOL)
             self._speakers.assistant_names = True
         toolset = await self._setup_tools(settings, session_builtins=session_builtins)
@@ -1015,7 +1015,7 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         *session_builtins* are built-ins only this session serves (the
         engine handles them), declared before MCP tools claim their names.
         What the servers published on using their tools comes with them.
-        The app tools the user turned off (Integrations → Tools) are left out:
+        The app tools the user turned off (Tools & Skills → Built-in tools) are left out:
         none is built, and the engine refuses a call to one.
         """
         cli_tools = await self._setup_cli_tools(settings)

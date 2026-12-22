@@ -1,4 +1,4 @@
-"""The app's own tools as Integrations → Tools lists them, and which are off."""
+"""The app's own tools as Tools & Skills → Built-in tools lists them, and which are off."""
 
 import json
 

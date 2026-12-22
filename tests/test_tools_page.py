@@ -1,4 +1,4 @@
-"""Integrations → Tools: a switch per app tool, the file tools' folders and the
+"""Tools & Skills → Built-in tools: a switch per app tool, the file tools' folders and the
 web search's service, saved when Settings closes."""
 
 import json
@@ -11,8 +11,8 @@ from PySide6.QtWidgets import QLineEdit
 
 from roomkit_assistant import tool_catalog
 from roomkit_assistant.settings import load_settings, save_settings
-from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
 from roomkit_assistant.widgets.settings.tools_page import ToolsPage
+from roomkit_assistant.widgets.settings.tools_skills_page import ToolsSkillsPage
 
 
 @pytest.fixture
@@ -112,12 +112,12 @@ def test_the_openai_model_is_asked_for_openai_only(page):
 
 
 def test_integrations_saves_the_tools_tab(qapp):
-    page = IntegrationsPage(load_settings())
+    page = ToolsSkillsPage(load_settings())
     try:
         page.tools.toggles["timer_start"].setChecked(False)
 
         assert json.loads(page.get_settings()["disabled_tools"]) == ["timer_start"]
-        page.tabs._select(3)
+        page.tabs._select(1)
         page.reveal_search_target("tools.add_folder")
     finally:
         shiboken6.delete(page)

@@ -152,7 +152,7 @@ def test_disabled_profile_and_unavailable_integration(linked):
         live=False,
     )
     assert desktop["web_search"].target == "profile:tools"
-    assert desktop["mcp:gone"].target == "integrations:mcp"
+    assert desktop["mcp:gone"].target == "tools_skills:mcp"
     assert all(p.state == "Off" for k, p in desktop.items() if k in limited.tools)
 
 
@@ -348,7 +348,7 @@ def test_profile_and_global_links_do_not_grant_anything(qtbot, linked):
     assert page.editor.tabs.bar.currentIndex() == 3 and not page.editor.call_text.isChecked()
     assert load_settings()["agent_profiles"] == library(MATCHA, SECONDARY)
     panel._navigate("integrations:tools")
-    tools = panel.page("integrations").tools
+    tools = panel.page("tools_skills").tools
     tools.toggles["web_search"].setChecked(False)
     panel._sidebar.select_page("agent_profiles")
     page.editor.tabs.bar.setCurrentIndex(4)
@@ -356,7 +356,7 @@ def test_profile_and_global_links_do_not_grant_anything(qtbot, linked):
         assert preview.table.item(0, col).text() == "Off"
     preview.table.setCurrentCell(0, 3)
     preview.link.click()
-    assert panel.page("integrations").tabs.bar.currentIndex() == 3
+    assert panel.page("tools_skills").tabs.bar.currentIndex() == 1
     assert not tools.toggles["web_search"].isChecked()
     assert "web_search" in page.profiles[MATCHA.id].tools
 
@@ -392,7 +392,7 @@ def test_scheduled_permissions_identify_missing_skills_and_sources(live, monkeyp
         return checks.desktop(settings, agent, [name], live=live)[name]
 
     local = check("skill:custom", skills='["custom"]')
-    assert local.state == "Off" and local.target == "integrations:skills"
+    assert local.state == "Off" and local.target == "tools_skills:skills"
     assert "Custom skills" in local.reason
     missing = check("skill:custom", skills='["custom","news-watch"]')
     assert missing.state == "Off" and missing.target == "profile:tools"

@@ -62,7 +62,7 @@ def connection_hint(settings: dict, off: frozenset[str]) -> str:
     return (
         f"Unconfigured in this app: {', '.join(missing)}. If asked about a missing source "
         "and no other connected tool can answer, guide the user to select the relevant "
-        "provider in Settings → Integrations → Tools → Calendar and reminders. "
+        "provider in Settings → Tools & Skills → Built-in tools → Calendar and reminders. "
         "Do not claim permission was denied."
     )
 

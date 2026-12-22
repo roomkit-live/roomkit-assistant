@@ -93,7 +93,7 @@ class ProfileEditor(QWidget):
         self.name_warning = FeedbackLabel()
         fields.addWidget(self.name_warning, 2, 0, 1, 2)
         self.builtin = label(
-            "This profile follows Conversation and Integrations. "
+            "This profile follows the global conversation and tool settings. "
             "Duplicate it to customize models, personality and tools.",
             "settingsHint",
         )

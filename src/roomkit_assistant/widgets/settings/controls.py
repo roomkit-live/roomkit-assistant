@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QWheelEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QTabBar,
     QVBoxLayout,
@@ -58,6 +59,22 @@ def navigation_link(text: str) -> QPushButton:
     button.setAutoDefault(False)
     button.setCursor(Qt.PointingHandCursor)
     return button
+
+
+def focus_in_view(widget: QWidget, *, reveal: QWidget | None = None) -> None:
+    """Reveal a control after its page or row has been laid out."""
+
+    def focus() -> None:
+        if not widget.isVisible():
+            return
+        widget.setFocus()
+        parent = widget.parentWidget()
+        while parent is not None and not isinstance(parent, QScrollArea):
+            parent = parent.parentWidget()
+        if parent is not None:
+            parent.ensureWidgetVisible(reveal or widget, 16, 108)
+
+    QTimer.singleShot(0, widget, focus)
 
 
 class SettingsForm(QVBoxLayout):

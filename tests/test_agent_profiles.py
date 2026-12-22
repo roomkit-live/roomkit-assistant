@@ -126,7 +126,7 @@ def test_library_and_picker_keep_pending_edits_and_selection_across_navigation(q
     page.back.click()
     page.calls.click()
     assert panel._current_page_key == "integrations"
-    assert panel.page("integrations").tabs.bar.currentIndex() == 6
+    assert panel.page("integrations").tabs.bar.currentIndex() == 1
     phone = panel.page("integrations").communications.calls
     if first == "integrations":
         assert phone.duration.value() == 83

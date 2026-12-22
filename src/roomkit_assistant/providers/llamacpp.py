@@ -130,8 +130,8 @@ def context_overflow(error: str) -> str | None:
     return (
         f"This conversation needs {needed:,} tokens, more than the {available:,} the local "
         "model's context holds. Raise its Context in Settings → Conversation (where this "
-        "llama.cpp model is chosen), or turn on Tool search in Settings → Integrations so "
-        "the tools no longer fill it."
+        "llama.cpp model is chosen), or turn on Tool search in Settings → Tools & Skills → "
+        "General so the tools no longer fill it."
     )
 
 

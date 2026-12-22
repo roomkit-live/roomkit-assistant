@@ -103,7 +103,7 @@ def configure(devices, assistant=Slot.PRIMARY):
 def open_page(qtbot):
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.configure.click()
     return page
 

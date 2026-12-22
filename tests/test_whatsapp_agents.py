@@ -69,7 +69,7 @@ def test_assignments_follow_the_slot_and_round_trip_through_profile_editor(linke
     panel.show()
     panel._navigate("integrations")
     page = panel.page("integrations")
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
     comm.reveal_search_target("communications.access.private_chat.toggle")
     owner = comm.access.private_chat

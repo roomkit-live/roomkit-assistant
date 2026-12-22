@@ -64,19 +64,23 @@ def test_opening_builds_only_the_page_it_shows(panel):
     assert panel._scrolls["audio"].isAncestorOf(panel.page("audio"))
 
 
-def test_integrations_groups_skills_servers_and_cli_tools(panel):
-    tabs = panel.page("integrations").tabs.bar
-    assert [tabs.tabText(i) for i in range(tabs.count())] == [
+def test_catalogue_and_connections_have_separate_destinations(panel):
+    tools = panel.page("tools_skills").tabs.bar
+    assert [tools.tabText(i) for i in range(tools.count())] == [
+        "General",
+        "Built-in tools",
         "MCP servers",
         "CLI tools",
         "Skills",
-        "Tools",
+    ]
+    assert "integrations" not in panel._page_widgets
+    tabs = panel.page("integrations").tabs.bar
+    assert [tabs.tabText(i) for i in range(tabs.count())] == [
+        "Accounts",
+        "Communications",
         "ACP agents",
         "Event sources",
-        "Communications",
-        "Accounts",
     ]
-    assert not {"skills", "mcp", "cli_tools", "tools"} & {spec.key for spec in PAGE_SPECS}
 
 
 @pytest.mark.parametrize("provider", ["google", "microsoft"])
@@ -90,7 +94,7 @@ def test_account_permissions_fit_each_row_after_sign_in(panel, qapp, monkeypatch
     panel.show()
     panel._sidebar.select_page("integrations")
     integrations = panel.page("integrations")
-    integrations.tabs.bar.setCurrentIndex(7)
+    integrations.tabs.bar.setCurrentIndex(0)
     if provider == "microsoft":
         integrations.account_tabs.bar.setCurrentIndex(1)
         page = integrations.microsoft
@@ -125,7 +129,7 @@ def test_acp_project_can_browse_cancel_edit_and_save_from_settings(
     panel.show()
     panel._sidebar.select_page("integrations")
     integrations = panel.page("integrations")
-    integrations.tabs.bar.setCurrentIndex(4)
+    integrations.tabs.bar.setCurrentIndex(2)
     qtbot.mouseClick(integrations.acp.catalog.empty.button, Qt.LeftButton)
     editor = panel.findChild(_ProjectDialog)
     browse = next(b for b in editor.findChildren(QPushButton) if b.text() == "Browse…")
@@ -317,8 +321,8 @@ def test_mcpb_search_points_to_the_import_button_without_opening_a_picker(panel,
     panel._search.setText("mcpb")
     QTest.keyClick(panel._search, Qt.Key_Return)
     qapp.processEvents()
-    integrations = panel.page("integrations")
-    assert integrations.tabs.bar.currentIndex() == 0
+    integrations = panel.page("tools_skills")
+    assert integrations.tabs.bar.currentIndex() == 2
     assert integrations.mcp.install_button.hasFocus()
     assert integrations.mcp._stack.currentIndex() == 0
 
@@ -581,7 +585,11 @@ def test_navigation_refreshes_the_correct_page(panel, monkeypatch, key):
 
 
 def test_integrations_contributes_each_nested_page_once(panel):
-    assert set(panel.page("integrations").get_settings()) == {
+    tools = set(panel.page("tools_skills").get_settings())
+    integrations = set(panel.page("integrations").get_settings())
+    assert tools.isdisjoint(integrations)
+    assert "tool_search_mode" in tools and "account_tools" in integrations
+    assert tools | integrations == {
         "acp_projects",
         "cli_tools",
         "mcp_servers",
@@ -1307,7 +1315,11 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
         "Présente-toi comme mon assistant vocal.\nPropose un rappel."
     )
     password.setText("dummy")
-    panel.page("integrations").communications.contacts.setPlainText("Marie = 101")
+    contacts = panel.page("integrations").contacts_editor
+    contacts.load()
+    contacts.add.click()
+    contacts.rows[0].name.setText("Marie")
+    contacts.rows[0].number.setText("101")
     panel.reject()
     assert load_settings()["phone_password"] == "dummy"
     with pytest.raises(ValueError, match="secret"):
@@ -1315,7 +1327,7 @@ def test_phone_settings_are_opt_in_and_own_the_line_password(open_panel):
     panel = open_panel()
     phone = panel.page("integrations").communications.calls
     assert phone.enabled.isChecked()
-    assert panel.page("integrations").communications.contacts.toPlainText() == "Marie = 101"
+    assert panel.page("integrations").contacts_editor.serialize() == "Marie = 101"
     assert phone.duration.value() == 75
     profiles = panel.page("agent_profiles")
     profiles.catalog.rows[0].manage.click()
@@ -1456,3 +1468,78 @@ def test_phone_identity_and_codec_survive_reopening(open_panel):
     sip.auto_from.setChecked(False)
     assert sip.from_uri.text() == "sip:101@identity.example"
     panel.reject()
+
+
+@pytest.mark.parametrize("first", ["integrations", "tools_skills"])
+def test_tool_search_is_only_in_general_and_edits_stay_shared(panel, qapp, first):
+    from roomkit_assistant.widgets.settings.tool_search_section import ToolSearchSection
+
+    panel.resize(820, 620)
+    panel.show()
+    panel._navigate(first)
+    panel._navigate("tools_skills:general")
+    catalog = panel.page("tools_skills")
+    search = catalog.tool_search
+    assert search.isVisible()
+    assert not search.threshold.isVisible()
+    search.advanced.button.click()
+    assert search.threshold.isVisible()
+    search.threshold.setValue(37)
+    catalog.tools.toggles["web_search"].setChecked(False)
+    for tab in ("tools", "mcp", "cli", "skills"):
+        panel._navigate(f"tools_skills:{tab}")
+        qapp.processEvents()
+        assert not search.isVisible()
+        assert not panel._scrolls["tools_skills"].horizontalScrollBar().maximum()
+    panel._navigate("integrations:accounts")
+    services = panel.page("integrations")
+    assert panel.findChildren(ToolSearchSection) == [search]
+    assert not search.isVisible()
+    assert services.mcp is catalog.mcp
+    assert services.tools is catalog.tools
+    assert services.communications.send is catalog.tools.toggles["send_message"]
+    services.communications.send.setChecked(False)
+    panel._navigate("tools_skills:general")
+    assert search.threshold.isVisible() and search.threshold.value() == 37
+    panel.accept()
+    settings = load_settings()
+    assert settings["tool_search_threshold"] == 37
+    assert "web_search" in settings["disabled_tools"]
+    assert "send_message" in settings["disabled_tools"]
+
+
+def test_apple_folders_link_opens_builtin_tools(panel, qapp, monkeypatch):
+    from roomkit_assistant import apple_mail
+
+    monkeypatch.setattr(apple_mail, "available", lambda: True)
+    panel.show()
+    panel.activateWindow()
+    panel._navigate("integrations:accounts")
+    services = panel.page("integrations")
+    services.account_tabs.bar.setCurrentIndex(2)
+    services.apple.manage.click()
+    qapp.processEvents()
+    tools = panel.page("tools_skills").tools
+    assert panel._current_page_key == "tools_skills"
+    assert tools.sections["Files"].button.isChecked()
+    assert tools.add_folder.isVisible() and tools.add_folder.hasFocus()
+
+
+@pytest.mark.parametrize(
+    ("query", "control"),
+    [
+        ("seuil outils", "threshold"),
+        ("tool search token budget", "tokens"),
+        ("tool search context window", "window_pct"),
+    ],
+)
+def test_search_opens_the_requested_tool_search_limit(panel, qapp, query, control):
+    panel.show()
+    panel.activateWindow()
+    panel._search.setText(query)
+    panel._search_results.activate_current()
+    qapp.processEvents()
+    assert panel._current_page_key == "tools_skills"
+    section = panel.page("tools_skills").tool_search
+    assert section.advanced.button.isChecked()
+    assert getattr(section, control).hasFocus()

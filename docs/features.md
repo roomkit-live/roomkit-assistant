@@ -211,7 +211,7 @@ and logs; the other add-ons report their absence in the chat.
   opening the microphone or speaking in another session. Keep the app running.
   The task starts with this conversation's messages. For a file request it can also
   read allowed folders, or for research it can use enabled web tools. It cannot
-  modify files. Turn off **Continue after Live** in **Integrations → Tools → Conversation**
+  modify files. Turn off **Continue after Live** in **Tools & Skills → Built-in tools → Conversation**
   to disable this option. It is unavailable in joined calls, private conversations
   and sessions opened by automations.
 
@@ -412,7 +412,7 @@ enrolled with this model) it answers no one, and the chat says why.
   (working, done, failed or stopped). Click a row to inspect its input and result;
   details are selectable plain text, with a bounded preview for large outputs.
   Interactive MCP output shares the same row. Repeated calls keep separate results.
-- **Built-in tools** (on unless turned off in Settings → Integrations → Tools): date/time, roomkit info, attitudes (list, set),
+- **Built-in tools** (on unless turned off in Settings → Tools & Skills → Built-in tools): date/time, roomkit info, attitudes (list, set),
   end-conversation (only on an explicit goodbye), and `recall_conversations` when memory
   is on. (`builtin_tools.py`, `engine_tools.py`)
 - **Desktop tools** (roomkit-tools, those this desktop serves): look at the screen
@@ -424,10 +424,10 @@ enrolled with this model) it answers no one, and the chat says why.
   start, list, pause, resume and cancel timers (a notification when one ends), list and open
   applications or a web page. Not given to background tasks. (`desktop_tools.py`)
 - **File tools** (roomkit-tools): list a folder, read a text file or a PDF, in the folders
-  Settings → Integrations → Tools names (Downloads, Desktop and Documents by default);
+  Settings → Tools & Skills → Built-in tools names (Downloads, Desktop and Documents by default);
   a path anywhere else (`~/.ssh`, the rest of the home folder) is refused before
   anything is read. Background tasks get them. (`file_tools.py`)
-- **Local network** (roomkit-tools) requires **Settings → Integrations → Tools →
+- **Local network** (roomkit-tools) requires **Settings → Tools & Skills → Built-in tools →
   Allow network tools**, which starts off. In a personal text or Live conversation,
   **List devices** (`network_devices`) lists devices that answer Bonjour or UPnP.
   **Check network settings** (`network_check`) reviews the settings they advertise.
@@ -456,6 +456,12 @@ enrolled with this model) it answers no one, and the chat says why.
   Configure SIP in Accounts. Calls and outgoing
   private messages each require a separate opt-in. Both use the same saved contacts
   and ask for approval on each request. Replies stay in WhatsApp.
+  Open **Manage contacts** to edit names and numbers side by side. Use
+  **+ Add contact** to add a row and **×** to remove one. SIP calls also accept
+  extensions. Choose **Import CSV…** to paste lines such as `Marie;+15145550123`
+  or select a UTF-8 file with an optional `nom;tel` header. Review the count
+  before importing. The import skips invalid rows and duplicate name and number
+  pairs, and keeps existing contacts.
 - The **[Dedicated assistant](../README.md#choose-the-whatsapp-account-role)**
   role verifies the human owner with a private code and local confirmation.
   It disables personal calls, contact searches, contact sends and self-chat.
@@ -482,16 +488,16 @@ enrolled with this model) it answers no one, and the chat says why.
   has its own instructions, memory and optional context from the discussion.
   [Photos and voice notes](../README.md#photos-and-voice-notes) are separate
   opt-ins. A voice note must quote a recent assistant message.
-- **Tools** in Settings → Integrations holds the other built-in tool switches.
+- **Built-in tools** in Settings → Tools & Skills holds the other built-in tool switches.
   Turning a tool off hides it from the model and blocks execution. MCP servers
   and CLI tools keep their own switches. (`tool_catalog.py`, `widgets/settings/tools_page.py`)
-- **CLI tools**: declare a local binary once (Settings → Integrations → CLI tools) and the model can run
+- **CLI tools**: declare a local binary once (Settings → Tools & Skills → CLI tools) and the model can run
   it, its `--help` seeded into the tool description. The page warns that a declared CLI
   runs with the user's permissions and any arguments the assistant chooses, without
   asking — unless a skill an MCP server serves is active (below). (`cli_tools.py`,
   `cli_help.py`)
 - **MCP servers**: stdio / SSE / streamable-HTTP transports, configured in
-  Settings → Integrations → MCP servers. HTTP authentication offers None, Bearer token,
+  Settings → Tools & Skills → MCP servers. HTTP authentication offers None, Bearer token,
   raw Authorization API key, Basic username/password or OAuth 2.0. Secret fields are
   masked; extra headers live under Advanced options and use the same secret store.
   Older Authorization headers populate the matching method automatically; OAuth owns
@@ -522,7 +528,7 @@ enrolled with this model) it answers no one, and the chat says why.
   turns them off. (`mcp_manager.py`, `toolset.py`)
 - Dispatch order: engine built-ins, built-ins, CLI tools, then the owning MCP session. A
   failed call is reported to the model as a failure on every provider.
-- **Tool search** (Settings → Integrations, below the tabs): with many tools, roomkit
+- **Tool search** (Settings → Tools & Skills → General): with many tools, roomkit
   shows the model a few and hides the rest behind `find_tools`. Automatic (the default)
   decides on roomkit's thresholds, each editable: a realtime model searches above 20
   tools and sees at most that many at once; the Voice Channel's model searches once the
@@ -715,7 +721,7 @@ and documents as untrusted content.
 
 #### Discovering MCP servers
 
-Open **Settings → Integrations → MCP servers → Discover**. Typing filters
+Open **Settings → Tools & Skills → MCP servers → Discover**. Typing filters
 **RoomKit picks** on your device by app or use case. Each pick has an example
 question. The Blender pick downloads a pinned release directly from
 [Blender Lab](https://www.blender.org/lab/mcp-server/). Other projects with
@@ -746,7 +752,7 @@ settings and turn on **Enable server** when ready.
 
 #### Installing an MCP bundle
 
-1. In **Settings → Integrations → MCP servers → My servers**, choose **Install bundle…**
+1. In **Settings → Tools & Skills → MCP servers → My servers**, choose **Install bundle…**
    and select a local `.mcpb` file. Review the declared publisher, version,
    runtime requirements and launch command. Cancel to leave Settings unchanged.
 2. Click **Install bundle** to copy the files into the app's data folder.
@@ -838,7 +844,7 @@ conversation. The **Watch notifications** tool reads saved matches in pages
 of five. Dates start at local midnight. Asking leaves the read status alone.
 The tool respects the **Follow-ups** and **Scheduled skills** switches and
 the enabled search skills. It excludes file, device and reminder events.
-Turn it off in **Settings → Integrations → Tools** to disable this request.
+Turn it off in **Settings → Tools & Skills → Built-in tools** to disable this request.
 
 New alerts save their read status alongside the matching checks. Restarting
 restores them silently. Older checks remain in **Automations**. Removing the
@@ -904,7 +910,7 @@ The model receives your instructions and, for an existing conversation, recent m
 Silent activity reports stay out of that context. Each task starts with
 file access off. **Read files in allowed folders for this task** lets it use
 the enabled list, text and PDF readers in the folders you allow under
-**Settings → Integrations → Tools**. File contents it reads go to the model.
+**Settings → Tools & Skills → Built-in tools**. File contents it reads go to the model.
 It cannot change files or control your desktop.
 
 Check **Agent tasks** for progress, results and errors. Choose a running task
@@ -934,7 +940,7 @@ For example, choose **A download finishes** and **PDFs only**, then **Run a
 task** and **New conversation**. Enter “Summarize this PDF and suggest a
 folder for it” and select **Allow reading the arriving file**. That option
 starts off. It lets the task send content from that file to the model using
-the enabled PDF or text reader in **Settings → Integrations → Tools**.
+the enabled PDF or text reader in **Settings → Tools & Skills → Built-in tools**.
 The watched folder must be inside an allowed folder. Automated tasks cannot
 list the folder, read other files or change files through the written task.
 
@@ -1137,7 +1143,7 @@ offers Save image…. The file is the image as the chat keeps it (PNG or JPEG).
 ### Skills & attitudes
 
 - **Skills**: instruction packages discovered from git repos or local folders;
-  Settings → Integrations → Skills shows installed skills, with **Browse skills.sh**
+  Settings → Tools & Skills → Skills shows installed skills, with **Browse skills.sh**
   at the top and **Manage sources** for folders/repositories. The online catalogue
   searches skills.sh through its public search endpoint. GitHub-backed
   results install as explicit Git sources; well-known results install over https into
@@ -1155,7 +1161,7 @@ download `roomkit-assistant-skills.zip` from the
 [release matching your version](https://github.com/roomkit-live/roomkit-assistant/releases)
 and extract it to a permanent folder. A source checkout already has the skills.
 
-1. In **Settings → Integrations → Skills**, select **+ Add skill source**.
+1. In **Settings → Tools & Skills → Skills**, select **+ Add skill source**.
    Choose **Local folder**, open the extracted `skills` folder or the
    [source folder](../skills/) and select **Add source**. The new skills appear first.
    Turn on [price-watch](../skills/price-watch/SKILL.md) and choose **Done**.
@@ -1222,7 +1228,7 @@ changes future conversations. Use **Automations** to stop existing rules.
 
 #### Try a stock alert
 
-1. Under **Settings → Integrations → Tools**, enable **Follow-ups**
+1. Under **Settings → Tools & Skills → Built-in tools**, enable **Follow-ups**
    and **Assistant cards**.
    Under **Stock follow-ups**, select **Twelve Data** and enter your personal
    API key in the password field. Keep the key out of conversations.
@@ -1250,7 +1256,7 @@ changes future conversations. Use **Automations** to stop existing rules.
 
 1. Open Assistant. From a source checkout, run
    `uv run --locked --extra all python -m roomkit_assistant`.
-2. In **Settings → Integrations → Skills**, add the local [skills folder](../skills/)
+2. In **Settings → Tools & Skills → Skills**, add the local [skills folder](../skills/)
    if needed. Enable [job-watch](../skills/job-watch/SKILL.md),
    [rental-watch](../skills/rental-watch/SKILL.md) or both. Under **Tools**, enable
    **Scheduled skills**, **Assistant cards**, **Search the web** and **Read web pages**.
@@ -1309,7 +1315,7 @@ and rental listings and no real schedule.
 
 #### Try a news, deal or event watch
 
-Enable the skill in **Settings → Integrations → Skills** using the same local
+Enable the skill in **Settings → Tools & Skills → Skills** using the same local
 folder and web tools as for daily job searches. Start a new personal conversation.
 Review the query, one to three public sites, filters and local time before approving.
 
@@ -1479,7 +1485,7 @@ track changes. Progress appears when both position and duration are known.
 Artwork comes from Music or supported HTTPS cover hosts. A record illustration
 takes its place when unavailable.
 
-In **Settings → Integrations → Tools**, **Conversation → Assistant cards**
+In **Settings → Tools & Skills → Built-in tools**, **Conversation → Assistant cards**
 controls card creation. **Desktop → Media keys** controls the playback buttons
 and local player checks.
 
@@ -1493,7 +1499,7 @@ for that duration. The card keeps the same ID throughout.
 Timers work after Live ends and while the clock hides the cards. Keep the
 app open. The desktop sends the alert at zero. Choose **Dismiss** to remove
 the finished card or wait 30 seconds. External Clock app timers stay in
-Clock. The timer switches under **Integrations → Tools → Desktop** also
+Clock. The timer switches under **Tools & Skills → Built-in tools → Desktop** also
 govern the card controls. Pausing requires the ability to cancel and restart.
 
 After you approve an outgoing call, a single card follows it through dialing,
@@ -1514,7 +1520,7 @@ exits full screen from home. **F11** exits directly.
 
 ### Direct weather forecasts
 
-Open **Settings → Integrations → Tools → Weather**. Select Open-Meteo
+Open **Settings → Tools & Skills → Built-in tools → Weather**. Select Open-Meteo
 (the default, no key) or OpenWeatherMap (API key required). The assistant
 uses `get_weather` independently of web search in personal Live and Chat
 sessions. It is unavailable in joined calls and background tasks.
@@ -1545,7 +1551,7 @@ the source city's date and checks clock changes on that date. For an
 unknown place, specify the region or time zone. No web search or API key
 is required.
 
-Under **Integrations → Tools → Information**, the **Date** switch controls
+Under **Tools & Skills → Built-in tools → Information**, the **Date** switch controls
 the weekday, ISO week and quarter. **World clock** controls current time
 and **Convert time** controls conversions. When both Date and World clock
 are enabled, private text and Voice Channel turns include the current
@@ -1557,7 +1563,7 @@ Turn off **Assistant cards** to receive answers without a card.
 
 ### Calendar and reminders
 
-In **Integrations → Tools → Calendar and reminders**, choose a source for
+In **Tools & Skills → Built-in tools → Calendar and reminders**, choose a source for
 each tool you want to use. Both start disconnected.
 
 - **Apple Calendar** reads events overlapping one local day from the
@@ -1576,7 +1582,7 @@ Disconnecting one source leaves the other unchanged.
 
 ### Travel estimates
 
-Under **Integrations → Tools → Maps**, enable **Travel estimates** and choose
+Under **Tools & Skills → Built-in tools → Maps**, enable **Travel estimates** and choose
 a route provider.
 
 - **OSRM (Photon)** works without a key for occasional queries. Photon
@@ -1594,7 +1600,7 @@ tasks have no access to the tool.
 
 ### Smart home
 
-In **Integrations → Tools → Smart home**, select a saved Hubitat server
+In **Tools & Skills → Built-in tools → Smart home**, select a saved Hubitat server
 under **Connection**. The menu lists HTTP servers with the word **Hubitat**
 in their name. Opening settings does not contact them. Keep the server off
 in the main MCP list to expose only the permissions selected here. General
@@ -1637,7 +1643,7 @@ Choose **Not connected** to disconnect both permissions.
 
 ### Cooking with a recipe
 
-Enable **Recipes** under **Integrations → Tools → Conversation**. Ask the
+Enable **Recipes** under **Tools & Skills → Built-in tools → Conversation**. Ask the
 assistant to guide you through your own recipe or suggest one for a given
 number of people. The recipe tool manages the instructions and quantities
 it receives. It does not search a catalog, scale quantities or start timers.
@@ -1666,7 +1672,7 @@ that card without changing your page or reopening a dismissed card. The
 assistant can replace the sources with its final recommendations. Background
 tasks leave the carousel alone.
 
-With **Lists** enabled under **Integrations → Tools → Conversation**, try
+With **Lists** enabled under **Tools & Skills → Built-in tools → Conversation**, try
 “Make a shopping list with milk, coffee, eggs and chocolate”, then “Add
 biscuits”. Tap an item or say “Check off milk and eggs” or “Uncheck milk”.
 Ask “What’s left?” to read all pages, including changes you made by hand.
@@ -1797,11 +1803,11 @@ page/tab/disclosure, and focuses the control. Search indexes no entered values; 
 settings explain their prerequisites without changing a provider or mode. Escape clears
 an active search first.
 
-Integrations brings Skills, MCP servers and CLI tools into one destination. Searchable
-lists expose add, edit and remove actions, with setup/availability status; enabled does
-not mean connected. Forms separate main fields from advanced configuration and retain
-edits when switching tabs. Installed skills can be filtered by name and activation;
-removing a skill source keeps its files on disk. OAuth feedback follows its server and
+**Tools & Skills** groups built-in tools, MCP servers, CLI tools and skills. Choose
+a search mode under **General** and expand **Advanced settings** for thresholds and
+budgets. **Integrations** groups accounts, communications, ACP agents and event sources.
+Both pages retain edits when you switch tabs or pages. Filter installed skills by name
+or activation. Removing a skill source keeps its files on disk. OAuth feedback follows its server and
 URL, and downloading or updating a source reports on that source even if another is open.
 
 The spoken language lives in General: every conversation's STT transcribes in it (none

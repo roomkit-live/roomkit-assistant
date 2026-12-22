@@ -140,14 +140,18 @@ async def drain(service):
 async def test_navigation_and_per_group_drafts_preserve_other_settings(qtbot, linked):
     page = IntegrationsPage(load_settings())
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
-    comm.contacts.setPlainText("Reception = 101")
+    comm.manage_contacts.click()
+    comm.contacts.add.click()
+    comm.contacts.rows[0].name.setText("Reception")
+    comm.contacts.rows[0].number.setText("101")
+    comm.contacts.back.click()
     assert not comm.configure.isVisibleTo(comm)
     comm.whatsapp_enabled.click()
     assert comm.configure.isVisibleTo(comm)
     comm.configure.click()
-    assert comm.back.isVisibleTo(page) and not comm.contacts.isVisibleTo(page)
+    assert comm.back.isVisibleTo(page) and not comm.manage_contacts.isVisibleTo(page)
     comm.views.bar.setCurrentIndex(1)
     view = comm.groups
     linked.list_groups.assert_not_awaited()
@@ -164,7 +168,7 @@ async def test_navigation_and_per_group_drafts_preserve_other_settings(qtbot, li
     view.enabled.click()
     view.contextual.click()
     comm.back.click()
-    assert comm.contacts.toPlainText() == "Reception = 101"
+    assert comm.contacts.serialize() == "Reception = 101"
     comm.whatsapp_enabled.click()
     assert not comm.configure.isVisibleTo(comm)
     paused = comm.get_settings()
@@ -192,7 +196,7 @@ async def test_audience_is_saved_per_group_and_old_profiles_do_not_expand_access
     assert legacy != raw
     page = IntegrationsPage({"whatsapp_enabled": True, groups.SETTING: legacy})
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
     comm.configure.click()
     comm.views.bar.setCurrentIndex(1)
@@ -233,7 +237,7 @@ async def test_group_search_handles_accents_and_duplicate_names(qtbot, linked):
     ]
     page = IntegrationsPage({"whatsapp_enabled": True})
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.configure.click()
     page.communications.views.bar.setCurrentIndex(1)
     view = page.communications.groups
@@ -257,7 +261,7 @@ async def test_back_aborts_pending_directory_read(qtbot, qapp, linked):
     page = IntegrationsPage({"whatsapp_enabled": True})
     qtbot.addWidget(page)
     page.show()
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
     comm.configure.click()
     comm.views.bar.setCurrentIndex(1)
@@ -292,13 +296,13 @@ def test_search_routes_to_detail_then_returns_to_contacts(qtbot, qapp, linked):
         ("QR WhatsApp", page.whatsapp.button),
         ("WhatsApp calls", page.whatsapp_calls),
         ("message WhatsApp", page.whatsapp_messages),
-        ("contacts", page.contacts),
+        ("contacts", page.manage_contacts),
     ):
         panel._search.setText(query)
         panel._search_results.activate_current()
         qapp.processEvents()
         assert control.hasFocus(), query
-        assert page.detail.isHidden() == (control is page.contacts)
+        assert page.detail.isHidden() == (control is page.manage_contacts)
         assert panel._scrolls["integrations"].horizontalScrollBar().maximum() == 0
     linked.list_groups.assert_not_called()
 
@@ -771,7 +775,7 @@ async def test_provider_shares_one_session_for_discovery_notes_and_quoted_replie
 async def test_group_attachment_settings_are_separate_and_opt_in(qtbot, linked):
     page = IntegrationsPage({"whatsapp_enabled": True})
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     comm = page.communications
     comm.configure.click()
     comm.views.bar.setCurrentIndex(1)

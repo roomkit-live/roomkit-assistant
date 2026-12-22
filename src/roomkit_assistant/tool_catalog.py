@@ -1,4 +1,4 @@
-"""The app's own tools as Settings → Integrations lists them, and which
+"""The app's own tools as Settings → Tools & Skills lists them, and which
 the user turned off.
 
 Every tool the app serves itself (the built-ins, the desktop, files and web

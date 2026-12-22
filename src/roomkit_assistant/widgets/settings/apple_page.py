@@ -86,7 +86,11 @@ class ApplePage(QWidget):
         self.manage = QPushButton("Manage folders")
         self.manage.setAutoDefault(False)
         self.manage.clicked.connect(self.folders_requested)
-        drive.add_row("File access", "Review or remove folders in Tools.", self.manage)
+        drive.add_row(
+            "File access",
+            "Review or remove folders in Tools & Skills → Built-in tools.",
+            self.manage,
+        )
         self.folder_status = FeedbackLabel()
         layout.addWidget(self.folder_status)
         layout.addWidget(

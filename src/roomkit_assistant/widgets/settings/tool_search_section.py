@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QComboBox, QSpinBox
 
 from roomkit_assistant.toolset import tool_search_options
-from roomkit_assistant.widgets.settings.controls import SettingsSection
+from roomkit_assistant.widgets.settings.controls import AdvancedSection, SettingsSection
 
 TOOL_SEARCH_CHOICES = [
     ("Automatic", "auto"),
@@ -36,9 +36,8 @@ class ToolSearchSection(SettingsSection):
     def __init__(self, settings: dict) -> None:
         super().__init__(
             "Tool search",
-            "With many tools, the assistant sees a few and finds the others with "
-            "find_tools. Fewer tools in the prompt keep a model's choice reliable and "
-            "its turns cheaper; a search costs a step before the call.",
+            "The assistant can look up tools as needed. This saves space in the prompt "
+            "and adds a search step before some calls.",
         )
         options = tool_search_options(settings, realtime=False)
 
@@ -48,14 +47,15 @@ class ToolSearchSection(SettingsSection):
         # An unknown saved mode reads as Automatic, as toolset reads it.
         self.mode.setCurrentIndex(max(self.mode.findData(settings.get("tool_search_mode")), 0))
         self.add_row(
-            "Search for tools",
-            "Automatic searches once the tools pass the thresholds below, never with a "
-            "local model (Ollama, vLLM, llama.cpp): a small model may not look its tools up.",
+            "Search mode",
+            "Automatic uses the limits in Advanced settings. With a local model, "
+            "Automatic keeps all tools in the prompt.",
             self.mode,
         )
 
+        advanced = SettingsSection("")
         self.threshold = _spin(1, 200, options["tool_search_threshold"], " tools")
-        self.add_row(
+        advanced.add_row(
             "Realtime threshold",
             "A realtime model searches above this many tools and sees at most this many "
             "at once. Google recommends 10 to 20 for Gemini Live. A Voice Channel model "
@@ -63,20 +63,22 @@ class ToolSearchSection(SettingsSection):
             self.threshold,
         )
         self.tokens = _spin(500, 200_000, options["tool_search_threshold_tokens"], " tokens", 500)
-        self.add_row(
+        advanced.add_row(
             "Voice Channel budget",
             "The Voice Channel's model searches once the tools' descriptions would take "
             "more than this. Past about 8000, searching costs less than sending them all.",
             self.tokens,
         )
         self.window_pct = _spin(1, 100, int(options["tool_search_threshold_pct"]), " %")
-        self.add_row(
+        advanced.add_row(
             "Share of the context window",
             "It also searches once they would fill more than this share of the model's "
             "context window, which matters for a model with a small one.",
             self.window_pct,
         )
 
+        self.advanced = AdvancedSection("Advanced settings", advanced)
+        self._layout.addWidget(self.advanced)
         self.mode.currentIndexChanged.connect(self._update_enabled)
         self._update_enabled()
 

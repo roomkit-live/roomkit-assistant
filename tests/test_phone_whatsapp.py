@@ -35,7 +35,7 @@ def test_open_accounts_and_preserve_sip_without_module(qapp, monkeypatch):
     )
     accounts = page.communications
     unavailable.assert_not_called()
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     assert not accounts.sip.content.isVisibleTo(accounts)
     assert not accounts.configure.isVisibleTo(accounts)
     accounts.whatsapp_enabled.click()
@@ -62,7 +62,7 @@ def test_pairing_uses_local_qr_and_saves_no_secrets(qtbot, monkeypatch):
     monkeypatch.setattr(storage, "Session", factory)
     page = IntegrationsPage({**load_settings(), **SETTINGS})
     qtbot.addWidget(page)
-    page.tabs.bar.setCurrentIndex(6)
+    page.tabs.bar.setCurrentIndex(1)
     page.communications.whatsapp_enabled.setChecked(True)
     page.communications.configure.click()
     link = page.communications.whatsapp
@@ -874,7 +874,7 @@ def test_editing_one_service_preserves_independent_switches(qapp, monkeypatch):
     try:
         phone = page.communications.calls
         phone.service_toggles["phone_sip_enabled"].setChecked(False)
-        page.tabs.bar.setCurrentIndex(6)
+        page.tabs.bar.setCurrentIndex(1)
         saved = page.get_settings()
         assert saved["phone_whatsapp_enabled"] and not saved["phone_sip_enabled"]
         assert saved["phone_host"] == "pbx.test"

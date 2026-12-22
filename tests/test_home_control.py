@@ -263,13 +263,13 @@ def test_opt_in_and_revocation_survive_settings_close_without_enabling_mcp(qtbot
     for enabled in (True, False):
         panel = SettingsPanel()
         qtbot.addWidget(panel)
-        group = panel.page("integrations")
-        group.tabs.bar.setCurrentIndex(3)
+        group = panel.page("tools_skills")
+        group.tabs.bar.setCurrentIndex(1)
         home = group.tools.home
         assert home.control.isChecked() is not enabled
         home.control.click()
         group.tabs.bar.setCurrentIndex(0)
-        group.tabs.bar.setCurrentIndex(3)
+        group.tabs.bar.setCurrentIndex(1)
         assert home.control.isChecked() is enabled
         panel.reject()
         saved = load_settings()

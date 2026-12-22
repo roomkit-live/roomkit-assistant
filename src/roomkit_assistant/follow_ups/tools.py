@@ -164,7 +164,9 @@ async def call(
             backend = sources.get(source)
             if source == "stock":
                 if not backend:
-                    return '{"error":"Set up Stock follow-ups in Integrations → Tools."}'
+                    return (
+                        '{"error":"Set up Stock follow-ups in Tools & Skills → Built-in tools."}'
+                    )
                 args.setdefault("measure", "price")
                 args.setdefault("every_minutes", 15)
             if not backend:

@@ -6,7 +6,7 @@ description: Set up or inspect a stock price alert for one exchange listing, inc
 # Stock alerts
 
 Use manage_watches with source stock. If stock is unavailable, direct the
-user to Stock follow-ups in Settings → Integrations → Tools. Keep API keys
+user to Stock follow-ups in Settings → Tools & Skills → Built-in tools. Keep API keys
 out of the conversation. Never substitute a product page or a search result.
 
 Resolve the ticker, exchange and trading currency together. Ask which

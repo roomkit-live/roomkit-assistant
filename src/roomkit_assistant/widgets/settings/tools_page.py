@@ -1,4 +1,4 @@
-"""Integrations → Tools: the app's own tools, each with its switch,
+"""Tools & Skills → Built-in tools: the app's own tools, each with its switch,
 the folders the file tools reach and the web search's service.
 
 The list is ``tool_catalog.CATALOG``; MCP servers and CLI tools keep their own

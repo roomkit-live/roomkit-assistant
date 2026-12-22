@@ -265,7 +265,7 @@ async def test_settings_preserve_google_and_manual_servers(qapp, oauth):
     page = IntegrationsPage({"mcp_servers": json.dumps(original)})
     reopened = None
     try:
-        page.tabs.bar.setCurrentIndex(7)
+        page.tabs.bar.setCurrentIndex(0)
         page.account_tabs.bar.setCurrentIndex(1)
         view = page.microsoft
         assert not view._selection() and view.services.isHidden()
@@ -288,7 +288,7 @@ async def test_settings_preserve_google_and_manual_servers(qapp, oauth):
         raw = QSettings().value("room/account_tools")
         assert not any(s in raw for s in ("private", "alice@", CLIENT))
         reopened = IntegrationsPage(load_settings())
-        reopened.tabs.bar.setCurrentIndex(7)
+        reopened.tabs.bar.setCurrentIndex(0)
         reopened.account_tabs.bar.setCurrentIndex(1)
         assert reopened.microsoft._selection() == {"mail": True, "calendar": False}
         assert len(reopened.mcp._servers) == 1
@@ -317,7 +317,7 @@ async def test_preconfigured_sign_in_can_be_cancelled(qapp, vault, monkeypatch):
     panel = SettingsPanel()
     try:
         integrations = panel.page("integrations")
-        integrations.tabs.bar.setCurrentIndex(7)
+        integrations.tabs.bar.setCurrentIndex(0)
         integrations.account_tabs.bar.setCurrentIndex(1)
         page = integrations.microsoft
         assert page.setup.isHidden() and page.client_id.isHidden()
@@ -348,7 +348,7 @@ async def test_one_click_preconfigured_account_then_calendar_only(qapp, oauth, m
         assert view._task is None and view.cancel.isHidden()
 
     try:
-        page.tabs.bar.setCurrentIndex(7)
+        page.tabs.bar.setCurrentIndex(0)
         page.account_tabs.bar.setCurrentIndex(1)
         view = page.microsoft
         await finish(view.sign_in)

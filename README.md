@@ -222,7 +222,7 @@ in an existing development environment, run the following from this directory.
 uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
 ```
 
-Use **Settings → Integrations → Tools → Conversation** to disable the tools.
+Use **Settings → Tools & Skills → Built-in tools → Conversation** to disable the tools.
 For a custom agent, grant the three tools in its profile. For realtime voice,
 choose Gemini Live (for example, `gemini-live-1`). Gemini Live Duplex cannot
 accept the text turn sent by a form. Other realtime providers, calls,
@@ -246,7 +246,7 @@ From a source checkout, launch with the locked dependencies and voice backends.
 uv run --locked --extra all python -m roomkit_assistant
 ```
 
-In **Settings → Integrations → Tools → Weather**, select **Open-Meteo**
+In **Settings → Tools & Skills → Built-in tools → Weather**, select **Open-Meteo**
 without a key or **OpenWeatherMap** with your key. You can also set a default
 city. Press **F11**, start Live and ask about the weather. The forecast card
 appears as soon as the tool returns. [Weather settings and data](docs/features.md#direct-weather-forecasts)
@@ -477,7 +477,7 @@ choose a replacement.
    independent of any group profile. **Thinking reaction** adds 👀 to your
    message after five seconds of processing and removes it after the reply.
    It starts on and works independently of **Typing indicator**.
-   **Allow web search** starts off and also requires **Search the web** in Tools.
+   **Allow web search** starts off and also requires **Search the web** in **Tools & Skills → Built-in tools**.
 4. Enable **Photos** or **Voice notes** if you want to send media. Both
    start off and apply only to the verified owner.
 5. Click **Done**. When you enable private replies, the dedicated account
@@ -578,7 +578,7 @@ A WhatsApp acknowledgement confirms that the service accepted the text.
 Check the chat if the result is uncertain.
 
 Enable **Allow web search** in the same panel and **Search the web** in
-**Tools**. Your selected search service receives the query. The assistant
+**Tools & Skills → Built-in tools**. Your selected search service receives the query. The assistant
 can include a source link in its text. Try asking “Find a restaurant in
 Old Québec and text me the address and a link.” Both actions require a
 voice model with tool support. Calls have no desktop or outgoing phone tools.
@@ -648,7 +648,7 @@ options. You can leave your own private chat and calls off.
 | [Reply mode](#whatsapp-voice-replies) | Receive text, adaptive replies, voice, or voice and text. |
 | Answer audio calls | Call the assistant privately. End the call in WhatsApp or with **Hang up guest call**. |
 | Text during calls | Receive details in the caller's chat. Choose **Off** (default), **Only when asked** or **When useful or requested**. |
-| Allow web search | Search from chat and calls when **Search the web** is enabled in **Tools** and the model supports it. |
+| Allow web search | Search from chat and calls when **Search the web** is enabled in **Tools & Skills → Built-in tools** and the model supports it. |
 
 **All guest conversations** controls typing and the name used by guests
 without an assigned profile. Each guest's messages and calls share a short
@@ -705,7 +705,7 @@ in memory, separate from desktop conversations. Turning it off or quitting
 clears this context. WhatsApp keeps the messages. The remote chat cannot
 start calls, access desktop files or message contacts.
 
-With **Search the web** enabled in **Integrations → Tools**, a model with
+With **Search the web** enabled in **Tools & Skills → Built-in tools**, a model with
 tool support can look up current information. Search queries go to the
 configured service (Exa or OpenAI). Try “Search for the latest Python release
 on python.org and summarize the changes.” Short replies can include up to
@@ -813,7 +813,7 @@ conversation and integration settings.
    to reverse a change. On a selected tool, choose **Allow**, **Ask** or **Deny**
    separately for [Conversation and Autonomy](docs/agent-profiles.md#conversation-and-autonomy).
    For an MCP server, expand **Tools** and choose **Refresh tools** to review
-   individual operations. Check its instructions and skills in **Integrations**.
+   individual operations. Check its instructions and skills in **MCP servers**.
    Global permissions, model capabilities and approvals still apply.
 4. In **Outgoing calls**, set separate call instructions of up to 2,000
    characters. For example, ask the agent to introduce itself and offer to
@@ -1102,8 +1102,12 @@ On Apple silicon with macOS 27 or later, the published `roomkit-providers`
 package includes Uzu and Mirai model management. From a source checkout,
 run `uv run --locked --extra all python -m roomkit_assistant`.
 
-**Integrations** groups **MCP servers**, **CLI tools**, **Skills**, **Tools**,
-**ACP agents**, **Event sources**, **Communications** and **Accounts**.
+**Tools & Skills** groups **General**, **Built-in tools**, **MCP servers**,
+**CLI tools** and **Skills**. Use **General → Tool search** to choose when the
+model looks up tools. Expand **Advanced settings** to adjust the thresholds.
+
+**Integrations** groups **Accounts**, **Communications**, **ACP agents**
+and **Event sources**.
 In **Accounts**, connect [Google](docs/features.md#google-account-and-workspace)
 with a Desktop OAuth client or [Microsoft](docs/features.md#microsoft-account-and-graph)
 with a public application ID. You can keep both accounts connected. All
@@ -1121,7 +1125,7 @@ disabled, with skills and server instructions off. Configure access and turn on
 add a server manually or [install a local `.mcpb` file](docs/features.md#installing-an-mcp-bundle).
 
 To ask which devices are on your home network, turn on **Settings →
-Integrations → Tools → Local network → Allow network tools**. This lets
+Tools & Skills → Built-in tools → Local network → Allow network tools**. This lets
 your conversation model receive device names, addresses, models and
 services. Use it only on trusted networks. Device automations have their
 own sharing options.
@@ -1145,7 +1149,7 @@ combines optional calendar, weather and news sections.
 To install the optional skills, find your version on the
 [Releases page](https://github.com/roomkit-live/roomkit-assistant/releases)
 and extract `roomkit-assistant-skills.zip` to a folder you plan to keep.
-In **Settings → Integrations → Skills**, choose **+ Add skill source → Local folder**.
+In **Settings → Tools & Skills → Skills**, choose **+ Add skill source → Local folder**.
 Select the extracted `skills` folder and choose **Add source**. Enable the skills
 you want and review each schedule before it runs. Checks run while Assistant
 is open. See [the price alert example](docs/features.md#try-a-price-alert-with-a-local-skill).
@@ -1182,7 +1186,7 @@ For a scheduled reminder, use `0 8 * * 1-5` in `America/Toronto` to add a silent
 to a chosen conversation every weekday morning. Both features work while
 the app is running, including in the tray.
 
-**Desktop context** on macOS is off by default. In **Settings → Integrations → Tools → Desktop context**,
+**Desktop context** on macOS is off by default. In **Settings → Tools & Skills → Built-in tools → Desktop context**,
 turn on **Share desktop context** and choose apps from **Add an app…** or enter their
 bundle IDs. For example, add iTerm2 and Chrome, enter `google.com, www.google.com` under
 **Sites**, and enable **Browser keyboard activity**. **Terminal keyboard activity** is
@@ -1261,7 +1265,7 @@ may work silently between updates. Checking progress sends it no new request.
 The app keeps these summaries in memory for running tasks and up to 50 recent
 finishes across conversations. Each check returns up to 10 tasks from the
 current conversation, with active tasks first. You can turn the tool off in
-**Settings → Integrations → Tools → Conversation**. It is unavailable when
+**Settings → Tools & Skills → Built-in tools → Conversation**. It is unavailable when
 joining a call.
 
 While a task is running, ask in the same conversation, “Tell the developer to
@@ -1270,7 +1274,7 @@ one instruction to the selected task. RoomKit queues it for the next step.
 Coding agents such as Codex and Claude Code can confirm receipt when their
 connector supports steering. Receipt does not guarantee the change is complete.
 This tool never restarts a finished task or grants a pending approval. You can
-disable it separately in **Settings → Integrations → Tools → Conversation**.
+disable it separately in **Settings → Tools & Skills → Built-in tools → Conversation**.
 
 For an SSE or streamable HTTP server, select **Authentication** explicitly:
 

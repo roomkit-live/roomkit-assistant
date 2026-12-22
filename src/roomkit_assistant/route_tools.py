@@ -26,9 +26,11 @@ def route_backend(settings: dict[str, Any]) -> Any:
     if provider == "graphhopper":
         key = str(settings.get("graphhopper_api_key") or "").strip()
         if not key:
-            raise ValueError("GraphHopper needs an API key in Integrations → Tools → Maps.")
+            raise ValueError(
+                "GraphHopper needs an API key in Tools & Skills → Built-in tools → Maps."
+            )
         return GraphHopper(api_key=key)
-    raise ValueError("Choose a route provider in Integrations → Tools → Maps.")
+    raise ValueError("Choose a route provider in Tools & Skills → Built-in tools → Maps.")
 
 
 class RouteTools:

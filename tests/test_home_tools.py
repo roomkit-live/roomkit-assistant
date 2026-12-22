@@ -250,7 +250,7 @@ def test_saved_read_only_connection_survives_settings_reopen(qtbot):
     save_settings({**SETTINGS, SERVER: ""})
     first = SettingsPanel()
     qtbot.addWidget(first)
-    controls = first.page("integrations").tools.home
+    controls = first.page("tools_skills").tools.home
     assert not controls.warning.isHidden()
     controls.server.setCurrentIndex(controls.server.findData(HUB["id"]))
     first.reject()
@@ -260,6 +260,6 @@ def test_saved_read_only_connection_survives_settings_reopen(qtbot):
     assert HomeService.create(saved) is not None
     second = SettingsPanel()
     qtbot.addWidget(second)
-    restored = second.page("integrations").tools.home
+    restored = second.page("tools_skills").tools.home
     assert restored.warning.isHidden()
     assert restored.server.currentData() == HUB["id"]

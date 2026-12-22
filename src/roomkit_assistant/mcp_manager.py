@@ -465,7 +465,7 @@ class MCPManager:
                 failures.append(f"{name} (check Settings → Integrations → Accounts)")
             else:
                 failures.append(
-                    f"{name} (sign in first: Settings → Integrations → MCP servers"
+                    f"{name} (sign in first: Settings → Tools & Skills → MCP servers"
                     " → Authorize in browser)"
                 )
         return ", ".join(failures)

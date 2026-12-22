@@ -16,7 +16,7 @@ from roomkit_assistant.widgets.settings.conversation_page import ConversationPag
 from roomkit_assistant.widgets.settings.diagnostics_page import DiagnosticsPage
 from roomkit_assistant.widgets.settings.dictation_page import _DictationPage
 from roomkit_assistant.widgets.settings.general_page import _GeneralPage
-from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
+from roomkit_assistant.widgets.settings.integrations_page import INTEGRATION_TABS, IntegrationsPage
 from roomkit_assistant.widgets.settings.library_page import LibraryPage
 from roomkit_assistant.widgets.settings.model_library import model_groups
 from roomkit_assistant.widgets.settings.privacy_page import PrivacyPage
@@ -26,6 +26,7 @@ from roomkit_assistant.widgets.settings.providers_page import (
     credential_name,
 )
 from roomkit_assistant.widgets.settings.search import SearchTarget
+from roomkit_assistant.widgets.settings.tools_skills_page import TOOL_TABS, ToolsSkillsPage
 from roomkit_assistant.widgets.settings.wakeword_page import _WakeWordPage
 
 
@@ -43,7 +44,7 @@ class PageSpec:
 def _apple_targets() -> tuple[SearchTarget, ...]:
     if not apple_mail.available():
         return ()
-    tabs = (("tabs", 7), ("account_tabs", 2))
+    tabs = (("tabs", INTEGRATION_TABS["accounts"]), ("account_tabs", 2))
     return (
         SearchTarget("Apple Mail", "account comptes iCloud courriel courrier", "apple.mail", tabs),
         SearchTarget("iCloud Drive", "Apple files folders dossiers", "apple.add_folder", tabs),
@@ -499,6 +500,165 @@ PAGE_SPECS = (
         ),
     ),
     PageSpec(
+        "tools_skills",
+        "Tools & Skills",
+        "Capabilities",
+        "command-line",
+        ToolsSkillsPage,
+        "refresh",
+        search=(
+            SearchTarget(
+                "Installed skills",
+                "compétences activation instructions activer skills",
+                "skills._my_skills_tab.search",
+                (("tabs", TOOL_TABS["skills"]),),
+                fallback="skills._my_skills_tab.empty.button",
+            ),
+            SearchTarget(
+                "Online skills · skills.sh",
+                "compétences skills marketplace recherche installer en ligne",
+                "skills._marketplace_tab._search_input",
+                (("tabs", TOOL_TABS["skills"]),),
+            ),
+            SearchTarget(
+                "Skill sources",
+                "sources compétences repository dépôt git local folder dossier",
+                "skills.sources.search",
+                (("tabs", TOOL_TABS["skills"]),),
+                fallback="skills.sources.empty.button",
+            ),
+            SearchTarget(
+                "MCP servers",
+                "serveurs outils integrations OAuth autorisation skills compétences publiées "
+                "instructions consignes headers en-têtes authorization bearer token basic api key",
+                "mcp.catalog.search",
+                (("tabs", TOOL_TABS["mcp"]),),
+                fallback="mcp.catalog.empty.button",
+            ),
+            SearchTarget(
+                "Install MCP bundle",
+                "MCPB installer paquet extension serveur local",
+                "mcp.install_button",
+                (("tabs", TOOL_TABS["mcp"]),),
+            ),
+            SearchTarget(
+                "Discover MCP servers",
+                "registry registre catalogue découvrir serveurs MCPB",
+                "mcp.discover.search",
+                (("tabs", TOOL_TABS["mcp"]),),
+            ),
+            SearchTarget(
+                "CLI tools",
+                "command line outils commandes integrations environment variables",
+                "cli.catalog.search",
+                (("tabs", TOOL_TABS["cli"]),),
+                fallback="cli.catalog.empty.button",
+            ),
+            SearchTarget(
+                "Built-in tools",
+                "outils intégrés activer désactiver built-in tools enable disable bureau "
+                "desktop clipboard presse-papiers screen écran timers minuteries",
+                "tools.first_toggle",
+                (("tabs", TOOL_TABS["tools"]),),
+                aliases=("tools", "outils", "outils intégrés"),
+            ),
+            SearchTarget(
+                "Local network tools",
+                "network_devices network_check réseau local appareils diagnostic "
+                "Bonjour mDNS UPnP Google Home Cast",
+                "tools.network_access",
+                (("tabs", TOOL_TABS["tools"]),),
+            ),
+            SearchTarget(
+                "File folders",
+                "fichiers dossiers files folders read lire pdf downloads téléchargements "
+                "documents bureau desktop",
+                "tools.add_folder",
+                (("tabs", TOOL_TABS["tools"]),),
+            ),
+            SearchTarget(
+                "Calendar provider",
+                "get_agenda Apple calendar appointments meetings",
+                "tools.agenda.calendar",
+                (("tabs", TOOL_TABS["tools"]),),
+                fallback="tools.toggles.get_agenda",
+                unavailable="Enable Daily agenda and install a compatible provider.",
+            ),
+            SearchTarget(
+                "Reminders provider",
+                "get_reminders Apple reminders local automations",
+                "tools.agenda.reminders",
+                (("tabs", TOOL_TABS["tools"]),),
+                fallback="tools.toggles.get_reminders",
+                unavailable="Enable Open reminders and install a compatible provider.",
+            ),
+            SearchTarget(
+                "Route provider",
+                "get_route maps directions travel distance OSRM Photon GraphHopper",
+                "tools.maps.provider",
+                (("tabs", TOOL_TABS["tools"]),),
+                fallback="tools.toggles.get_route",
+                unavailable="Turn on Travel estimates to select a provider.",
+            ),
+            SearchTarget(
+                "Stock follow-ups",
+                "stocks alerts shares symbol ticker exchange price Twelve Data API key",
+                "tools.stocks.provider",
+                (("tabs", TOOL_TABS["tools"]),),
+                fallback="tools.toggles.manage_watches",
+                unavailable="Turn on Follow-ups and install roomkit-tools with stock support.",
+            ),
+            SearchTarget(
+                "Weather provider",
+                "get_weather météo prévisions ville city forecast Open-Meteo OpenWeatherMap",
+                "tools.weather.provider",
+                (("tabs", TOOL_TABS["tools"]),),
+                fallback="tools.toggles.get_weather",
+                unavailable="Turn on Weather and forecasts to select a provider.",
+            ),
+            SearchTarget(
+                "Web search",
+                "web recherche internet search fetch page exa openai",
+                "tools.search_provider",
+                (("tabs", TOOL_TABS["tools"]),),
+            ),
+            SearchTarget(
+                "Tool search",
+                "find_tools automatic catalogue recherche outils",
+                "tool_search.mode",
+                (("tabs", TOOL_TABS["general"]),),
+                aliases=("recherche d’outils",),
+            ),
+            SearchTarget(
+                "Tool search threshold",
+                "realtime tool count seuil nombre outils",
+                "tool_search.threshold",
+                (("tabs", TOOL_TABS["general"]),),
+                disclosure="tool_search.advanced",
+                fallback="tool_search.mode",
+                unavailable="Choose Automatic or Always search to adjust the threshold.",
+            ),
+            SearchTarget(
+                "Tool search token budget",
+                "Voice Channel tokens budget jetons",
+                "tool_search.tokens",
+                (("tabs", TOOL_TABS["general"]),),
+                disclosure="tool_search.advanced",
+                fallback="tool_search.mode",
+                unavailable="Choose Automatic to adjust the token budget.",
+            ),
+            SearchTarget(
+                "Tool search context window",
+                "Voice Channel share percentage fenêtre contexte",
+                "tool_search.window_pct",
+                (("tabs", TOOL_TABS["general"]),),
+                disclosure="tool_search.advanced",
+                fallback="tool_search.mode",
+                unavailable="Choose Automatic to adjust the context share.",
+            ),
+        ),
+    ),
+    PageSpec(
         "integrations",
         "Integrations",
         "Capabilities",
@@ -507,31 +667,11 @@ PAGE_SPECS = (
         "refresh",
         search=(
             SearchTarget(
-                "Installed skills",
-                "compétences activation instructions activer skills",
-                "skills._my_skills_tab.search",
-                (("tabs", 2),),
-                fallback="skills._my_skills_tab.empty.button",
-            ),
-            SearchTarget(
-                "Online skills · skills.sh",
-                "compétences skills marketplace recherche installer en ligne",
-                "skills._marketplace_tab._search_input",
-                (("tabs", 2),),
-            ),
-            SearchTarget(
-                "Skill sources",
-                "sources compétences repository dépôt git local folder dossier",
-                "skills.sources.search",
-                (("tabs", 2),),
-                fallback="skills.sources.empty.button",
-            ),
-            SearchTarget(
                 "Google account and Workspace",
                 "comptes connexion sign in OAuth Gmail Calendar agenda Drive Docs Sheets Slides "
                 "Chat Tasks People contacts MCP",
                 "accounts.sign_in",
-                (("tabs", 7), ("account_tabs", 0)),
+                (("tabs", INTEGRATION_TABS["accounts"]), ("account_tabs", 0)),
                 fallback="accounts.verify",
             ),
             SearchTarget(
@@ -539,62 +679,28 @@ PAGE_SPECS = (
                 "comptes connexion OAuth Entra Graph Outlook mail calendrier agenda OneDrive "
                 "contacts tâches To Do Microsoft 365",
                 "microsoft.sign_in",
-                (("tabs", 7), ("account_tabs", 1)),
+                (("tabs", INTEGRATION_TABS["accounts"]), ("account_tabs", 1)),
                 fallback="microsoft.verify",
             ),
             *_apple_targets(),
             SearchTarget(
-                "MCP servers",
-                "serveurs outils integrations OAuth autorisation skills compétences publiées "
-                "instructions consignes headers en-têtes authorization bearer token basic api key",
-                "mcp.catalog.search",
-                (("tabs", 0),),
-                fallback="mcp.catalog.empty.button",
-            ),
-            SearchTarget(
-                "Install MCP bundle",
-                "MCPB installer paquet extension serveur local",
-                "mcp.install_button",
-                (("tabs", 0),),
-            ),
-            SearchTarget(
-                "Discover MCP servers",
-                "registry registre catalogue découvrir serveurs MCPB",
-                "mcp.discover.search",
-                (("tabs", 0),),
-            ),
-            SearchTarget(
                 "ACP agents",
                 "agents projets code roomkit-code Claude Code Codex install adapter adaptateur",
                 "acp.catalog.search",
-                (("tabs", 4),),
+                (("tabs", INTEGRATION_TABS["acp"]),),
                 fallback="acp.catalog.empty.button",
-            ),
-            SearchTarget(
-                "CLI tools",
-                "command line outils commandes integrations environment variables",
-                "cli.catalog.search",
-                (("tabs", 1),),
-                fallback="cli.catalog.empty.button",
-            ),
-            SearchTarget(
-                "Tools",
-                "outils intégrés activer désactiver built-in tools enable disable bureau "
-                "desktop clipboard presse-papiers screen écran timers minuteries",
-                "tools.first_toggle",
-                (("tabs", 3),),
             ),
             SearchTarget(
                 "Enable WhatsApp",
                 "communications activer désactiver",
                 "communications.whatsapp_enabled",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
             ),
             SearchTarget(
                 "WhatsApp groups",
                 "communications groupe groupes mentions agent réponses contexte",
                 "communications.groups.load",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Enable WhatsApp and check the linked account to load groups.",
             ),
@@ -602,7 +708,7 @@ PAGE_SPECS = (
                 "WhatsApp account",
                 "communications accounts comptes appareil connexion appairage QR code link",
                 "communications.whatsapp.button",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Enable WhatsApp and open Configure WhatsApp to check the link.",
             ),
@@ -611,7 +717,7 @@ PAGE_SPECS = (
                 "communications owner verify vérifier numéro code propriétaire dédié "
                 "assistant matcha permissions role rôle",
                 "communications.access.role",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Link a WhatsApp account before choosing its role.",
             ),
@@ -619,7 +725,7 @@ PAGE_SPECS = (
                 "Unlink WhatsApp",
                 "communications dissocier déconnecter changer de compte switch change account",
                 "communications.whatsapp.unlink_button",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Unlink is available when WhatsApp is on and an account is linked.",
             ),
@@ -627,27 +733,27 @@ PAGE_SPECS = (
                 "SIP account",
                 "communications accounts comptes téléphone trunk proxy codec identifiant password",
                 "communications.sip.fields.phone_host",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 disclosure="communications.sip",
             ),
             SearchTarget(
                 "Phone calls",
                 "communications appels sortants téléphone SIP WhatsApp telephony_call",
                 "communications.calls.enabled",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 aliases=("appels",),
             ),
             SearchTarget(
                 "Call agent",
                 "communications agent téléphonique profil outgoing default sélection voice",
                 "communications.calls.profiles.choice",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
             ),
             SearchTarget(
                 "Greeting and duration",
                 "communications appels durée limite greeting maximum call duration",
                 "communications.calls.duration",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 disclosure="communications.calls.agent",
                 fallback="communications.calls.enabled",
                 unavailable="Allow phone calls to configure the greeting and duration.",
@@ -656,7 +762,7 @@ PAGE_SPECS = (
                 "WhatsApp calls",
                 "communications appels téléphone voix",
                 "communications.whatsapp_calls",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Enable WhatsApp to configure calls.",
             ),
@@ -664,7 +770,7 @@ PAGE_SPECS = (
                 "WhatsApp messages",
                 "communications envoyer envoi message texte privé send_message",
                 "communications.whatsapp_messages",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Enable WhatsApp to configure messages.",
             ),
@@ -675,7 +781,7 @@ PAGE_SPECS = (
                 "notify desktop notification alerte bureau permissions invités guest calls "
                 "appels photos voice notes vocales réponses vocales web search",
                 "communications.guests.number",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Choose a dedicated assistant and verify your number first.",
             ),
@@ -689,7 +795,7 @@ PAGE_SPECS = (
                 "answer my WhatsApp calls incoming calls appels entrants décrocher "
                 "text me during calls texto pendant l’appel recherche web search",
                 "communications.access.private_chat.toggle",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Choose a dedicated assistant and verify your number first.",
             ),
@@ -697,41 +803,47 @@ PAGE_SPECS = (
                 "Chat with Assistant on WhatsApp",
                 "communications self-chat message yourself notes à soi-même assistant à distance",
                 "communications.self_chat.toggle",
-                (("tabs", 6),),
+                (("tabs", INTEGRATION_TABS["communications"]),),
                 fallback="communications.whatsapp_fallback",
                 unavailable="Enable WhatsApp and check the linked account and provider.",
             ),
             SearchTarget(
                 "Contacts",
                 "communications WhatsApp carnet numéros annuaire directory whatsapp_find_contact",
-                "communications.contacts",
-                (("tabs", 6),),
+                "communications.manage_contacts",
+                (("tabs", INTEGRATION_TABS["communications"]),),
             ),
             SearchTarget(
-                "Local network tools",
-                "network_devices network_check réseau local appareils diagnostic "
-                "Bonjour mDNS UPnP Google Home Cast",
-                "tools.network_access",
-                (("tabs", 3),),
+                "Manage contacts",
+                "communications saved contacts enregistrés gérer ajouter modifier supprimer "
+                "nom numéro add edit remove phone number",
+                "contacts_editor.add",
+                (("tabs", INTEGRATION_TABS["communications"]),),
+            ),
+            SearchTarget(
+                "Import contacts",
+                "communications CSV paste file nom tel importer coller fichier numéros",
+                "contacts_editor.import_button",
+                (("tabs", INTEGRATION_TABS["communications"]),),
             ),
             SearchTarget(
                 "Event sources",
                 "events desktop notifications conversation downloads téléchargements dossier "
                 "événements sources pdf silent live",
                 "events.downloads_events",
-                (("tabs", 5),),
+                (("tabs", INTEGRATION_TABS["events"]),),
             ),
             SearchTarget(
                 "New network devices",
                 "network local devices appareil réseau printer imprimante",
                 "events.devices",
-                (("tabs", 5),),
+                (("tabs", INTEGRATION_TABS["events"]),),
             ),
             SearchTarget(
                 "Device departure delay",
                 "local network grace period returning devices délai absence retour réseau",
                 "events.departure_delay",
-                (("tabs", 5),),
+                (("tabs", INTEGRATION_TABS["events"]),),
                 fallback="events.devices",
                 unavailable="Turn on New devices to set the departure delay.",
             ),
@@ -739,66 +851,7 @@ PAGE_SPECS = (
                 "Scheduled reminders",
                 "schedule cron reminder interval time rappel heure planifier horaire",
                 "events.schedules.add",
-                (("tabs", 5),),
-            ),
-            SearchTarget(
-                "File folders",
-                "fichiers dossiers files folders read lire pdf downloads téléchargements "
-                "documents bureau desktop",
-                "tools.add_folder",
-                (("tabs", 3),),
-            ),
-            SearchTarget(
-                "Calendar provider",
-                "get_agenda Apple calendar appointments meetings",
-                "tools.agenda.calendar",
-                (("tabs", 3),),
-                fallback="tools.toggles.get_agenda",
-                unavailable="Enable Daily agenda and install a compatible provider.",
-            ),
-            SearchTarget(
-                "Reminders provider",
-                "get_reminders Apple reminders local automations",
-                "tools.agenda.reminders",
-                (("tabs", 3),),
-                fallback="tools.toggles.get_reminders",
-                unavailable="Enable Open reminders and install a compatible provider.",
-            ),
-            SearchTarget(
-                "Route provider",
-                "get_route maps directions travel distance OSRM Photon GraphHopper",
-                "tools.maps.provider",
-                (("tabs", 3),),
-                fallback="tools.toggles.get_route",
-                unavailable="Turn on Travel estimates to select a provider.",
-            ),
-            SearchTarget(
-                "Stock follow-ups",
-                "stocks alerts shares symbol ticker exchange price Twelve Data API key",
-                "tools.stocks.provider",
-                (("tabs", 3),),
-                fallback="tools.toggles.manage_watches",
-                unavailable="Turn on Follow-ups and install roomkit-tools with stock support.",
-            ),
-            SearchTarget(
-                "Weather provider",
-                "get_weather météo prévisions ville city forecast Open-Meteo OpenWeatherMap",
-                "tools.weather.provider",
-                (("tabs", 3),),
-                fallback="tools.toggles.get_weather",
-                unavailable="Turn on Weather and forecasts to select a provider.",
-            ),
-            SearchTarget(
-                "Web search",
-                "web recherche internet search fetch page exa openai",
-                "tools.search_provider",
-                (("tabs", 3),),
-            ),
-            SearchTarget(
-                "Tool search",
-                "find_tools threshold tool count tokens context window catalogue",
-                "tool_search.mode",
-                (("tabs", 3),),
+                (("tabs", INTEGRATION_TABS["events"]),),
             ),
         ),
     ),
