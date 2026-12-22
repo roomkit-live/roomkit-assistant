@@ -25,16 +25,31 @@ def test_macos_privacy_and_version(tmp_path):
     assert metadata["CFBundleExecutable"] == "roomkit assistant"
     assert metadata["CFBundleIdentifier"] == "com.roomkit.assistant"
     assert metadata["CFBundleVersion"] == metadata["CFBundleShortVersionString"] == version
+    assert metadata["LSMinimumSystemVersion"] == "26.0"
     for service in ("Calendars", "Reminders"):
         for scope in ("", "FullAccess"):
             assert metadata[f"NS{service}{scope}UsageDescription"].strip()
 
+    metadata["LSMinimumSystemVersion"] = "13.0"
     del metadata["NSRemindersFullAccessUsageDescription"]
     info.write_bytes(plistlib.dumps(metadata))
     with pytest.raises(subprocess.CalledProcessError) as failure:
         subprocess.run([*command, "--check"], check=True, capture_output=True, text=True)
     assert "NSRemindersFullAccessUsageDescription" in failure.value.stderr
+    assert "LSMinimumSystemVersion" in failure.value.stderr
     assert plistlib.loads(info.read_bytes()) == metadata
+
+
+def test_macos_build_and_distribution_target_tahoe():
+    cask = (ROOT / "packaging/homebrew/roomkit-assistant.rb").read_text()
+    assert "depends_on arch: :arm64" in cask
+    assert "depends_on macos: :tahoe" in cask
+    sync = (ROOT / "scripts/sync_desktop.sh").read_text()
+    assert "MACOSX_DEPLOYMENT_TARGET=26.0" in sync
+    build = (ROOT / ".github/workflows/build.yml").read_text()
+    assert "- os: macos-26" in build
+    assert "runs-on: macos-26" in build
+    assert "macos-26" in (ROOT / ".github/workflows/release.yml").read_text()
 
 
 def test_mac_publication_requires_notarization():

@@ -17,7 +17,8 @@ import pytest
         (
             "roomkit_tools",
             "NetworkEventSource ScheduleEventSource Schedule ChecklistTool HomeControlTool "
-            "WatchTool AutomationTool",
+            "WatchTool AutomationTool UiSession AppleMail AppleMailTool "
+            "MicrosoftGraph MicrosoftGraphTool",
         ),
         ("roomkit_tools.agenda", "AppleCalendar AppleReminders"),
         ("roomkit_tools.clock", "SystemClock"),
@@ -35,7 +36,8 @@ import pytest
 )
 def test_release_adapters(module, required):
     exports = import_module(module)
-    assert not [name for name in required.split() if not hasattr(exports, name)]
+    missing = [name for name in required.split() if not hasattr(exports, name)]
+    assert not missing, f"{module} is missing required release adapters: {', '.join(missing)}"
 
 
 def test_native_provider_capabilities():

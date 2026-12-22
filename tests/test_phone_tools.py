@@ -1,10 +1,10 @@
 """Scripted models, real phone tools and loopback-only SIP endpoints."""
 
 import asyncio
+import errno
 import json
 import secrets
 import socket
-from contextlib import ExitStack
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -58,15 +58,25 @@ async def engine(qapp, monkeypatch):
 
 
 def ports():
-    with ExitStack() as stack:
-        selected = []
-        while len(selected) < 2:
-            sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
-            sock.bind((LOCAL, 0))
-            port = sock.getsockname()[1]
-            if port % 2 == 0:
-                selected.append(port)
-        return selected
+    # The peer binds RTCP on RTP + 1. Keep both out of the caller's RTP range
+    # (10000–19999) and the ephemeral ports used for SIP on the CI hosts.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sip:
+        sip.bind((LOCAL, 0))
+        for _ in range(32):
+            port = 20000 + 2 * secrets.randbelow(5000)
+            with (
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rtp,
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as rtcp,
+            ):
+                try:
+                    rtp.bind((LOCAL, port))
+                    rtcp.bind((LOCAL, port + 1))
+                except OSError as exc:
+                    if exc.errno != errno.EADDRINUSE:
+                        raise
+                    continue
+                return sip.getsockname()[1], port
+    pytest.fail("No available loopback RTP/RTCP port pair")
 
 
 async def wait_for(check):

@@ -342,6 +342,66 @@ def test_mirai_updates_only_reach_open_settings(world, mirai_registry):
     assert "Installed" in current.llm.uzu_status.text()
 
 
+async def test_agent_can_choose_installed_uzu_models_before_opening_library(
+    world, monkeypatch, mirai_registry
+):
+    from dataclasses import replace
+
+    from roomkit_assistant import mirai_models as mirai
+    from roomkit_assistant.agent_profiles import AgentProfile
+    from roomkit_assistant.widgets.settings.agent_text_model import AgentTextModel
+
+    runner, open_widget = world
+    first = replace(mirai_registry, id=mirai.DEFAULT_MODEL, installed=True)
+    second = replace(mirai_registry, id="trymirai/Qwen4-35B-A3B-M", installed=True)
+    installed = [first, second]
+
+    async def catalogue():
+        return (*installed, mirai_registry)
+
+    monkeypatch.setattr(mirai, "catalogue", catalogue)
+    editor = open_widget(AgentTextModel, {**_DEFAULTS, "text_uzu_model": first.id})
+    editor.show_profile(AgentProfile(id="a" * 32, name="Jack"))
+    assert runner.mirai.loading is None
+    editor.provider.setCurrentIndex(editor.provider.findData("uzu"))
+    assert runner.mirai.loading is not None
+    await runner.mirai.loading
+    assert [editor.model.itemText(i) for i in range(editor.model.count())] == [first.id, second.id]
+    assert editor.values()["text_model"] == editor.model.currentText() == first.id
+    editor.model.setCurrentIndex(1)
+    assert editor.values()["text_model"] == second.id
+    installed.remove(first)
+    editor.list_models.click()
+    await runner.mirai.loading
+    assert editor.model.count() == 1
+    assert editor.values()["text_model"] == editor.model.currentText() == second.id
+
+
+async def test_agent_can_retry_mirai_after_an_error_without_losing_a_pinned_id(
+    world, monkeypatch, mirai_registry
+):
+    from roomkit_assistant import mirai_models as mirai
+    from roomkit_assistant.agent_profiles import AgentProfile
+    from roomkit_assistant.widgets.settings.agent_text_model import AgentTextModel
+
+    async def offline():
+        raise OSError("offline")
+
+    runner, open_widget = world
+    editor = open_widget(AgentTextModel, _DEFAULTS)
+    profile = AgentProfile(id="a" * 32, name="Jack", text_provider="uzu", text_model="saved-id")
+    with monkeypatch.context() as patch:
+        patch.setattr(mirai, "catalogue", offline)
+        editor.show_profile(profile)
+        assert not editor.list_models.isEnabled()
+        await runner.mirai.loading
+    assert "offline" in editor.note.text() and editor.list_models.isEnabled()
+    editor.list_models.click()
+    await runner.mirai.loading
+    assert "No Mirai models installed" in editor.note.text()
+    assert editor.values()["text_model"] == editor.model.currentText() == profile.text_model
+
+
 async def test_mirai_transfer_survives_settings_and_requires_explicit_assignment(
     world, monkeypatch, mirai_registry
 ):

@@ -11,7 +11,22 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
 ### Added
+- Agents can run [custom skills](docs/features.md#schedule-a-custom-skill)
+  every day while RoomKit is open. Review the task, folders and tools before
+  the first run. An [Obsidian example](examples/obsidian-mcp/README.md)
+  turns open tasks into a daily production report.
+- [Agent profiles](docs/agent-profiles.md#conversation-and-autonomy) can
+  allow, ask about or deny individual tools and MCP operations separately
+  for conversation and autonomous work. Review background requests in Activity.
+- Chat and voice sessions support interactive A2UI forms, comparisons and
+  choices. Larger views can use the conversation area. Gemini Live also
+  accepts spoken answers.
+- **Integrations → Communications → Manage contacts** lets you add, edit or
+  remove contacts and import names and phone numbers from a CSV file or
+  pasted rows.
 - [Microsoft To Do](docs/features.md#microsoft-account-and-graph) now supports
   creating, renaming and deleting lists and editing, completing, reopening and
   deleting tasks. RoomKit asks before each change and shows the current name
@@ -21,12 +36,22 @@ Each released section is the source for that version's GitHub release notes.
   picker for iCloud Drive. Mail starts off and uses the accounts on this Mac.
 
 ### Changed
+- **Tools & Skills** groups built-in tools, MCP servers, CLI tools and
+  skills. Collapse tool sections individually and configure Tool Search
+  under **General**.
+- The desktop app now requires RoomKit 0.126.0 or later and RoomKit Tools
+  0.7.0 or later.
+- The Mac app and Homebrew cask now require Apple silicon and macOS 26
+  (Tahoe) or later. Uzu still requires macOS 27 or later on Mac.
 - Apple Mail and Microsoft 365 use native account tools from `roomkit-tools`.
   Agent permissions appear under **Accounts**. Existing selections and
   connection-specific grants are migrated automatically. Google Workspace
   continues to use its MCP servers.
 
 ### Fixed
+- Selecting Uzu in an agent profile loads installed Mirai models even if
+  the model library has not been opened. **Refresh Mirai models** keeps
+  the current choice while updating the list.
 - [Scheduled skills](docs/agent-profiles.md#scheduled-skills) now check the
   originating agent's permissions at approval and during daily runs. Each
   agent sees its own schedules, history and scheduled alerts. Older schedules
@@ -1573,7 +1598,8 @@ phone numbers, QR codes, private messages and account details.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...v0.9.1
 [0.8.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.6.0...v0.7.0

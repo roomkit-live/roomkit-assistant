@@ -3,6 +3,7 @@
 import asyncio
 import errno
 import logging
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -1004,10 +1005,11 @@ async def test_device_task_only_gets_opted_in_labels(
     elif not include_returns and not share_services:
         assert "No make or model announced" in event.display_detail
         assert "Service sharing is off" in event.display_detail
-    for private in ("untrusted label", "192.0.2.20", "internal-id", "42087", "8009", "49154"):
-        assert private not in str(request)
-        assert private not in board.detail.toPlainText()
-        assert private not in board.inbox.detail.toPlainText()
+    for output in (str(request), board.detail.toPlainText(), board.inbox.detail.toPlainText()):
+        for private in ("untrusted label", "192.0.2.20", "internal-id"):
+            assert private not in output
+        # A random task or conversation ID can contain the digits of a port.
+        assert not re.search(r"\b(?:42087|8009|49154)\b", output)
     for label, expected in (
         ("Google LLC", share_model and include_returns),
         ("Google Nest Hub Max", share_model and include_returns),

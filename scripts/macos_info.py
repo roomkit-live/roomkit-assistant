@@ -41,6 +41,7 @@ def main() -> None:
         "CFBundleIdentifier": "com.roomkit.assistant",
         "CFBundleShortVersionString": version,
         "CFBundleVersion": version,
+        "LSMinimumSystemVersion": "26.0",
         **USAGE,
     }
     path = args.app / "Contents" / "Info.plist"

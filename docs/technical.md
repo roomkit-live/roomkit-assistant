@@ -12,9 +12,9 @@ System context lives in [architecture.md](architecture.md); feature-to-code mapp
 | Language | Python | 3.12+ |
 | GUI | PySide6-Essentials (Qt 6); the PySide6 metapackage (Addons, WebEngine) via the `mcp-apps` extra; PySide6-Addons via `camera` | 6.12.1 |
 | Async/Qt bridge | qasync | 0.28.0 |
-| Voice/AI framework | roomkit with `acp`, `local-audio`, `mcp` and `webrtc-aec` | 0.125.0 |
+| Voice/AI framework | roomkit with `acp`, `local-audio`, `mcp` and `webrtc-aec` | 0.126.0 |
 | Call audio, audio focus and system playback on Apple silicon | roomkit-devices | 0.6.0 |
-| Desktop, conversation and event tools | roomkit-tools | 0.6.0 |
+| Desktop, conversation and event tools | roomkit-tools | 0.7.0 |
 | WhatsApp Personal, Gemini Live 1 and Duplex 1, Fish Audio Realtime, native Phonon, MLX Audio bridge and Uzu | roomkit-providers | 0.2.0 |
 | Tool protocol | mcp (>=2.3.0, <3) | 2.3.0 |
 | HTTP | httpx (the app's own requests); httpx2 (roomkit, mcp) | 0.28.1; 2.18.1 |

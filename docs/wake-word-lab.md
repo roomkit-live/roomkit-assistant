@@ -40,7 +40,7 @@ or `--denoise` to change them. `--denoise none` runs without a denoiser.
 | room | Play music on a separate device, with the Mac silent | Microphone |
 | mac | Play the same passage on the Mac speakers | Microphone and stereo system output |
 
-The Mac condition needs roomkit-devices on an Apple silicon Mac running macOS 14.2
+The Mac condition needs roomkit-devices on an Apple silicon Mac running macOS 26
 or later. Allow System Audio Recording if prompted. The tap includes sound from
 other applications, including calls. It closes between conditions.
 

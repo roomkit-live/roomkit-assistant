@@ -84,18 +84,18 @@ Pre-built binaries are available for macOS, Linux, and Windows on the [Releases]
 
 ### macOS
 
-The DMG requires Apple silicon and macOS 13 (Ventura) or later. If the
+The DMG requires Apple silicon and macOS 26 (Tahoe) or later. If the
 notarized DMG is still pending, you can
 [install with uv](#install-with-uv-recommended).
 Grant microphone permission when prompted.
 
 ## Features
 
-- **Lower other apps** (Apple silicon, macOS 14.2+) — turn down music and video
+- **Lower other apps** (Apple silicon, macOS 26+) — turn down music and video
   during Live while keeping the assistant at full volume. Choose the level in
   **Settings → Audio & voice → Devices**. Other apps return to their original
   volume when the session ends. This option is off by default.
-- **Join a call** (Apple silicon, macOS 14.2+) — both Live voice modes can hear you and the
+- **Join a call** (Apple silicon, macOS 26+) — both Live voice modes can hear you and the
   other participants and speak into the call. Install the
   [RoomKit Microphone driver](https://github.com/roomkit-live/roomkit-devices/blob/v0.6.0/README.md#installing-the-driver)
   once, enable **Settings → Audio & voice → Join a call**, and choose **RoomKit Microphone**
@@ -144,6 +144,7 @@ Grant microphone permission when prompted.
 ## Requirements
 
 - Python 3.12+
+- On Mac, RoomKit Assistant supports Apple silicon with macOS 26 (Tahoe) or later.
 - [uv](https://docs.astral.sh/uv/) (recommended) or pip
 - An API key for your chosen provider — none for an all-local Voice Channel (local STT, a local LLM, Pocket TTS)
 - PortAudio (`libportaudio2` on Linux, included on macOS)
@@ -214,13 +215,8 @@ Markdown links and web addresses in the panel's text open in your default
 browser when you click them. Hover over a link to see its destination.
 Opening a link leaves the form and its answers in place.
 
-The tools appear with an A2UI-capable [roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ui.md)
-build. Older installations keep the usual chat. To try a sibling source checkout
-in an existing development environment, run the following from this directory.
-
-```sh
-uv run --no-sync --with ../roomkit-tools python -m roomkit_assistant
-```
+RoomKit Assistant 0.10.0 includes the A2UI tools from
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/v0.7.0/guide/ui.md) 0.7.0.
 
 Use **Settings → Tools & Skills → Built-in tools → Conversation** to disable the tools.
 For a custom agent, grant the three tools in its profile. For realtime voice,
@@ -239,7 +235,7 @@ keys and captions, so use a catalogue you are comfortable sharing.
 ### Direct weather forecasts
 
 Assistant includes the weather adapters from
-[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.6.0.
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.7.0.
 From a source checkout, launch with the locked dependencies and voice backends.
 
 ```bash
@@ -1431,7 +1427,7 @@ permissions for the app or terminal that launched it.
 The wake word stands down during a session, during dictation and while Settings
 is open.
 
-On Apple silicon with macOS 14.2 or later, **Cancel Mac playback echo** has
+On Apple silicon with macOS 26 or later, **Cancel Mac playback echo** has
 two independent switches. **Settings → Wake Word** covers standby.
 **Settings → Audio & voice → Devices** covers Live and dictation, including
 drafts, and skips joined calls. Both default to off. They use System Audio

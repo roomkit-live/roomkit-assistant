@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 # pull GBs of torch.  transformers loads WhisperFeatureExtractor
 # lazily, hence its modules among the hidden imports below.
 echo "==> Installing dependencies..."
-uv sync --locked --group desktop-build --extra all --extra smart-turn
+bash scripts/sync_desktop.sh
 # Optional local build of the native providers before a wheel reaches PyPI.
 if [[ -n "${ROOMKIT_PROVIDERS_WHEEL:-}" ]]; then
     uv pip install --python .venv/bin/python --no-deps "$ROOMKIT_PROVIDERS_WHEEL"

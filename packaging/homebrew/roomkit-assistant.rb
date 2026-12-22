@@ -6,8 +6,7 @@ cask "roomkit-assistant" do
   version "0.2.1"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  url "https://github.com/roomkit-live/roomkit-assistant/releases/download/v#{version}/roomkit-assistant-macOS.dmg",
-      verified: "github.com/roomkit-live/roomkit-assistant/"
+  url "https://github.com/roomkit-live/roomkit-assistant/releases/download/v#{version}/roomkit-assistant-macOS.dmg"
   name "roomkit assistant"
   desc "Desktop voice assistant built on the roomkit framework"
   homepage "https://github.com/roomkit-live/roomkit-assistant"
@@ -17,15 +16,9 @@ cask "roomkit-assistant" do
     strategy :github_latest
   end
 
-  # arm64: the release matrix builds macOS on `macos-latest` only, so the DMG
-  # carries a single slice.
-  #
-  # Ventura, not Big Sur: the launcher binary reports `minos 11.0` because it
-  # inherits it from the Python framework, but the Qt frameworks inside the
-  # bundle are built against the macOS 13 SDK. Trusting the launcher would let
-  # an older Mac install cleanly and then crash on the first Qt symbol.
+  # Match the arm64 DMG and its LSMinimumSystemVersion.
   depends_on arch: :arm64
-  depends_on macos: :ventura
+  depends_on macos: :tahoe
 
   app "roomkit assistant.app"
 

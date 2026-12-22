@@ -266,7 +266,7 @@ locally and continuously; nothing leaves the machine until the phrase is heard.
   It covers both Live modes and dictation, including drafts. Joined calls skip it.
   It requires a RoomKit SDK with stereo playback suppression. The added audio
   delay is about 120 ms. **Lower other apps** controls volume independently.
-- Both switches default to off. They need Apple silicon, macOS 14.2 or later
+- Both switches default to off. They need Apple silicon, macOS 26 or later
   and System Audio Recording permission. The reference stays in memory on
   the Mac. The selected provider receives microphone audio, which can still
   contain background sound. Loud music can mask speech. External speakers
@@ -303,8 +303,8 @@ the chat says the others were not lowered. Nothing stays lowered if the app quit
 
 It is roomkit's audio focus (RFC §12.13) over roomkit-devices' `SystemDucking`: each Live
 session's local transport holds the app's one focus, and the wake word holds it under
-"wake-word" until the start ends. This feature needs Apple silicon with macOS 14.2 or later.
-The desktop app includes RoomKit 0.125.0 and RoomKit Devices 0.6.0 on Apple silicon.
+"wake-word" until the start ends. This feature needs Apple silicon with macOS 26 or later.
+The desktop app includes RoomKit 0.126.0 and RoomKit Devices 0.6.0 on Apple silicon.
 On other platforms the switch is off and says why.
 (`audio_focus.py`)
 
@@ -1156,7 +1156,7 @@ offers Save image…. The file is the image as the chat keeps it (PNG or JPEG).
 
 #### Try a price alert with a local skill
 
-Assistant uses `WatchTool` from `roomkit-tools` 0.6.0. For the desktop app,
+Assistant uses `WatchTool` from `roomkit-tools` 0.7.0. For the desktop app,
 download `roomkit-assistant-skills.zip` from the
 [release matching your version](https://github.com/roomkit-live/roomkit-assistant/releases)
 and extract it to a permanent folder. A source checkout already has the skills.

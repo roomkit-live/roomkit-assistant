@@ -91,8 +91,23 @@ class AgentTextModel(SettingsSection):
         self._grid.addWidget(field, 1, col)
 
     def _list_models(self) -> None:
+        if isinstance(self.model, llm_fields.MiraiCombo):
+            self.model.store.refresh(force=True)
+            return
         self.list_models.hide()
         llm_fields.list_chatgpt_models(self.model, self.note, self._settings)
+
+    def _mirai_status(self) -> None:
+        if not isinstance(self.model, llm_fields.MiraiCombo):
+            return
+        store = self.model.store
+        self.list_models.setEnabled(store.loading is None)
+        if store.loading:
+            self.note.set_status("Checking installed Mirai models…", "active")
+        elif store.error:
+            self.note.set_status(store.error, "error")
+        else:
+            self.note.set_status("" if self.model.count() else "No Mirai models installed.")
 
     def show_profile(self, profile: AgentProfile) -> None:
         self._profile = profile
@@ -136,8 +151,14 @@ class AgentTextModel(SettingsSection):
         self.model.hide()
         self.model.deleteLater()
         self.note.setText("")
-        self.list_models.setVisible(key == "chatgpt")
+        self.list_models.setVisible(key in ("chatgpt", "uzu"))
+        self.list_models.setEnabled(True)
+        self.list_models.setText("Refresh Mirai models" if key == "uzu" else "List ChatGPT models")
         self.model = _model_combo(key, model)
+        if isinstance(self.model, llm_fields.MiraiCombo):
+            self.model.refilled.connect(self._mirai_status)
+            self.model.store.refresh()
+            self._mirai_status()
         if not key:
             self.model.setToolTip(model)
         self.model.setInsertPolicy(QComboBox.NoInsert)

@@ -315,6 +315,7 @@ def test_connected_account_commands_available_before_using_account(qtbot):
     assert cfg["id"] not in picker.search.text()
     operations = picker._operations[key]
     assert operations.isVisibleTo(picker)
+    assert operations.catalog is not None, "Microsoft Mail operations unavailable in roomkit-tools"
     assert operations.catalog["microsoft_mail_list_messages"]
     assert not operations.catalog["microsoft_mail_send_mail"]
     operations.presets.activated.emit(3)
