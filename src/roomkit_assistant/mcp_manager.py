@@ -23,6 +23,7 @@ from collections.abc import Callable
 from contextlib import AsyncExitStack
 from typing import Any
 
+from roomkit_assistant import operation_catalog
 from roomkit_assistant.account_config import RESERVED
 from roomkit_assistant.account_review import Approval
 from roomkit_assistant.app_logging import activity, debug_enabled
@@ -250,6 +251,13 @@ class MCPManager:
 
     def __init__(self, server_configs: list[dict[str, Any]], *, standby: bool = False) -> None:
         self._configs = [cfg for cfg in server_configs if server_enabled(cfg)]
+        self._grants = {
+            name: f"mcp:{cfg['id']}"
+            for name, cfg in zip(_unique_names(self._configs), self._configs, strict=True)
+            if cfg.get("id")
+        }
+        self.origins: dict[str, tuple[str, str]] = {}
+        self.listed: set[str] = set()
         # Reserve service aliases before parallel discovery. A manual entry
         # and the connected account may refer to the same service.
         self._workspace_prefixes: dict[str, str] = {}
@@ -346,6 +354,8 @@ class MCPManager:
         self._tools.clear()
         self._tool_to_session.clear()
         self._tool_to_server.clear()
+        self.origins.clear()
+        self.listed.clear()
         self._app_tools.clear()
 
     async def _run_server(self, cfg: dict[str, Any], name: str, ready: asyncio.Event) -> None:
@@ -462,6 +472,11 @@ class MCPManager:
 
     def _register_tools(self, session: Any, tools: list[Any], name: str) -> None:
         """Record a server's tools in the shared lookup tables."""
+        grant = self._grants.get(name)
+        prefix = (
+            self._workspace_prefixes.get(name, "") if isinstance(session, WorkspaceClient) else ""
+        )
+        operations = {}
         for tool in tools:
             if tool.name.startswith(RESERVED):
                 logger.warning("MCP tool %r uses a reserved account tool name", tool.name)
@@ -471,6 +486,8 @@ class MCPManager:
             ):
                 logger.warning("MCP tool %r uses a reserved Google Workspace name", tool.name)
                 continue
+            operation = tool.name.removeprefix(prefix)
+            operations[operation] = operation_catalog.read_only(tool)
             if tool.name in self._tool_to_session:
                 logger.warning(
                     "MCP server %r tool %r ignored: name already registered by %r",
@@ -479,6 +496,8 @@ class MCPManager:
                     self._tool_to_server.get(tool.name, "<unknown>"),
                 )
                 continue
+            if grant:
+                self.origins[tool.name] = grant, operation
             self._tool_to_session[tool.name] = session
             self._tool_to_server[tool.name] = name
             self._tools.append(
@@ -501,6 +520,10 @@ class MCPManager:
                             "uri": resource_uri,
                             "server": name,
                         }
+
+        if grant:
+            operation_catalog.save(grant, operations)
+            self.listed.add(grant)
 
     def _keep_instructions(self, cfg: dict[str, Any], session: Any, name: str) -> None:
         """Keep what *session*'s server published on using its tools.

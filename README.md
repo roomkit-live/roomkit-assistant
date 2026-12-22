@@ -809,12 +809,12 @@ conversation and integration settings.
    Credentials stay in **Providers & keys**.
 3. In **Tools**, use the shortcuts for web research, document reading, timers
    or your agenda. Open **Tool sets…** to [save or reuse a selection](docs/agent-profiles.md#reusable-tool-sets).
-   Search or select a category to narrow **Add shown** and
-   **Remove shown**. Review **Selected** or use **Undo** to reverse a change.
-   Tools marked **Individual** require their own switch.
+   Expand a category or search for a tool. Review **Selected** or use **Undo**
+   to reverse a change. On a selected tool, choose **Allow**, **Ask** or **Deny**
+   separately for [Conversation and Autonomy](docs/agent-profiles.md#conversation-and-autonomy).
+   For an MCP server, expand **Tools** and choose **Refresh tools** to review
+   individual operations. Check its instructions and skills in **Integrations**.
    Global permissions, model capabilities and approvals still apply.
-   Enabling an MCP server allows the tools, instructions and skills it makes
-   available. Review the server before allowing it.
 4. In **Outgoing calls**, set separate call instructions of up to 2,000
    characters. For example, ask the agent to introduce itself and offer to
    relay callback requests. Keep private information out of the instructions.

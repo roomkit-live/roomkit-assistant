@@ -678,6 +678,12 @@ def load_setting(key: str) -> Any:
     qs = QSettings()
     if key == "whatsapp_enabled" and not qs.contains("room/whatsapp_enabled"):
         return _legacy_whatsapp(load_setting)
+    if key == "account_tools" and not qs.contains("room/account_tools"):
+        # Match load_settings() during per-call checks before the first save after upgrade.
+        from roomkit_assistant import account_config
+
+        migrated = account_config.migrate({"mcp_servers": load_setting("mcp_servers")})
+        return migrated.get(account_config.SETTING, "[]")
     default = _DEFAULTS[key]
     return _coerce_loaded(key, default, qs.value(f"room/{key}", default))
 

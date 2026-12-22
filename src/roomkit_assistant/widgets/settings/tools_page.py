@@ -9,6 +9,7 @@ its switch says.
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -26,10 +27,12 @@ from roomkit_assistant import file_tools, network_tools, tool_catalog, web_tools
 from roomkit_assistant.home_control import CONTROL
 from roomkit_assistant.widgets.settings.agenda_section import AgendaSettings
 from roomkit_assistant.widgets.settings.controls import (
+    AdvancedSection,
     SettingRow,
     SettingsSection,
     SettingsToggle,
     label,
+    navigation_link,
 )
 from roomkit_assistant.widgets.settings.desktop_context_section import DesktopContextSection
 from roomkit_assistant.widgets.settings.home_section import HomeSettings
@@ -67,7 +70,7 @@ class ToolsPage(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(24)
+        layout.setSpacing(6)
         layout.addWidget(
             label(
                 "Turn off what the assistant should not use in a conversation. A tool "
@@ -75,6 +78,10 @@ class ToolsPage(QWidget):
                 "settingsHint",
             )
         )
+        self.sections: dict[str, AdvancedSection] = {}
+        self.disclosure = navigation_link("Expand all")
+        self.disclosure.clicked.connect(self._toggle_sections)
+        layout.addWidget(self.disclosure, 0, Qt.AlignRight)
         off = tool_catalog.disabled_tools(settings)
         # Names this catalogue does not know (an older or newer release) stay off.
         self._unknown_off = off - {entry.name for entry in tool_catalog.CATALOG}
@@ -88,7 +95,10 @@ class ToolsPage(QWidget):
         for group in tool_catalog.GROUPS:
             if group in tool_catalog.COMMUNICATION_GROUPS:
                 continue
-            section = SettingsSection(group, _GROUP_HINTS.get(group, ""))
+            content = QWidget()
+            body = QVBoxLayout(content)
+            body.setContentsMargins(0, 0, 0, 8)
+            section = SettingsSection("", _GROUP_HINTS.get(group, ""))
             if group == "Local network":
                 self.network_access = SettingsToggle(
                     "Allow network tools", settings.get(network_tools.SETTING) is True
@@ -117,12 +127,12 @@ class ToolsPage(QWidget):
                 section.add_row(entry.label, description, toggle)
                 if entry.name == "manage_watches":
                     self.stocks = StockSettings(section, settings, toggle)
-            layout.addWidget(section)
+            body.addWidget(section)
             if group == "Desktop":
                 self.desktop_context = DesktopContextSection(settings)
-                layout.addWidget(self.desktop_context)
+                body.addWidget(self.desktop_context)
             elif group == "Files":
-                layout.addWidget(self._folders_section(settings))
+                body.addWidget(self._folders_section(settings))
             elif group == "Calendar and reminders":
                 self.agenda = AgendaSettings(section, settings, self.toggles)
             elif group == "Smart home":
@@ -133,6 +143,34 @@ class ToolsPage(QWidget):
                 self.weather = WeatherSettings(section, settings, self.toggles["get_weather"])
             elif group == "Web":
                 self._add_search_rows(section, settings)
+            fold = AdvancedSection(group, content)
+            self.sections[group] = fold
+            layout.addWidget(fold)
+            fold.button.toggled.connect(self._update_disclosure)
+            for entry in tool_catalog.CATALOG:
+                if entry.group == group:
+                    self.toggles[entry.name].toggled.connect(partial(self._count, group))
+            self._count(group)
+
+    def _count(self, group: str, _checked: bool = False) -> None:
+        switches = [self.toggles[e.name] for e in tool_catalog.CATALOG if e.group == group]
+        checked = sum(switch.isChecked() for switch in switches)
+        self.sections[group].set_title(f"{group}  ·  {checked}/{len(switches)} selected")
+
+    def reveal(self, widget: QWidget) -> None:
+        for section in self.sections.values():
+            if section.isAncestorOf(widget):
+                section.set_expanded(True)
+                break
+
+    def _update_disclosure(self) -> None:
+        opened = any(section.button.isChecked() for section in self.sections.values())
+        self.disclosure.setText("Collapse all" if opened else "Expand all")
+
+    def _toggle_sections(self) -> None:
+        expand = not any(section.button.isChecked() for section in self.sections.values())
+        for section in self.sections.values():
+            section.set_expanded(expand)
 
     # -- Folders -------------------------------------------------------------
 

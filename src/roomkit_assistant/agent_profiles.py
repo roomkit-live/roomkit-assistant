@@ -56,6 +56,54 @@ class AgentMemory(BaseModel):
     groups: Literal["inherit", "replies", "off"] = "inherit"
 
 
+Decision = Literal["allow", "ask", "deny"]
+
+
+class ToolRule(BaseModel):
+    """An unattended call may never be less restricted than a conversation."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+    conversation: Decision = "allow"
+    autonomous: Decision = "deny"
+
+    @model_validator(mode="after")
+    def _validate(self) -> Self:
+        if self.conversation == "deny" and self.autonomous != "deny":
+            raise ValueError("A blocked tool cannot run autonomously")
+        if self.conversation == "ask" and self.autonomous == "allow":
+            raise ValueError("This tool requires confirmation")
+        return self
+
+
+DEFAULT_RULE = ToolRule()
+DENIED = ToolRule(conversation="deny")
+Operation = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
+class ToolPermissions(BaseModel):
+    """Sparse overrides on selected grants. Operation keys are local to one integration."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+    rules: dict[str, ToolRule] = Field(default_factory=dict)
+    operations: dict[str, dict[Operation, ToolRule]] = Field(default_factory=dict)
+
+    def rule(self, key: str, operation: str = "") -> ToolRule:
+        default = self.rules.get(key, DEFAULT_RULE)
+        if operation:
+            return self.operations.get(key, {}).get(operation, default)
+        return default
+
+    @model_validator(mode="after")
+    def _validate(self) -> Self:
+        for key in self.rules.keys() | self.operations.keys():
+            if key.startswith(("mcp:", "account:")):
+                if self.rule(key).autonomous != "deny":
+                    raise ValueError("Autonomy requires an explicit operation")
+            elif key in self.operations or key.startswith(("skill:", "acp:")):
+                raise ValueError("Not a callable tool")
+        return self
+
+
 class AgentProfile(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
@@ -75,6 +123,7 @@ class AgentProfile(BaseModel):
     instructions: str = ""
     personality: str = ""
     tools: tuple[str, ...] = ()
+    permissions: ToolPermissions = ToolPermissions()
     memory: AgentMemory = AgentMemory()
     # Shared with guests and groups. Desktop and outgoing instructions stay private.
     whatsapp_instructions: str = ""
@@ -108,6 +157,8 @@ class AgentProfile(BaseModel):
             self.text_provider not in MODEL_FIELDS or not valid_text_model(self.text_model)
         ):
             raise ValueError("A text override requires a provider and a model")
+        if (self.permissions.rules.keys() | self.permissions.operations.keys()) - set(self.tools):
+            raise ValueError("Permissions require a selected tool")
         if self.id == CONVERSATION:
             if self.name != "Conversation" or self.provider:
                 raise ValueError("Conversation must follow the current voice settings")

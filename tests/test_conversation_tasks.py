@@ -858,3 +858,50 @@ async def test_watching_a_folder_does_not_grant_file_tool_permissions(window, wo
     assert not worker.started.is_set()
     assert window._agent_activity.table.currentItem().text(2) == "Failed"
     assert len(window._history.store.get("home").entries) == 2
+
+
+async def test_written_task_uses_threads_agent_and_waits_in_activity(window, monkeypatch):
+    from roomkit_assistant.agent_profiles import (
+        AgentLibrary,
+        AgentProfile,
+        ToolPermissions,
+        ToolRule,
+    )
+
+    profile = AgentProfile(
+        id="a" * 32,
+        name="Jack",
+        tools=("read", "list", "pdf_read"),
+        permissions=ToolPermissions(rules={"read": ToolRule(autonomous="ask")}),
+    )
+    library = AgentLibrary(profiles=(*AgentLibrary().profiles, profile))
+    save_settings({"agent_profiles": library.model_dump_json(), "task_llm_provider": "openai"})
+    store = window._history.store
+    thread = store.get("work")
+    thread.profile_id = profile.id
+    store.save(thread)
+    folder = Path.home() / "Downloads"
+    folder.mkdir(parents=True)
+    note = folder / "note.txt"
+    note.write_text("RoomKit4718")
+    provider = MockAIProvider(
+        ai_responses=[
+            AIResponse(
+                content="",
+                tool_calls=[AIToolCall(id="read", name="read", arguments={"path": str(note)})],
+            ),
+            AIResponse(content="Done."),
+        ]
+    )
+    monkeypatch.setattr(tasks, "create_ai_provider", lambda *a, **kw: provider)
+    service = window._engine.conversation_tasks
+    service.start(store, "work", "Read note.txt", files=True)
+    board = window._agent_activity
+    await wait_for(lambda: board._waiting)
+    assert {tool.name for tool in provider.calls[0].tools} - {"read_stored_result"} == {"read"}
+    assert len(provider.calls) == 1
+    assert str(note) in board._waiting[0].message
+    board._waiting[0].answer("ALLOW_ONCE")
+    await wait_for(lambda: not service._running)
+    assert "RoomKit4718" in str(provider.calls[1].messages)
+    assert not board._waiting

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from roomkit_assistant.mcp_manager import MCPManager
+    from roomkit_assistant.tool_access import ToolAccess
 
 from roomkit_assistant.cards.timer.tools import ACTIONS as TIMER_ACTIONS
 from roomkit_assistant.desktop_tools import DESKTOP_TOOL_NAMES
@@ -111,6 +112,7 @@ class ToolSet:
     mcp: list[dict]
     instructions: dict[str, str] = field(default_factory=dict)
     servers: dict[str, str] = field(default_factory=dict)
+    access: ToolAccess | None = None
 
     @classmethod
     def resolve(
@@ -136,6 +138,24 @@ class ToolSet:
             instructions=instructions,
             servers=servers,
         ), dropped
+
+    def restrict(self, access: ToolAccess, *, autonomous: bool) -> ToolSet:
+        """Filter after resolving collisions. A denial must never reveal a shadowed tool."""
+
+        def permitted(tools: list[dict]) -> list[dict]:
+            return [t for t in tools if access.offered(t["name"], autonomous=autonomous)]
+
+        mcp = permitted(self.mcp)
+        servers = {t["name"]: self.servers[t["name"]] for t in mcp}
+        return ToolSet(
+            builtin=permitted(self.builtin),
+            cli=permitted(self.cli),
+            mcp=mcp,
+            servers=servers,
+            # Instructions have their own server switch and normalized labels.
+            instructions=self.instructions if mcp else {},
+            access=access,
+        )
 
     def offers_mcp(self, name: str) -> bool:
         """Use the selected tools, including the retry without MCP, for app widgets."""
@@ -172,7 +192,7 @@ class ToolSet:
     def without_mcp(self) -> ToolSet:
         """The set to retry with when MCP schemas break a provider's session:
         no MCP tool, so none of their servers' instructions either."""
-        return ToolSet(builtin=self.builtin, cli=self.cli, mcp=[])
+        return ToolSet(builtin=self.builtin, cli=self.cli, mcp=[], access=self.access)
 
     @property
     def has_mcp(self) -> bool:
@@ -201,7 +221,12 @@ class ToolSet:
             for t in self.all
         ]
 
-        task_tools = [tool for tool in tools if tool.name not in SESSION_TOOLS]
+        task_tools = [
+            tool
+            for tool in tools
+            if tool.name not in SESSION_TOOLS
+            and (not self.access or self.access.offered(tool.name, autonomous=True))
+        ]
 
         async def provide(_binding: Any, context: Any) -> Any:
             in_task = is_task_room(getattr(context, "room", None))

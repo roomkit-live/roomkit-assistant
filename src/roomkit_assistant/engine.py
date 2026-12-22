@@ -31,7 +31,7 @@ from roomkit_assistant import desktop_context, desktop_profiles
 from roomkit_assistant.account_tools import AccountTools
 from roomkit_assistant.acp_model import MODEL_TOOL
 from roomkit_assistant.acp_projects import acp_projects
-from roomkit_assistant.agent_profiles import CONVERSATION
+from roomkit_assistant.agent_profiles import CONVERSATION, AgentProfile
 from roomkit_assistant.app_logging import activity
 from roomkit_assistant.audio_focus import SETTING_KEYS as AUDIO_FOCUS_SETTINGS
 from roomkit_assistant.audio_focus import OtherApps
@@ -77,6 +77,7 @@ from roomkit_assistant.skill_approval import SkillApprovals
 from roomkit_assistant.speaker_naming import NAME_SPEAKER_TOOL, with_speaker_note
 from roomkit_assistant.task_progress import PROGRESS_TOOL, TaskProgress
 from roomkit_assistant.task_steering import STEER_TOOL
+from roomkit_assistant.tool_access import ToolAccess
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.tool_catalog import group_of as tool_group_of
 from roomkit_assistant.tool_events import AppResources
@@ -1108,6 +1109,24 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
         self._toolset, dropped = ToolSet.resolve(
             builtin, cli_tools, mcp_tools, disabled=off, manager=self._clients.mcp
         )
+        if raw := settings.get("_tool_profile"):
+            profile = AgentProfile.model_validate_json(raw)
+            origins = {}
+            if self._clients.cli:
+                origins.update({k: (v, "") for k, v in self._clients.cli.grants.items()})
+            if services.accounts:
+                origins.update({k: (v, k) for k, v in services.accounts.grants.items()})
+            if self._clients.mcp:
+                origins.update(
+                    {
+                        name: origin
+                        for name, origin in self._clients.mcp.origins.items()
+                        if name in self._toolset.servers
+                    }
+                )
+            self._toolset = self._toolset.restrict(
+                ToolAccess(profile, origins), autonomous=self._event_started
+            )
         if dropped:
             self.mcp_status.emit(
                 f"MCP tools not offered (name taken or invalid): {', '.join(dropped)}"
@@ -1258,6 +1277,8 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
                 self._services.accounts.close()
         with cleanup.step("approvals"):
             self._skill_approvals.cancel_all()
+            if self._toolset and self._toolset.access:
+                self._toolset.access.close()
         with cleanup.step("speaker meter"):
             self._spk_timer.stop()
             self._spk_rms_queue.clear()

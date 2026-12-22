@@ -57,7 +57,7 @@ connection. Reconnecting requires a fresh grant for a custom agent.
 Google Workspace stays under **MCP servers**. The MCP setting covers the server's
 enabled tools, instructions and skills. **Background tasks** covers both
 work during Live and written tasks that continue afterwards. Grant the
-corresponding file or web tools for research.
+corresponding file or web tools under **Autonomy** for research.
 
 #### Starting from a template
 
@@ -85,8 +85,9 @@ leaves WhatsApp replies, call access and other chat permissions unchanged.
    current profile's tools, edit the name if needed and confirm. To delete a
    saved set, choose it under **Add to profile** and select **Delete…**.
 
-Sets store names and tool identifiers under `agent_tool_sets`. A profile
-gets its own copy of the reviewed permissions. Updating or deleting the set
+Sets store names and tool identifiers under `agent_tool_sets`. They leave
+existing rules in place. Newly selected tools start with the default permissions.
+Duplicate a profile to copy its detailed rules. Updating or deleting a set
 leaves all profiles unchanged. Close Settings to save.
 
 #### Choosing tools
@@ -95,15 +96,19 @@ leaves all profiles unchanged. Close Settings to save.
   **Timers** or **Agenda** to your current selection. Hover over a shortcut to
   see the tools it would add. **Read documents** lets the agent list folders
   and read text and PDFs within your configured folders.
-- Search by name, category or built-in tool ID. Descriptions are searched if
-  there are no direct matches. Choose a category to narrow the results.
-- **Add shown** adds eligible tools in the filtered results. A category's
-  **+ Add** button only affects its own results. Hover over an action to
-  preview the list of changes. The profile stores each choice separately.
-  New catalogue entries need a new decision.
-- Tools marked **Individual**, including file changes, calls and external
-  integrations, need an explicit switch. **Remove shown** revokes every
-  selection in the filter, including individual and unavailable entries.
+- Both **Integrations → Tools** and the profile's **Tools** tab start with
+  categories collapsed. Each heading shows the selected and total counts.
+  Click a heading to open it, or choose **Expand all**. Folding a section
+  leaves its settings unchanged.
+- Search by name, category, built-in tool ID or discovered operation. Matches
+  open automatically. Clear the search to restore the sections you had open.
+  **Categories** shows a sidebar for filtering by group.
+- **Add all** adds eligible choices across categories, including collapsed
+  ones. With a search or filter, **Add matches** applies to the results.
+  A category's **+ Add** applies only to that group. Hover to preview changes.
+- File changes, calls and external integrations require individual selection.
+  **Remove all** and **Remove matches** also revoke individual choices and
+  unavailable entries in their scope.
 - **Selected** lists grants. **Unavailable** includes disabled tools and
   previously selected integrations that have disappeared. Open **Integrations**
   to review global settings, then return to **Agent profiles** in the sidebar.
@@ -111,10 +116,44 @@ leaves all profiles unchanged. Close Settings to save.
   edit. Leaving the profile, changing the catalogue or closing Settings ends
   this undo history.
 
-The app checks global settings, the profile and the channel's tool set.
-Granting access leaves device approvals and provider restrictions in place.
-A new session uses the latest saved profile. Closing Settings saves changes.
-An existing written task can keep running under the permissions it started with.
+#### Conversation and Autonomy
+
+Open a custom profile's **Tools** tab and select an app tool or CLI command.
+For an account or MCP server, select the integration and expand **Tools**
+beside it. Skills and ACP projects keep their own switches. Tool calls made
+by the desktop agent while following a skill use the same permissions.
+
+| Setting | Conversation | Autonomy |
+| --- | --- | --- |
+| **Allow** | The agent can call the tool in desktop chat and Live. | An eligible background agent can call it. |
+| **Ask** | Review the arguments and approve one call in a dialog. | Review one request in **Activity** while the task waits. |
+| **Deny** | The agent cannot call the tool. | Background agents cannot call it. |
+
+Existing selections keep their conversation access. Autonomy starts at
+**Deny**, including for newly discovered server tools. It can only be as
+permissive as Conversation. Session-only tools stay unavailable to background
+agents. Written research tasks can only use the requested read-only file or
+web tools. Device and account approvals, global switches and model limits
+still apply. The built-in Conversation profile follows global settings.
+
+**Refresh tools** connects to the chosen MCP server, which can start its
+configured local program. RoomKit keeps the latest list of operation names
+and read-only hints locally. A failed refresh keeps the previous list.
+Use **Deny all**, **Ask in chat**, **Allow in chat** or **Read only** as a
+starting point. Each preset resets autonomy to **Deny**. **Read only**
+allows only the current operations marked read-only by the service. Check
+those claims before saving. Adjust individual rows for a custom policy.
+Server instructions and published skills have separate switches.
+
+For example, select **Deny all** on a notes server. Set its read operation
+to **Allow** in both columns, its write operation to **Ask** in both, and
+leave deletion denied. A new operation stays denied until you review it.
+
+Closing Settings saves your changes. During a running session, RoomKit
+checks saved restrictions again before dispatch, including after approval.
+Approval requests expire after five minutes. Start a new session to pick up
+newly granted tools. Scheduled searches and briefings use the separate
+approval process below.
 
 #### Scheduled skills
 

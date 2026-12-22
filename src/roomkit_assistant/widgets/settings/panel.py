@@ -351,8 +351,7 @@ class SettingsPanel(QDialog):
             focus = editor.text.provider
         elif target == "profile:tools":
             editor.tabs.bar.setCurrentIndex(1)
-            editor.tools.filters.setCurrentIndex(0)
-            editor.tools.search.setText("web_search" if key == "call_search" else key)
+            editor.tools.reveal("web_search" if key == "call_search" else key)
             focus = editor.tools.search
         elif target == "profile:whatsapp":
             editor.tabs.bar.setCurrentIndex(3)
@@ -370,6 +369,8 @@ class SettingsPanel(QDialog):
             elif target == "integrations:tools":
                 tools = self.page(page).tools
                 focus = tools.toggles.get("web_search" if key == "call_search" else key)
+                if focus:
+                    tools.reveal(focus)
                 if focus and not focus.isVisibleTo(tools):
                     focus = None
         if focus is not None:
@@ -613,6 +614,8 @@ class SettingsPanel(QDialog):
         if target.disclosure:
             self._resolve(page, target.disclosure).set_expanded(True)
         widget = self._resolve(page, target.control) if target.control else page
+        if result.page == "integrations" and target.control.startswith("tools."):
+            page.tools.reveal(widget)
         if (not widget.isVisibleTo(page) or not widget.isEnabled()) and target.fallback:
             widget = self._resolve(page, target.fallback)
             self._search_notice.setText(target.unavailable)
@@ -694,6 +697,8 @@ class SettingsPanel(QDialog):
         super().keyPressEvent(event)
 
     def done(self, result: int) -> None:
+        if profiles := self._page_widgets.get("agent_profiles"):
+            profiles.editor.tools.cancel_pending()
         if integrations := self._page_widgets.get("integrations"):
             integrations.accounts.cancel_pending()
             integrations.microsoft.cancel_pending()

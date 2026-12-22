@@ -100,6 +100,7 @@ class IntegrationsPage(QWidget):
 
     def _show_folders(self) -> None:
         self.tabs.bar.setCurrentIndex(3)
+        self.tools.reveal(self.tools.add_folder)
         QTimer.singleShot(0, self, self._focus_folders)
 
     def _focus_folders(self) -> None:

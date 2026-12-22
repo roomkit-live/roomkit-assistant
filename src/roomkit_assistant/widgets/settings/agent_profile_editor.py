@@ -260,7 +260,7 @@ class ProfileEditor(QWidget):
         self.memory.show_profile(profile)
         self._select_personality(profile.personality)
         self.prompt.setPlainText(profile.instructions)
-        self.tools.select(profile.tools)
+        self.tools.select(profile.tools, profile.permissions)
         self.builtin.setVisible(builtin)
         self.name.setReadOnly(builtin)
         self.name.setText(profile.name)
@@ -334,6 +334,7 @@ class ProfileEditor(QWidget):
             "instructions": self.prompt.toPlainText(),
             "personality": self.personality.currentData() or "",
             "tools": self.tools.values(),
+            "permissions": self.tools.permissions,
             "whatsapp_instructions": self.public_prompt.toPlainText(),
             "whatsapp_call_text": self.call_text.isChecked(),
             "provider": provider,

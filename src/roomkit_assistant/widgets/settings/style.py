@@ -330,6 +330,16 @@ def settings_stylesheet(theme: str) -> str:
         QDialog#settingsPanel QFrame#agentToolHeader {{
             border: none; background: {c["soft"]};
         }}
+        QDialog#settingsPanel QPushButton#agentToolDisclosure {{
+            text-align: left; background: transparent; border: 1px solid transparent;
+            font-weight: 600; padding: 6px 2px; font-size: 12px;
+        }}
+        QDialog#settingsPanel QPushButton#agentToolDisclosure:focus {{
+            border-color: {c["accent"]};
+        }}
+        QDialog#settingsPanel QComboBox#agentToolRule {{
+            font-size: 12px; padding: 5px 6px;
+        }}
         QDialog#settingsPanel QPushButton#agentToolButton {{
             padding: 6px 9px; font-size: 12px;
         }}

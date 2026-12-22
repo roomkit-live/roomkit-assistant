@@ -50,7 +50,7 @@ from roomkit_assistant.task_steering import steer_task
 from roomkit_assistant.tool_catalog import APP_TOOL_NAMES, VIEW_TOOLS
 from roomkit_assistant.tool_events import ToolResult
 from roomkit_assistant.tool_history import failure_row, finish_row, start_row
-from roomkit_assistant.toolset import ToolSet
+from roomkit_assistant.toolset import SESSION_TOOLS, ToolSet
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -251,6 +251,26 @@ class ToolMixin:
             self._clients.cli and self._clients.cli.has_tool(name)
         )
 
+    async def _permitted(self, name: str, arguments: dict) -> bool:
+        from roomkit.tools.context import current_tool_room_id
+
+        tools = self._toolset
+        if not tools or not tools.access:
+            return bool(
+                self._session_settings.get(desktop_profiles.SETTING, CONVERSATION) == CONVERSATION
+            )
+        room = current_tool_room_id()
+        task = bool(room and room != self._room_id)
+        if task and name in SESSION_TOOLS:
+            return False
+        allowed = await tools.access.authorize(
+            name,
+            arguments,
+            self.workspace_approval_requested.emit,  # type: ignore[attr-defined]
+            autonomous=task or self._event_started,
+        )
+        return allowed and self._toolset is tools
+
     async def _dispatch_tool_call(self, name: str, arguments: dict[str, Any]) -> ToolOutput:
         """Keep dispatch and provider failure semantics separate from UI events."""
 
@@ -262,6 +282,8 @@ class ToolMixin:
             self._toolset is None or not any(t["name"] == name for t in self._toolset.all)
         ):
             return '{"error": "Unknown tool"}'
+        if not await self._permitted(name, arguments):
+            return '{"error": "Tool use denied by profile"}'
         engine_result = await self._handle_engine_tool(name, arguments)
         if engine_result is not None:
             return engine_result
@@ -931,6 +953,13 @@ class ToolMixin:
         """
         if self._clients.mcp is None:
             return json.dumps({"error": "MCP not connected"})
+        if self._session_settings.get(desktop_profiles.SETTING, CONVERSATION) != CONVERSATION and (
+            not self._toolset
+            or not self._toolset.offers_mcp(tool_name)
+            or self._toolset.servers.get(tool_name) != origin_server
+            or not await self._permitted(tool_name, arguments)
+        ):
+            return json.dumps({"error": "Tool use denied by profile"})
         try:
             try:
                 return await self._clients.mcp.handle_app_tool_call(

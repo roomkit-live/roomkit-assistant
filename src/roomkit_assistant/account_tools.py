@@ -20,6 +20,7 @@ class AccountTools:
         self._ask = ask
         self._hosts: list[GraphHost] = []
         self._tools: dict[str, Any] = {}
+        self.grants: dict[str, str] = {}
         self._mail_calls: set[asyncio.Task] = set()
         self._closed = False
 
@@ -48,12 +49,14 @@ class AccountTools:
                     continue
                 self._hosts.append(host)
                 adapter = MicrosoftGraphTool
+            grant = f"account:{cfg['id']}"
             for contract in session.definitions():
                 name = contract["name"]
                 if name in self._tools:
                     continue
                 definition = adapter(session, name).definition
                 self._tools[name] = session
+                self.grants[name] = grant
                 declared.append({"type": "function", **definition})
         return declared
 
@@ -64,6 +67,7 @@ class AccountTools:
         for task in self._mail_calls:
             task.cancel()
         self._tools.clear()
+        self.grants.clear()
 
     async def call(self, name: str, arguments: dict) -> str:
         from roomkit import ToolFailedError

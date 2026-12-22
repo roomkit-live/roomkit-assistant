@@ -14,12 +14,15 @@ from uuid import uuid4
 
 from PySide6.QtCore import QObject, Signal
 
+from roomkit_assistant import desktop_profiles
+from roomkit_assistant.agent_profiles import CONVERSATION, AgentProfile
 from roomkit_assistant.cleanup import app_sockets
 from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES, FILE_TOOL_NAMES, FileTools
 from roomkit_assistant.providers import create_ai_provider, llm_settings, tools_enabled
 from roomkit_assistant.settings import load_setting, load_settings
 from roomkit_assistant.task_model import task_role
+from roomkit_assistant.tool_access import ToolAccess
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.toolset import ToolSet
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES, WebTools
@@ -108,6 +111,8 @@ class _Run:
     item: ConversationTask
     new_conversation: bool
     event: TaskEvent | None
+    profile_id: str = CONVERSATION
+    access: ToolAccess | None = None
     future: asyncio.Task[str] | None = None
     kit: Any = None
     cancelled: bool = False
@@ -196,7 +201,7 @@ class ConversationTasks(QObject):
             trigger=event.trigger if event else "",
             origin="automation" if event else "voice" if voice_model else "manual",
         )
-        run = _Run(item, new_conversation=room is None, event=event)
+        run = _Run(item, new_conversation=room is None, event=event, profile_id=thread.profile_id)
         run.future = loop.create_task(self._run(run, store, context, source, voice_model))
         self._running[item.id] = run
         run.future.add_done_callback(lambda done: self._finish(run, done, store))
@@ -270,24 +275,47 @@ class ConversationTasks(QObject):
         else:
             settings = load_settings()
             role = task_role(settings)
+        if voice_model and settings.get("_tool_profile"):
+            profile = AgentProfile.model_validate_json(settings["_tool_profile"])
+            run.access = ToolAccess(profile, {})
+        elif run.profile_id != CONVERSATION:
+            try:
+                saved = desktop_profiles.selected(
+                    {**settings, desktop_profiles.SETTING: run.profile_id}
+                )
+            except ValueError:
+                raise _UnavailableError(desktop_profiles.MISSING) from None
+            if saved:
+                run.access = ToolAccess(saved, {})
         settings = llm_settings(settings, role)
         name = settings["vc_llm_provider"]
         tools: FileTools | WebTools | None = None
         if source != "conversation" and not tools_enabled(settings, name):
             raise _UnavailableError("The selected model has tool use disabled.")
+
+        def permitted(names: frozenset[str]) -> frozenset[str]:
+            available = names - disabled_tools(settings)
+            if run.access:
+                available = frozenset(
+                    n for n in available if run.access.offered(n, autonomous=True)
+                )
+                if not available:
+                    raise _UnavailableError(
+                        "No task tools authorized. Check Autonomy in the agent profile."
+                    )
+            return available
+
         if source == "files":
             allowed = READ_ONLY_FILE_TOOLS
             if run.event and run.event.file:
                 allowed = frozenset(
                     {"pdf_read" if run.event.file.suffix.lower() == ".pdf" else "read"}
                 )
-            tools = await FileTools.create(settings, allowed - disabled_tools(settings))
+            tools = await FileTools.create(settings, permitted(allowed))
             if tools is None:
                 raise _UnavailableError("Check file tools and folders in Settings → Integrations.")
         elif source == "web":
-            tools, missing = WebTools.create(
-                settings, frozenset(WEB_TOOL_NAMES) - disabled_tools(settings)
-            )
+            tools, missing = WebTools.create(settings, permitted(frozenset(WEB_TOOL_NAMES)))
             if tools is None:
                 raise _UnavailableError(missing or "Check web tools in Settings → Integrations.")
         async with app_sockets():
@@ -361,6 +389,12 @@ class ConversationTasks(QObject):
             off = disabled_tools({"disabled_tools": load_setting("disabled_tools")})
             if not source or not source.serves(name) or name in off or run.cancelled:
                 raise ValueError("Task tool unavailable.")
+            if arrival:
+                args = {**args, "path": str(arrival)}
+            if run.access and not await run.access.authorize(
+                name, args, self._engine.workspace_approval_requested.emit, autonomous=True
+            ):
+                raise ValueError("Task tool denied by profile.")
             if (
                 isinstance(source, FileTools)
                 and load_setting("file_tool_folders") != settings["file_tool_folders"]
@@ -368,10 +402,8 @@ class ConversationTasks(QObject):
                 raise ValueError("File tool unavailable.")
             run.item = replace(run.item, steps=run.item.steps + 1, last_action=name)
             self.updated.emit(run.item)
-            if arrival:
-                if arrival.is_symlink() or not arrival.is_file():
-                    raise ValueError("The arriving file is unavailable.")
-                args = {**args, "path": str(arrival)}
+            if arrival and (arrival.is_symlink() or not arrival.is_file()):
+                raise ValueError("The arriving file is unavailable.")
             return await source.call(name, args)
 
         kit = run.kit

@@ -17,7 +17,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
+from roomkit_assistant.account_review import Approval
 from roomkit_assistant.conversation_tasks import ConversationTask
 from roomkit_assistant.theme_live import bind_theme, themed_style
 from roomkit_assistant.widgets.acp_permission import ACPPermissions
@@ -26,6 +28,7 @@ from roomkit_assistant.widgets.event_inbox import EventInbox
 from roomkit_assistant.widgets.sliding_panel import SlidingPanel
 from roomkit_assistant.widgets.task_form import TaskForm
 from roomkit_assistant.widgets.tool_activity import ActivityIcon, ElidedLabel
+from roomkit_assistant.widgets.workspace_approval import show_approval
 
 if TYPE_CHECKING:
     from roomkit_assistant.acp_agents import ACPTask
@@ -130,6 +133,11 @@ class AgentActivity(SlidingPanel):
         self.dismiss_all.clicked.connect(self._dismiss_all)
         self.heading_row.addWidget(self.dismiss_all)
 
+        self._waiting: list[Approval] = []
+        self.review_tool = KeyboardButton("")
+        self.review_tool.clicked.connect(self._review_tool)
+        self.review_tool.hide()
+        self.body.addWidget(self.review_tool)
         tabs = QHBoxLayout()
         tabs.setContentsMargins(6, 0, 6, 10)
         self.events_tab = _ActivityTab("Events")
@@ -209,6 +217,28 @@ class AgentActivity(SlidingPanel):
         self._refresh()
         bind_theme(self, self._render_theme)
 
+    def request_tool(self, request: Approval) -> None:
+        if request.future.done():
+            return
+        self._waiting.append(request)
+        request.future.add_done_callback(
+            lambda _: self._update_requests() if isValid(self) else None
+        )
+        self._update_requests()
+
+    def _update_requests(self) -> None:
+        self._waiting = [r for r in self._waiting if not r.future.done()]
+        self.review_tool.setVisible(bool(self._waiting))
+        if self._waiting:
+            request = self._waiting[0]
+            self.review_tool.setText(f"Review tool request ({len(self._waiting)})")
+            self.review_tool.setAccessibleName(f"Review {request.service} · {request.tool}")
+        self._update_badges()
+
+    def _review_tool(self) -> None:
+        if self._waiting and not self._waiting[0].future.done():
+            show_approval(self, self._waiting[0])
+
     def open_notification(self, event) -> None:
         self._switch(False, event)
         self.present()
@@ -273,7 +303,7 @@ class AgentActivity(SlidingPanel):
                 font.setBold(False)
                 item.setFont(0, font)
         self.tasks_tab.set_count(len(self._unread_tasks))
-        count = self.inbox.unread_count + len(self._unread_tasks)
+        count = self.inbox.unread_count + len(self._unread_tasks) + len(self._waiting)
         if count != self._unread_count:
             self._unread_count = count
             self.unread_changed.emit(count)

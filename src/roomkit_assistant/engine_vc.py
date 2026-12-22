@@ -390,7 +390,8 @@ class VoiceChannelMixin:
         # comes back as a turn the agent speaks.
         agent = self._clients.vc_agent
         assert agent is not None
-        agent.setup_background(session, ai_channel)
+        if not settings.get("_review_background"):
+            agent.setup_background(session, ai_channel)
         if tools_enabled(settings, llm_provider_name):
             session.setup_acp(ai_channel, self._room_id)
         await ensure_room(kit, self._room_id, channels=("voice", "ai"))

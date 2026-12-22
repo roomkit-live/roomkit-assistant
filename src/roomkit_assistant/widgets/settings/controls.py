@@ -178,7 +178,8 @@ class SettingsSection(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(6)
-        self._layout.addWidget(label(title, "settingsSectionTitle"))
+        if title:
+            self._layout.addWidget(label(title, "settingsSectionTitle"))
         if description:
             self._layout.addWidget(label(description, "settingsHint"))
         self._layout.addSpacing(6)
@@ -268,6 +269,11 @@ class AdvancedSection(QWidget):
         layout.addWidget(content)
         self.button.toggled.connect(self.set_expanded)
         self.set_expanded(expanded)
+
+    def set_title(self, title: str) -> None:
+        self._title = title
+        self.button.setAccessibleName(title)
+        self.set_expanded(self.button.isChecked())
 
     def set_expanded(self, expanded: bool) -> None:
         self.button.setChecked(expanded)

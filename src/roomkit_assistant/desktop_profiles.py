@@ -72,7 +72,11 @@ def integrations(settings: dict) -> Iterator[Integration]:
 def tool_settings(settings: dict, profile: AgentProfile) -> dict:
     """Apply the profile's grants without changing the model used by scheduled tasks."""
     grants = set(profile.tools)
-    allowed = {entry.name for entry in tool_catalog.CATALOG if entry.name in grants}
+    allowed = {
+        entry.name
+        for entry in tool_catalog.CATALOG
+        if entry.name in grants and profile.permissions.rule(entry.name).conversation != "deny"
+    }
     disabled = tool_catalog.disabled_tools(settings)
     if "get_current_date" in allowed and "get_current_date" not in disabled:
         allowed.add("get_date_info")
@@ -84,8 +88,15 @@ def tool_settings(settings: dict, profile: AgentProfile) -> dict:
         "acp_projects": [],
     }
     for item in integrations(settings):
-        if item.key in grants:
-            permitted[item.setting].append(item.entry)
+        if item.key not in grants:
+            continue
+        if (
+            item.setting == "cli_tools"
+            and profile.permissions.rule(item.key).conversation == "deny"
+        ):
+            # Even discovery runs the configured program with --help.
+            continue
+        permitted[item.setting].append(item.entry)
     if permitted["acp_projects"]:
         allowed.add("coding_task_models")
     off = disabled | (tool_catalog.APP_TOOL_NAMES - allowed)
@@ -95,6 +106,7 @@ def tool_settings(settings: dict, profile: AgentProfile) -> dict:
         **settings,
         **{key: json.dumps(rows) for key, rows in permitted.items()},
         SETTING: profile.id,
+        "_tool_profile": profile.model_dump_json(include={"id", "name", "tools", "permissions"}),
         "disabled_tools": tool_catalog.stored(off),
     }
 
@@ -116,9 +128,15 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
     if profile.memory.desktop == "session":
         scoped["conversation_memory"] = False
     if "start_conversation_task" in off:
-        # Voice Channel also installs RoomKit's short-lived work_in_background tool.
         scoped["vc_background"] = False
-    if "get_desktop_context" in off:
+    elif profile.permissions.rule("start_conversation_task").conversation == "ask":
+        # The SDK's short-lived work_in_background bypasses our confirmation path.
+        # Keep the app's reviewed start_conversation_task available.
+        scoped["_review_background"] = True
+    if "get_desktop_context" in off or (
+        profile.permissions.rule("get_desktop_context").conversation == "ask"
+        and (typed or settings.get("conversation_mode") == "voice_channel")
+    ):
         scoped["desktop_context_enabled"] = False
     if "telephony_call" in off:
         scoped["phone_enabled"] = False

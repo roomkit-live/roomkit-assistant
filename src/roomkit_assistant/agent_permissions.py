@@ -257,6 +257,12 @@ def desktop(
             result[key] = Permission("—", "This action requires a voice session.")
         elif not builtin and key not in agent.tools:
             result[key] = off("This tool is not selected in the agent profile.", "profile:tools")
+        elif (
+            not builtin
+            and agent.permissions.rule(key).conversation == "deny"
+            and not key.startswith(("mcp:", "account:"))
+        ):
+            result[key] = off("Denied in this profile’s Conversation settings.", "profile:tools")
         elif key in off_tools:
             dest = COMMUNICATIONS if key in tool_catalog.PHONE_TOOLS else TOOLS
             result[key] = off("The global tool switch is off in Integrations.", dest)
@@ -295,4 +301,17 @@ def desktop(
                     TOOLS if builtin else "profile:tools",
                 )
             )
+        if result[key].state in {"Allowed", "Check"} and not builtin:
+            if key in agent.permissions.operations or (
+                key.startswith(("mcp:", "account:")) and key in agent.permissions.rules
+            ):
+                result[key] = Permission(
+                    "Check",
+                    "Review the individual tool permissions for this service.",
+                    "profile:tools",
+                )
+            elif agent.permissions.rule(key).conversation == "ask":
+                result[key] = Permission(
+                    "Check", "Requires confirmation for every call.", "profile:tools"
+                )
     return result

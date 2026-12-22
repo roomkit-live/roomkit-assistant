@@ -264,7 +264,11 @@ class MainWindow(QMainWindow):
             lambda approval: show_skill_approval(self, approval)
         )
         self._engine.workspace_approval_requested.connect(
-            lambda approval: show_approval(self, approval)
+            lambda approval: (
+                self._agent_activity.request_tool(approval)
+                if approval.background
+                else show_approval(self, approval)
+            )
         )
         self._engine.acp_permission.connect(self._acp_permissions.ask)
         self._engine.acp_activity.connect(self._agent_activity.update_task)

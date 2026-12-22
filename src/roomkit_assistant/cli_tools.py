@@ -71,11 +71,13 @@ class CliToolManager:
         self._registry = ProcessRegistry()
         self._specs: dict[str, _Spec] = {}
         self._tools: list[dict] = []
+        self.grants: dict[str, str] = {}
         self.failed_tools: list[str] = []
         for cfg in cli_tools:
             spec = self._build_spec(cfg)
             if spec is not None:
                 self._specs[spec.name] = spec
+                self.grants[spec.name] = f"cli:{cfg.get('id', '')}"
 
     def _build_spec(self, cfg: dict[str, Any]) -> _Spec | None:
         """Validate one declaration. Returns None (and logs why) if unusable.

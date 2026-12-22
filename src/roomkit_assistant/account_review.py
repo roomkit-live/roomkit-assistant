@@ -36,6 +36,7 @@ class Approval:
     choices: dict[str, str]
     future: asyncio.Future[str | None]
     provider: str = "Google"
+    background: bool = False
 
     def answer(self, choice: str | None) -> None:
         if not self.future.done():
