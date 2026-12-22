@@ -1333,6 +1333,31 @@ A new date at the same event URL can qualify again. Time windows and freshness
 use the approved schedule's time zone. Ambiguous dates can be skipped.
 An event date range filters matches. Pause or remove the schedule when finished.
 
+#### Schedule a custom skill
+
+1. In **Settings → Tools & Skills → Skills**, add the local folder containing
+   your skill and enable it. Choose a model in **Conversation → Tasks**.
+   For a skill that calls tools, choose a model with tool calling enabled.
+2. In your [agent profile](agent-profiles.md#scheduled-skills), select the skill,
+   **Scheduled skills**, **Assistant cards** and any required tools. Choose
+   **Allow** or **Ask** for each permitted operation under **Autonomy**.
+3. Start a new personal conversation with the agent. For the
+   [Obsidian example](../examples/obsidian-mcp/README.md), ask “Every morning
+   at 8 Toronto time, run rapport-production and summarize my open tasks.
+   Show the report in RoomKit. Leave my notes unchanged.”
+4. Review the time, task and access. Approval starts the first run immediately.
+   Keep RoomKit open for subsequent daily runs. Open **Automations → Scheduled
+   skills → Details** to see the most recent 32 checks. The Tasks model receives
+   the skill instructions and tool results. The originating agent can read
+   saved reports while the corresponding access is still valid.
+
+When authoring a skill, list exact dependencies in `requires`. RoomKit adds
+them to the proposal and hides the skill from scheduling when a dependency
+is unavailable. For a scheduled run, `allowed_tools` limits the optional
+operations the agent may request. Neither field grants a permission.
+RoomKit checks the agent's current settings again at execution and pauses
+the schedule if reviewed access is lost.
+
 #### Try a morning briefing
 
 Enable [morning-briefing](../skills/morning-briefing/SKILL.md), **Scheduled skills**

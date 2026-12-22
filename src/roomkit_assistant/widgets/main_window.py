@@ -192,6 +192,7 @@ class MainWindow(QMainWindow):
         self._engine.skill_tasks = self.skill_tasks
         self.settings_saved.connect(self.skill_tasks.settings_changed)
         self.skill_tasks.digest.connect(self._search_digest)
+        self.skill_tasks.approval_requested.connect(self._agent_activity.request_tool)
         self._automations = Automations(
             central, self._saved_rooms, self.follow_ups, self.skill_tasks
         )

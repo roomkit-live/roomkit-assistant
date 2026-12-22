@@ -11,9 +11,11 @@ from pydantic import ValidationError
 
 from roomkit_assistant.cards.schema import wire_field
 from roomkit_assistant.settings import load_settings
+from roomkit_assistant.skill_tasks import custom
 from roomkit_assistant.skill_tasks.model import (
     ACTIONS,
     NAME,
+    Grants,
     TaskReview,
     criteria,
     grants,
@@ -21,17 +23,32 @@ from roomkit_assistant.skill_tasks.model import (
     session_permissions,
 )
 from roomkit_assistant.skill_tasks.registry import SEARCHES
-from roomkit_assistant.skill_tasks.search import Brief
+from roomkit_assistant.skill_tasks.search import Brief, Search
 from roomkit_assistant.skill_tasks.service import SkillTasks, available
 from roomkit_assistant.skill_tasks.store import Row
 
 
-def _criteria_schema(skills: tuple[str, ...]) -> Row:
+def _criteria_schema(skills: Grants) -> Row:
     """Gemini expands only the first branch of anyOf. Keep one object on the wire."""
     properties: Row = {}
     required: set[str] | None = None
     groups = []
     for name in skills:
+        if name not in SEARCHES:
+            groups.append(
+                f"{name} needs task. Available tools: {', '.join(skills[name]) or 'none'}."
+            )
+            properties["task"] = {
+                "type": "string",
+                "description": "What the user wants this skill to do each day.",
+            }
+            properties["tools"] = {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Choose minimal access. Required tools are added automatically.",
+            }
+            required = {"task"} if required is None else required.intersection({"task"})
+            continue
         raw = SEARCHES[name].model_json_schema()
         definitions = raw.pop("$defs", {})
         schema = wire_field(raw, definitions)
@@ -51,7 +68,7 @@ def _criteria_schema(skills: tuple[str, ...]) -> Row:
 
 
 def definition(settings: dict, off: frozenset[str]) -> Row | None:
-    skills = tuple(grants(settings, off))
+    skills = grants(settings, off)
     if not skills or not available():
         return None
     from roomkit_tools import AutomationTool
@@ -73,12 +90,14 @@ def definition(settings: dict, off: frozenset[str]) -> Row | None:
         if isinstance(field["type"], list):
             field["type"] = field["type"][0]
     fields["criteria"] = _criteria_schema(skills)
-    fields["sites"] = fields["criteria"]["properties"].pop("sites")
+    if "sites" in fields["criteria"]["properties"]:
+        fields["sites"] = fields["criteria"]["properties"].pop("sites")
     return {
         "type": "function",
         "name": NAME,
         "parameters": spec,
-        "description": "Schedule a daily search or briefing with an enabled skill. "
+        "description": "Schedule an enabled skill daily. "
+        "For a custom skill use criteria.task and criteria.tools. "
         "Clarify missing criteria. Include sites for web searches (optional for rentals). "
         "Create with title, skill, schedule and criteria. Local approval starts a check now. "
         "Report first results here. Daily briefings repeat, searches alert on new matches. "
@@ -97,8 +116,10 @@ def summary(manager: SkillTasks, row: Row, history: bool) -> Row:
         alert_channels=manager.store.channels(row["automation_id"]).label,
         skill=rule["skill"],
         schedule=rule["schedule"],
-        criteria=filters.model_dump(mode="json", exclude_none=True, exclude={"sites"}),
-        sites=filters.sites,
+        criteria=filters.model_dump(
+            mode="json", exclude_none=True, exclude={"sites", "revision", "skill"}
+        ),
+        sites=[] if isinstance(filters, custom.Criteria) else filters.sites,
     )
     if history:
         messages = manager.store.messages(row["automation_id"])
@@ -111,12 +132,21 @@ def summary(manager: SkillTasks, row: Row, history: bool) -> Row:
             )
             saved = messages.get(stamp, [])
             # A revised schedule must not grant access to older private sections.
-            if any(isinstance(m, Brief) and not m.can_share(filters.tools) for m in saved):
+            if any(
+                isinstance(m, Brief)
+                and not m.can_share(filters.tools, getattr(filters, "revision", ""))
+                for m in saved
+            ):
                 entry.update(sources=[], withheld=True)
             else:
                 for match in saved:
                     if isinstance(match, Brief):
-                        entry["briefing"] = match.model_dump(mode="json", exclude={"required"})
+                        if match.report:
+                            entry["report"] = match.report
+                        else:
+                            entry["briefing"] = match.model_dump(
+                                mode="json", exclude={"required", "report", "revision"}
+                            )
                     else:
                         entry["listings"].append(match.model_dump(mode="json"))
             result["history"].append(entry)
@@ -162,13 +192,13 @@ async def call(
         if "profile_id" in args:
             return '{"error":"The conversation determines the agent for this schedule."}'
         if "instructions" in args or "allowed_tools" in args:
-            return '{"error":"Use structured criteria. Web access is assigned by the host."}'
+            return '{"error":"Use structured criteria. The host checks tool access."}'
         if action == "create":
             if len(skills) == 1:
                 args.setdefault("skill", next(iter(skills)))
             skill = args.get("skill", "")
             if skill not in skills:
-                return '{"error":"Choose an enabled skill for this search."}'
+                return '{"error":"Choose an enabled skill for this profile."}'
             if "criteria" not in args:
                 return '{"error":"Provide the criteria for this skill."}'
         elif action != "list":
@@ -182,10 +212,10 @@ async def call(
                 None,
             )
             if not current:
-                return '{"error":"Use list for available searches."}'
+                return '{"error":"Use list for available schedules."}'
             skill = current["proposal"]["skill"]
             if args.get("skill", skill) != skill:
-                return '{"error":"Create a separate search to use another skill."}'
+                return '{"error":"Create a separate schedule to use another skill."}'
         if "sites" in args:
             if not isinstance(args.get("criteria"), dict):
                 return '{"error":"Provide the full criteria when choosing sites."}'
@@ -195,14 +225,24 @@ async def call(
                 raise ValueError("Unexpected criteria")
             try:
                 raw = json.dumps(args.pop("criteria"), allow_nan=False)
-                filters = SEARCHES[skill].model_validate_json(raw).for_review()
+                filters: Search | custom.Criteria
+                if skill in skills.local:
+                    filters = skills.local[skill].approve(raw, skills[skill])
+                else:
+                    filters = SEARCHES[skill].model_validate_json(raw).for_review()
             except ValidationError as exc:
                 errors = [
                     f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
                     for error in exc.errors(include_input=False)[:5]
                 ]
-                return json.dumps({"error": "Correct the search criteria.", "fields": errors})
-            if filters.needs_sites and not filters.sites:
+                return json.dumps({"error": "Correct the skill criteria.", "fields": errors})
+            except ValueError as exc:
+                return json.dumps({"error": str(exc)})
+            if (
+                not isinstance(filters, custom.Criteria)
+                and filters.needs_sites
+                and not filters.sites
+            ):
                 hint: Row = {
                     "error": "Keep the criteria and add sites alongside skill and schedule. "
                     "Choose 1-3 relevant public hostnames with direct pages."
@@ -232,6 +272,8 @@ async def call(
         key = uuid4().hex if action == "create" else args["automation_id"]
         card = TaskReview(key=key, change=data, profile_id=profile_id)
         criteria(card.rule)
+        if not permits(card.rule, skills):
+            return '{"error":"Skill or permissions changed. Review the schedule again."}'
         if action == "create":
             for saved in manager.store.entries(profile_id):
                 rule = saved["proposal"]
@@ -246,7 +288,7 @@ async def call(
         if action in ("create", "run_now"):
             instruction += (
                 " Approval starts the check immediately. Results will follow here. "
-                "Do not request a second search."
+                "Do not start a second run."
             )
         return json.dumps(
             {"action": action, "approval_required": True, "instruction": instruction}

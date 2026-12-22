@@ -284,9 +284,7 @@ def describe_tools(tools: ToolSet) -> list[str]:
             f"or label. {TIMER_RESULT_GUIDANCE}"
         )
     if "manage_automations" in names:
-        lines.append(
-            "Delegate scheduled searches, briefings and results. Changes require local review."
-        )
+        lines.append("Delegate scheduled skills and results. Changes require local review.")
     if "manage_watches" in names:
         lines.append(
             "Delegate monitoring requests and questions about saved alerts, recent checks "

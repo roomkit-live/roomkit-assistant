@@ -54,7 +54,7 @@ CATALOG: tuple[ToolEntry, ...] = (
         "manage_automations",
         "Conversation",
         "Scheduled skills",
-        "Choose a supported search or briefing in Skills. Enable Assistant cards for changes.",
+        "Schedule searches, briefings and custom skills. Enable Assistant cards for changes.",
     ),
     ToolEntry(
         "manage_watches",

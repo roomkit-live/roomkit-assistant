@@ -71,10 +71,10 @@ def stored(folders: list[Path]) -> str:
     return json.dumps([str(folder) for folder in folders])
 
 
-def _reachable(folders: list[Path]) -> list[Path]:
+def reachable_folders(settings: dict[str, Any]) -> list[Path]:
     """Each chosen folder that exists, resolved, without duplicates."""
     found: list[Path] = []
-    for folder in folders:
+    for folder in chosen_folders(settings):
         try:
             resolved = folder.resolve(strict=True)
         except OSError:
@@ -97,7 +97,7 @@ class FileTools:
         """The file tools in *wanted*, on the folders the settings choose;
         None when none is wanted or no folder is reachable."""
         names = [name for name in FILE_TOOL_NAMES if name in wanted]
-        folders = _reachable(chosen_folders(settings))
+        folders = reachable_folders(settings)
         if not names or not folders:
             return None
         from roomkit_tools import (

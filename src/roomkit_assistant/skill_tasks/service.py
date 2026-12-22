@@ -11,12 +11,14 @@ from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import QLockFile, QObject, Signal
 
+from roomkit_assistant.account_review import Approval
 from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.follow_ups.service import wait_until
 from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
-from roomkit_assistant.skill_tasks import briefing
+from roomkit_assistant.skill_tasks import briefing, custom, runner
 from roomkit_assistant.skill_tasks.model import (
+    Grants,
     TaskReview,
     criteria,
     grants,
@@ -60,6 +62,7 @@ def local_change(row: Row, action: str) -> Row:
 class SkillTasks(QObject):
     changed = Signal()
     digest = Signal(object)
+    approval_requested = Signal(object)
 
     def __init__(self, store: TaskStore, reader: Reader = run_skill) -> None:
         super().__init__()
@@ -78,6 +81,10 @@ class SkillTasks(QObject):
             skills = grants(profile_settings(load_settings(), profile_id))
         return AutomationTool(skills=skills, store=ProfileStore(self.store, profile_id))
 
+    def _ask(self, approval: Approval) -> None:
+        approval.background = True
+        self.approval_requested.emit(approval)
+
     def start(self) -> None:
         if self._running or not available():
             return
@@ -89,7 +96,7 @@ class SkillTasks(QObject):
             return
         try:
             settings = load_settings()
-            permissions: dict[str, dict[str, list[str]]] = {}
+            permissions: dict[str, Grants] = {}
             for profile_id, row in self.store.schedules():
                 if profile_id not in permissions:
                     permissions[profile_id] = grants(profile_settings(settings, profile_id))
@@ -214,27 +221,46 @@ class SkillTasks(QObject):
             return permits(rule, grants(profile_settings(load_settings(), profile_id)))
 
         try:
-            async with asyncio.timeout(180):
-                settings = profile_settings(load_settings(), profile_id)
-                if not permits(rule, grants(settings)):
-                    raise asyncio.CancelledError
-                filters = criteria(rule)
-                zone = ZoneInfo(rule["schedule"]["timezone"])
-                filters.on_day(datetime.fromisoformat(running["started"]).astimezone(zone).date())
-                result = await self.reader(filters, settings)
+            settings = profile_settings(load_settings(), profile_id)
+            allowed = grants(settings)
+            if not permits(rule, allowed):
+                raise asyncio.CancelledError
+            filters = criteria(rule)
+            zone = ZoneInfo(rule["schedule"]["timezone"])
+            day = datetime.fromisoformat(running["started"]).astimezone(zone).date()
+            if isinstance(filters, custom.Criteria):
+                async with asyncio.timeout(600):
+                    result = await runner.run(
+                        filters,
+                        allowed.local[filters.skill],
+                        settings,
+                        day,
+                        self._ask,
+                        still_permitted,
+                    )
+            else:
+                async with asyncio.timeout(180):
+                    filters.on_day(day)
+                    result = await self.reader(filters, settings)
             if not self._running or not still_permitted():
                 raise asyncio.CancelledError
             row, fresh = self.store.finish(tool, running, result)
-        except asyncio.CancelledError:
-            stopped = tool.finish(running, False, "Check interrupted")
-            if stopped and not still_permitted():
-                tool.commit(local_change(stopped, "pause"), key)
-            raise
-        except Exception as exc:
-            logger.debug("Scheduled search failed (%s)", type(exc).__name__)
-            failed: Row | None = tool.finish(
-                running, False, "Check failed. Verify the selected sources and Tasks model."
+        except (asyncio.CancelledError, Exception) as exc:
+            revoked = not still_permitted()
+            if revoked or isinstance(exc, asyncio.CancelledError):
+                stopped = tool.finish(running, False, "Check interrupted")
+                if stopped and revoked:
+                    tool.commit(local_change(stopped, "pause"), key)
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
+                return None
+            logger.debug("Scheduled check failed (%s)", type(exc).__name__)
+            reason = (
+                str(exc)
+                if isinstance(exc, runner.RunError)
+                else "Check failed. Verify the selected sources and Tasks model."
             )
+            failed: Row | None = tool.finish(running, False, reason)
             return failed
         if fresh:
             self.digest.emit(

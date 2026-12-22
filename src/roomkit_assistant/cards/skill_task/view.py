@@ -10,8 +10,16 @@ from shiboken6 import isValid
 
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.panel import Panel
+from roomkit_assistant.settings import load_settings
+from roomkit_assistant.skill_tasks import custom
 from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
-from roomkit_assistant.skill_tasks.model import TaskReview, criteria, daily
+from roomkit_assistant.skill_tasks.model import (
+    TaskReview,
+    criteria,
+    daily,
+    grants,
+    profile_settings,
+)
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.task_model import model_label
 from roomkit_assistant.widgets.alert_options import review_options
@@ -25,6 +33,21 @@ def explain(card: TaskReview) -> str:
     if card.action == "pause":
         return "Stop daily checks until you resume."
     filters = criteria(card.rule)
+    if isinstance(filters, custom.Criteria):
+        scoped = profile_settings(load_settings(), card.profile_id or "conversation")
+        allowed = grants(scoped)
+        if not allowed.permits(filters.skill, filters.tools, filters.revision):
+            return "This skill or its permissions changed. Request a new schedule."
+        resources = allowed.local[filters.skill].resources(filters.tools)
+        timing = (
+            "Run now and share the result here. " if card.action in ("create", "run_now") else ""
+        )
+        return (
+            f"{resources}\nTask · {filters.task}\n\n{timing}Run daily while the app is open. "
+            "Allowed operations can run without asking again. Review requests appear in Activity. "
+            f"The Tasks model ({model_label()}) receives the skill and tool results. "
+            "The last 32 reports are stored locally and available to this agent."
+        )
     if isinstance(filters, Briefing):
         lines = ["Prepare a daily briefing while the app is open."]
         if card.action in ("create", "run_now"):

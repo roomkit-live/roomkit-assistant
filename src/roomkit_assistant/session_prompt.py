@@ -150,7 +150,7 @@ def base_prompt(
             )
         if "manage_automations" in names:
             prompt += (
-                "\n\nFor recurring searches or briefings, activate the matching skill. "
+                "\n\nFor recurring searches, briefings or custom skills, select the right skill. "
                 "Clarify missing details, use manage_automations and wait for local approval."
             )
         if "manage_watches" in names:

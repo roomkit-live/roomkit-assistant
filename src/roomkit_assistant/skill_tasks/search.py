@@ -73,14 +73,16 @@ class Brief(Data):
     forecast: OptionalDetail = ""
     news: bool = False
     gaps: bool = False
+    report: str = ""
+    revision: str = ""
 
-    def can_share(self, allowed_tools: tuple[str, ...]) -> bool:
+    def can_share(self, allowed_tools: tuple[str, ...], revision: str = "") -> bool:
         """Keep past sections local once the user removes them from this task."""
-        return set(self.required).issubset(allowed_tools)
+        return self.revision == revision and set(self.required).issubset(allowed_tools)
 
     @property
     def label(self) -> str:
-        lines = [self.day.isoformat(), self.forecast, self.agenda]
+        lines = [self.day.isoformat(), self.forecast, self.agenda, self.report]
         if self.gaps:
             lines.append("Some sources could not be verified.")
         return "\n".join(filter(None, lines))

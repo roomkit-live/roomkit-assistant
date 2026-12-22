@@ -163,13 +163,29 @@ agent's **Tools**. Allow **Scheduled skills**, **Search the web** and
 **Read web pages** both globally and for that agent. The **Monitoring** tool
 set includes both web tools. Applying a set keeps individual choices up to you.
 Allow **Assistant cards** to approve changes. A [morning briefing](features.md#try-a-morning-briefing)
-can use just weather or a connected calendar. Custom skills cannot run on a schedule.
+can use just weather or a connected calendar.
+
+A custom profile can also run an enabled local `SKILL.md` every day.
+Select the skill, **Scheduled skills** and **Assistant cards** in the profile.
+Under **Autonomy**, allow only the operations the skill needs. The scheduler
+supports `list`, `read`, `pdf_read`, web search, web fetch and individual MCP
+operations. A server selection alone grants no operations. **Ask** waits up to
+five minutes for an answer in **Activity**. A denial or timeout fails that run.
+With the built-in **Conversation** profile, custom schedules can only use
+instructions without tools.
+
+The schedule uses the **Tasks** model and the agent's instructions. A review
+shows the task, tools and any file folders or MCP servers. The approval covers
+that version of the skill, the agent's name and instructions, and the selected
+resources. If these change, restore the reviewed values or create a new schedule.
+A schedule cannot run scripts from a skill, arbitrary CLI commands or skills
+published directly by a server. See the [Obsidian example](../examples/obsidian-mcp/README.md).
 
 **Permissions → Scheduled skills** shows which skills the profile can use
 and how to resolve missing permissions. After saving, open **Session details**
 in a new chat to check which tools the model received.
 
-Each profile can manage only its own scheduled searches and briefings in chat
+Each profile can manage only its own scheduled skills in chat
 and Live. **Automations** shows them all on this device, including the agent
 for each schedule. Changing the default agent leaves existing schedules with
 their original agent. Older schedules saved without an agent belong to

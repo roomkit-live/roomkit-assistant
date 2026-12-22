@@ -274,7 +274,7 @@ class TaskStore(AlertStore):
             kind = "initial" if preview else "new"
             summary = f"{count or 'No'} {kind} {'match' if count == 1 else 'matches'}"
             if scan.briefing:
-                summary = "Daily briefing"
+                summary = "Skill report" if scan.briefing.report else "Daily briefing"
                 if scan.briefing.news:
                     summary += f" · {count} new {'article' if count == 1 else 'articles'}"
                 fresh.insert(0, scan.briefing)

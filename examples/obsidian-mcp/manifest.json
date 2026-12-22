@@ -1,0 +1,23 @@
+{
+  "manifest_version": "0.4",
+  "name": "Obsidian vault",
+  "version": "0.1.0",
+  "description": "Read Markdown notes and open tasks in a selected Obsidian vault. Optionally create a new daily report. Requires the Obsidian CLI and uv.",
+  "author": {"name": "RoomKit Assistant examples"},
+  "user_config": {
+    "vault": {
+      "type": "directory",
+      "title": "Obsidian vault",
+      "description": "Choose the root of one vault already open in Obsidian.",
+      "required": true
+    }
+  },
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--project", "${__dirname}", "${__dirname}/server.py", "${user_config.vault}"]
+    }
+  }
+}

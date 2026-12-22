@@ -106,7 +106,9 @@ def tool_settings(settings: dict, profile: AgentProfile) -> dict:
         **settings,
         **{key: json.dumps(rows) for key, rows in permitted.items()},
         SETTING: profile.id,
-        "_tool_profile": profile.model_dump_json(include={"id", "name", "tools", "permissions"}),
+        "_tool_profile": profile.model_dump_json(
+            include={"id", "name", "instructions", "tools", "permissions"}
+        ),
         "disabled_tools": tool_catalog.stored(off),
     }
 

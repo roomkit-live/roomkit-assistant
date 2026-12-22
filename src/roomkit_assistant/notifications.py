@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -26,6 +27,7 @@ class Notification(Observation):
     stamp: str = ""
     skill: str = ""
     briefing: str = ""
+    skill_revision: str = ""
     shareable: bool = True
     required: tuple[str, ...] = ()
     reading: str = ""
@@ -49,6 +51,11 @@ class Notification(Observation):
         links = tuple((m.label, m.url) for m in matches if isinstance(m, SearchResult))
         brief = next((m for m in matches if isinstance(m, Brief)), None)
         text = brief.label if brief else ""
+        revision = (
+            json.loads(rule["instructions"]).get("revision", "")
+            if brief and brief.revision
+            else ""
+        )
         if brief and brief.news and not links:
             text += "\nNo new verified headlines."
         detail = [text, *(f"{label}\n{url}" for label, url in links)]
@@ -63,7 +70,8 @@ class Notification(Observation):
             stamp=check["started"],
             skill=rule["skill"],
             briefing=text,
-            shareable=not brief or brief.can_share(tuple(rule.get("allowed_tools", ()))),
+            skill_revision=brief.revision if brief else "",
+            shareable=not brief or brief.can_share(tuple(rule.get("allowed_tools", ())), revision),
             required=brief.required if brief else tuple(rule.get("allowed_tools", ())),
             links=links,
             profile_id=profile_id,

@@ -103,21 +103,38 @@ def _scheduled(settings: dict, scoped: dict) -> Permission:
         if choices := model.enabled(settings):
             return off(
                 f"In Agent tools, choose a scheduled skill from {', '.join(choices)}. "
-                "Custom skills cannot run on a schedule.",
+                "Custom skills need an enabled SKILL.md source.",
                 "profile:tools",
                 "Skills",
             )
         return off(
             "Enable a supported skill such as news-watch or morning-briefing in "
-            "Tools & Skills → Skills. Custom skills cannot run on a schedule.",
+            "Tools & Skills → Skills. Custom skills need an enabled SKILL.md source.",
             "tools_skills:skills",
         )
     disabled = tool_catalog.disabled_tools(scoped)
     global_off = tool_catalog.disabled_tools(settings)
     allowed = model.grants(scoped)
+    unavailable = {
+        name: sorted(set(source.skill.metadata.required_tool_names) - set(source.offered))
+        for name, source in allowed.local.items()
+        if name not in allowed
+    }
+    if unavailable:
+        reason = (
+            "Check Autonomy and the required tools for "
+            + "; ".join(f"{name} ({', '.join(missing)})" for name, missing in unavailable.items())
+            + "."
+        )
+        if not allowed:
+            return off(reason, "profile:tools")
     note = "Available in personal conversations for " + ", ".join(allowed) + "."
+    if allowed.local:
+        note += " Custom skills can use only approved autonomous operations."
+    if unavailable:
+        note += " " + reason
     missing = disabled.intersection(web_tools.WEB_TOOL_NAMES)
-    if missing and len(allowed) != len(selected):
+    if missing and any(n not in allowed and n not in allowed.local for n in selected):
         # Fix global switches first. A profile cannot grant a disabled tool.
         web = " and ".join(entry.label for entry in tool_catalog.CATALOG if entry.name in missing)
         blocked = missing & global_off
@@ -139,7 +156,13 @@ def _scheduled(settings: dict, scoped: dict) -> Permission:
         return Permission(
             "Check", note + " Enable Assistant cards to approve changes.", target, "show_card"
         )
-    if not missing and (problem := web_problem(scoped)):
+    if unavailable:
+        return Permission("Check", note, "profile:tools")
+    if (
+        not missing
+        and any(n not in allowed.local for n in allowed)
+        and (problem := web_problem(scoped))
+    ):
         return Permission("Check", note + " " + problem.reason, problem.target, "web_search")
     return Permission("Allowed", note)
 

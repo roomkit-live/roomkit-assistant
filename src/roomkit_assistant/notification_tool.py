@@ -73,8 +73,7 @@ def call(
             and event.received.date() >= start
             and (
                 event.profile_id == profile_id
-                and event.skill in skills
-                and set(event.required) <= set(skills[event.skill])
+                and skills.permits(event.skill, event.required, event.skill_revision)
                 if event.channel == "skill_task"
                 else "manage_watches" not in off
             )
