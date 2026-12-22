@@ -6,12 +6,13 @@ import json
 import re
 from datetime import datetime
 
+from roomkit_assistant import desktop_profiles, tool_catalog
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.cards.schema import Snapshot
 from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
 from roomkit_assistant.skill_tasks.registry import SEARCHES
 from roomkit_assistant.skill_tasks.search import Search
 from roomkit_assistant.skill_tasks.store import Row
-from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.web_tools import WEB_TOOL_NAMES
 
 NAME = "manage_automations"
@@ -25,19 +26,53 @@ ACTIONS = {
 }
 
 
-def grants(settings: dict, off: frozenset[str] = frozenset()) -> dict[str, list[str]]:
-    off = off | disabled_tools(settings)
-    if NAME in off:
-        return {}
+def enabled(settings: dict) -> tuple[str, ...]:
     try:
         skills = json.loads(settings.get("enabled_skills") or "[]")
     except (TypeError, ValueError):
+        return ()
+    if not isinstance(skills, list):
+        return ()
+    return tuple(name for name in SEARCHES if name in skills)
+
+
+def profile_settings(settings: dict, profile_id: str) -> dict:
+    """Resolve the saved owner, independent of today's default conversation."""
+    scoped = {**settings, desktop_profiles.SETTING: profile_id}
+    try:
+        profile = desktop_profiles.selected(scoped)
+    except ValueError:
+        # An unavailable profile must never fall back to Conversation.
+        return {"disabled_tools": tool_catalog.stored(tool_catalog.APP_TOOL_NAMES)}
+    return desktop_profiles.tool_settings(scoped, profile) if profile else scoped
+
+
+def session_permissions(
+    settings: dict, session: dict | None, off: frozenset[str]
+) -> tuple[str, frozenset[str], dict[str, list[str]]]:
+    """Apply revocations immediately and keep the session's original upper bound."""
+    session = session or {}
+    profile_id = session.get(desktop_profiles.SETTING, CONVERSATION)
+    scoped = profile_settings(settings, profile_id)
+    off = off | tool_catalog.disabled_tools(scoped) | tool_catalog.disabled_tools(session)
+    skills = grants(scoped, off)
+    if profile_id != CONVERSATION or "enabled_skills" in session:
+        original = grants(session, off)
+        skills = {
+            name: [tool for tool in tools if tool in original.get(name, ())]
+            for name, tools in skills.items()
+        }
+        skills = {name: tools for name, tools in skills.items() if tools}
+    return profile_id, off, skills
+
+
+def grants(settings: dict, off: frozenset[str] = frozenset()) -> dict[str, list[str]]:
+    off = off | tool_catalog.disabled_tools(settings)
+    if NAME in off:
         return {}
     web = [] if off.intersection(WEB_TOOL_NAMES) else list(WEB_TOOL_NAMES)
     allowed = {}
-    for name in SEARCHES:
-        if not isinstance(skills, list) or name not in skills:
-            continue
+    for name in enabled(settings):
         tools = web.copy()
         if name == Briefing.skill:
             if "get_weather" not in off:
@@ -82,6 +117,8 @@ class TaskReview(Snapshot):
     kind = "skill_task"
     key: str
     change: Row
+    # None denotes an action from the local Automations panel.
+    profile_id: str | None = None
 
     @property
     def action(self) -> str:

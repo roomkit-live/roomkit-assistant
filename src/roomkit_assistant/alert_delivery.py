@@ -17,7 +17,7 @@ from roomkit_assistant.message_backends import WHATSAPP_MESSAGES, enabled_servic
 from roomkit_assistant.message_tools import MAX_TEXT
 from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
-from roomkit_assistant.skill_tasks.model import grants
+from roomkit_assistant.skill_tasks.model import grants, profile_settings
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.whatsapp_accounts import alert_slot
 
@@ -193,7 +193,7 @@ class AlertDelivery(QObject):
             if not current or current != destination or key != choices.whatsapp:
                 return False
             if event.skill:
-                skills = grants(settings, off)
+                skills = grants(profile_settings(settings, event.profile_id))
                 if (
                     not event.shareable
                     or event.skill not in skills

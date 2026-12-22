@@ -33,6 +33,8 @@ class SkillTaskRow(QFrame):
         messages: dict[str, list[Result]],
         sources: dict[str, list[Source]],
         store: AlertStore | None = None,
+        *,
+        agent: str = "",
     ) -> None:
         super().__init__()
         self.setObjectName("ruleCard")
@@ -44,7 +46,8 @@ class SkillTaskRow(QFrame):
         layout.setSpacing(6)
         layout.addWidget(_label(f"{state.capitalize()}  ·  {rule['title']}", "ruleTitle"))
         layout.addWidget(_label(filters.preview.target, "ruleAction"))
-        layout.addWidget(_label(daily(rule)))
+        timing = daily(rule)
+        layout.addWidget(_label(f"{agent} · {timing}" if agent else timing))
         if state == "active" and row["next_run"]:
             stamp = "Queued" if row["run_requested"] else local_time(row["next_run"])
             layout.addWidget(_label(f"Next check  ·  {stamp}"))

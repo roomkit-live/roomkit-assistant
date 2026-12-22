@@ -114,7 +114,32 @@ leaves all profiles unchanged. Close Settings to save.
 The app checks global settings, the profile and the channel's tool set.
 Granting access leaves device approvals and provider restrictions in place.
 A new session uses the latest saved profile. Closing Settings saves changes.
-An existing task can keep running under the permissions it started with.
+An existing written task can keep running under the permissions it started with.
+
+#### Scheduled skills
+
+For a [daily search](features.md#try-a-daily-job-or-rental-digest), enable the
+skill in **Integrations → Skills**, then select it individually under the
+agent's **Tools**. Allow **Scheduled skills**, **Search the web** and
+**Read web pages** both globally and for that agent. The **Monitoring** tool
+set includes both web tools. Applying a set keeps individual choices up to you.
+Allow **Assistant cards** to approve changes. A [morning briefing](features.md#try-a-morning-briefing)
+can use just weather or a connected calendar. Custom skills cannot run on a schedule.
+
+**Permissions → Scheduled skills** shows which skills the profile can use
+and how to resolve missing permissions. After saving, open **Session details**
+in a new chat to check which tools the model received.
+
+Each profile can manage only its own scheduled searches and briefings in chat
+and Live. **Automations** shows them all on this device, including the agent
+for each schedule. Changing the default agent leaves existing schedules with
+their original agent. Older schedules saved without an agent belong to
+**Conversation** and continue to follow global settings.
+
+Removing a required skill or source, turning off **Scheduled skills** or
+deleting the profile pauses affected schedules. After restoring access,
+choose **Resume** in **Automations**. You can still remove a schedule there
+if its agent is unavailable.
 
 ### Limiting history
 

@@ -33,10 +33,11 @@ class Permission:
     state: Literal["Allowed", "Off", "Check", "—"]
     reason: str
     target: str = ""
+    focus: str = ""
 
 
-def off(reason: str, target: str) -> Permission:
-    return Permission("Off", reason, target)
+def off(reason: str, target: str, focus: str = "") -> Permission:
+    return Permission("Off", reason, target, focus)
 
 
 def text_problem(settings: dict, target: str = TEXT) -> Permission | None:
@@ -89,6 +90,58 @@ def photos(settings: dict, target: str = TEXT) -> Permission:
     if reason := image_chat_unavailable(settings):
         return off(reason, "profile:text" if settings.get("_text_agent_id") else TEXT)
     return Permission("Allowed", "Photos are enabled. The model must support vision.", target)
+
+
+def _scheduled(settings: dict, scoped: dict) -> Permission:
+    from roomkit_assistant.skill_tasks import model, service
+    from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
+
+    if not service.available():
+        return off("Install roomkit-tools with scheduled skill support and restart.", "models")
+    selected = model.enabled(scoped)
+    if not selected:
+        if choices := model.enabled(settings):
+            return off(
+                f"In Agent tools, choose a scheduled skill from {', '.join(choices)}. "
+                "Custom skills cannot run on a schedule.",
+                "profile:tools",
+                "Skills",
+            )
+        return off(
+            "Enable a supported skill such as news-watch or morning-briefing in "
+            "Integrations → Skills. Custom skills cannot run on a schedule.",
+            "integrations:skills",
+        )
+    disabled = tool_catalog.disabled_tools(scoped)
+    global_off = tool_catalog.disabled_tools(settings)
+    allowed = model.grants(scoped)
+    note = "Available in personal conversations for " + ", ".join(allowed) + "."
+    missing = disabled.intersection(web_tools.WEB_TOOL_NAMES)
+    if missing and len(allowed) != len(selected):
+        # Fix global switches first. A profile cannot grant a disabled tool.
+        web = " and ".join(entry.label for entry in tool_catalog.CATALOG if entry.name in missing)
+        blocked = missing & global_off
+        key = next(key for key in web_tools.WEB_TOOL_NAMES if key in (blocked or missing))
+        target = TOOLS if blocked else "profile:tools"
+        if not allowed:
+            hint = f"Enable {web} for web searches."
+            if Briefing.skill in selected:
+                hint += (
+                    " For a briefing without web access, allow Weather and forecasts "
+                    "or connect a calendar and allow Daily agenda."
+                )
+            return off(hint, target, key)
+        note += f" Enable {web} for the other searches."
+        if "show_card" not in disabled:
+            return Permission("Check", note, target, key)
+    if "show_card" in disabled:
+        target = TOOLS if "show_card" in global_off else "profile:tools"
+        return Permission(
+            "Check", note + " Enable Assistant cards to approve changes.", target, "show_card"
+        )
+    if not missing and (problem := web_problem(scoped)):
+        return Permission("Check", note + " " + problem.reason, problem.target, "web_search")
+    return Permission("Allowed", note)
 
 
 def _dependency(key: str, settings: dict, *, live: bool) -> Permission | None:
@@ -145,7 +198,6 @@ def _dependency(key: str, settings: dict, *, live: bool) -> Permission | None:
             "Check", "The image provider is checked at session start.", "conversation:images"
         )
     if key in {
-        "manage_automations",
         "manage_watches",
         "list_notifications",
         "task_progress",
@@ -212,6 +264,8 @@ def desktop(
             result[key] = off(
                 "This tool requires saved history for this profile.", "profile:memory"
             )
+        elif key == "manage_automations":
+            result[key] = model or _scheduled(settings, scoped)
         elif key not in tool_catalog.APP_TOOL_NAMES:
             tab = {
                 "account": "accounts",

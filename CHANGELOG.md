@@ -27,6 +27,11 @@ Each released section is the source for that version's GitHub release notes.
   continues to use its MCP servers.
 
 ### Fixed
+- [Scheduled skills](docs/agent-profiles.md#scheduled-skills) now check the
+  originating agent's permissions at approval and during daily runs. Each
+  agent sees its own schedules, history and scheduled alerts. Older schedules
+  without a saved agent stay with **Conversation**. **Permissions** explains
+  missing prerequisites and **Monitoring** includes **Read web pages**.
 - [Microsoft To Do](docs/features.md#microsoft-account-and-graph) can now list
   task lists and tasks on accounts where **Test services** passed but Graph
   rejected the tool's field selection. RoomKit filters the fields locally.

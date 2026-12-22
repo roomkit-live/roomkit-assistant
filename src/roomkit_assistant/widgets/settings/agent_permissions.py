@@ -271,4 +271,4 @@ class PermissionPreview(QWidget):
                 return
             target = check.target
             assignment = self._selected(role).assignment if target == wa.CHAT else None
-            self.navigate.emit(target, list(self._titles)[row], assignment)
+            self.navigate.emit(target, check.focus or list(self._titles)[row], assignment)

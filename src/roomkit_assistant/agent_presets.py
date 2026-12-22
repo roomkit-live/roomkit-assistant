@@ -30,7 +30,12 @@ BUILTIN_SETS = {
     "Phone calls": ("telephony_call", "telephony_get_call_status", "telephony_hangup"),
     "Smart home": ("get_home_status", "control_home_device"),
     "Development": (*QUICK_ADD["Read documents"], "task_progress", "start_conversation_task"),
-    "Monitoring": ("web_search", "manage_watches", "manage_automations", "list_notifications"),
+    "Monitoring": (
+        *QUICK_ADD["Web research"],
+        "manage_watches",
+        "manage_automations",
+        "list_notifications",
+    ),
 }
 
 

@@ -11,15 +11,23 @@ from zoneinfo import ZoneInfo
 
 from PySide6.QtCore import QLockFile, QObject, Signal
 
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.follow_ups.service import wait_until
 from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.skill_tasks import briefing
-from roomkit_assistant.skill_tasks.model import TaskReview, criteria, grants, permits
+from roomkit_assistant.skill_tasks.model import (
+    TaskReview,
+    criteria,
+    grants,
+    permits,
+    profile_settings,
+)
 from roomkit_assistant.skill_tasks.search import Search
 from roomkit_assistant.skill_tasks.sources import Scan
-from roomkit_assistant.skill_tasks.store import Row, TaskStore
+from roomkit_assistant.skill_tasks.store import ProfileStore, Row, TaskStore
 from roomkit_assistant.skill_tasks.web import scan
+from roomkit_assistant.tool_catalog import disabled_tools
 
 logger = logging.getLogger(__name__)
 type Reader = Callable[[Search, dict], Awaitable[Scan]]
@@ -61,13 +69,14 @@ class SkillTasks(QObject):
         self._slot = asyncio.Semaphore(1)
         self._running = False
 
-    def tool(self) -> Any:
+    def tool(
+        self, profile_id: str = CONVERSATION, skills: dict[str, list[str]] | None = None
+    ) -> Any:
         from roomkit_tools import AutomationTool
 
-        return AutomationTool(
-            skills=grants(load_settings()),
-            store=self.store,
-        )
+        if skills is None:
+            skills = grants(profile_settings(load_settings(), profile_id))
+        return AutomationTool(skills=skills, store=ProfileStore(self.store, profile_id))
 
     def start(self) -> None:
         if self._running or not available():
@@ -79,24 +88,30 @@ class SkillTasks(QObject):
         if not self._running:
             return
         try:
-            permitted = grants(load_settings())
-            for row in self.store.entries():
+            settings = load_settings()
+            permissions: dict[str, dict[str, list[str]]] = {}
+            for profile_id, row in self.store.schedules():
+                if profile_id not in permissions:
+                    permissions[profile_id] = grants(profile_settings(settings, profile_id))
                 key = row["automation_id"]
-                if not permits(row["proposal"], permitted):
-                    if worker := self._workers.pop(key, None):
+                if not permits(row["proposal"], permissions[profile_id]):
+                    if worker := self._workers.get(key):
                         worker.cancel()
+                        # An in-progress check records its cancellation and pauses itself.
+                        if row["state"] == "running":
+                            continue
                     if row["state"] == "active":
                         self.commit(TaskReview(key=key, change=local_change(row, "pause")))
                         continue
                 if key not in self._workers:
-                    self._arm(row)
+                    self._arm(row, profile_id)
         except Exception:
             logger.exception("Could not restore scheduled skills")
 
-    def _arm(self, row: Row, report: asyncio.Future[Row] | None = None) -> None:
+    def _arm(self, row: Row, profile_id: str, report: asyncio.Future[Row] | None = None) -> None:
         if self._running and row["state"] in ("active", "running"):
             key = row["automation_id"]
-            worker = asyncio.ensure_future(self._work(row, report))
+            worker = asyncio.ensure_future(self._work(row, profile_id, report))
             self._workers[key] = worker
             if report is not None:
                 # Also release a waiting conversation if cancelled before the worker starts.
@@ -108,17 +123,30 @@ class SkillTasks(QObject):
 
         if not self._running:
             raise RuntimeError("Scheduling unavailable")
-        if review.action not in ("pause", "remove"):
-            if not permits(review.rule, grants(load_settings())):
+        key = review.key
+        if review.action == "create":
+            if not review.profile_id:
+                raise ValueError("Missing agent for this schedule")
+            profile_id = review.profile_id
+        else:
+            profile_id = self.store.owner(key)
+            if review.profile_id is not None and review.profile_id != profile_id:
+                raise ValueError("This schedule belongs to another agent")
+        scoped = profile_settings(load_settings(), profile_id)
+        allowed = grants(scoped)
+        if review.profile_id is not None and "show_card" in disabled_tools(scoped):
+            raise ValueError("Enable Assistant cards to review changes")
+        # Local controls can still stop or remove a revoked schedule.
+        if review.profile_id is not None or review.action not in ("pause", "remove"):
+            if not permits(review.rule, allowed):
                 raise ValueError("Enable the skill and its requested tools")
             criteria(review.rule)
         if review.action == "create" and any(
-            item["proposal"] == review.rule for item in self.store.entries()
+            item["proposal"] == review.rule for item in self.store.entries(profile_id)
         ):
             raise ValueError("This search already exists")
-        key = review.key
         try:
-            row = self.tool().commit(review.change, key)
+            row = self.tool(profile_id, allowed).commit(review.change, key)
         except ToolError as exc:
             raise ValueError("Task changed during review") from exc
         if old := self._workers.pop(key, None):
@@ -127,13 +155,12 @@ class SkillTasks(QObject):
         if row:
             if review.action in ("create", "run_now"):
                 report = asyncio.get_event_loop().create_future()
-            self._arm(row, report)
+            self._arm(row, profile_id, report)
         self.changed.emit()
         return report
 
-    async def _work(self, row: Row, report: asyncio.Future[Row] | None) -> None:
+    async def _work(self, row: Row, profile_id: str, report: asyncio.Future[Row] | None) -> None:
         key = row["automation_id"]
-        tool = self.tool()
         try:
             while self._running:
                 initial = not row.get("history") and row["state"] == "active"
@@ -145,12 +172,14 @@ class SkillTasks(QObject):
                     if not lock.tryLock(0):
                         return
                     try:
+                        allowed = grants(profile_settings(load_settings(), profile_id))
+                        tool = self.tool(profile_id, allowed)
                         recovered = row["state"] == "running"
                         if recovered:
                             row = tool.finish(row, False, "Interrupted before completion")
                             if not row:
                                 return
-                        if not permits(row["proposal"], grants(load_settings())):
+                        if not permits(row["proposal"], allowed):
                             tool.commit(local_change(row, "pause"), key)
                             return
                         if recovered:
@@ -161,7 +190,7 @@ class SkillTasks(QObject):
                         if running is None:
                             return
                         self.changed.emit()
-                        updated = await self._check(tool, running)
+                        updated = await self._check(tool, running, profile_id)
                         if not updated:
                             return
                         row = updated
@@ -177,24 +206,28 @@ class SkillTasks(QObject):
             if self._workers.get(key) is asyncio.current_task():
                 self._workers.pop(key)
 
-    async def _check(self, tool: Any, running: Row) -> Row | None:
+    async def _check(self, tool: Any, running: Row, profile_id: str) -> Row | None:
         key = running["automation_id"]
         rule = running["proposal"]
+
+        def still_permitted() -> bool:
+            return permits(rule, grants(profile_settings(load_settings(), profile_id)))
+
         try:
             async with asyncio.timeout(180):
-                settings = load_settings()
+                settings = profile_settings(load_settings(), profile_id)
                 if not permits(rule, grants(settings)):
                     raise asyncio.CancelledError
                 filters = criteria(rule)
                 zone = ZoneInfo(rule["schedule"]["timezone"])
                 filters.on_day(datetime.fromisoformat(running["started"]).astimezone(zone).date())
                 result = await self.reader(filters, settings)
-            if not self._running or not permits(rule, grants(load_settings())):
+            if not self._running or not still_permitted():
                 raise asyncio.CancelledError
             row, fresh = self.store.finish(tool, running, result)
         except asyncio.CancelledError:
             stopped = tool.finish(running, False, "Check interrupted")
-            if stopped and not permits(rule, grants(load_settings())):
+            if stopped and not still_permitted():
                 tool.commit(local_change(stopped, "pause"), key)
             raise
         except Exception as exc:
@@ -204,7 +237,9 @@ class SkillTasks(QObject):
             )
             return failed
         if fresh:
-            self.digest.emit(Notification.search(key, rule, row["history"][-1], fresh))
+            self.digest.emit(
+                Notification.search(key, rule, row["history"][-1], fresh, profile_id=profile_id)
+            )
         return row
 
     async def stop(self) -> None:

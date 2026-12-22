@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.event_sources import Observation
 
 if TYPE_CHECKING:
@@ -30,10 +31,18 @@ class Notification(Observation):
     reading: str = ""
     source: str = ""
     links: tuple[tuple[str, str], ...] = ()
+    profile_id: str = CONVERSATION
 
     @classmethod
     def search(
-        cls, key: str, rule: dict, check: dict, matches: list[Result], delivery: str = ""
+        cls,
+        key: str,
+        rule: dict,
+        check: dict,
+        matches: list[Result],
+        delivery: str = "",
+        *,
+        profile_id: str = CONVERSATION,
     ) -> Notification:
         from roomkit_assistant.skill_tasks.search import Brief, SearchResult
 
@@ -57,6 +66,7 @@ class Notification(Observation):
             shareable=not brief or brief.can_share(tuple(rule.get("allowed_tools", ()))),
             required=brief.required if brief else tuple(rule.get("allowed_tools", ())),
             links=links,
+            profile_id=profile_id,
         )
 
     @classmethod

@@ -69,8 +69,8 @@ def integrations(settings: dict) -> Iterator[Integration]:
             )
 
 
-def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> dict:
-    """Narrow one session's snapshot. Never write these restrictions to global settings."""
+def tool_settings(settings: dict, profile: AgentProfile) -> dict:
+    """Apply the profile's grants without changing the model used by scheduled tasks."""
     grants = set(profile.tools)
     allowed = {entry.name for entry in tool_catalog.CATALOG if entry.name in grants}
     disabled = tool_catalog.disabled_tools(settings)
@@ -91,20 +91,28 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
     off = disabled | (tool_catalog.APP_TOOL_NAMES - allowed)
     if profile.memory.desktop == "session":
         off = off | {"recall_conversations"}
+    return {
+        **settings,
+        **{key: json.dumps(rows) for key, rows in permitted.items()},
+        SETTING: profile.id,
+        "disabled_tools": tool_catalog.stored(off),
+    }
+
+
+def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> dict:
+    """Narrow one session's snapshot. Never write these restrictions to global settings."""
     name = profile.display_name.strip() or profile.name
     prompt = f"Your name is {name!r}. You are the user's personal AI assistant."
     if profile.instructions.strip():
         prompt += "\n\n" + profile.instructions.strip()
     scoped: dict = {
-        **settings,
-        **{key: json.dumps(rows) for key, rows in permitted.items()},
-        SETTING: profile.id,
-        "disabled_tools": tool_catalog.stored(off),
+        **tool_settings(settings, profile),
         "system_prompt": prompt,
         "selected_attitude": profile.personality,
         "vc_agent_name": name,
         "vc_agent_role": profile.instructions,
     }
+    off = tool_catalog.disabled_tools(scoped)
     if profile.memory.desktop == "session":
         scoped["conversation_memory"] = False
     if "start_conversation_task" in off:

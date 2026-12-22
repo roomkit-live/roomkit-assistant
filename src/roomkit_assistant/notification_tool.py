@@ -9,8 +9,7 @@ from datetime import date, timedelta
 
 from roomkit_assistant.notifications import NotificationHistory, NotificationPage
 from roomkit_assistant.settings import load_settings
-from roomkit_assistant.skill_tasks.model import grants
-from roomkit_assistant.tool_catalog import disabled_tools
+from roomkit_assistant.skill_tasks.model import session_permissions
 
 NAME = "list_notifications"
 _PAGE = 5
@@ -43,10 +42,10 @@ def call(
     args: dict,
     off: frozenset[str],
     display: Callable[[NotificationPage], None] | None,
+    *,
+    session: dict | None = None,
 ) -> str:
-    settings = load_settings()
-    off = off | disabled_tools(settings)
-    skills = grants(settings, off)
+    profile_id, off, skills = session_permissions(load_settings(), session, off)
     if NAME in off or ("manage_watches" in off and not skills):
         return '{"error":"Watch notifications unavailable."}'
     offset = args.get("offset", 0)
@@ -73,7 +72,9 @@ def call(
             and (unread or not unread_only)
             and event.received.date() >= start
             and (
-                event.skill in skills and set(event.required) <= set(skills[event.skill])
+                event.profile_id == profile_id
+                and event.skill in skills
+                and set(event.required) <= set(skills[event.skill])
                 if event.channel == "skill_task"
                 else "manage_watches" not in off
             )

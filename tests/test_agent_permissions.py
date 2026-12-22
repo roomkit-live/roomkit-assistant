@@ -375,3 +375,65 @@ def test_no_assignments_and_builtin_keep_the_preview_desktop_only(qtbot, monkeyp
     assert preview.table.item(0, 1).text() == "Allowed"
     assert preview.configure.isHidden()
     assert "integrations" not in panel._page_widgets
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_scheduled_permissions_identify_missing_skills_and_sources(live, monkeypatch):
+    from roomkit_assistant.skill_tasks import service
+
+    monkeypatch.setattr(service, "available", lambda: True)
+    name = "manage_automations"
+
+    def check(*tools, skills='["news-watch"]', **overrides):
+        settings = {**READY, "enabled_skills": skills, **overrides}
+        agent = MATCHA.model_copy(
+            update={"tools": (name, *tools), "provider": "", "model": "", "voice": ""}
+        )
+        return checks.desktop(settings, agent, [name], live=live)[name]
+
+    local = check("skill:custom", skills='["custom"]')
+    assert local.state == "Off" and local.target == "integrations:skills"
+    assert "Custom skills" in local.reason
+    missing = check("skill:custom", skills='["custom","news-watch"]')
+    assert missing.state == "Off" and missing.target == "profile:tools"
+    assert "news-watch" in missing.reason
+    web = check("skill:news-watch", "web_search")
+    assert web.state == "Off" and web.target == "profile:tools"
+    assert "Read web pages" in web.reason and "Search the web" not in web.reason
+    full = ("skill:news-watch", "web_search", "web_fetch")
+    global_off = check(*full, disabled_tools='["web_search"]')
+    assert global_off.target == checks.TOOLS and global_off.focus == "web_search"
+    assert "Search the web" in global_off.reason
+    cards = check(*full)
+    assert cards.state == "Check" and "Assistant cards" in cards.reason
+    assert check(*full, "show_card").state == "Allowed"
+    briefing = ("skill:morning-briefing", "show_card")
+    for source, extra in (("get_weather", {}), ("get_agenda", {"calendar_provider": "test"})):
+        assert check(*briefing, source, skills='["morning-briefing"]', **extra).state == "Allowed"
+    no_source = check(*briefing, skills='["morning-briefing"]')
+    assert no_source.state == "Off" and "Daily agenda" in no_source.reason
+    partial = check(
+        *briefing, "get_weather", "skill:news-watch", skills='["morning-briefing","news-watch"]'
+    )
+    assert partial.state == "Check" and "Read web pages" in partial.reason
+    monkeypatch.setattr(service, "available", lambda: False)
+    unavailable = check(*full, "show_card")
+    assert unavailable.state == "Off" and "roomkit-tools" in unavailable.reason
+
+
+def test_scheduled_permissions_link_opens_missing_web_tool(qtbot, monkeypatch):
+    from roomkit_assistant.skill_tasks import service
+
+    monkeypatch.setattr(service, "available", lambda: True)
+    agent = MATCHA.model_copy(
+        update={"tools": ("manage_automations", "web_search", "skill:news-watch")}
+    )
+    save_settings({**READY, "agent_profiles": library(agent), "enabled_skills": '["news-watch"]'})
+    panel, page, preview = panel_for(qtbot)
+    row = list(preview._titles).index("manage_automations")
+    preview.table.setCurrentCell(row, 1)
+    assert "Read web pages" in preview.reason.text()
+    preview.link.click()
+    assert list(page.editor.tools.toggles) == ["web_fetch"]
+    assert not page.editor.tools.toggles["web_fetch"].isChecked()
+    assert page.profiles[agent.id] == agent

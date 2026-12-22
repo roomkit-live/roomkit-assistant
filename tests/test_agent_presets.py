@@ -33,6 +33,7 @@ def new_dialog(page, library=SAVED):
 
 
 def test_starter_catalogues_reference_existing_tools_and_personalities():
+    assert {"web_search", "web_fetch", "manage_automations"} <= set(BUILTIN_SETS["Monitoring"])
     known = {entry.name for entry in CATALOG}
     assert len({item.name for item in TEMPLATES}) == len(TEMPLATES)
     for template in TEMPLATES:

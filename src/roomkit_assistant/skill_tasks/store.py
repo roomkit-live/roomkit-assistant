@@ -6,11 +6,13 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
 from roomkit_assistant import notifications
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.notifications import Notification, Receipt
 from roomkit_assistant.skill_tasks.registry import DIGEST
@@ -22,6 +24,20 @@ type Row = dict[str, Any]
 
 def encode(row: Row) -> str:
     return json.dumps(row, sort_keys=True, separators=(",", ":"))
+
+
+@dataclass(frozen=True)
+class ProfileStore:
+    """Expose one profile to the native tool without changing its snapshot format."""
+
+    store: TaskStore
+    profile_id: str
+
+    def entries(self) -> list[Row]:
+        return self.store.entries(self.profile_id)
+
+    def replace(self, before: Row | None = None, after: Row | None = None) -> bool:
+        return self.store.replace(before, after, profile_id=self.profile_id)
 
 
 class TaskStore(AlertStore):
@@ -40,7 +56,8 @@ class TaskStore(AlertStore):
         with closing(sqlite3.connect(self.path, timeout=0.25)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             db.execute(
-                "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, snapshot TEXT NOT NULL)"
+                "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, snapshot TEXT NOT NULL, "
+                "profile_id TEXT NOT NULL)"
             )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS seen(job TEXT REFERENCES jobs ON DELETE CASCADE,"
@@ -65,7 +82,7 @@ class TaskStore(AlertStore):
                 "desktop INTEGER, voice INTEGER, whatsapp TEXT, revision TEXT)"
             )
             self.ensure_channel_revisions(db)
-            self._ensure_titles(db)
+            self._upgrade(db)
             db.execute(
                 "CREATE TABLE IF NOT EXISTS alert_delivery("
                 "source TEXT, stamp TEXT, status TEXT, PRIMARY KEY(source,stamp),"
@@ -75,8 +92,18 @@ class TaskStore(AlertStore):
             yield db
 
     @staticmethod
-    def _ensure_titles(db: sqlite3.Connection) -> None:
-        """Keep the title at check time even after the automation is renamed."""
+    def _upgrade(db: sqlite3.Connection) -> None:
+        """Old jobs had global permissions and no record of their originating agent."""
+        owner = "SELECT 1 FROM pragma_table_info('jobs') WHERE name='profile_id'"
+        if not db.execute(owner).fetchone():
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if not db.execute(owner).fetchone():
+                    db.execute(
+                        "ALTER TABLE jobs ADD COLUMN profile_id TEXT NOT NULL "
+                        "DEFAULT 'conversation'"
+                    )
+        # Keep the title at check time even after the automation is renamed.
         check = "SELECT 1 FROM pragma_table_info('messages') WHERE name='title'"
         if not db.execute(check).fetchone():
             with db:
@@ -93,19 +120,22 @@ class TaskStore(AlertStore):
             return []
         with self._open() as db:
             rows = db.execute(
-                "SELECT source,stamp,unread,snapshot,body,status,title FROM notifications "
+                "SELECT source,stamp,unread,snapshot,body,status,title,profile_id "
+                "FROM notifications "
                 "LEFT JOIN alert_delivery USING(source,stamp) "
                 "JOIN jobs ON id=source JOIN messages ON job=source AND started=stamp"
             )
             result = []
-            for key, stamp, unread, snapshot, body, status, title in rows:
+            for key, stamp, unread, snapshot, body, status, title, profile_id in rows:
                 row = json.loads(snapshot)
                 check = next(c for c in row["history"] if c["started"] == stamp)
                 matches: list[Result] = list(DIGEST.validate_json(body))
                 rule = row["proposal"]
                 if title:
                     rule["title"] = title
-                event = Notification.search(key, rule, check, matches, status or "")
+                event = Notification.search(
+                    key, rule, check, matches, status or "", profile_id=profile_id
+                )
                 result.append((event, bool(unread)))
             return result
 
@@ -113,24 +143,42 @@ class TaskStore(AlertStore):
         with self._open() as db:
             notifications.update(db, events, unread)
 
-    def entries(self) -> list[Row]:
+    def schedules(self, profile_id: str | None = None) -> list[tuple[str, Row]]:
         if not self.path.exists():
             return []
         with self._open() as db:
-            return [
-                json.loads(r[0])
-                for r in db.execute("SELECT snapshot FROM jobs ORDER BY rowid DESC")
-            ]
+            rows = db.execute(
+                "SELECT profile_id,snapshot FROM jobs WHERE ? IS NULL OR profile_id=? "
+                "ORDER BY rowid DESC",
+                (profile_id, profile_id),
+            )
+            return [(owner, json.loads(snapshot)) for owner, snapshot in rows]
 
-    def replace(self, before: Row | None = None, after: Row | None = None) -> bool:
+    def entries(self, profile_id: str | None = None) -> list[Row]:
+        return [row for _, row in self.schedules(profile_id)]
+
+    def owner(self, key: str) -> str:
+        with self._open() as db:
+            row = db.execute("SELECT profile_id FROM jobs WHERE id=?", (key,)).fetchone()
+            if row is None:
+                raise ValueError("Schedule no longer exists")
+            return str(row[0])
+
+    def replace(
+        self,
+        before: Row | None = None,
+        after: Row | None = None,
+        *,
+        profile_id: str = CONVERSATION,
+    ) -> bool:
         with self._open() as db:
             if before is None:
                 if after is None:
                     return False
                 inserted = (
                     db.execute(
-                        "INSERT OR IGNORE INTO jobs VALUES(?,?)",
-                        (after["automation_id"], encode(after)),
+                        "INSERT OR IGNORE INTO jobs(id,snapshot,profile_id) VALUES(?,?,?)",
+                        (after["automation_id"], encode(after), profile_id),
                     ).rowcount
                     == 1
                 )
@@ -141,14 +189,15 @@ class TaskStore(AlertStore):
             if after is None:
                 return (
                     db.execute(
-                        "DELETE FROM jobs WHERE id=? AND snapshot=?", (key, encode(before))
+                        "DELETE FROM jobs WHERE id=? AND snapshot=? AND profile_id=?",
+                        (key, encode(before), profile_id),
                     ).rowcount
                     == 1
                 )
             changed = (
                 db.execute(
-                    "UPDATE jobs SET snapshot=? WHERE id=? AND snapshot=?",
-                    (encode(after), key, encode(before)),
+                    "UPDATE jobs SET snapshot=? WHERE id=? AND snapshot=? AND profile_id=?",
+                    (encode(after), key, encode(before), profile_id),
                 ).rowcount
                 == 1
             )

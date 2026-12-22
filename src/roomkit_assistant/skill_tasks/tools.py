@@ -18,6 +18,7 @@ from roomkit_assistant.skill_tasks.model import (
     criteria,
     grants,
     permits,
+    session_permissions,
 )
 from roomkit_assistant.skill_tasks.registry import SEARCHES
 from roomkit_assistant.skill_tasks.search import Brief
@@ -122,10 +123,17 @@ def summary(manager: SkillTasks, row: Row, history: bool) -> Row:
     return result
 
 
-def read_report(manager: SkillTasks, key: str, started: str, off: frozenset[str]) -> str:
+def read_report(
+    manager: SkillTasks,
+    key: str,
+    started: str,
+    off: frozenset[str],
+    *,
+    session: dict | None = None,
+) -> str:
     """An application-initiated reply may see this check only."""
-    skills = grants(load_settings(), off)
-    for row in manager.store.entries():
+    profile_id, _, skills = session_permissions(load_settings(), session, off)
+    for row in manager.store.entries(profile_id):
         if row["automation_id"] == key and permits(row["proposal"], skills):
             for check in row.get("history", []):
                 if check["started"] == started:
@@ -140,15 +148,19 @@ async def call(
     args: Row,
     off: frozenset[str],
     display: Callable[[TaskReview], None] | None,
+    *,
+    session: dict | None = None,
 ) -> str:
     from roomkit_tools import ToolError
 
-    skills = grants(load_settings(), off)
+    profile_id, off, skills = session_permissions(load_settings(), session, off)
     if not skills or not available():
         return '{"error":"Enable the scheduled skill and its sources."}'
     try:
         args = {k: v for k, v in args.items() if v is not None and v != ""}
         action = args["action"]
+        if "profile_id" in args:
+            return '{"error":"The conversation determines the agent for this schedule."}'
         if "instructions" in args or "allowed_tools" in args:
             return '{"error":"Use structured criteria. Web access is assigned by the host."}'
         if action == "create":
@@ -163,7 +175,7 @@ async def call(
             current = next(
                 (
                     row
-                    for row in manager.store.entries()
+                    for row in manager.store.entries(profile_id)
                     if row["automation_id"] == args.get("automation_id")
                     and permits(row["proposal"], skills)
                 ),
@@ -204,7 +216,7 @@ async def call(
                 )
             args["allowed_tools"] = list(filters.tools)
             args["instructions"] = filters.model_dump_json(exclude_defaults=True)
-        data = (await manager.tool().call(args))["data"]
+        data = (await manager.tool(profile_id, skills).call(args))["data"]
         if not data["approval_required"]:
             return json.dumps(
                 {
@@ -215,13 +227,13 @@ async def call(
                     ]
                 }
             )
-        if display is None:
+        if display is None or "show_card" in off:
             return '{"error":"Enable Assistant cards to review changes."}'
         key = uuid4().hex if action == "create" else args["automation_id"]
-        card = TaskReview(key=key, change=data)
+        card = TaskReview(key=key, change=data, profile_id=profile_id)
         criteria(card.rule)
         if action == "create":
-            for saved in manager.store.entries():
+            for saved in manager.store.entries(profile_id):
                 rule = saved["proposal"]
                 if (
                     rule["skill"] == card.rule["skill"]

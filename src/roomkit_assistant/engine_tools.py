@@ -523,6 +523,7 @@ class ToolMixin:
                 arguments,
                 self._disabled_tools,
                 display if self._cards_allowed() else None,
+                session=self._session_settings,
             )
         if name == "manage_automations":
             from roomkit_assistant.skill_tasks.tools import call as review_task
@@ -545,13 +546,20 @@ class ToolMixin:
                     and isinstance(key, str)
                     and (started := services.search_reports.pop(key, None))
                 ):
-                    return read_report(self.skill_tasks, key, started, self._disabled_tools)
+                    return read_report(
+                        self.skill_tasks,
+                        key,
+                        started,
+                        self._disabled_tools,
+                        session=self._session_settings,
+                    )
                 return '{"error":"Scheduled skills require a personal conversation"}'
             return await review_task(
                 self.skill_tasks,
                 arguments,
                 self._disabled_tools,
                 display if self._cards_allowed() else None,
+                session=self._session_settings,
             )
         if name == "manage_watches":
             from roomkit_assistant.follow_ups.tools import call

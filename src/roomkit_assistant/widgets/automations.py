@@ -16,10 +16,12 @@ from PySide6.QtWidgets import (
 )
 
 from roomkit_assistant import network_events, scheduled_events
+from roomkit_assistant.agent_profiles import AgentLibrary
 from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.automations import TIMER, TRIGGERS, Rule, rules
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.follow_ups.service import FollowUps
+from roomkit_assistant.settings import load_setting
 from roomkit_assistant.skill_tasks.model import TaskReview
 from roomkit_assistant.skill_tasks.service import SkillTasks, local_change
 from roomkit_assistant.theme_live import bind_theme
@@ -169,16 +171,23 @@ class Automations(SlidingPanel):
         self._skill_rows.clear()
         if self._skill_tasks:
             try:
-                tasks = self._skill_tasks.store.entries()
+                tasks = self._skill_tasks.store.schedules()
                 if tasks:
+                    try:
+                        agents = AgentLibrary.read(load_setting("agent_profiles")).by_id()
+                    except ValueError:
+                        agents = AgentLibrary().by_id()
                     layout.addWidget(_label(f"Scheduled skills ({len(tasks)})", "ruleTitle"))
                     layout.addWidget(
                         _label("Keep the app open for daily briefings and new matches.")
                     )
-                for task in tasks:
+                for owner, task in tasks:
                     key = task["automation_id"]
                     store = self._skill_tasks.store
-                    search = SkillTaskRow(task, store.messages(key), store.sources(key), store)
+                    name = agents[owner].name if owner in agents else "Unavailable profile"
+                    search = SkillTaskRow(
+                        task, store.messages(key), store.sources(key), store, agent=name
+                    )
                     search.change_requested.connect(self._change_skill_task)
                     self._skill_rows[key] = search
                     layout.addWidget(search)
@@ -253,7 +262,7 @@ class Automations(SlidingPanel):
             )
         except (OSError, ValueError, RuntimeError, sqlite3.Error, ImportError):
             self.warning.setText(
-                "Check the scheduled skill and its sources, then reopen Automations."
+                "Check the agent’s skill and source permissions, then reopen Automations."
             )
 
     def _refresh_follow_ups(self, key: str) -> None:

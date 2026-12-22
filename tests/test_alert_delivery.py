@@ -9,13 +9,14 @@ import pytest
 from PySide6.QtWidgets import QMessageBox
 from vc_harness import until
 
-from roomkit_assistant import alert_delivery, phone_tools, whatsapp_chat
+from roomkit_assistant import alert_delivery, desktop_profiles, phone_tools, whatsapp_chat
+from roomkit_assistant.agent_profiles import AgentLibrary, AgentProfile
 from roomkit_assistant.alert_channels import Channels
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.follow_ups.store import SQLiteFollowUpStore
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES
 from roomkit_assistant.notifications import Notification
-from roomkit_assistant.settings import save_settings
+from roomkit_assistant.settings import load_settings, save_settings
 from roomkit_assistant.skill_tasks import briefing
 from roomkit_assistant.skill_tasks.model import TaskReview
 from roomkit_assistant.skill_tasks.service import available, local_change
@@ -268,6 +269,53 @@ async def test_briefing_silent_preview_then_one_self_message(window, device, mon
     assert service.store.replace(service.store.entries()[0], None)
     assert service.store.channels(key) == Channels()
     device.send_text.assert_awaited_once()
+
+
+@pytest.mark.skipif(not available(), reason="Requires scheduled skills")
+async def test_queued_briefing_rechecks_its_agent_before_sending(window, device, monkeypatch):
+    agent = AgentProfile(
+        id="a" * 32,
+        name="Briefings",
+        tools=("manage_automations", "show_card", "skill:morning-briefing", "get_weather"),
+    )
+    library = AgentLibrary(profiles=(*AgentLibrary().profiles, agent))
+    save_settings(
+        {"enabled_skills": '["morning-briefing"]', "agent_profiles": library.model_dump_json()}
+    )
+    engine = window._engine
+    engine._session_settings = desktop_profiles.session_settings(
+        load_settings(), agent, typed=True
+    )
+    await engine._setup_tools(engine._session_settings)
+    monkeypatch.setattr(briefing, "_forecast", AsyncMock(return_value="Lisbon · clear"))
+    service = window.skill_tasks
+    service.start()
+    box, options = await preview(
+        window,
+        "manage_automations",
+        dict(
+            action="create",
+            title="Forecast",
+            skill="morning-briefing",
+            criteria={"weather_location": "Lisbon"},
+            schedule={"timezone": "Europe/Lisbon", "cron": "15 7 * * *"},
+        ),
+    )
+    options.whatsapp.click()
+    accept(box)
+    await until(lambda: bool(service.store.entries()[0].get("history")))
+    (row,) = service.store.entries()
+    # Hold the delivery until the agent is removed. Global weather stays enabled.
+    async with window._alerts._slot:
+        await service.commit(
+            TaskReview(key=row["automation_id"], change=local_change(row, "run_now"))
+        )
+        assert window._alerts._sending
+        save_settings({"agent_profiles": ""})
+    event = await settled(window)
+    assert event.profile_id == agent.id
+    assert "skipped" in service.store.notifications()[0][0].delivery
+    device.send_text.assert_not_awaited()
 
 
 def test_bounded_alert_never_splits_a_url():

@@ -6,13 +6,16 @@ import re
 from unittest.mock import AsyncMock
 
 import pytest
-from PySide6.QtWidgets import QMessageBox, QPlainTextEdit
+from PySide6.QtWidgets import QLabel, QMessageBox, QPlainTextEdit
 from roomkit.providers.ai import AIResponse, AIToolCall
 from scenarios.test_job_watch import PAGE, POSTING, REQUEST, URL
 from test_engine_text import SETTINGS, TestProvider
 from test_engine_text import setup_text as setup_text
 from vc_harness import until
 
+from roomkit_assistant.agent_profiles import CONVERSATION, AgentLibrary, AgentProfile
+from roomkit_assistant.desktop_profiles import SETTING
+from roomkit_assistant.engine import Engine
 from roomkit_assistant.settings import save_settings
 from roomkit_assistant.skill_tasks.jobs import Criteria
 from roomkit_assistant.skill_tasks.service import available
@@ -52,22 +55,46 @@ class JobProvider(TestProvider):
         )
 
 
-@pytest.mark.parametrize("outcome", ["matches", "empty", "failed", "closed"])
+@pytest.mark.parametrize("outcome", ["matches", "custom", "empty", "failed", "closed"])
 async def test_first_check_replies_only_to_the_requesting_chat(
     outcome, qtbot, setup_text, monkeypatch, tmp_path
 ):
-    settings = SETTINGS | {"enabled_skills": '["job-watch"]'}
-    save_settings({"enabled_skills": settings["enabled_skills"]})
+    config = {"enabled_skills": '["job-watch"]'}
+    if outcome == "custom":
+        agent = AgentProfile(
+            id="a" * 32,
+            name="Careers",
+            tools=(
+                "manage_automations",
+                "skill:job-watch",
+                "web_search",
+                "web_fetch",
+                "show_card",
+            ),
+        )
+        config["agent_profiles"] = AgentLibrary(
+            profiles=(*AgentLibrary().profiles, agent)
+        ).model_dump_json()
+        config[SETTING] = agent.id
+    settings = SETTINGS | config
+    save_settings(config)
     window = MainWindow()
     qtbot.addWidget(window)
     window.show()
     qtbot.waitExposed(window)
     provider = JobProvider()
     engine = setup_text(provider, window._engine)
-    spec = definition(settings, frozenset())
-    monkeypatch.setattr(
-        engine, "_load_conversation_tools", AsyncMock(return_value=(ToolSet([spec], [], []), None))
-    )
+    if outcome == "custom":
+        monkeypatch.setattr(
+            engine, "_load_conversation_tools", Engine._load_conversation_tools.__get__(engine)
+        )
+    else:
+        spec = definition(settings, frozenset())
+        monkeypatch.setattr(
+            engine,
+            "_load_conversation_tools",
+            AsyncMock(return_value=(ToolSet([spec], [], []), None)),
+        )
     release = asyncio.Event()
 
     async def read(rule, _settings):
@@ -132,8 +159,11 @@ async def test_first_check_replies_only_to_the_requesting_chat(
         assert URL + "/failed" in provider.inputs[-1]
         assert provider.inputs[-1].count("Clear Coast") == 1
         key = service.store.entries()[0]["automation_id"]
+        assert service.store.owner(key) == config.get(SETTING, CONVERSATION)
         window._automations.open_rules("skill_task", watch_id=key)
         row = window._automations._skill_rows[key]
+        owner = "Careers" if outcome == "custom" else "Conversation"
+        assert any(owner in label.text() for label in row.findChildren(QLabel))
         next(b for b in row.findChildren(KeyboardButton) if b.text() == "Sources (2)").click()
         sources = row.findChild(QPlainTextEdit)
         assert not sources.isHidden() and sources.isReadOnly()
