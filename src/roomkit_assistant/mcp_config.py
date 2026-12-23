@@ -7,6 +7,9 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
+DEFAULT_CALL_TIMEOUT = 60  # seconds a server's tool may take to answer
+MAX_CALL_TIMEOUT = 3600
+
 
 def parse_mcp_servers(raw: Any) -> list[dict[str, Any]]:
     """Return MCP server dicts from a JSON string/list, ignoring malformed entries."""
@@ -75,6 +78,16 @@ def uses_instructions(server: dict[str, Any]) -> bool:
     """Whether what this server publishes on using its tools reaches the model
     (on unless the user turned it off for it)."""
     return bool(server.get("instructions", True))
+
+
+def call_timeout(server: dict[str, Any]) -> int:
+    """Seconds one call to this server's tools may take, as its user set them:
+    a server that controls the desktop needs minutes, most need seconds."""
+    try:
+        seconds = int(server.get("timeout", DEFAULT_CALL_TIMEOUT))
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_CALL_TIMEOUT
+    return min(seconds, MAX_CALL_TIMEOUT) if seconds > 0 else DEFAULT_CALL_TIMEOUT
 
 
 def has_enabled_mcp_servers(raw: Any) -> bool:

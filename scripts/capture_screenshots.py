@@ -73,6 +73,7 @@ def main() -> None:
     <text x="495" y="141" font-family="sans-serif" font-size="18" fill="#254237">Lookout</text>
     </svg>"""
     sketch = QImage(640, 340, QImage.Format_RGB32)
+    sketch.fill("#e8efe8")  # the corners the drawing leaves out
     painter = QPainter(sketch)
     QSvgRenderer(svg).render(painter)
     painter.end()
@@ -151,7 +152,6 @@ def main() -> None:
 
                 window._chat.clear()
                 window._on_state_changed(EngineState.ACTIVE)
-                window._idle_hangup.stop()
                 window._chat.add_transcription(
                     "Can we make a plan for this afternoon?", "user", True
                 )

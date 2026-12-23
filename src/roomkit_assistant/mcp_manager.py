@@ -32,6 +32,8 @@ from roomkit_assistant.env_config import parse_env_block
 from roomkit_assistant.google_account import GoogleError
 from roomkit_assistant.google_workspace import ENDPOINTS
 from roomkit_assistant.mcp_config import (
+    DEFAULT_CALL_TIMEOUT,
+    call_timeout,
     invalid_header_lines,
     mcp_server_problem,
     parse_mcp_headers,
@@ -52,7 +54,6 @@ from roomkit_assistant.workspace_client import WorkspaceClient
 _CONNECT_TIMEOUT = 10  # seconds per connection step, per server
 _STANDBY_CHECK_TIMEOUT = 2  # seconds for servers connected ahead to answer
 _MAX_TOOL_PAGES = 1000  # a server paging on past this is not listing anything
-_TOOL_CALL_TIMEOUT = 60  # seconds per tool call
 
 # Says which JSON Schema draft a schema is written in: nothing a model reads.
 _STRIP_SCHEMA_KEYS = {"$schema"}
@@ -251,11 +252,9 @@ class MCPManager:
 
     def __init__(self, server_configs: list[dict[str, Any]], *, standby: bool = False) -> None:
         self._configs = [cfg for cfg in server_configs if server_enabled(cfg)]
-        self._grants = {
-            name: f"mcp:{cfg['id']}"
-            for name, cfg in zip(_unique_names(self._configs), self._configs, strict=True)
-            if cfg.get("id")
-        }
+        by_name = dict(zip(_unique_names(self._configs), self._configs, strict=True))
+        self._grants = {name: f"mcp:{cfg['id']}" for name, cfg in by_name.items() if cfg.get("id")}
+        self._call_timeouts = {name: call_timeout(cfg) for name, cfg in by_name.items()}
         self.origins: dict[str, tuple[str, str]] = {}
         self.listed: set[str] = set()
         # Reserve service aliases before parallel discovery. A manual entry
@@ -813,14 +812,16 @@ class MCPManager:
                     "Google Workspace call failed. Check access in Settings → Integrations."
                 ) from None
 
+        timeout = self._call_timeouts.get(self._tool_to_server.get(name, ""), DEFAULT_CALL_TIMEOUT)
         try:
+            # Past the limit, the SDK tells the server that the call is cancelled.
             result = await asyncio.wait_for(
                 mcp_session.call_tool(name, arguments),
-                timeout=_TOOL_CALL_TIMEOUT,
+                timeout=timeout,
             )
         except TimeoutError:
-            logger.error("MCP tool call %r timed out after %ds", name, _TOOL_CALL_TIMEOUT)
-            raise ToolFailedError(f"Tool call timed out after {_TOOL_CALL_TIMEOUT}s") from None
+            logger.error("MCP tool call %r timed out after %ds", name, timeout)
+            raise ToolFailedError(f"Tool call timed out after {timeout}s") from None
         except MCPError as exc:
             # The server's own words, as an is_error result would carry them.
             logger.warning("MCP tool call %r failed: %s", name, exc)

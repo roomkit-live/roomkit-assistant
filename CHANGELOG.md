@@ -11,6 +11,11 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Time limit per call** on an MCP server's page sets how long its tools may take, up to
+  an hour. The limit was 60 seconds for every server, too short for one that
+  controls the desktop, such as [OSKV](https://github.com/roomkit-live/roomkit-oskv). It stays the default.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

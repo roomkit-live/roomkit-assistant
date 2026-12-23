@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -27,6 +28,9 @@ from roomkit_assistant.google_workspace import ENDPOINTS
 from roomkit_assistant.mcp_bundle import BundleError
 from roomkit_assistant.mcp_bundle_install import Preview, uninstall_bundle
 from roomkit_assistant.mcp_config import (
+    DEFAULT_CALL_TIMEOUT,
+    MAX_CALL_TIMEOUT,
+    call_timeout,
     invalid_header_lines,
     is_blank_mcp_server,
     mcp_server_problem,
@@ -144,6 +148,16 @@ class _MCPPage(QWidget):
             "marked as the server's text. Very long instructions are cut; the log says so.",
             self._instructions_check,
         )
+        self._timeout_spin = QSpinBox()
+        self._timeout_spin.setRange(1, MAX_CALL_TIMEOUT)
+        self._timeout_spin.setValue(DEFAULT_CALL_TIMEOUT)
+        self._timeout_spin.setSuffix(" s")
+        enabled.add_row(
+            "Time limit per call",
+            "A tool that takes longer is stopped. Raise it for a server whose tools take "
+            "minutes, such as one that controls your computer: 600 s is ten minutes.",
+            self._timeout_spin,
+        )
         edit_layout.addWidget(enabled)
         section = SettingsSection("Connection")
         self._connection_section = section
@@ -254,6 +268,7 @@ class _MCPPage(QWidget):
         self._enabled_check.toggled.connect(self._sync_to_model)
         self._skills_check.toggled.connect(self._sync_to_model)
         self._instructions_check.toggled.connect(self._sync_to_model)
+        self._timeout_spin.valueChanged.connect(self._sync_to_model)
         for field in (
             self._name_edit,
             self._command_edit,
@@ -334,6 +349,7 @@ class _MCPPage(QWidget):
             self._enabled_check,
             self._skills_check,
             self._instructions_check,
+            self._timeout_spin,
             self._name_edit,
             self._command_edit,
             self._args_edit,
@@ -351,6 +367,7 @@ class _MCPPage(QWidget):
         self._enabled_check.setChecked(server_enabled(srv))
         self._skills_check.setChecked(uses_skills(srv))
         self._instructions_check.setChecked(uses_instructions(srv))
+        self._timeout_spin.setValue(call_timeout(srv))
         self._name_edit.setText(srv.get("name", ""))
         self._command_edit.setText(srv.get("command", ""))
         self._args_edit.setText(srv.get("args", ""))
@@ -372,6 +389,7 @@ class _MCPPage(QWidget):
             self._enabled_check,
             self._skills_check,
             self._instructions_check,
+            self._timeout_spin,
             self._name_edit,
             self._command_edit,
             self._args_edit,
@@ -431,6 +449,7 @@ class _MCPPage(QWidget):
             "enabled": True,
             "skills": True,
             "instructions": True,
+            "timeout": DEFAULT_CALL_TIMEOUT,
             "name": "",
             "transport": "stdio",
             "command": "",
@@ -580,6 +599,7 @@ class _MCPPage(QWidget):
         srv["enabled"] = self._enabled_check.isChecked()
         srv["skills"] = self._skills_check.isChecked()
         srv["instructions"] = self._instructions_check.isChecked()
+        srv["timeout"] = self._timeout_spin.value()
         if "bundle" in srv:
             valid = self.bundle_settings.save(srv)
             if not valid:

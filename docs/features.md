@@ -526,6 +526,10 @@ enrolled with this model) it answers no one, and the chat says why.
   server's content. An attitude or the memory recap leaves them in place, once, and Tool
   Search does not hide them. "Pass its instructions to the model" on a server's page
   turns them off. (`mcp_manager.py`, `toolset.py`)
+- **Time limit per call**: a call to an MCP server's tool is cancelled after 60 s. Raise
+  the limit on the server's page, up to an hour, when its tools take minutes. For
+  [OSKV](https://github.com/roomkit-live/roomkit-oskv/blob/main/docs/mcp.md), which controls
+  the desktop and may wait for your approval, set 600 s. (`mcp_config.call_timeout`)
 - Dispatch order: engine built-ins, built-ins, CLI tools, then the owning MCP session. A
   failed call is reported to the model as a failure on every provider.
 - **Tool search** (Settings → Tools & Skills → General): with many tools, roomkit

@@ -238,8 +238,8 @@ class ToolSet:
         """Tool settings for a roomkit channel, so it serves this app's limits.
 
         roomkit bounds each tool call itself since 0.95 (10 s realtime, 30 s on
-        an AIChannel), which would cut an MCP call (60 s here) or a CLI tool's
-        own timeout first: the app keeps its bounds, roomkit adds none.  Tool
+        an AIChannel), which would cut an MCP server's or a CLI tool's own
+        timeout first: the app keeps its bounds, roomkit adds none.  Tool
         Search hides tools behind ``find_tools`` once the catalogue is large;
         the built-ins are what the model calls unprompted (end_conversation,
         set_attitude), so they always stay declared. A player's play and

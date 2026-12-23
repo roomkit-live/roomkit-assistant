@@ -549,3 +549,59 @@ def test_servers_named_alike_are_told_apart():
         "<unnamed>",
         "<unnamed> (2)",
     ]
+
+
+@pytest.mark.asyncio
+async def test_each_server_has_its_own_time_limit_per_call():
+    stopped = []
+
+    class _Slow:
+        async def call_tool(self, name, arguments):
+            try:
+                await asyncio.sleep(1.5)
+            except asyncio.CancelledError:
+                stopped.append(name)
+                raise
+            return CallToolResult(content=[TextContent(type="text", text="done")])
+
+    from mcp.types import CallToolResult, TextContent
+
+    # Two servers named alike: each keeps the limit of its own entry.
+    mgr = MCPManager([{"name": "Desk", "timeout": 1}, {"name": "Desk", "timeout": 600}])
+    mgr._tool_to_session = {"hurried": _Slow(), "patient": _Slow()}
+    mgr._tool_to_server = {"hurried": "Desk", "patient": "Desk (2)"}
+
+    hurried, patient = await asyncio.gather(
+        mgr.handle_tool_call("hurried", {}),
+        mgr.handle_tool_call("patient", {}),
+        return_exceptions=True,
+    )
+
+    assert isinstance(hurried, ToolFailedError)
+    assert hurried.message == "Tool call timed out after 1s"
+    assert json.loads(patient) == {"result": "done"}
+    # The call is cancelled, not left running behind the model's back.
+    assert stopped == ["hurried"]
+
+
+def test_the_time_limit_per_call_is_saved_in_the_server_entry(qapp):
+    import shiboken6
+
+    from roomkit_assistant.widgets.settings.mcp_page import _MCPPage
+
+    # An entry saved before the setting existed reads as the default.
+    older = {"id": "desk-1", "name": "OSKV", "command": "oskv", "args": "mcp"}
+    page = _MCPPage({"mcp_servers": json.dumps([older])})
+    try:
+        page._show_edit(0)
+        assert page._timeout_spin.value() == 60
+        page._timeout_spin.setValue(600)
+        page._add_server()
+        page._name_edit.setText("Docs")
+        assert page._timeout_spin.value() == 60
+        page._show_edit(0)
+        assert page._timeout_spin.value() == 600
+        saved = json.loads(page.get_servers_json())
+    finally:
+        shiboken6.delete(page)
+    assert [server["timeout"] for server in saved] == [600, 60]

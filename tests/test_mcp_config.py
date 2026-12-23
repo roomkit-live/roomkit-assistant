@@ -3,6 +3,7 @@ import json
 import pytest
 
 from roomkit_assistant.mcp_config import (
+    call_timeout,
     enabled_mcp_servers,
     has_enabled_mcp_servers,
     parse_mcp_servers,
@@ -59,3 +60,21 @@ def test_validate_mcp_http_url_allows_localhost_and_https():
 def test_validate_mcp_http_url_rejects_invalid_or_credential_urls(url):
     with pytest.raises(ValueError):
         validate_mcp_http_url(url)
+
+
+@pytest.mark.parametrize(
+    ("entry", "seconds"),
+    [
+        ({}, 60),
+        ({"timeout": 600}, 600),
+        ({"timeout": "300"}, 300),
+        ({"timeout": 99999}, 3600),
+        ({"timeout": 0}, 60),
+        ({"timeout": -5}, 60),
+        ({"timeout": None}, 60),
+        ({"timeout": "soon"}, 60),
+        ({"timeout": float("inf")}, 60),
+    ],
+)
+def test_call_timeout_reads_a_usable_limit(entry, seconds):
+    assert call_timeout(entry) == seconds
