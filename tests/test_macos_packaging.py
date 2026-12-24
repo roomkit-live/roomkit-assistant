@@ -1,6 +1,7 @@
 """Check the metadata used by both macOS builds, including on non-Mac CI hosts."""
 
 import plistlib
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -38,6 +39,21 @@ def test_macos_privacy_and_version(tmp_path):
     assert "NSRemindersFullAccessUsageDescription" in failure.value.stderr
     assert "LSMinimumSystemVersion" in failure.value.stderr
     assert plistlib.loads(info.read_bytes()) == metadata
+
+
+def test_the_signed_app_may_ask_for_what_it_declares():
+    """The release is signed with the hardened runtime: macOS refuses these
+    without asking when the entitlement is missing. Reminders need none."""
+    granted = plistlib.loads((ROOT / "entitlements.plist").read_bytes())
+    declared = runpy.run_path(str(SCRIPT))["USAGE"]
+    for usage, entitlement in {
+        "NSCalendarsFullAccessUsageDescription": "personal-information.calendars",
+        "NSMicrophoneUsageDescription": "device.audio-input",
+        "NSCameraUsageDescription": "device.camera",
+        "NSAppleEventsUsageDescription": "automation.apple-events",
+    }.items():
+        assert usage in declared
+        assert granted.get("com.apple.security." + entitlement) is True, entitlement
 
 
 def test_macos_build_and_distribution_target_tahoe():

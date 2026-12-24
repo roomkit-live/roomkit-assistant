@@ -14,6 +14,9 @@
     <!-- Still photos explicitly taken from the message composer -->
     <key>com.apple.security.device.camera</key>
     <true/>
+    <!-- Agenda from Apple Calendar: without it macOS refuses and never asks -->
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
     <!-- Keyboard simulation for paste_text and pynput hotkeys -->
     <key>com.apple.security.automation.apple-events</key>
     <true/>

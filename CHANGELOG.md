@@ -15,6 +15,9 @@ Each released section is the source for that version's GitHub release notes.
 - **Time limit per call** on an MCP server's page sets how long its tools may take, up to
   an hour. The limit was 60 seconds for every server, too short for one that
   controls the desktop, such as [OSKV](https://github.com/roomkit-live/roomkit-oskv). It stays the default.
+- On macOS, **Settings → Integrations → Accounts → Apple** has **Test Calendar**
+  and **Test Reminders**. macOS asks for access there instead of during a
+  conversation.
 
 ### Changed
 - **Tools & Skills → Skills** now says that a custom agent profile also needs
@@ -45,6 +48,9 @@ Each released section is the source for that version's GitHub release notes.
   Google and Microsoft asked to unlock a keychain that was already unlocked,
   and API keys went to the app's settings unencrypted. macOS may still ask to
   allow access.
+- Apple Calendar works in the downloaded app for Mac. The app was signed without
+  the calendar permission, so macOS refused access without asking and did not
+  list the app under **Privacy & Security → Calendars**.
 - When the system keyring refuses an account change, the message and the log
   now give the reason.
 - Quitting always ends the open session and saves the conversation. Before, a
