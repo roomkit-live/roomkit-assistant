@@ -97,7 +97,8 @@ class MySkillsTab(QWidget):
         layout.addWidget(
             CatalogNotice(
                 "Skills supply instructions. "
-                "Enabling a skill does not grant a connection or install a model.",
+                "Enabling a skill does not grant a connection or install a model. "
+                "A custom agent profile also needs the skill selected under its Tools.",
             )
         )
         self.search.textChanged.connect(self._filter)

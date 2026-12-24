@@ -16,6 +16,10 @@ Each released section is the source for that version's GitHub release notes.
   an hour. The limit was 60 seconds for every server, too short for one that
   controls the desktop, such as [OSKV](https://github.com/roomkit-live/roomkit-oskv). It stays the default.
 
+### Changed
+- **Tools & Skills → Skills** now says that a custom agent profile also needs
+  each skill selected under its **Tools**.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added
