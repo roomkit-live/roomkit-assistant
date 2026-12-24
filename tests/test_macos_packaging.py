@@ -1,7 +1,9 @@
 """Check the metadata used by both macOS builds, including on non-Mac CI hosts."""
 
+import json
 import plistlib
 import runpy
+import struct
 import subprocess
 import sys
 import tomllib
@@ -66,6 +68,22 @@ def test_macos_build_and_distribution_target_tahoe():
     assert "- os: macos-26" in build
     assert "runs-on: macos-26" in build
     assert "macos-26" in (ROOT / ".github/workflows/release.yml").read_text()
+
+
+def test_the_disk_image_shows_where_to_drag_the_app():
+    package = (ROOT / "scripts/package_macos.sh").read_text()
+    assert 'dmgbuild -s packaging/macos/dmg.json "roomkit assistant" "$dmg"' in package
+    assert 'app="dist/roomkit assistant.app"' in package
+    layout = json.loads((ROOT / "packaging/macos/dmg.json").read_text())
+    app, folder = layout["contents"]
+    assert (app["type"], app["path"]) == ("file", "dist/roomkit assistant.app")
+    assert (folder["type"], folder["path"]) == ("link", "/Applications")
+    assert app["x"] < folder["x"] and app["y"] == folder["y"]
+    size = (layout["window"]["size"]["width"], layout["window"]["size"]["height"])
+    background = ROOT / layout["background"]
+    for path, scale in ((background, 1), (background.with_stem(background.stem + "@2x"), 2)):
+        width, height = struct.unpack(">II", path.read_bytes()[16:24])
+        assert (width, height) == (size[0] * scale, size[1] * scale)
 
 
 def test_mac_publication_requires_notarization():

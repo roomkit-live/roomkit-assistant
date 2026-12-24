@@ -39,6 +39,8 @@ Each released section is the source for that version's GitHub release notes.
   and tools set on its website applied to them, whatever you allowed here. The
   guest's agent page says so. Your own calls still work.
 - The desktop app now requires RoomKit Tools 0.8.0 or later.
+- The Mac disk image opens on a window with the app and the Applications
+  folder. Drag one to the other to install. Before, it held the app alone.
 
 ### Fixed
 - On macOS, clicking the Dock icon opens the window again after you close it.

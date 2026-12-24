@@ -194,7 +194,13 @@ dev = [
 ]
 
 [dependency-groups]
-desktop-build = ["pyinstaller>=6", "Pillow>=13", "CairoSVG>=2.8"]
+desktop-build = [
+    "pyinstaller>=6",
+    "Pillow>=13",
+    "CairoSVG>=2.8",
+    # The Mac disk image, with the Applications folder in its window.
+    "dmgbuild>=2.0 ; sys_platform == 'darwin'",
+]
 
 [project.urls]
 Repository = "https://github.com/roomkit-live/roomkit-assistant"

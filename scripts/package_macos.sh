@@ -34,9 +34,10 @@ if [[ "$identity" != "-" && ${#notary[@]} -gt 0 ]]; then
     xcrun stapler validate "$app"
 fi
 
-# Spotlight may still hold the fresh bundle open.
+# The window shows the app next to the Applications folder. Paths in dmg.json
+# are relative to the repository. Spotlight may still hold the fresh bundle open.
 for attempt in 1 2 3 4 5; do
-    if hdiutil create -volname "roomkit assistant" -srcfolder "$app" -ov -format UDZO "$dmg"; then
+    if uv run --no-sync dmgbuild -s packaging/macos/dmg.json "roomkit assistant" "$dmg"; then
         break
     fi
     if [[ "$attempt" == 5 ]]; then exit 1; fi
