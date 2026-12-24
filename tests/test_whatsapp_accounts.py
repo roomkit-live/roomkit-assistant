@@ -166,7 +166,14 @@ async def test_contact_and_alert_routes_are_independent_in_either_order(devices,
     assert key == role.route(bot, OWNER)[1] and "2222" in label and "0123" in label
     delivery = alert_delivery.AlertDelivery(Mock(), lambda: "")
     event = SimpleNamespace(
-        watch_id="w", stamp="s", skill="", title="Test", reading="", briefing="Hello", links=[]
+        watch_id="w",
+        stamp="s",
+        skill="",
+        profile_id="conversation",
+        title="Test",
+        reading="",
+        briefing="Hello",
+        links=[],
     )
     await delivery._send(Mock(), event, Channels(whatsapp=key), "")
     bot.send_text.assert_awaited_once()

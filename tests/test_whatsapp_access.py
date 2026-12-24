@@ -320,7 +320,14 @@ async def test_alerts_require_both_verified_recipient_and_specific_approval(devi
     store.can_send.return_value = True
     delivery = alert_delivery.AlertDelivery(Mock(), lambda: "")
     event = SimpleNamespace(
-        watch_id="w", stamp="s", skill="", title="Title", reading="", briefing="Message", links=[]
+        watch_id="w",
+        stamp="s",
+        skill="",
+        profile_id="conversation",
+        title="Title",
+        reading="",
+        briefing="Message",
+        links=[],
     )
     await delivery._send(store, event, Channels(whatsapp=role.account), "")
     device.send_text.assert_not_awaited()
