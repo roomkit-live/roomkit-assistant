@@ -11,7 +11,8 @@ from roomkit.voice.realtime.mock import MockRealtimeProvider, MockRealtimeTransp
 from roomkit.voice.tts import MockTTSProvider
 from vc_harness import open_session, until
 
-from roomkit_assistant import call_mode, event_voice
+from roomkit_assistant import call_mode, desktop_profiles, event_voice
+from roomkit_assistant.agent_profiles import AgentLibrary, AgentMemory, AgentProfile
 from roomkit_assistant.automations import DOWNLOAD, Rule, rules
 from roomkit_assistant.conversation_tasks import TaskEvent
 from roomkit_assistant.conversations import Conversation
@@ -50,7 +51,9 @@ async def window(qtbot):
 
 
 def rule_for(tmp_path, room):
-    Rule(DOWNLOAD, "task", room, str(tmp_path), instruction="Tell me what arrived").save()
+    folder = tmp_path / "watched"  # apart from the test's own database
+    folder.mkdir(exist_ok=True)
+    Rule(DOWNLOAD, "task", room, str(folder), instruction="Tell me what arrived").save()
     return configured_sources()[0]
 
 
@@ -152,7 +155,8 @@ async def test_written_fallback_and_result_delivery(window, tmp_path, monkeypatc
     if reason == "revoked":
         rules()[0].save(remove=True)
         window.event_sources.apply()
-    await until(lambda: bool(model.calls) and not engine.conversation_tasks._running)
+    # The first written task of a test run also imports the model stack.
+    await until(lambda: bool(model.calls) and not engine.conversation_tasks._running, 15)
     await asyncio.sleep(0)
     assert len(model.calls) == 1
     assert window._history.store.get(room).entries[-1]["text"] == "Private result"
@@ -273,7 +277,7 @@ async def test_download_reaches_mock_live_and_hangs_up_without_replaying_audio(
     from roomkit.sources import SourceStatus
 
     await until(lambda: engine._kit.list_sources().get(DOWNLOAD) == SourceStatus.CONNECTED)
-    (tmp_path / "receipt.pdf").write_text("private file body")
+    (tmp_path / "watched" / "receipt.pdf").write_text("private file body")
     await until(lambda: bool(provider.injected_texts))
     assert snapshots == [(None, False)]
     ((_, speech, intent),) = provider.injected_texts
@@ -282,3 +286,47 @@ async def test_download_reaches_mock_live_and_hangs_up_without_replaying_audio(
     assert window._history.current.id == engine._room_id
     await until(lambda: engine.state == EngineState.IDLE, timeout=8)
     assert not engine._event_started and not engine.conversation_tasks._running
+
+
+def default_agent(**fields):
+    agent = AgentProfile(id="a" * 32, name="Jack", tools=("web_search",), **fields)
+    library = AgentLibrary(profiles=(*AgentLibrary().profiles, agent))
+    save_settings(
+        {"agent_profiles": library.model_dump_json(), desktop_profiles.SETTING: agent.id}
+    )
+    return agent
+
+
+@pytest.mark.parametrize("room", [NEW_ROOM, LIVE_ROOM])
+async def test_an_event_opens_a_conversation_with_the_default_agent(
+    window, tmp_path, monkeypatch, room
+):
+    model = MockAIProvider(responses=["Done"])
+    monkeypatch.setattr(
+        "roomkit_assistant.conversation_tasks.create_ai_provider", lambda *a, **kw: model
+    )
+    window._engine.start = AsyncMock()
+    agent = default_agent()
+    thread, _ = window._event_task(rule_for(tmp_path, room), TaskEvent("Download", "a.pdf"))
+    assert window._history.store.get(thread).profile_id == agent.id
+    if room == LIVE_ROOM:
+        await until(lambda: window._engine.start.await_count)
+        settings = window._engine.start.await_args.args[0]
+        assert settings[desktop_profiles.SETTING] == agent.id
+    else:
+        await until(lambda: not window._engine.conversation_tasks._running)
+
+
+async def test_an_agent_that_saves_nothing_refuses_a_written_task(window, tmp_path):
+    default_agent(memory=AgentMemory(desktop="session"))
+    rule = rule_for(tmp_path, NEW_ROOM)
+    with pytest.raises(ValueError, match="does not save conversations"):
+        window._event_task(rule, TaskEvent("Download", "a.pdf"))
+    notices = []
+    window.event_sources.notification.connect(lambda *text: notices.append(text))
+    window.event_sources._running = True
+    window.event_sources._rules = [rule]
+    message = Mock(metadata={"file": "a.pdf"}, report=None)
+    await window.event_sources._route(rule, None, window._engine._kit, message)
+    window.event_sources._running = False
+    assert notices == [("Event sources", desktop_profiles.NOT_SAVED)]

@@ -17,7 +17,7 @@ from PySide6.QtCore import QObject, Signal
 from roomkit_assistant import desktop_profiles
 from roomkit_assistant.agent_profiles import CONVERSATION, AgentProfile
 from roomkit_assistant.cleanup import app_sockets
-from roomkit_assistant.conversations import Conversation, ConversationStore, conversation_context
+from roomkit_assistant.conversations import ConversationStore, conversation_context
 from roomkit_assistant.file_tools import FILE_CHANGE_TOOL_NAMES, FILE_TOOL_NAMES, FileTools
 from roomkit_assistant.providers import create_ai_provider, llm_settings, tools_enabled
 from roomkit_assistant.settings import load_setting, load_settings
@@ -179,7 +179,9 @@ class ConversationTasks(QObject):
             raise ValueError("Enable Remember conversations in Settings to run tasks.")
         loop = asyncio.get_running_loop()
         if room is None:
-            thread = Conversation()
+            thread = desktop_profiles.new_thread()
+            if not thread.persistent:
+                raise ValueError(desktop_profiles.NOT_SAVED)
             thread.update([{"kind": "message", "role": "user", "text": instruction}])
             if event:
                 thread.rename(event.title if event.device_labels is not None else event.label)

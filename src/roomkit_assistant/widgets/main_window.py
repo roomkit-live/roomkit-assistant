@@ -19,12 +19,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from roomkit_assistant import desktop_profiles
 from roomkit_assistant.alert_delivery import AlertDelivery
 from roomkit_assistant.automations import DEVICE, DOWNLOAD, FOLDER
 from roomkit_assistant.call_mode import CallRelay
 from roomkit_assistant.component_installer import busy_reason
 from roomkit_assistant.conversation_tasks import ConversationTask, TaskEvent
-from roomkit_assistant.conversations import Conversation
 from roomkit_assistant.engine import Engine
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.event_sources import LIVE_ROOM, EventSources, Observation, SourceRule
@@ -326,7 +326,8 @@ class MainWindow(QMainWindow):
         quiet = self._silent_event_reason() if rule.audio else ""
         live = self._engine.state == EngineState.ACTIVE and not self._engine.is_text
         if rule.audio == LIVE_ROOM and not quiet and not live:
-            thread = Conversation(entries=[{"kind": "report", "text": event.label}])
+            thread = desktop_profiles.new_thread()
+            thread.entries = [{"kind": "report", "text": event.label}]
             thread.rename(event.title if event.device_labels is not None else event.label)
             self._history.store.save(thread)
             self._history.open_for_event(thread)

@@ -22,6 +22,7 @@ from roomkit.models import EventType, HookExecution, HookTrigger, InboundMessage
 from roomkit.sources import SourceDelivery, SourceProvider
 
 from roomkit_assistant import desktop_events as desktop
+from roomkit_assistant import desktop_profiles
 from roomkit_assistant import network_events as network
 from roomkit_assistant import scheduled_events as scheduled
 from roomkit_assistant.conversation_tasks import TaskEvent
@@ -365,10 +366,11 @@ class EventSources(QObject):
                     title, text, path, device_labels=labels, device_summary=device_summary
                 )
                 room, note = self._run_task(rule, event)
-            except (ValueError, sqlite3.Error, RuntimeError):
-                self.notification.emit(
-                    "Event sources", "Could not start the task. Check the rule."
-                )
+            except (ValueError, sqlite3.Error, RuntimeError) as exc:
+                reason = str(exc)
+                if reason not in (desktop_profiles.MISSING, desktop_profiles.NOT_SAVED):
+                    reason = "Could not start the task. Check the rule."
+                self.notification.emit("Event sources", reason)
         self.observed.emit(
             Observation(rule.channel, title, text, room, device_summary=device_summary, note=note)
         )

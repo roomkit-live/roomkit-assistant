@@ -48,6 +48,12 @@ created before this feature use **Conversation**. Deleting an agent leaves
 its threads readable. Start a new conversation to talk with another agent.
 When available, history search only includes threads with the same agent ID.
 
+A conversation that an automation or **New task** opens also starts with the
+default agent, its tools and its memory. If that agent keeps messages
+**Until app closes**, the app says why the task did not start. Choose a saved
+conversation, or another default agent. If the default agent was deleted, the
+task does not start either.
+
 The [session resolver](../src/roomkit_assistant/desktop_profiles.py) uses
 the selected profile at session start. A blank agent starts with no
 tool grants. In **Tools**, choose individual app tools, CLI tools, local

@@ -10,10 +10,16 @@ from roomkit_assistant import account_config, tool_catalog
 from roomkit_assistant.acp_projects import acp_projects
 from roomkit_assistant.agent_profiles import CONVERSATION, VOICE_KEYS, AgentLibrary, AgentProfile
 from roomkit_assistant.cli_tools_config import enabled_cli_tools
+from roomkit_assistant.conversations import Conversation
 from roomkit_assistant.mcp_config import enabled_mcp_servers
+from roomkit_assistant.settings import load_setting
 
 SETTING = "conversation_profile_id"
 MISSING = "This agent is unavailable. Choose an agent for a new conversation."
+NOT_SAVED = (
+    "The default agent does not save conversations. Choose a saved conversation, or another "
+    "default agent in Settings → Conversation."
+)
 
 
 def selected(settings: dict) -> AgentProfile | None:
@@ -25,6 +31,14 @@ def selected(settings: dict) -> AgentProfile | None:
     if not profile:
         raise ValueError(MISSING)
     return profile
+
+
+def new_thread() -> Conversation:
+    """A conversation the app opens itself, with the user's default agent and its memory."""
+    profile = selected({key: load_setting(key) for key in (SETTING, "agent_profiles")})
+    if profile is None:
+        return Conversation()
+    return Conversation(profile_id=profile.id, persistent=profile.memory.desktop == "inherit")
 
 
 @dataclass(frozen=True)

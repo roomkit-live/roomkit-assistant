@@ -25,6 +25,11 @@ Each released section is the source for that version's GitHub release notes.
   only its own, and reads only their alerts. Turning off one of its tools
   pauses its follow-ups and no others. Follow-ups you already have belong to
   **Conversation**.
+- A conversation that an automation or **New task** opens starts with your
+  default agent, its tools and its memory. Before, it used **Conversation**
+  with all your tools. An automation may lose access to a tool your default
+  agent does not have. If that agent does not save conversations, or was
+  deleted, a notification says why the task did not start.
 
 ### Fixed
 - On macOS, clicking the Dock icon opens the window again after you close it.
