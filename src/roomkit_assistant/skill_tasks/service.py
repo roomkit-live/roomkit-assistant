@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
@@ -33,6 +34,9 @@ from roomkit_assistant.tool_catalog import disabled_tools
 
 logger = logging.getLogger(__name__)
 type Reader = Callable[[Search, dict], Awaitable[Scan]]
+# Another process can hold the database, or a schedule's lock, for a while.
+_RETRY_SECONDS = 5.0
+_RETRY_LIMIT_SECONDS = 600.0
 
 
 async def run_skill(filters: Search, settings: dict) -> Scan:
@@ -62,6 +66,7 @@ def local_change(row: Row, action: str) -> Row:
 class SkillTasks(QObject):
     changed = Signal()
     digest = Signal(object)
+    failed = Signal(str)
     approval_requested = Signal(object)
 
     def __init__(self, store: TaskStore, reader: Reader = run_skill) -> None:
@@ -71,6 +76,8 @@ class SkillTasks(QObject):
         self._workers: dict[str, asyncio.Task[None]] = {}
         self._slot = asyncio.Semaphore(1)
         self._running = False
+        self._restoring: asyncio.TimerHandle | None = None
+        self._unreadable: frozenset[str] = frozenset()
 
     def tool(
         self, profile_id: str = CONVERSATION, skills: dict[str, list[str]] | None = None
@@ -94,26 +101,55 @@ class SkillTasks(QObject):
     def settings_changed(self) -> None:
         if not self._running:
             return
+        self._cancel_restore()
+        faults = 0
         try:
             settings = load_settings()
             permissions: dict[str, Grants] = {}
             for profile_id, row in self.store.schedules():
-                if profile_id not in permissions:
-                    permissions[profile_id] = grants(profile_settings(settings, profile_id))
-                key = row["automation_id"]
-                if not permits(row["proposal"], permissions[profile_id]):
-                    if worker := self._workers.get(key):
-                        worker.cancel()
-                        # An in-progress check records its cancellation and pauses itself.
-                        if row["state"] == "running":
-                            continue
-                    if row["state"] == "active":
-                        self.commit(TaskReview(key=key, change=local_change(row, "pause")))
-                        continue
-                if key not in self._workers:
-                    self._arm(row, profile_id)
+                try:
+                    if profile_id not in permissions:
+                        permissions[profile_id] = grants(profile_settings(settings, profile_id))
+                    self._apply(row, profile_id, permissions[profile_id])
+                except (sqlite3.Error, OSError):
+                    raise
+                except Exception:
+                    # One schedule must not keep the others from running.
+                    logger.exception("Could not restore a scheduled skill")
+                    faults += 1
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("Could not read scheduled skills (%s)", type(exc).__name__)
+            self._restoring = asyncio.get_event_loop().call_later(
+                _RETRY_SECONDS, self.settings_changed
+            )
+            return
         except Exception:
             logger.exception("Could not restore scheduled skills")
+            faults += 1
+        unreadable = self.store.unreadable
+        if faults or unreadable - self._unreadable:
+            self.failed.emit("Could not restore a scheduled skill. Check Automations.")
+        self._unreadable = unreadable
+
+    def _apply(self, row: Row, profile_id: str, allowed: Grants) -> None:
+        """Arm a schedule its agent may still run. Pause the others."""
+        key = row["automation_id"]
+        if not permits(row["proposal"], allowed):
+            if worker := self._workers.get(key):
+                worker.cancel()
+                # An in-progress check records its cancellation and pauses itself.
+                if row["state"] == "running":
+                    return
+            if row["state"] == "active":
+                self.commit(TaskReview(key=key, change=local_change(row, "pause")))
+                return
+        if key not in self._workers:
+            self._arm(row, profile_id)
+
+    def _cancel_restore(self) -> None:
+        if self._restoring is not None:
+            self._restoring.cancel()
+            self._restoring = None
 
     def _arm(self, row: Row, profile_id: str, report: asyncio.Future[Row] | None = None) -> None:
         if self._running and row["state"] in ("active", "running"):
@@ -167,51 +203,85 @@ class SkillTasks(QObject):
         return report
 
     async def _work(self, row: Row, profile_id: str, report: asyncio.Future[Row] | None) -> None:
+        """Run a schedule until it is paused, removed or the app quits.
+
+        A busy database, or another copy of the app running this schedule, delays it.
+        """
+        from roomkit_tools import ToolError
+
         key = row["automation_id"]
+        current: Row | None = row
+        delay = _RETRY_SECONDS
+        reread = False
         try:
             while self._running:
-                initial = not row.get("history") and row["state"] == "active"
-                if not initial and not row["run_requested"] and row["state"] == "active":
-                    await wait_until(datetime.fromisoformat(row["next_run"]))
-                async with self._slot:
-                    lock = QLockFile(str(self.store.path) + "." + key + ".lock")
-                    lock.setStaleLockTime(0)
-                    if not lock.tryLock(0):
+                try:
+                    if reread:
+                        current = self.store.get(key)
+                        reread = False
+                    if current is None or current["state"] not in ("active", "running"):
                         return
-                    try:
-                        allowed = grants(profile_settings(load_settings(), profile_id))
-                        tool = self.tool(profile_id, allowed)
-                        recovered = row["state"] == "running"
-                        if recovered:
-                            row = tool.finish(row, False, "Interrupted before completion")
-                            if not row:
-                                return
-                        if not permits(row["proposal"], allowed):
-                            tool.commit(local_change(row, "pause"), key)
-                            return
-                        if recovered:
-                            continue
-                        if initial and not row["run_requested"]:
-                            row = tool.commit(local_change(row, "run_now"), key)
-                        running = tool.claim(row)
-                        if running is None:
-                            return
-                        self.changed.emit()
-                        updated = await self._check(tool, running, profile_id)
-                        if not updated:
-                            return
-                        row = updated
-                        if report is not None and not report.done():
-                            report.set_result(updated["history"][-1])
-                            report = None
-                    finally:
-                        lock.unlock()
-                        self.changed.emit()
+                    updated = await self._run_once(current, profile_id, report)
+                    if updated is not None:
+                        current = updated
+                        delay = _RETRY_SECONDS
+                        continue
+                    reread = True
+                    if self.store.get(key) != current:
+                        continue  # paused, or changed elsewhere
+                except (sqlite3.Error, OSError, ToolError) as exc:
+                    logger.warning("Scheduled task delayed (%s)", type(exc).__name__)
+                    reread = True
+                if report is not None and not report.done():
+                    report.cancel()  # the conversation does not wait for a later run
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, _RETRY_LIMIT_SECONDS)
         except Exception as exc:
             logger.warning("Scheduled task stopped (%s)", type(exc).__name__)
+            self.failed.emit("A scheduled skill stopped. Check Automations.")
         finally:
             if self._workers.get(key) is asyncio.current_task():
                 self._workers.pop(key)
+
+    async def _run_once(
+        self, row: Row, profile_id: str, report: asyncio.Future[Row] | None
+    ) -> Row | None:
+        """Wait for the next run, do it and return the schedule. None: read it again."""
+        key = row["automation_id"]
+        initial = not row.get("history") and row["state"] == "active"
+        if not initial and not row["run_requested"] and row["state"] == "active":
+            await wait_until(datetime.fromisoformat(row["next_run"]))
+        async with self._slot:
+            lock = QLockFile(str(self.store.path) + "." + key + ".lock")
+            lock.setStaleLockTime(0)
+            if not lock.tryLock(0):
+                return None
+            try:
+                allowed = grants(profile_settings(load_settings(), profile_id))
+                tool = self.tool(profile_id, allowed)
+                recovered = row["state"] == "running"
+                if recovered:
+                    row = tool.finish(row, False, "Interrupted before completion")
+                    if not row:
+                        return None
+                if not permits(row["proposal"], allowed):
+                    tool.commit(local_change(row, "pause"), key)
+                    return None
+                if recovered:
+                    return row
+                if initial and not row["run_requested"]:
+                    row = tool.commit(local_change(row, "run_now"), key)
+                running = tool.claim(row)
+                if running is None:
+                    return None
+                self.changed.emit()
+                updated = await self._check(tool, running, profile_id)
+                if updated and report is not None and not report.done():
+                    report.set_result(updated["history"][-1])
+                return updated
+            finally:
+                lock.unlock()
+                self.changed.emit()
 
     async def _check(self, tool: Any, running: Row, profile_id: str) -> Row | None:
         key = running["automation_id"]
@@ -270,6 +340,7 @@ class SkillTasks(QObject):
 
     async def stop(self) -> None:
         self._running = False
+        self._cancel_restore()
         tasks = list(self._workers.values())
         self._workers.clear()
         for task in tasks:

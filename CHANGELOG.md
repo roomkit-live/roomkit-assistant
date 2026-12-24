@@ -42,6 +42,10 @@ Each released section is the source for that version's GitHub release notes.
   card appears or its time limit passes while the review is open.
 - A conversation is no longer deleted when a session starts in it while the
   app asks you to confirm.
+- Scheduled skills keep running when one of them cannot be read, when the
+  database is busy or when another copy of the app runs one. A notification
+  says when one cannot start or stops. Before, they all stopped without a
+  message until the next start.
 
 ## [0.10.0] - 2026-12-22
 

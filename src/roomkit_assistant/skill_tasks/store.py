@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -19,7 +20,21 @@ from roomkit_assistant.skill_tasks.registry import DIGEST
 from roomkit_assistant.skill_tasks.search import Result
 from roomkit_assistant.skill_tasks.sources import Scan, Source
 
+logger = logging.getLogger(__name__)
 type Row = dict[str, Any]
+
+
+def _decode(key: str, snapshot: str) -> Row:
+    """A saved schedule with the fields every reader uses, or ValueError."""
+    row = json.loads(snapshot)
+    if (
+        not isinstance(row, dict)
+        or row.get("automation_id") != key
+        or not isinstance(row.get("proposal"), dict)
+        or not {"state", "next_run", "run_requested"} <= row.keys()
+    ):
+        raise ValueError("Unexpected schedule")
+    return row
 
 
 def encode(row: Row) -> str:
@@ -44,6 +59,8 @@ class TaskStore(AlertStore):
     def __init__(self, path: Path) -> None:
         self.path = path
         self._transaction: sqlite3.Connection | None = None
+        # Schedules skipped at the last complete read. Their rows are kept.
+        self.unreadable: frozenset[str] = frozenset()
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
@@ -127,15 +144,19 @@ class TaskStore(AlertStore):
             )
             result = []
             for key, stamp, unread, snapshot, body, status, title, profile_id in rows:
-                row = json.loads(snapshot)
-                check = next(c for c in row["history"] if c["started"] == stamp)
-                matches: list[Result] = list(DIGEST.validate_json(body))
-                rule = row["proposal"]
-                if title:
-                    rule["title"] = title
-                event = Notification.search(
-                    key, rule, check, matches, status or "", profile_id=profile_id
-                )
+                try:
+                    row = _decode(key, snapshot)
+                    check = next(c for c in row["history"] if c["started"] == stamp)
+                    matches: list[Result] = list(DIGEST.validate_json(body))
+                    rule = row["proposal"]
+                    if title:
+                        rule["title"] = title
+                    event = Notification.search(
+                        key, rule, check, matches, status or "", profile_id=profile_id
+                    )
+                except (KeyError, StopIteration, TypeError, ValueError):
+                    logger.warning("Skipped an unreadable schedule result")
+                    continue
                 result.append((event, bool(unread)))
             return result
 
@@ -148,11 +169,25 @@ class TaskStore(AlertStore):
             return []
         with self._open() as db:
             rows = db.execute(
-                "SELECT profile_id,snapshot FROM jobs WHERE ? IS NULL OR profile_id=? "
+                "SELECT id,profile_id,snapshot FROM jobs WHERE ? IS NULL OR profile_id=? "
                 "ORDER BY rowid DESC",
                 (profile_id, profile_id),
             )
-            return [(owner, json.loads(snapshot)) for owner, snapshot in rows]
+            found, unreadable = [], set()
+            for key, owner, snapshot in rows:
+                try:
+                    found.append((owner, _decode(key, snapshot)))
+                except (TypeError, ValueError):
+                    logger.warning("Skipped an unreadable schedule")
+                    unreadable.add(key)
+            if profile_id is None:
+                self.unreadable = frozenset(unreadable)
+            return found
+
+    def get(self, key: str) -> Row | None:
+        with self._open() as db:
+            found = db.execute("SELECT snapshot FROM jobs WHERE id=?", (key,)).fetchone()
+            return _decode(key, found[0]) if found else None
 
     def entries(self, profile_id: str | None = None) -> list[Row]:
         return [row for _, row in self.schedules(profile_id)]

@@ -2,10 +2,13 @@
 
 import asyncio
 import json
+import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from PySide6.QtCore import QLockFile
 from PySide6.QtWidgets import QMessageBox
 from vc_harness import until
 
@@ -510,3 +513,88 @@ async def test_recovery_daily(service, mode):
 def test_listing_requires_evidence_in_context(page, changes):
     criteria = Criteria(**REQUEST["criteria"])
     assert criteria.read(json.dumps(AD | changes), URL, page) is None
+
+
+async def restarted(service, monkeypatch):
+    """The approved schedule after its first check, overdue, in a manager not started yet."""
+    monkeypatch.setattr("roomkit_assistant.skill_tasks.service._RETRY_SECONDS", 0.05)
+    service.commit(await proposal(service))
+    await until(lambda: bool(service.store.entries()[0].get("history")))
+    await service.stop()
+    (row,) = service.store.entries()
+    assert service.store.replace(row, dict(row, next_run="2023-01-01T08:00:00Z"))
+    manager = SkillTasks(TaskStore(service.store.path), AsyncMock(return_value=Scan()))
+    notices = []
+    manager.failed.connect(notices.append)
+    return manager, notices, row["automation_id"]
+
+
+def checks(manager, key):
+    return len(manager.store.get(key)["history"])
+
+
+async def test_an_unreadable_schedule_does_not_stop_the_others(service, monkeypatch):
+    manager, notices, key = await restarted(service, monkeypatch)
+    with closing(sqlite3.connect(manager.store.path)) as db, db:
+        for name, snapshot in (("cut", '{"automation_id":'), ("other", '{"automation_id":"x"}')):
+            db.execute(
+                "INSERT INTO jobs(id,snapshot,profile_id) VALUES(?,?,'conversation')",
+                (name, snapshot),
+            )
+    manager.start()
+    try:
+        await until(lambda: checks(manager, key) == 2)
+        manager.settings_changed()
+        assert notices == ["Could not restore a scheduled skill. Check Automations."]
+        with closing(sqlite3.connect(manager.store.path)) as db:
+            assert db.execute("SELECT count(*) FROM jobs").fetchone() == (3,)  # kept
+    finally:
+        await manager.stop()
+
+
+@pytest.mark.parametrize("started", [False, True])
+async def test_a_busy_database_delays_a_schedule(service, monkeypatch, started):
+    manager, notices, key = await restarted(service, monkeypatch)
+    with closing(sqlite3.connect(manager.store.path, isolation_level=None)) as db:
+        if started:
+            db.execute("BEGIN IMMEDIATE")  # reads work, the claim does not
+        else:
+            db.execute("BEGIN EXCLUSIVE")
+        manager.start()
+        await asyncio.sleep(0.4)
+        manager.reader.assert_not_awaited()
+        db.execute("ROLLBACK")
+    try:
+        await until(lambda: checks(manager, key) == 2)
+        assert manager.store.get(key)["state"] == "active" and key in manager._workers
+        assert not notices
+    finally:
+        await manager.stop()
+
+
+async def test_a_schedule_another_copy_of_the_app_holds_is_tried_again(service, monkeypatch):
+    manager, notices, key = await restarted(service, monkeypatch)
+    lock = QLockFile(f"{manager.store.path}.{key}.lock")
+    assert lock.tryLock(0)
+    manager.start()
+    try:
+        await asyncio.sleep(0.2)
+        manager.reader.assert_not_awaited()
+        lock.unlock()
+        await until(lambda: checks(manager, key) == 2)
+        assert not notices
+    finally:
+        lock.unlock()
+        await manager.stop()
+
+
+async def test_a_worker_that_stops_says_so(service, monkeypatch):
+    manager, notices, key = await restarted(service, monkeypatch)
+    monkeypatch.setattr(manager, "tool", Mock(side_effect=RuntimeError("private detail")))
+    manager.start()
+    try:
+        await until(lambda: bool(notices))
+        assert notices == ["A scheduled skill stopped. Check Automations."]
+        assert key not in manager._workers
+    finally:
+        await manager.stop()
