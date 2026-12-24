@@ -8,6 +8,7 @@ import pytest
 import roomkit_tools
 from PySide6.QtWidgets import QLabel
 from roomkit.tools.context import ToolCallContext, tool_turn_context
+from roomkit.voice import VoiceSessionState
 from roomkit.voice.realtime import MockRealtimeProvider
 
 from roomkit_assistant import phone_tools, phone_voice
@@ -146,7 +147,17 @@ async def wait_for(predicate):
 
 @pytest.mark.parametrize(
     "ending",
-    ["agent", "owner", "touch", "recipient", "local_only", "ack_timeout", "ack_error", "sent"],
+    [
+        "agent",
+        "owner",
+        "touch",
+        "recipient",
+        "model",
+        "local_only",
+        "ack_timeout",
+        "ack_error",
+        "sent",
+    ],
 )
 async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
     provider = pytest.importorskip("roomkit_providers.whatsapp.personal")
@@ -212,7 +223,10 @@ async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
             peer.read.side_effect = lambda: frames.pop() if frames else None
             await wait_for(lambda: model.sent_audio)
             await model.simulate_transcription(agent, "Friday", role="user")
-            if ending != "recipient":
+            if ending == "model":
+                # The provider's connection drops: nobody can end the call any more.
+                agent.state = VoiceSessionState.ENDED
+            elif ending != "recipient":
                 peer.hangup_status = "acknowledged" if ending == "agent" else ending
                 await model.simulate_tool_call(
                     agent, "finish", "finish_phone_call", {"answer": "Friday"}
@@ -233,7 +247,10 @@ async def test_approved_call_with_roomkit_tools(engine, monkeypatch, ending):
         if not cancelled:
             assert report["reply"] == "Friday"
             assert {"speaker": "recipient", "text": "Friday"} in report["transcript"]
-            assert report["ended_by"] == ("disconnected" if ending == "recipient" else "agent")
+            assert report["ended_by"] == {
+                "recipient": "disconnected",
+                "model": "phone_agent_disconnected",
+            }.get(ending, "agent")
         if ending in ("local_only", "ack_timeout", "ack_error", "sent"):
             assert report["hangup_status"] == ending
             engine.session_notice.emit.assert_called_once_with(report["hangup_warning"])

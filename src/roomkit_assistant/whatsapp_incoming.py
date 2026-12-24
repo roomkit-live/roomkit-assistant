@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+# About how long a phone rings.
+_REPLY_WAIT_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -50,9 +52,19 @@ async def listen_calls(session: ChatSession, engine: Any) -> None:
             try:
                 if caller := await _wait_for_call(session, line, access.owner):
                     stage = "call"
-                    logger.info("WhatsApp inbound authorized, preparing voice")
-                    async with caller.lock:
+                    try:
+                        # The phone rings while the assistant finishes a written reply.
+                        async with asyncio.timeout(_REPLY_WAIT_SECONDS):
+                            await caller.lock.acquire()
+                    except TimeoutError:
+                        logger.warning("WhatsApp inbound missed=replying")
+                        session.call_problem = whatsapp_calls.MISSED
+                        continue
+                    try:
+                        logger.info("WhatsApp inbound authorized, preparing voice")
                         await _take_call(session, engine, line, caller)
+                    finally:
+                        caller.lock.release()
             finally:
                 session.calls_ready = False
                 await line.close()
@@ -107,7 +119,7 @@ async def _wait_for_call(session: ChatSession, line: Any, owner: Owner) -> _Call
             logger.info("WhatsApp inbound ignored=access_changed")
             continue
         target = _caller(session, caller, owner)
-        if target and not target.lock.locked():
+        if target:
             return target
     return None
 

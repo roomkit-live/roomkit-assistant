@@ -31,6 +31,8 @@ from roomkit_assistant.vc_stt import recognition_options, streams_words
 
 logger = logging.getLogger(__name__)
 
+MODEL_LEFT = "phone_agent_disconnected"
+
 _HANGUP = {
     "type": "function",
     "name": "telephony_hangup",
@@ -364,6 +366,24 @@ def realtime_channel(
     )
 
 
+async def model_left(session: Any) -> None:
+    """Return once the realtime model's session ended: the line can outlive it, silent."""
+    from roomkit.voice import VoiceSessionState
+
+    while session.state != VoiceSessionState.ENDED:
+        await asyncio.sleep(0.5)
+
+
+async def _hangup_or_loss(done: asyncio.Future[str], session: Any) -> str:
+    """What ended the conversation. ``MODEL_LEFT`` when nobody asked to hang up."""
+    leaving = asyncio.ensure_future(model_left(session))
+    try:
+        await asyncio.wait({done, leaving}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        leaving.cancel()
+    return done.result() if done.done() else MODEL_LEFT
+
+
 async def attach_voice_channels(
     kit: Any,
     engine: Any,
@@ -452,7 +472,7 @@ async def voice_agent(
         joined = None
         joining: asyncio.Task[Any] | None = None
 
-        async def converse(session: Any) -> None:
+        async def converse(session: Any) -> str:
             nonlocal joined
             answered_at = _pickup_time(session)
             stack.callback(_observe_pickup(line, answered_at))
@@ -494,11 +514,17 @@ async def voice_agent(
                     instruction=True,
                     strategy="immediate",
                 )
-            action = await mission.done
+            if joined is None:
+                action = await mission.done
+            else:
+                action = await _hangup_or_loss(mission.done, joined)
+            if action == MODEL_LEFT:
+                logger.warning("Phone call ended: the voice model disconnected")
+                return MODEL_LEFT
             # An explicit WhatsApp hangup must reach the phone immediately.
             # Waiting for model idle can wait for a new response to the tool.
             if action == "telephony_hangup" and phone.transport == "whatsapp":
-                return
+                return "agent"
             # Realtime idle means the last response reached the transport.
             # The audio pacer may still hold the goodbye. Share one deadline
             # across both waits, even if the model keeps streaming silence.
@@ -511,9 +537,9 @@ async def voice_agent(
                     await channel.wait_playback_done(call_id, timeout=2)
             except TimeoutError:
                 pass
+            return "agent"
 
         async def talk(session: Any) -> str | None:
-            reason = "agent"
             picked_up = _pickup_time(session)
             ending = phone.endings[scope]
             ending["connected"] = True
@@ -521,7 +547,7 @@ async def voice_agent(
             # Keep the list through teardown, including remote hangup or an error.
             ending["transcript"] = mission.transcript
             try:
-                await converse(session)
+                reason = await converse(session)
             except asyncio.CancelledError:
                 # The backend interrupts the conversation on disconnect, timeout,
                 # transfer or host cancellation. It owns the final status.

@@ -387,3 +387,29 @@ async def test_calls_do_not_require_a_text_model_or_guest_requests(live, monkeyp
     await until(lambda: live.provider.injected_texts)
     live.text.answer_call.assert_called_once_with(1)
     assert "call with the verified owner" in live.service.status
+
+
+@pytest.mark.parametrize("in_time", [True, False])
+async def test_a_call_during_a_written_reply_waits_for_it(live, monkeypatch, in_time):
+    from roomkit_assistant import whatsapp_incoming
+
+    monkeypatch.setattr(whatsapp_incoming, "_REPLY_WAIT_SECONDS", 5 if in_time else 0.2)
+    live.configure(incoming_calls=True)
+    live.service.start()
+    await until(lambda: live.service._session and live.service._session.calls_ready)
+    session = live.service._session
+    async with session.owner_lock:  # held while the model writes
+        live.offers.append((1, LID))
+        await until(lambda: not live.offers)
+        await asyncio.sleep(0.4)
+        live.text.answer_call.assert_not_called()
+        assert (session.call_problem == whatsapp_calls.MISSED) is not in_time
+    if in_time:
+        await until(lambda: live.service.on_call)
+        live.text.answer_call.assert_called_once_with(1)
+        live.service.hangup()
+        await until(lambda: live.peer.finished)
+    else:
+        # The listener is back for the next call, and the lock is free.
+        await until(lambda: session.calls_ready and not session.owner_lock.locked())
+        assert whatsapp_calls.MISSED in live.service.status

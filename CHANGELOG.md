@@ -52,6 +52,11 @@ Each released section is the source for that version's GitHub release notes.
   keep the backslashes of a path such as `C:\Tools\mycli.exe`.
 - Installing a skill from a website again keeps the installed copy if the new
   one cannot replace it.
+- A phone call placed by the assistant ends when the voice model disconnects.
+  Before, the line stayed open and silent until the time limit.
+- A WhatsApp call that arrives while the assistant writes a reply is answered
+  once the reply is sent. If that takes more than 30 seconds,
+  **Settings → Integrations → Communications** says that a call was missed.
 
 ## [0.10.0] - 2026-12-22
 

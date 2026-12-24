@@ -730,7 +730,11 @@ class PhoneTools:
                 if key in details:
                     info[key] = details[key]
             # Older providers can return a local send result or no result at all.
-            if details["connected"] and details.get("ended_by") in ("agent", "duration_limit"):
+            if details["connected"] and details.get("ended_by") in (
+                "agent",
+                "duration_limit",
+                "phone_agent_disconnected",
+            ):
                 info.setdefault("hangup_status", "unknown")
             hangup = info.get("hangup_status")
             if hangup not in (None, "acknowledged", "already_ended") and (

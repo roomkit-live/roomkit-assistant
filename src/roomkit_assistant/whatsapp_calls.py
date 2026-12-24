@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 UPDATE = "Update roomkit-providers to answer incoming WhatsApp calls."
 LISTENER_FAILED = "Could not listen for WhatsApp calls. Retrying…"
 FAILED = "Could not complete the WhatsApp call. Check Conversation voice settings and the link."
+MISSED = "Missed a WhatsApp call: the assistant was still replying to a message."
 _PENDING = ("pending", "")
 _BEGIN = "The caller just connected. Greet them briefly and wait for them to speak."
 
@@ -137,7 +138,6 @@ class Call:
         send: Callable[[str], Awaitable[ProviderResult]],
     ) -> None:
         from roomkit import RoomKit
-        from roomkit.voice import VoiceSessionState
 
         room = uuid4().hex
         duration = int(settings.get("phone_max_duration", DEFAULT_PHONE_DURATION))
@@ -231,8 +231,7 @@ class Call:
                             )
                     # The realtime provider can disconnect before the WhatsApp peer.
                     if joined is not None:
-                        while joined.state != VoiceSessionState.ENDED:
-                            await asyncio.sleep(0.5)
+                        await phone_voice.model_left(joined)
                         self.ended.set()
 
                 try:
