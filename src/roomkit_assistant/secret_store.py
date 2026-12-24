@@ -15,6 +15,8 @@ from typing import Any
 
 from PySide6.QtCore import QSettings
 
+from roomkit_assistant import mac_keychain
+
 logger = logging.getLogger(__name__)
 
 # The keyring entry of a secret: service SERVICE, account "<NAMESPACE>:<name>".
@@ -110,20 +112,34 @@ class SecretStore:
         return key
 
     def read_private(self, name: str) -> str | None:
-        """Read a credential that must never be copied to the settings fallback."""
+        """Read a credential that must never be copied to the settings fallback.
+
+        The error's text, here and in :meth:`write_private`, can be shown.
+        """
         value = self._get_from_keyring(name)
         if self._keyring is None or name in self._unread:
-            raise RuntimeError("Keyring unavailable")
+            raise self._refused(name)
         return value
 
     def write_private(self, name: str, value: str | None) -> None:
         """Store or remove a keyring-only credential and verify the change."""
+        reason = ""
         if value is None:
-            self._delete_from_keyring(name)
+            reason = self._delete_from_keyring(name)
         elif not self._set_in_keyring(name, value):
-            raise RuntimeError("Keyring unavailable")
+            raise self._refused(name)
         if self.read_private(name) != value:
-            raise RuntimeError("Keyring unavailable")
+            raise self._refused(name, reason)
+
+    def _refused(self, name: str, reason: str = "") -> RuntimeError:
+        """Log what the keyring answered, and say it in words the user can act on."""
+        reason = reason or self._fallback_reason or "the change was not kept"
+        logger.warning("The keyring refused %r: %s", name, reason)
+        if self._keyring is None or reason.startswith("NoKeyringError"):
+            return RuntimeError("No system keyring is available.")
+        if reason.startswith("KeyringLocked"):
+            return RuntimeError("Unlock your system keyring and allow access when asked.")
+        return RuntimeError(f"The system keyring refused: {reason}")
 
     def set_secret(self, name: str, value: str) -> None:
         """Store *value* for *name*.
@@ -179,22 +195,45 @@ class SecretStore:
         try:
             self._keyring.set_password(self._service, self._account(name), value)
         except Exception as exc:
-            self._mark_fallback(exc)
-            return False
+            if not self._change_foreign(name, value, exc):
+                self._mark_fallback(exc)
+                return False
         self._fallback_reason = None
         return True
 
-    def _delete_from_keyring(self, name: str) -> None:
+    def _delete_from_keyring(self, name: str) -> str:
+        """Remove an entry. Returns what the keyring answered if it did not, or
+        if there was none."""
         if self._keyring is None:
-            return
+            return ""
         try:
             self._keyring.delete_password(self._service, self._account(name))
         except Exception as exc:
+            if self._change_foreign(name, "", exc):
+                return ""
             logger.debug("SecretStore keyring delete failed for %r: %s", name, exc)
+            return _describe(exc)
+        return ""
+
+    def _change_foreign(self, name: str, value: str, error: Exception) -> bool:
+        """Change a macOS entry keyring may not delete, as another program saved it.
+
+        An empty *value* removes it: the keychain does not empty an entry in place.
+        """
+        if not mac_keychain.owned_by_another_app(error):
+            return False
+        account = self._account(name)
+        if value:
+            return mac_keychain.update(self._service, account, value)
+        return mac_keychain.delete(self._service, account)
 
     def _mark_fallback(self, exc: Exception) -> None:
-        self._fallback_reason = f"{type(exc).__name__}: {exc}"
+        self._fallback_reason = _describe(exc)
         logger.debug("SecretStore keyring backend unavailable", exc_info=True)
+
+
+def _describe(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"
 
 
 def fallback_key(account: str) -> str:

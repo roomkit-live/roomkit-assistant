@@ -83,10 +83,8 @@ def _save(account: Account | None, key: str = ACCOUNT_KEY) -> None:
     try:
         data = json.dumps(asdict(account)) if account else None
         get_secret_store().write_private(key, data)
-    except RuntimeError:
-        raise GoogleError(
-            "Cannot update the Google account. Unlock your system keyring."
-        ) from None
+    except RuntimeError as exc:
+        raise GoogleError(f"Cannot update the Google account. {exc}") from None
 
 
 def disconnect() -> None:

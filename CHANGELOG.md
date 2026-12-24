@@ -20,6 +20,16 @@ Each released section is the source for that version's GitHub release notes.
 - **Tools & Skills → Skills** now says that a custom agent profile also needs
   each skill selected under its **Tools**.
 
+### Fixed
+- On macOS, Google and Microsoft accounts and API keys saved by another copy
+  of the app can be updated and disconnected. This covers moving between the
+  downloaded app and a uv or pip install, or from Python 3.12 to 3.13. Before,
+  Google and Microsoft asked to unlock a keychain that was already unlocked,
+  and API keys went to the app's settings unencrypted. macOS may still ask to
+  allow access.
+- When the system keyring refuses an account change, the message and the log
+  now give the reason.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

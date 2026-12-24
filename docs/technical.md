@@ -54,7 +54,7 @@ src/roomkit_assistant/
 ├── speaker_manager.py, enrollment.py
 ├── speaker_roster.py, speaker_naming.py   # Voices Meta Muse tells apart: names, the user's voice, name_speaker
 ├── model_catalog.py, model_download.py, model_manager.py, download_flight.py
-├── settings.py, settings_secrets.py, secret_store.py, constants.py, icons.py, theme.py
+├── settings.py, settings_secrets.py, secret_store.py, mac_keychain.py, constants.py, icons.py, theme.py
 ├── providers/                  # LLM factories: anthropic, openai, gemini, local, llamacpp (lazy registry)
 ├── tts/                        # TTS factories: pocket, vui, qwen3, gradium, elevenlabs, azure
 ├── wakeword/                   # Wake word: controller, listener, typed phrase
@@ -358,6 +358,12 @@ Settings dialog (destroyed on close) checks its widget still exists before touch
   (`mcp_server:<id>:header:<name, lowercased>`); QSettings keeps `Name:`. A URL carrying credentials counts as a secret whatever
   the variable is called. A value written to the QSettings fallback while the keyring was
   locked is read first and moved back into the keyring once it works.
+  On macOS, `keyring` replaces an entry by deleting it, which the system allows only to
+  the program that saved it (`-25244` otherwise): the built app and a uv install differ,
+  and so do Python 3.12 and 3.13. `mac_keychain` then updates the entry in place: it
+  keeps its owner, so macOS may still ask before this app reads it. An update to an
+  empty value reports success and keeps the old one, so a removal deletes the entry
+  through its reference.
 - **MCP OAuth** — stored tokens record the server URL they were issued for; when the
   server's URL changes, the tokens and the client registration are dropped instead of
   being sent to the new host.

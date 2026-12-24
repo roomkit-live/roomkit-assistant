@@ -65,10 +65,8 @@ def _save(account: Account | None) -> None:
     try:
         value = json.dumps(asdict(account)) if account else None
         get_secret_store().write_private(ACCOUNT_KEY, value)
-    except RuntimeError:
-        raise MicrosoftError(
-            "Unlock your system keyring to update the Microsoft account."
-        ) from None
+    except RuntimeError as exc:
+        raise MicrosoftError(f"Cannot update the Microsoft account. {exc}") from None
 
 
 def disconnect() -> None:

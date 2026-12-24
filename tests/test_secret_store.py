@@ -1,8 +1,10 @@
 """Tests for the OS-keyring secret store facade."""
 
 import pytest
+from keyring.errors import KeyringLocked, NoKeyringError, PasswordDeleteError, PasswordSetError
 from PySide6.QtCore import QSettings
 
+from roomkit_assistant import mac_keychain
 from roomkit_assistant.secret_store import (
     SecretStore,
     get_secret_store,
@@ -217,3 +219,107 @@ def test_a_key_refused_then_typed_again_is_saved():
 
     keyring.refuse_reads = False
     assert SecretStore(keyring_backend=keyring).get_secret("openai_api_key") == ""
+
+
+class _OtherAppsKeyring(_FakeKeyring):
+    """macOS, for entries another copy of the app saved: python-keyring deletes
+    an entry to replace it, which macOS allows only to the app that made it."""
+
+    def _refuse(self, error: type[Exception], service: str, account: str) -> None:
+        if (service, account) in self.values:
+            raise error("(-25244, 'Unknown Error')") from OSError(-25244, "Unknown Error")
+
+    def set_password(self, service: str, account: str, value: str) -> None:
+        self._refuse(PasswordSetError, service, account)
+        super().set_password(service, account, value)
+
+    def delete_password(self, service: str, account: str) -> None:
+        self._refuse(PasswordDeleteError, service, account)
+        raise PasswordDeleteError("not found") from OSError(-25300, "Item not found")
+
+
+@pytest.fixture
+def other_app(monkeypatch):
+    """A store over another app's entries, with the keychain calls that may change them."""
+    keyring = _OtherAppsKeyring()
+
+    def update(service: str, account: str, value: str) -> bool:
+        assert (service, account) in keyring.values
+        assert value, "macOS answers yes to an empty value and keeps the old one"
+        keyring.values[(service, account)] = value
+        return True
+
+    def delete(service: str, account: str) -> bool:
+        return keyring.values.pop((service, account), None) is not None
+
+    monkeypatch.setattr(mac_keychain, "update", update)
+    monkeypatch.setattr(mac_keychain, "delete", delete)
+    return SecretStore(service="svc", namespace="ns", keyring_backend=keyring)
+
+
+def test_an_entry_another_app_saved_is_updated_in_place(other_app):
+    other_app.set_secret("token", "old")
+    other_app.set_secret("token", "new")
+
+    assert other_app.get_secret("token") == "new"
+    assert other_app.is_secure
+    assert not QSettings().allKeys()
+
+    other_app.set_secret("token", "")
+    assert other_app.get_secret("token", "none") == "none"
+    other_app.set_secret("token", "again")
+    other_app.delete_secret("token")
+    assert other_app._keyring.values == {}
+    assert not QSettings().allKeys()
+
+
+def test_a_private_entry_another_app_saved_can_be_changed_removed_and_saved_again(other_app):
+    for value in ("first", "second"):
+        other_app.write_private("account", value)
+        assert other_app.read_private("account") == value
+    other_app.write_private("account", None)
+    assert other_app.read_private("account") is None
+    other_app.write_private("account", "third")
+    assert other_app.read_private("account") == "third"
+    other_app.write_private("never saved", None)
+
+
+def test_a_refused_private_change_says_and_logs_why(other_app, monkeypatch, caplog):
+    other_app.write_private("account", "kept")
+    monkeypatch.setattr(mac_keychain, "update", lambda *args: False)
+    monkeypatch.setattr(mac_keychain, "delete", lambda *args: False)
+
+    for value in ("private-new", None):
+        caplog.clear()
+        with pytest.raises(RuntimeError, match="-25244") as refused:
+            other_app.write_private("account", value)
+        assert "Unlock" not in str(refused.value)
+        assert "-25244" in caplog.text and "account" in caplog.text
+        assert "private-new" not in caplog.text + str(refused.value)
+    assert other_app.read_private("account") == "kept"
+
+
+@pytest.mark.parametrize(
+    ("error", "advice"),
+    [(KeyringLocked, "Unlock your system keyring"), (NoKeyringError, "No system keyring")],
+)
+def test_a_locked_or_missing_keyring_is_told_apart(error, advice):
+    keyring = _FakeKeyring()
+
+    def refuse(*args):
+        raise error("details")
+
+    keyring.set_password = refuse
+    with pytest.raises(RuntimeError, match=advice):
+        SecretStore(keyring_backend=keyring).write_private("account", "value")
+    with pytest.raises(RuntimeError, match="No system keyring"):
+        SecretStore(keyring_backend=None).write_private("account", "value")
+
+
+def test_only_another_apps_entry_is_changed_around_keyring(monkeypatch):
+    monkeypatch.setattr(mac_keychain, "update", lambda *args: pytest.fail("updated"))
+    monkeypatch.setattr(mac_keychain, "delete", lambda *args: pytest.fail("deleted"))
+    store = SecretStore(keyring_backend=_FakeKeyring(fail=True))
+    store.set_secret("token", "value")
+    store.delete_secret("token")
+    assert not store.is_secure
