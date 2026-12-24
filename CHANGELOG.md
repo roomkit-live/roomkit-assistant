@@ -11,6 +11,8 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### Added
 - **Time limit per call** on an MCP server's page sets how long its tools may take, up to
   an hour. The limit was 60 seconds for every server, too short for one that
@@ -36,6 +38,7 @@ Each released section is the source for that version's GitHub release notes.
 - ElevenLabs no longer answers WhatsApp calls from guests. The instructions
   and tools set on its website applied to them, whatever you allowed here. The
   guest's agent page says so. Your own calls still work.
+- The desktop app now requires RoomKit Tools 0.8.0 or later.
 
 ### Fixed
 - On macOS, clicking the Dock icon opens the window again after you close it.
@@ -94,6 +97,9 @@ Each released section is the source for that version's GitHub release notes.
 - On Windows, scheduled skills run. The app could not find any time zone, so
   every check failed.
 - On Windows, a skill source installed from Git can be removed.
+- On Windows, **Settings → Integrations → Event sources** reports new files in
+  your downloads folder and in the folder you choose. Before, watching stopped
+  with an access error as soon as the folder held a file.
 
 ## [0.10.0] - 2026-12-22
 
@@ -1682,7 +1688,8 @@ phone numbers, QR codes, private messages and account details.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.8.0...v0.9.1
 [0.8.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.7.0...v0.8.0

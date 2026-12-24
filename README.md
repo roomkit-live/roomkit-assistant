@@ -217,8 +217,8 @@ Markdown links and web addresses in the panel's text open in your default
 browser when you click them. Hover over a link to see its destination.
 Opening a link leaves the form and its answers in place.
 
-RoomKit Assistant 0.10.0 includes the A2UI tools from
-[roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/v0.7.0/guide/ui.md) 0.7.0.
+RoomKit Assistant 0.11.0 includes the A2UI tools from
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/v0.8.0/guide/ui.md) 0.8.0.
 
 Use **Settings → Tools & Skills → Built-in tools → Conversation** to disable the tools.
 For a custom agent, grant the three tools in its profile. For realtime voice,
@@ -237,7 +237,7 @@ keys and captions, so use a catalogue you are comfortable sharing.
 ### Direct weather forecasts
 
 Assistant includes the weather adapters from
-[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.7.0.
+[roomkit-tools](https://github.com/roomkit-live/roomkit-tools) 0.8.0.
 From a source checkout, launch with the locked dependencies and voice backends.
 
 ```bash

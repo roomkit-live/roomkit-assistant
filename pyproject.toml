@@ -8,7 +8,7 @@ exclude = ["/artifacts", "/.claude"]
 
 [project]
 name = "roomkit-assistant"
-version = "0.10.0"
+version = "0.11.0"
 description = "Voice Assistant — PySide6 desktop app wrapping roomkit"
 license = "MIT"
 readme = { content-type = "text/markdown", text = """
@@ -48,7 +48,7 @@ dependencies = [
     "cryptography>=44",
     # The desktop tools: screen, clipboard and paste (dictation's too), the
     # window in front, volume and media keys, timers, applications.
-    "roomkit-tools>=0.7.0",
+    "roomkit-tools>=0.8.0",
 ]
 
 [project.optional-dependencies]

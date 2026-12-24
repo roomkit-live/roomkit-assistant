@@ -4431,7 +4431,7 @@ webrtc-aec = [
 
 [[package]]
 name = "roomkit-assistant"
-version = "0.10.0"
+version = "0.11.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
@@ -4677,7 +4677,7 @@ requires-dist = [
     { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'native-realtime') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'native-realtime')", specifier = ">=0.2.0,<0.3" },
     { name = "roomkit-providers", marker = "(implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '25' and sys_platform == 'darwin' and extra == 'phonon') or (implementation_name == 'cpython' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'phonon')", specifier = ">=0.2.0,<0.3" },
     { name = "roomkit-providers", marker = "implementation_name == 'cpython' and platform_machine == 'arm64' and platform_release >= '26' and sys_platform == 'darwin' and extra == 'uzu'", specifier = ">=0.2.0,<0.3" },
-    { name = "roomkit-tools", specifier = ">=0.7.0" },
+    { name = "roomkit-tools", specifier = ">=0.8.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "sherpa-onnx", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
     { name = "sherpa-onnx-core", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
@@ -4739,13 +4739,13 @@ wheels = [
 
 [[package]]
 name = "roomkit-tools"
-version = "0.7.0"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/df/33/04f1f9d5ddf1c97cbd9cfbccba10f726167ba07cbf186041bf27064cab91/roomkit_tools-0.7.0.tar.gz", hash = "sha256:e80b34f108a4be6f0b27886477b896d41a89128f446baa371d300493f4dc189c", size = 1174300, upload-time = "2026-12-22T18:22:05.717Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a6/1c/6391397e3f7b0044464a342ce3f05e710d24dd43b4a66e16c6e4c4115388/roomkit_tools-0.8.0.tar.gz", hash = "sha256:60b8754226a838f609751122f714c5b41c7fb665101b9b570c4cff3bf693dc52", size = 1199212, upload-time = "2026-12-24T14:11:56.702Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ca/49/dd58ee233f465ea961c7ecaa4bba553fec29550e01ed3ec78fb3e91eff83/roomkit_tools-0.7.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:6b25ee7b7ec879c7d90bc24157505b75a412d9d7196a2b522a251a70d36cf847", size = 16049342, upload-time = "2026-12-22T18:21:56.201Z" },
-    { url = "https://files.pythonhosted.org/packages/6f/88/75003e1ce719151dde098a0f093228108638d0243f66fcc7a27a854e295e/roomkit_tools-0.7.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:5779babf3e8ad3d2fa7f0ec02b47141e6d15b64a7d6975d4fd53dd87d454b118", size = 18273134, upload-time = "2026-12-22T18:21:59.98Z" },
-    { url = "https://files.pythonhosted.org/packages/c0/57/dc27e3c3527271cc06e8eec2f76a28cb6241353c2f6f133721628f191084/roomkit_tools-0.7.0-cp312-abi3-win_amd64.whl", hash = "sha256:7524626264bf8ba2582914f2a5048433d007b94fe816318d363c5a49474bfbf7", size = 17957379, upload-time = "2026-12-22T18:22:03.696Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/52/d102e0554a6418dcd0b5a78a2854beee10870fbedd69cad7fbcbbdb900a2/roomkit_tools-0.8.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:74ca457ec9024b9972c2c37352ddf4637f3cfd189dc68a80c94966823a18ddba", size = 16224078, upload-time = "2026-12-24T14:11:43.273Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/f1/cec9040a51e8478cb654679dcf000781697d022b3e3e49b1d6c2dd6643e3/roomkit_tools-0.8.0-cp312-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:7bd2dcd998e878e57914e2d1ba34d96d2bef3fa91ccf24dded42f04e5584f5ee", size = 19069806, upload-time = "2026-12-24T14:11:49.456Z" },
+    { url = "https://files.pythonhosted.org/packages/38/fb/dd5b9d252670e472e6fa37504c09a805a4c0ce78f20afeeadb7dd9ba1d5d/roomkit_tools-0.8.0-cp312-abi3-win_amd64.whl", hash = "sha256:a320a2ff930951f9caff8740450852019d13cd3709ee136effa1a747f894489e", size = 18173130, upload-time = "2026-12-24T14:11:54.704Z" },
 ]
 
 [[package]]

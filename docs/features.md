@@ -1162,7 +1162,7 @@ offers Save image…. The file is the image as the chat keeps it (PNG or JPEG).
 
 #### Try a price alert with a local skill
 
-Assistant uses `WatchTool` from `roomkit-tools` 0.7.0. For the desktop app,
+Assistant uses `WatchTool` from `roomkit-tools` 0.8.0. For the desktop app,
 download `roomkit-assistant-skills.zip` from the
 [release matching your version](https://github.com/roomkit-live/roomkit-assistant/releases)
 and extract it to a permanent folder. A source checkout already has the skills.
