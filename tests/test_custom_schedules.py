@@ -207,7 +207,8 @@ async def test_ask_is_checked_at_dispatch_and_after_approval(setup, answer, monk
         assert result["success"] == (answer == "ALLOW_ONCE")
     assert reads == (["read"] if answer == "ALLOW_ONCE" else [])
     (prompt,) = prompts
-    assert prompt.tool == "read" and prompt.background and str(env.note) in prompt.message
+    assert prompt.tool == "read" and prompt.background
+    assert json.loads(prompt.message) == {"path": str(env.note)}
 
 
 async def test_tool_failure_is_not_saved_as_a_successful_model_reply(setup):

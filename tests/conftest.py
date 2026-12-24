@@ -46,6 +46,8 @@ def isolated_qsettings(tmp_path, monkeypatch):
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hf-hub"))
     monkeypatch.setenv("ROOMKIT_UZU_CACHE", str(tmp_path / "mirai"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    # Path.home() on Windows, which does not read HOME.
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     monkeypatch.setattr(
         "roomkit_assistant.memory.conversations_db_path", lambda: tmp_path / "conversations.db"
     )

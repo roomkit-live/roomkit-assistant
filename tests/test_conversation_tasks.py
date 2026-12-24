@@ -900,7 +900,7 @@ async def test_written_task_uses_threads_agent_and_waits_in_activity(window, mon
     await wait_for(lambda: board._waiting)
     assert {tool.name for tool in provider.calls[0].tools} - {"read_stored_result"} == {"read"}
     assert len(provider.calls) == 1
-    assert str(note) in board._waiting[0].message
+    assert json.loads(board._waiting[0].message) == {"path": str(note)}
     board._waiting[0].answer("ALLOW_ONCE")
     await wait_for(lambda: not service._running)
     assert "RoomKit4718" in str(provider.calls[1].messages)
