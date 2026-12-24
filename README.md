@@ -89,6 +89,23 @@ notarized DMG is still pending, you can
 [install with uv](#install-with-uv-recommended).
 Grant microphone permission when prompted.
 
+### Windows
+
+Run `roomkit-assistant-Windows-Setup.exe` (64-bit Windows 10 version 1809 or later).
+It installs for your user account and does not need an administrator. The app
+is then in the Start menu.
+
+The installer is not signed with a Windows certificate, so SmartScreen can say
+that the publisher is unknown. If you downloaded it from the page above, click
+**More info**, then **Run anyway**.
+
+To update, run the installer of the new version. To remove the app, open
+Windows **Settings → Apps → Installed apps**. Your conversations, settings and
+saved keys stay on the computer.
+
+`roomkit-assistant-Windows.zip` holds the same app without an installer. Extract
+it and run `roomkit assistant.exe`.
+
 ## Features
 
 - **Lower other apps** (Apple silicon, macOS 26+) — turn down music and video

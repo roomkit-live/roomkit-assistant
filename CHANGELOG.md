@@ -11,6 +11,12 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- Windows has an installer, `roomkit-assistant-Windows-Setup.exe`. It needs no
+  administrator, adds the app to the Start menu and removes it from Windows
+  **Settings → Apps**. The next versions install over it. The ZIP stays
+  available.
+
 ## [0.11.0] - 2026-12-24
 
 ### Added

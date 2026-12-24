@@ -414,7 +414,9 @@ CI (`.github/workflows/`):
   synced dev environment; pytest (offscreen Qt); a Windows job that imports the app on a
   core-only install and runs `--doctor`.
 - `build.yml` — on a `v*` tag: CI, a tag/version check, then PyInstaller builds for macOS
-  (DMG), Linux (tar.gz) and Windows (ZIP). The Linux job also archives the optional
+  (DMG), Linux (tar.gz) and Windows (installer and ZIP). The Windows job makes the
+  installer with Inno Setup (`packaging/windows/installer.iss`), then installs, starts and
+  removes the app (`scripts/check_windows_installer.ps1`). The Linux job also archives the optional
   skills. Only notarized Mac builds reach GitHub Releases. Homebrew checks the
   tickets on both the DMG and the app before updating the cask.
 - `release.yml` — on the same tag: CI, then the wheel to PyPI through Trusted Publishing,
