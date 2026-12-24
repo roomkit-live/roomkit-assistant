@@ -376,9 +376,10 @@ async def model_left(session: Any) -> None:
 
 async def _hangup_or_loss(done: asyncio.Future[str], session: Any) -> str:
     """What ended the conversation. ``MODEL_LEFT`` when nobody asked to hang up."""
-    leaving = asyncio.ensure_future(model_left(session))
+    leaving: asyncio.Future[None] = asyncio.ensure_future(model_left(session))
     try:
-        await asyncio.wait({done, leaving}, return_when=asyncio.FIRST_COMPLETED)
+        ends: set[asyncio.Future[Any]] = {done, leaving}
+        await asyncio.wait(ends, return_when=asyncio.FIRST_COMPLETED)
     finally:
         leaving.cancel()
     return done.result() if done.done() else MODEL_LEFT
