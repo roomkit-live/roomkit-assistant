@@ -315,8 +315,13 @@ class ConversationHistory(QObject):
             logger.exception("Could not read the conversation to delete")
             conversation = None
         title = conversation.title if conversation is not None else "This conversation"
-        if self._confirm_delete(title):
-            self._delete_confirmed(conversation_id)
+        if not self._confirm_delete(title):
+            return
+        if self.busy:
+            # The wake word or an automation can open a session behind the question.
+            self.drawer.set_notice("The conversation was not deleted: the assistant is busy.")
+            return
+        self._delete_confirmed(conversation_id)
 
     def _confirm_delete(self, title: str) -> bool:
         box = QMessageBox(self.drawer)

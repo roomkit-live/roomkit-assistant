@@ -40,6 +40,8 @@ Each released section is the source for that version's GitHub release notes.
 - Many events in a short time no longer delete saved alerts from Activity.
 - Your answer to a follow-up or scheduled skill card counts, even when another
   card appears or its time limit passes while the review is open.
+- A conversation is no longer deleted when a session starts in it while the
+  app asks you to confirm.
 
 ## [0.10.0] - 2026-12-22
 

@@ -497,6 +497,27 @@ def test_the_delete_question_defaults_to_cancel(qtbot, monkeypatch):
     assert seen == {"default": "Cancel", "escape": True, "text": "Delete “Weekend”?"}
 
 
+def test_a_session_started_behind_the_delete_question_keeps_its_conversation(qtbot, monkeypatch):
+    window = _window(qtbot)
+    history = window._history
+    kept = Conversation(entries=[{"kind": "message", "role": "user", "text": "Hello"}])
+    history.store.save(kept)
+    history.select(kept.id)
+
+    def confirm(_title):
+        window._engine._set_state(EngineState.ACTIVE)  # the wake word, an automation
+        return True
+
+    monkeypatch.setattr(history, "_confirm_delete", confirm)
+    try:
+        history.delete(kept.id)
+        assert history.current is not None and history.current.id == kept.id
+        assert history.store.get(kept.id) is not None
+        assert "not deleted" in history.drawer._notice.text()
+    finally:
+        window._engine._set_state(EngineState.IDLE)
+
+
 def test_a_failed_write_is_tried_again_and_does_not_turn_saving_off(qtbot, monkeypatch):
     # One locked database made the thread private for good: none of what
     # followed was ever written, and the assistant no longer remembered it.
