@@ -114,7 +114,7 @@ class Snapshots(QObject):
     def review_follow_up(self, key: str = "follow_up") -> None:
         view = self._views.get(key)
         if isinstance(view, (FollowUpButton, TaskButton)):
-            view.review(compact=True)
+            view.review()
 
     def capture(self, previous: Capture) -> CaptureButton | None:
         view = self._views.get(Capture.id)
@@ -144,7 +144,7 @@ class Snapshots(QObject):
         key = command.kind
         slot = f"card:{key}"
         reveal = command.action == "reopen"
-        if key in self._deadlines and monotonic() >= self._deadlines[key]:
+        if self._expired(key):
             self.remove(key)
         view = self._views.get(key)
         if view is None:
@@ -197,10 +197,16 @@ class Snapshots(QObject):
             if not private_only or view.private:
                 self.remove(key)
 
+    def _expired(self, key: str) -> bool:
+        """Past its time, unless its review is open: closing that would drop the answer."""
+        if key not in self._deadlines or monotonic() < self._deadlines[key]:
+            return False
+        view = self._views[key]
+        return not (isinstance(view, (FollowUpButton, TaskButton)) and view.dialog)
+
     def expire(self) -> None:
-        now = monotonic()
-        for key, deadline in list(self._deadlines.items()):
-            if now >= deadline:
+        for key in list(self._deadlines):
+            if self._expired(key):
                 self.remove(key)
             elif self._views[key].isVisible():
                 self._views[key].tick()

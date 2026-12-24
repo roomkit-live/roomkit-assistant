@@ -196,7 +196,7 @@ class FollowUpButton(Panel):
         else:
             super().activate()
 
-    def review(self, *, compact: bool = False) -> None:
+    def review(self) -> None:
         if self.state != "proposed" or self.dialog:
             return
         data = self.data
@@ -219,11 +219,7 @@ class FollowUpButton(Panel):
             if self.dialog is not box:
                 return
             self.dialog = None
-            if (
-                not self.manager
-                or box.clickedButton() is None
-                or (not compact and (not self.current or not self.isVisible()))
-            ):
+            if not self.manager or box.clickedButton() is None:
                 return
             if data is not self.data or self.state != "proposed":
                 self.reviewed.emit(data, "stale")

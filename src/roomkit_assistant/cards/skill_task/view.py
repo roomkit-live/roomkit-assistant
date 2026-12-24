@@ -152,7 +152,7 @@ class TaskButton(Panel):
             self.interacted.emit()
             self.review()
 
-    def review(self, *, compact: bool = False) -> None:
+    def review(self) -> None:
         if self.dialog or self.outcome or not self.manager:
             return
         card = self.data
@@ -179,12 +179,7 @@ class TaskButton(Panel):
             if self.dialog is not box:
                 return
             self.dialog = None
-            if (
-                not self.manager
-                or card is not self.data
-                or box.clickedButton() is None
-                or (not compact and (not self.current or not self.isVisible()))
-            ):
+            if not self.manager or card is not self.data or box.clickedButton() is None:
                 return
             report = None
             outcome = "cancelled"

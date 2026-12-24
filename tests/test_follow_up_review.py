@@ -106,6 +106,34 @@ async def test_live_review_is_private_and_never_repeated(window, qtbot, decision
     assert not any(REQUEST[k] in message for k in ("title", "resource", "measure"))
 
 
+async def test_another_card_or_the_time_limit_does_not_drop_the_answer(window, qtbot):
+    engine = window._engine
+    window._header.assistant.click()
+    engine._set_state(EngineState.ACTIVE)
+    await engine._handle_tool_call("manage_watches", REQUEST)
+    snapshots = window.assistant_mode.snapshots
+    card = window.assistant_mode.home.carousel.cards["card:follow_up"]
+    outcomes = []
+    card.reviewed.connect(lambda _card, outcome: outcomes.append(outcome))
+    qtbot.waitUntil(lambda: card.current)
+    card.activate()
+    box = card.dialog
+
+    answer = {"type": "answer", "data": {"title": "15 %", "value": "12"}}
+    await engine._handle_tool_call("show_card", answer)
+    assert not card.current
+    snapshots._deadlines["follow_up"] = 0
+    snapshots.expire()
+    assert card.dialog is box and box.isVisible()
+
+    click(box, "Start follow-up")
+    assert outcomes == ["approved"] and engine._services.watch_review is None
+    assert len(window.follow_ups.store.entries()) == 1
+    snapshots._deadlines["follow_up"] = 0
+    snapshots.expire()
+    assert "follow_up" not in snapshots._views
+
+
 async def test_review_after_typed_response_reaches_the_same_chat(window, setup_text):
     provider = TestProvider(pause=True)
     engine = setup_text(provider, window._engine)

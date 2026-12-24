@@ -38,6 +38,8 @@ Each released section is the source for that version's GitHub release notes.
 - Quitting always ends the open session and saves the conversation. Before, a
   service that failed or did not stop, such as WhatsApp, could prevent both.
 - Many events in a short time no longer delete saved alerts from Activity.
+- Your answer to a follow-up or scheduled skill card counts, even when another
+  card appears or its time limit passes while the review is open.
 
 ## [0.10.0] - 2026-12-22
 
