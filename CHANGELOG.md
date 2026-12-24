@@ -35,6 +35,8 @@ Each released section is the source for that version's GitHub release notes.
   allow access.
 - When the system keyring refuses an account change, the message and the log
   now give the reason.
+- Quitting always ends the open session and saves the conversation. Before, a
+  service that failed or did not stop, such as WhatsApp, could prevent both.
 
 ## [0.10.0] - 2026-12-22
 

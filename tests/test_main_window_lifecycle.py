@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import QLabel
 from shiboken6 import isValid
 
 import roomkit_assistant.widgets.main_window as main_window_mod
+from roomkit_assistant.conversations import Conversation, ConversationStore
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.tool_events import ToolCall, ToolResult
 from roomkit_assistant.widgets.main_window import MainWindow
@@ -366,3 +368,36 @@ def test_a_wake_phrase_that_opens_nothing_lets_the_next_one_be_heard(window, mon
 
     assert heard == [True]
     assert window._engine.state == EngineState.IDLE
+
+
+# -- Quitting ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fault", ["fails", "hangs"])
+@pytest.mark.parametrize(
+    "service",
+    ["assistant_mode", "_alerts", "skill_tasks", "follow_ups", "whatsapp_chat", "event_sources"],
+)
+async def test_a_service_that_cannot_stop_does_not_keep_the_session_open(
+    window, monkeypatch, caplog, service, fault
+):
+    monkeypatch.setattr(main_window_mod, "_SERVICES_TIMEOUT", 0.05)
+    closed = AsyncMock()
+    monkeypatch.setattr(window._engine, "shutdown", closed)
+    history = window._history
+    history.current = Conversation(persistent=True)
+    window._chat.add_transcription("last words", "user", True)
+
+    async def stop() -> None:
+        if fault == "fails":
+            raise OSError("disk")
+        await asyncio.Event().wait()
+
+    name = "shutdown" if service == "assistant_mode" else "stop"
+    monkeypatch.setattr(getattr(window, service), name, stop)
+
+    await window.shutdown()
+
+    closed.assert_awaited_once()
+    assert ConversationStore().get(history.current.id) is not None
+    assert ("failed" if fault == "fails" else "Quitting before") in caplog.text

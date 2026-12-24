@@ -70,6 +70,10 @@ from roomkit_assistant.widgets.workspace_approval import show_approval
 
 logger = logging.getLogger(__name__)
 
+# What runs beside the session gets this long to close at quit. The session, whose
+# MCP servers alone may take 15 s, needs the rest of app._SHUTDOWN_TIMEOUT.
+_SERVICES_TIMEOUT = 4.0
+
 
 class MainWindow(QMainWindow):
     settings_saved = Signal()
@@ -931,15 +935,35 @@ class MainWindow(QMainWindow):
             and self._engine.state != EngineState.STOPPING
         ):
             self._request_task.cancel()
-        await self.assistant_mode.shutdown()
-        await self._alerts.stop()
-        await self.skill_tasks.stop()
-        await self.follow_ups.stop()
-        await self.whatsapp_chat.stop()
-        await self.event_sources.stop()
-        await self._engine.shutdown()
-        self._history.save()  # the last words of the session that just ended
-        self._history.close()
+        self._history.save()  # first: closing can fail, or be cut when it lasts too long
+        await self._stop_services()
+        try:
+            await self._engine.shutdown()
+        finally:
+            self._history.save()  # the last words of the session that just ended
+            self._history.close()
+
+    async def _stop_services(self) -> None:
+        """Stop what runs beside the session. One that fails or hangs is logged
+        and left behind: the session after it must still be closed."""
+        stops = {
+            asyncio.create_task(stop(), name=name)
+            for name, stop in (
+                ("assistant mode", self.assistant_mode.shutdown),
+                ("alerts", self._alerts.stop),
+                ("scheduled skills", self.skill_tasks.stop),
+                ("follow-ups", self.follow_ups.stop),
+                ("WhatsApp", self.whatsapp_chat.stop),
+                ("event sources", self.event_sources.stop),
+            )
+        }
+        done, late = await asyncio.wait(stops, timeout=_SERVICES_TIMEOUT)
+        for task in late:
+            logger.warning("Quitting before %s finished closing", task.get_name())
+            task.cancel()
+        for task in done:
+            if not task.cancelled() and (error := task.exception()) is not None:
+                logger.error("Closing %s failed", task.get_name(), exc_info=error)
 
     def changeEvent(self, event) -> None:  # noqa: N802
         super().changeEvent(event)
