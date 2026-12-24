@@ -117,7 +117,8 @@ class TrayService(QObject):
 
         self._tray.setContextMenu(menu)
         self._tray.setToolTip("roomkit assistant — idle")
-        self._tray.activated.connect(self._on_activated)
+        if sys.platform != "darwin":  # there a click opens the menu, and only the menu
+            self._tray.activated.connect(self._on_activated)
         self._tray.messageClicked.connect(self._on_message_clicked)
         self._tray.show()
 
@@ -145,7 +146,7 @@ class TrayService(QObject):
             )
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
-        """Left-click the tray icon to show the main window."""
+        """Left-click the tray icon to show the main window (Windows, Linux)."""
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
             self._show_action.trigger()
 

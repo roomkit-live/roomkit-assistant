@@ -25,6 +25,8 @@ Each released section is the source for that version's GitHub release notes.
 ### Fixed
 - On macOS, clicking the Dock icon opens the window again after you close it.
   Before, only the menu bar icon did.
+- On macOS, clicking the menu bar icon opens its menu only. Before, it opened
+  the window at the same time.
 - On macOS, Google and Microsoft accounts and API keys saved by another copy
   of the app can be updated and disconnected. This covers moving between the
   downloaded app and a uv or pip install, or from Python 3.12 to 3.13. Before,

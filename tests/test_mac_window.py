@@ -125,6 +125,20 @@ def test_a_click_on_the_first_close_message_opens_the_window(qapp, monkeypatch, 
     assert opened == [True] and not activity
 
 
+@pytest.mark.parametrize(("platform", "opens"), [("darwin", 0), ("win32", 1), ("linux", 1)])
+def test_a_menu_bar_click_opens_the_menu_alone_on_macos(qapp, monkeypatch, platform, opens):
+    monkeypatch.setattr(QSystemTrayIcon, "show", lambda self: None)
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", platform)
+        service = TrayService()
+    opened = []
+    service.show_action.triggered.connect(lambda: opened.append(True))
+    service._tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    assert len(opened) == opens
+    service.show_action.trigger()  # the menu's own entry works everywhere
+    assert len(opened) == opens + 1
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="Apple events")
 def test_a_reopen_event_reaches_the_callback(qapp, caplog):
     kit = pytest.importorskip("AppKit")
