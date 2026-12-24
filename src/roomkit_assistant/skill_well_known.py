@@ -11,12 +11,15 @@ import json
 import logging
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
+from roomkit_assistant import skill_manager
 from roomkit_assistant.cleanup import app_sockets
+from roomkit_assistant.skill_git import swap_in
 from roomkit_assistant.skill_manager import well_known_skill_dir
 
 logger = logging.getLogger(__name__)
@@ -326,26 +329,22 @@ async def install_well_known_skill(
             files = await _fetch_v2_well_known_files(client, entry)
 
     dest = well_known_skill_dir(source, entry["name"])
-    tmp = dest.with_name(f".{dest.name}.tmp")
-    if tmp.exists():
-        shutil.rmtree(tmp)
-    tmp.mkdir(parents=True, exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".install-", dir=skill_manager.get_skills_dir()))
+    new = staging / "skill"
     try:
+        new.mkdir()
         for rel_path, content in files.items():
             if not _is_safe_well_known_file_path(rel_path):
                 raise ValueError(f"Unsafe well-known file path: {rel_path}")
-            target = tmp / rel_path
-            if not _is_subpath(tmp, target):
+            target = new / rel_path
+            if not _is_subpath(new, target):
                 raise ValueError(f"Unsafe well-known file path: {rel_path}")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
-        if dest.exists():
-            shutil.rmtree(dest)
-        tmp.rename(dest)
-    except Exception:
-        if tmp.exists():
-            shutil.rmtree(tmp)
-        raise
+        swap_in(new, dest)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
     logger.info("Installed well-known skill %s from %s into %s", entry["name"], install_url, dest)
     return dest

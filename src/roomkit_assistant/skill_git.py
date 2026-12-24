@@ -84,14 +84,14 @@ async def clone_repo(url: str) -> Path:
         )
         if result.exit_code != 0 or result.timed_out:
             raise _git_error("clone", result)
-        _swap_in(staging / "repo", dest)
+        swap_in(staging / "repo", dest)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     logger.info("Cloned %s → %s", url, dest)
     return dest
 
 
-def _swap_in(new: Path, dest: Path) -> None:
+def swap_in(new: Path, dest: Path) -> None:
     """Replace *dest* with *new*, keeping the old copy until the move succeeded."""
     old = new.with_name("previous")
     if dest.exists():

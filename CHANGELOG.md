@@ -50,6 +50,8 @@ Each released section is the source for that version's GitHub release notes.
   **Settings → Integrations** and **Tools & Skills** from opening. The page
   says what to correct. On Windows, commands for CLI tools and MCP servers
   keep the backslashes of a path such as `C:\Tools\mycli.exe`.
+- Installing a skill from a website again keeps the installed copy if the new
+  one cannot replace it.
 
 ## [0.10.0] - 2026-12-22
 

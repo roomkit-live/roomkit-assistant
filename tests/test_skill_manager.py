@@ -1,6 +1,7 @@
 """Tests for skill discovery across git/local sources."""
 
 import hashlib
+from pathlib import Path
 
 import httpx
 import pytest
@@ -209,6 +210,43 @@ async def test_install_well_known_legacy_skill(skills_root):
     assert (dest / "scripts" / "run.py").read_bytes() == b"print('ok')\n"
     found = sm.discover_all_skills([{"type": "local", "path": str(dest)}])
     assert [meta.name for meta, _path, _label in found] == ["demo"]
+
+
+async def test_a_failed_reinstall_keeps_the_installed_skill(skills_root, monkeypatch):
+    skill_md = _SKILL_MD.format(name="demo", desc="Downloaded skill.")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/.well-known/skills/index.json":
+            entry = {"name": "demo", "description": "Demo.", "files": ["SKILL.md"]}
+            return httpx.Response(200, json={"skills": [entry]})
+        if request.url.path == "/.well-known/skills/demo/SKILL.md":
+            return httpx.Response(200, text=skill_md)
+        return httpx.Response(404)
+
+    async def install():
+        return await wk.install_well_known_skill(
+            "https://skills.example.com",
+            skill_name="demo",
+            source="skills.example.com",
+            transport=httpx.MockTransport(handler),
+        )
+
+    dest = await install()
+    (dest / "notes.txt").write_text("mine")
+    rename = Path.rename
+
+    def refused(self, target):
+        # Windows refuses to move a folder another program reads.
+        if self.name == "skill":
+            raise PermissionError("in use")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", refused)
+    with pytest.raises(PermissionError):
+        await install()
+    assert (dest / "SKILL.md").read_text() == skill_md
+    assert (dest / "notes.txt").read_text() == "mine"
+    assert not [p for p in skills_root.iterdir() if p.name.startswith(".install-")]
 
 
 @pytest.mark.asyncio
