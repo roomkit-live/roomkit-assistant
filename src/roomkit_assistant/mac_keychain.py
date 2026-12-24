@@ -22,11 +22,19 @@ logger = logging.getLogger(__name__)
 
 # errSecInvalidOwnerEdit: "Invalid attempt to change the owner of this item."
 _INVALID_OWNER_EDIT = -25244
+# userCanceledErr and errSecAuthFailed: Deny, or the wrong password, when macOS
+# asks whether this app may read an entry.
+_ACCESS_DENIED = (-128, -25293)
 
 
 def owned_by_another_app(error: Exception) -> bool:
     """Whether *error*, from keyring, says that another program created the entry."""
-    return getattr(error.__cause__, "args", ())[:1] == (_INVALID_OWNER_EDIT,)
+    return _status(error) == _INVALID_OWNER_EDIT
+
+
+def access_denied(error: Exception) -> bool:
+    """Whether *error*, from keyring, says that the user did not allow the access."""
+    return _status(error) in _ACCESS_DENIED
 
 
 def update(service: str, account: str, value: str) -> bool:
@@ -64,6 +72,12 @@ def delete(service: str, account: str) -> bool:
     except (ImportError, OSError, AttributeError, ValueError):
         logger.warning("Cannot remove a keychain entry", exc_info=True)
         return False
+
+
+def _status(error: Exception) -> object:
+    """The macOS status in *error*: keyring raises its own error from the one that has it."""
+    details = getattr(error.__cause__, "args", ())
+    return details[0] if details else None
 
 
 def _entry(api: Any, service: str, account: str, **more: Any) -> Any:

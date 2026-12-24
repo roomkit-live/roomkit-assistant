@@ -51,6 +51,10 @@ Each released section is the source for that version's GitHub release notes.
   Google and Microsoft asked to unlock a keychain that was already unlocked,
   and API keys went to the app's settings unencrypted. macOS may still ask to
   allow access.
+- On macOS, the app asks for access to each saved key once per launch. Before,
+  if you clicked **Deny** or **Allow** for a key that another copy of the app
+  had saved, macOS asked again each time the app read its settings. **Always
+  Allow** stops the question for good. A key you denied stays saved.
 - Apple Calendar works in the downloaded app for Mac. The app was signed without
   the calendar permission, so macOS refused access without asking and did not
   list the app under **Privacy & Security → Calendars**.

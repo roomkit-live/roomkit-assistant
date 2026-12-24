@@ -48,6 +48,11 @@ class SecretStore:
         # Secrets the keyring would not give: an empty value read for one of
         # them says nothing about it (see delete_secret).
         self._unread: set[str] = set()
+        # Those of them the user denied.  macOS asks again at every read, and
+        # the settings are read many times: not before the next start.
+        self._denied: set[str] = set()
+        # Values already read for get_secret(remember=True).
+        self._remembered: dict[str, str] = {}
         if self._keyring is None:
             self._fallback_reason = "keyring package is unavailable"
 
@@ -71,8 +76,13 @@ class SecretStore:
         """Return why QSettings fallback is active, if known."""
         return self._fallback_reason
 
-    def get_secret(self, name: str, default: str = "") -> str:
+    def get_secret(self, name: str, default: str = "", *, remember: bool = False) -> str:
         """Return a stored secret or *default* when no value exists.
+
+        *remember* asks the keyring for a value once per process: when the user
+        answers Allow and not Always Allow, macOS asks again at every read.
+        For what only this app's settings change, not for a token that another
+        copy of the app may renew.
 
         A fallback copy wins over the keyring: one only exists when the last
         write could not reach the keyring (a successful write removes it), so
@@ -84,8 +94,14 @@ class SecretStore:
             self._migrate_fallback(name, str(fallback))
             return str(fallback)
 
+        if remember and name in self._remembered:
+            return self._remembered[name]
         value = self._get_from_keyring(name)
-        return default if value is None else value
+        if value is None:
+            return default
+        if remember:
+            self._remembered[name] = value
+        return value
 
     def _migrate_fallback(self, name: str, value: str) -> None:
         """Move a fallback copy into the keyring once it accepts writes again.
@@ -96,6 +112,7 @@ class SecretStore:
         if self._keyring is None or self._fallback_reason is not None:
             return
         if self._set_in_keyring(name, value):
+            self._remembered[name] = value
             self._qs.remove(self._fallback_key(name))
             self._qs.sync()
 
@@ -125,6 +142,7 @@ class SecretStore:
 
     def write_private(self, name: str, value: str | None) -> None:
         """Store or remove a keyring-only credential and verify the change."""
+        self._denied.discard(name)  # the user asked for this change: macOS may ask again
         reason = ""
         if value is None:
             reason = self._delete_from_keyring(name)
@@ -150,7 +168,9 @@ class SecretStore:
         secret.
         """
         self._unread.discard(name)
+        self._denied.discard(name)
         if self._set_in_keyring(name, value):
+            self._remembered[name] = value
             self._qs.remove(self._fallback_key(name))
             self._qs.sync()
             return
@@ -169,6 +189,7 @@ class SecretStore:
         if name in self._unread:
             logger.warning("Secret %r kept: the keyring refused to read it", name)
             return
+        self._remembered.pop(name, None)
         self._delete_from_keyring(name)
         self._qs.remove(self._fallback_key(name))
         self._qs.sync()
@@ -180,12 +201,14 @@ class SecretStore:
         return fallback_key(self._account(name))
 
     def _get_from_keyring(self, name: str) -> str | None:
-        if self._keyring is None:
+        if self._keyring is None or name in self._denied:
             return None
         try:
             value = self._keyring.get_password(self._service, self._account(name))
         except Exception as exc:
             self._unread.add(name)
+            if mac_keychain.access_denied(exc):
+                self._denied.add(name)
             self._mark_fallback(exc)
             return None
         self._unread.discard(name)

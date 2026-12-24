@@ -323,3 +323,98 @@ def test_only_another_apps_entry_is_changed_around_keyring(monkeypatch):
     store.set_secret("token", "value")
     store.delete_secret("token")
     assert not store.is_secure
+
+
+_SAVED = "settings:openai_api_key"
+
+
+class _AskingKeyring(_FakeKeyring):
+    """macOS, for entries another copy of the app saved: every read asks the user."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[str] = []
+        self.answer = 0  # the status macOS returns: 0 for Allow, once
+
+    def get_password(self, service: str, account: str) -> str | None:
+        if (service, account) not in self.values:
+            return None
+        self.asked.append(account.removeprefix("roomkit-assistant:"))
+        if self.answer:
+            raise KeyringLocked("refused") from OSError(self.answer, "Keychain Access Denied")
+        return super().get_password(service, account)
+
+
+@pytest.fixture
+def asking():
+    keyring = _AskingKeyring()
+    SecretStore(keyring_backend=keyring).set_secret(_SAVED, "sk-saved")
+    return keyring
+
+
+@pytest.mark.parametrize("denied", [-128, -25293])
+def test_a_key_the_user_denied_is_asked_for_again_at_the_next_start_only(asking, denied):
+    from roomkit_assistant import secret_store
+    from roomkit_assistant.settings import load_settings
+
+    asking.answer = denied
+    store = SecretStore(keyring_backend=asking)
+    secret_store.set_secret_store_for_tests(store)
+    for _ in range(3):  # the start of the app alone reads the settings more often
+        assert load_settings()["openai_api_key"] == ""
+    assert asking.asked == [_SAVED]
+    assert store.refused_reads
+
+    asking.answer = 0
+    restarted = SecretStore(keyring_backend=asking)
+    assert restarted.get_secret(_SAVED) == "sk-saved"
+
+
+def test_a_key_the_user_allowed_once_is_read_once(asking):
+    from roomkit_assistant import secret_store
+    from roomkit_assistant.settings import load_settings, save_settings
+
+    secret_store.set_secret_store_for_tests(SecretStore(keyring_backend=asking))
+    for _ in range(3):
+        assert load_settings()["openai_api_key"] == "sk-saved"
+    save_settings({"openai_api_key": "sk-new"})
+    assert load_settings()["openai_api_key"] == "sk-new"
+    save_settings({"openai_api_key": ""})
+    assert load_settings()["openai_api_key"] == ""
+    assert asking.asked == [_SAVED]
+
+
+def test_a_token_another_copy_may_renew_is_read_again(asking):
+    store = SecretStore(keyring_backend=asking)
+    assert store.get_secret(_SAVED) == "sk-saved"
+    SecretStore(keyring_backend=asking).set_secret(_SAVED, "renewed")
+    assert store.get_secret(_SAVED) == "renewed"
+
+
+def test_a_locked_keyring_is_read_again_once_unlocked():
+    keyring = _FakeKeyring()
+    SecretStore(keyring_backend=keyring).set_secret("token", "value")
+    keyring.fail = True
+    store = SecretStore(keyring_backend=keyring)
+    assert store.get_secret("token", remember=True) == ""
+    keyring.fail = False
+    assert store.get_secret("token", remember=True) == "value"
+
+
+def test_an_account_the_user_denied_can_be_connected_again_or_removed(asking):
+    store = SecretStore(keyring_backend=asking)
+    asking.answer = -128
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            store.read_private(_SAVED)
+    assert asking.asked == [_SAVED]
+
+    asking.answer = 0
+    store.write_private(_SAVED, "connected")
+    assert store.read_private(_SAVED) == "connected"
+
+    asking.answer = -128
+    with pytest.raises(RuntimeError):
+        store.read_private(_SAVED)
+    store.write_private(_SAVED, None)
+    assert store.read_private(_SAVED) is None

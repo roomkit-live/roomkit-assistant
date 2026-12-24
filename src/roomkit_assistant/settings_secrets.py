@@ -125,11 +125,11 @@ def _get_secret_with_legacy(
     secret_name: str,
     legacy_names: list[str],
 ) -> str:
-    stored = store.get_secret(secret_name, "")
+    stored = store.get_secret(secret_name, "", remember=True)
     if stored:
         return stored
     for legacy_name in legacy_names:
-        legacy_value = store.get_secret(legacy_name, "")
+        legacy_value = store.get_secret(legacy_name, "", remember=True)
         if legacy_value:
             store.set_secret(secret_name, legacy_value)
             store.delete_secret(legacy_name)
@@ -229,7 +229,7 @@ def _hydrate_headers(
             out.append(line)
             continue
         name, value = pair
-        stored = store.get_secret(secret_name(name), "")
+        stored = store.get_secret(secret_name(name), "", remember=True)
         if value:
             if not stored:
                 store.set_secret(secret_name(name), value)
@@ -278,7 +278,7 @@ def load_secret_setting(qs: QSettings, store: SecretStore, key: str) -> str:
     legacy_key = f"room/{key}"
     raw = qs.value(legacy_key, None)
     secret_name = _settings_secret_name(key)
-    stored = store.get_secret(secret_name, "")
+    stored = store.get_secret(secret_name, "", remember=True)
 
     if raw is not None:
         raw_value = str(raw)
