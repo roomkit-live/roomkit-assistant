@@ -690,10 +690,18 @@ def load_setting(key: str) -> Any:
     return _coerce_loaded(key, default, qs.value(f"room/{key}", default))
 
 
+def awaits_first_save(key: str) -> bool:
+    """Whether *key* is still worked out from older settings, until it is saved itself."""
+    return key in ("whatsapp_enabled", "account_tools") and not QSettings().contains(f"room/{key}")
+
+
 def save_settings(settings: dict) -> None:
     """Persist settings to disk."""
     qs = QSettings()
     store = get_secret_store()
+    if "mcp_servers" in settings and awaits_first_save("account_tools"):
+        # The accounts older versions kept in this list are about to leave it.
+        settings = {"account_tools": load_setting("account_tools"), **settings}
     for key, val in settings.items():
         if key in _SECRET_KEYS:
             save_secret_setting(qs, store, key, val)

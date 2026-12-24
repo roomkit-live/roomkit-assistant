@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import json
 from typing import cast
 
 from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QTimer
@@ -22,7 +24,7 @@ from PySide6.QtWidgets import (
 from roomkit_assistant import agent_assignments, agent_whatsapp_permissions, desktop_profiles
 from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.icons import svg_icon
-from roomkit_assistant.settings import load_settings, save_settings
+from roomkit_assistant.settings import awaits_first_save, load_settings, save_settings
 from roomkit_assistant.task_model import model_label
 from roomkit_assistant.theme_live import apply_theme, bind_theme
 from roomkit_assistant.widgets.navigation_brand import NavigationBrand
@@ -35,6 +37,18 @@ from roomkit_assistant.widgets.settings.style import settings_colors, settings_s
 from roomkit_assistant.widgets.settings.tools_skills_page import TOOL_TABS, ToolsSkillsPage
 
 
+def _same(saved: object, shown: object) -> bool:
+    """Equal, or the same JSON written differently."""
+    if saved == shown:
+        return True
+    if not isinstance(saved, str) or not isinstance(shown, str):
+        return False
+    try:
+        return bool(json.loads(saved) == json.loads(shown))
+    except ValueError:
+        return False
+
+
 class SettingsPanel(QDialog):
     """Each page has a stable identity, independent of sidebar group headings."""
 
@@ -45,6 +59,8 @@ class SettingsPanel(QDialog):
         self.setModal(True)
         self._restore_size()
         self._settings = load_settings()
+        self._opened = dict(self._settings)
+        self._shown: dict[str, dict] = {}  # what each page held once built
         self._pending_profiles: dict[str, str] = {}
         self._whatsapp_origin: QWidget | None = None
         bind_theme(self, self._apply_style)
@@ -187,6 +203,9 @@ class SettingsPanel(QDialog):
             page = self._specs[key].create(self._settings)
         self._page_widgets[key] = page
         self._page_layouts[key].addWidget(page)
+        if hasattr(page, "get_settings"):
+            # Before linking: what another page's pending edits change here is an edit.
+            self._shown[key] = copy.deepcopy(page.get_settings())
         if hasattr(page, "navigate_requested"):
             page.navigate_requested.connect(self._navigate)
         self._link_pages(key, page)
@@ -710,11 +729,27 @@ class SettingsPanel(QDialog):
         super().done(result)
 
     def _save(self) -> None:
-        # Collect settings from each page built: one never opened changed nothing.
         # A picker built after an assignment owns the latest choice.
         settings = dict(self._pending_profiles)
-        for page in self._page_widgets.values():
+        for key, page in self._page_widgets.items():
             if hasattr(page, "get_settings"):
-                settings.update(page.get_settings())
-
+                shown = self._shown[key]
+                settings.update(
+                    (name, value)
+                    for name, value in page.get_settings().items()
+                    if self._to_save(name, value, shown.get(name, self._opened.get(name)))
+                )
         save_settings(settings)
+
+    def _to_save(self, name: str, value: object, shown: object) -> bool:
+        """Whether closing Settings writes *name*, which its page first showed as *shown*.
+
+        A value left alone is not written back: the assistant, a finished install or
+        another window may have changed it since, and an empty one follows its default.
+        """
+        if value != shown or awaits_first_save(name):
+            return True
+        # The page could not show what was saved, such as a voice no longer offered.
+        # Save what the user saw instead of running something else.
+        saved = self._opened.get(name)
+        return saved not in ("", None) and not _same(saved, shown)

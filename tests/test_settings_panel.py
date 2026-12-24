@@ -1,5 +1,7 @@
 """Settings navigation uses stable page IDs; every way out persists edits."""
 
+import json
+
 import pytest
 import shiboken6
 from PySide6.QtCore import QPoint, QSettings, QSize, Qt
@@ -1543,3 +1545,60 @@ def test_search_opens_the_requested_tool_search_limit(panel, qapp, query, contro
     section = panel.page("tools_skills").tool_search
     assert section.advanced.button.isChecked()
     assert getattr(section, control).hasFocus()
+
+
+def stored():
+    qs = QSettings()
+    return {key: qs.value(key) for key in qs.allKeys() if key.startswith("room/")}
+
+
+def visit_every_page(panel):
+    for spec in PAGE_SPECS:
+        panel.page(spec.key)
+
+
+def test_looking_at_every_page_changes_nothing(open_panel):
+    save_settings({"voice": "Puck", "disabled_tools": "[]"})
+    before, settings = stored(), load_settings()
+    panel = open_panel()
+    visit_every_page(panel)
+    panel.reject()
+    # Only these two are worked out from older settings until a first save.
+    assert stored().keys() - before.keys() <= {"room/whatsapp_enabled", "room/account_tools"}
+    assert load_settings() == settings
+
+
+def test_a_setting_changed_elsewhere_while_settings_is_open_is_kept(open_panel):
+    # A skill finishes installing after another Settings window closed, for example.
+    panel = open_panel()
+    visit_every_page(panel)
+    source = json.dumps([{"type": "local", "path": "/skills/demo"}])
+    save_settings({"skill_sources": source, "inference_device": "cuda"})
+    field = panel.page("tools_skills").tool_search.mode
+    field.setCurrentIndex(field.findData("off"))
+    panel.reject()
+    after = load_settings()
+    assert after["tool_search_mode"] == "off"  # the edit
+    assert after["skill_sources"] == source and after["inference_device"] == "cuda"
+
+
+def test_a_choice_no_longer_offered_is_saved_as_shown(open_panel):
+    save_settings({"provider": "gemini", "voice": "Retired"})
+    panel = open_panel()
+    panel.page("conversation")
+    panel.reject()
+    assert load_settings()["voice"] not in ("", "Retired")
+
+
+def test_editing_mcp_servers_keeps_the_accounts_of_an_older_version(open_panel):
+    key = "apple-mail-" + "4" * 32
+    mail = {"auth": "apple", "transport": "apple_mail", "id": key, "enabled": True}
+    notes = {"name": "notes", "transport": "stdio", "command": "notes", "id": "n", "enabled": True}
+    QSettings().setValue("room/mcp_servers", json.dumps([mail, notes]))
+    panel = open_panel()
+    mcp = panel.page("tools_skills").mcp
+    mcp._servers[0]["command"] = "notes --all"
+    panel.reject()
+    after = load_settings()
+    assert json.loads(after["account_tools"])[0]["id"] == key
+    assert [s["command"] for s in json.loads(after["mcp_servers"])] == ["notes --all"]

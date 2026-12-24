@@ -57,6 +57,11 @@ Each released section is the source for that version's GitHub release notes.
 - A WhatsApp call that arrives while the assistant writes a reply is answered
   once the reply is sent. If that takes more than 30 seconds,
   **Settings → Integrations → Communications** says that a call was missed.
+- Closing Settings saves only what you changed. Before, it wrote back every
+  field of the pages you had opened, over a change made meanwhile elsewhere,
+  and fixed the default models to the current ones.
+- Editing MCP servers right after an update no longer loses the Apple and
+  Microsoft connections made in an older version.
 
 ## [0.10.0] - 2026-12-22
 
