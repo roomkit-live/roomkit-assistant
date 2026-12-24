@@ -158,3 +158,25 @@ def session_settings(settings: dict, profile: AgentProfile, *, typed: bool) -> d
             }
         )
     return profile.text_settings(scoped) if typed else scoped
+
+
+def profile_settings(settings: dict, profile_id: str) -> dict:
+    """Resolve the saved owner of an automation, independent of today's default agent."""
+    scoped = {**settings, SETTING: profile_id}
+    try:
+        profile = selected(scoped)
+    except ValueError:
+        # An unavailable profile must never fall back to Conversation.
+        return {"disabled_tools": tool_catalog.stored(tool_catalog.APP_TOOL_NAMES)}
+    return tool_settings(scoped, profile) if profile else scoped
+
+
+def session_scope(
+    settings: dict, session: dict | None, off: frozenset[str]
+) -> tuple[str, dict, frozenset[str]]:
+    """The agent of a session, its settings as they are now, and every tool off for either."""
+    session = session or {}
+    profile_id = session.get(SETTING, CONVERSATION)
+    scoped = profile_settings(settings, profile_id)
+    off = off | tool_catalog.disabled_tools(scoped) | tool_catalog.disabled_tools(session)
+    return profile_id, scoped, off

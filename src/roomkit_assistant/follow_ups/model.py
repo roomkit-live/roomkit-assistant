@@ -14,6 +14,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import AliasChoices, AwareDatetime, Field, HttpUrl, field_validator, model_validator
 
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.cards.schema import Data, Detail, Label
 from roomkit_assistant.follow_ups import stock
 
@@ -199,9 +200,18 @@ class Attempt(Data):
         return f"{stamp}  ·  {value}"
 
 
+def watch_key(proposal: Proposal, profile_id: str) -> str:
+    """One subscription per rule and agent. The Conversation agent keeps the original IDs."""
+    if profile_id == CONVERSATION:
+        return proposal.key
+    return hashlib.sha256(f"{profile_id}:{proposal.key}".encode()).hexdigest()
+
+
 class FollowUp(Data):
     proposal: Proposal
     watch_id: str = Field(default="", pattern=r"^[0-9a-f]{64}$")
+    # The agent that created it: its tools decide whether the checks go on.
+    profile_id: str = CONVERSATION
     history: tuple[Attempt, ...] = Field(default=(), max_length=32)
     state: Literal["active", "paused", "matched", "expired"] = "active"
     started: AwareDatetime
@@ -228,7 +238,7 @@ class FollowUp(Data):
     @model_validator(mode="after")
     def restore_attempt(self) -> Self:
         if not self.watch_id:
-            object.__setattr__(self, "watch_id", self.proposal.key)
+            object.__setattr__(self, "watch_id", watch_key(self.proposal, self.profile_id))
         # Old records kept only the most recent attempt.
         if self.checked and not self.history:
             attempt = Attempt(checked=self.checked, value=self.value, problem=self.problem)
@@ -236,11 +246,19 @@ class FollowUp(Data):
         return self
 
     @classmethod
-    def from_snapshot(cls, data: dict[str, Any]) -> Self:
-        return cls.model_validate_json(json.dumps(data, allow_nan=False))
+    def from_snapshot(cls, data: dict[str, Any], profile_id: str = CONVERSATION) -> Self:
+        record = {**data, "profile_id": profile_id}
+        return cls.model_validate_json(json.dumps(record, allow_nan=False))
+
+    def record(self) -> str:
+        """As saved. A version without agents reads those of Conversation and skips the rest."""
+        default = self.profile_id == CONVERSATION
+        return self.model_dump_json(exclude={"profile_id"} if default else None)
 
     def snapshot(self) -> dict[str, Any]:
-        return self.model_dump(mode="json", exclude={"history"} if not self.history else set())
+        """The roomkit-tools record, which knows nothing of the app's agents."""
+        excluded = {"profile_id"} if self.history else {"profile_id", "history"}
+        return self.model_dump(mode="json", exclude=excluded)
 
     @property
     def checking(self) -> bool:

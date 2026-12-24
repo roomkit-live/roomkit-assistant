@@ -92,6 +92,7 @@ class Notification(Observation):
             stamp=checked.isoformat(),
             reading=item.reading,
             source=item.proposal.host,
+            profile_id=item.profile_id,
         )
 
 

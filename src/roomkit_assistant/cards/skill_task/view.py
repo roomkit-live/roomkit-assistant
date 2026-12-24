@@ -10,6 +10,7 @@ from shiboken6 import isValid
 
 from roomkit_assistant.cards.painting import MUTED, Canvas
 from roomkit_assistant.cards.panel import Panel
+from roomkit_assistant.desktop_profiles import profile_settings
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.skill_tasks import custom
 from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
@@ -18,7 +19,6 @@ from roomkit_assistant.skill_tasks.model import (
     criteria,
     daily,
     grants,
-    profile_settings,
 )
 from roomkit_assistant.skill_tasks.service import SkillTasks
 from roomkit_assistant.task_model import model_label

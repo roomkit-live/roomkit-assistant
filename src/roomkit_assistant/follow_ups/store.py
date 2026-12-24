@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from roomkit_assistant import notifications
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.follow_ups.model import FollowUp
 from roomkit_assistant.notifications import Notification, Receipt
@@ -113,7 +114,7 @@ class SQLiteFollowUpStore(AlertStore):
         with self._open() as db:
             cursor = db.execute(
                 "INSERT OR IGNORE INTO follow_ups(key,record) VALUES(?,?)",
-                (item.watch_id, item.model_dump_json()),
+                (item.watch_id, item.record()),
             )
             if cursor.rowcount:
                 self.save_approval(db, item.watch_id)
@@ -133,9 +134,7 @@ class SQLiteFollowUpStore(AlertStore):
             if after is None:
                 db.execute("DELETE FROM follow_ups WHERE key=?", (key,))
             else:
-                db.execute(
-                    "UPDATE follow_ups SET record=? WHERE key=?", (after.model_dump_json(), key)
-                )
+                db.execute("UPDATE follow_ups SET record=? WHERE key=?", (after.record(), key))
                 self.save_approval(db, key, changed=before.proposal != after.proposal)
                 if before.state != after.state:
                     db.execute("DELETE FROM notifications WHERE source=?", (key,))
@@ -147,16 +146,20 @@ class SQLiteFollowUpStore(AlertStore):
 class WatchStorage:
     """Convert the host's typed records to the roomkit-tools storage contract."""
 
-    def __init__(self, store: FollowUpStore) -> None:
+    def __init__(self, store: FollowUpStore, profile_id: str = CONVERSATION) -> None:
         self.store = store
+        self.profile_id = profile_id
 
     def entries(self) -> list[dict[str, Any]]:
-        return [item.snapshot() for item in self.store.entries()]
+        """Only what this agent created."""
+        return [
+            item.snapshot() for item in self.store.entries() if item.profile_id == self.profile_id
+        ]
 
     def replace(
         self, before: dict[str, Any] | None = None, after: dict[str, Any] | None = None
     ) -> bool:
-        updated = FollowUp.from_snapshot(after) if after is not None else None
+        updated = FollowUp.from_snapshot(after, self.profile_id) if after is not None else None
         if before is None:
             return updated is not None and self.store.insert(updated)
-        return self.store.replace(FollowUp.from_snapshot(before), updated)
+        return self.store.replace(FollowUp.from_snapshot(before, self.profile_id), updated)

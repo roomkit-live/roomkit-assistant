@@ -21,6 +21,10 @@ Each released section is the source for that version's GitHub release notes.
   each skill selected under its **Tools**.
 - On macOS, ⌘W closes the window. The first time you close it, a message says
   that the app is still running and how to quit it.
+- Follow-ups belong to the agent that created them. An agent sees and changes
+  only its own, and reads only their alerts. Turning off one of its tools
+  pauses its follow-ups and no others. Follow-ups you already have belong to
+  **Conversation**.
 
 ### Fixed
 - On macOS, clicking the Dock icon opens the window again after you close it.

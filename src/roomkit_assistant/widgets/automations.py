@@ -35,6 +35,16 @@ from roomkit_assistant.widgets.settings.controls import FeedbackLabel
 from roomkit_assistant.widgets.skill_task_row import SkillTaskRow
 from roomkit_assistant.widgets.sliding_panel import SlidingPanel
 
+_NO_AGENT = "Unavailable profile"
+
+
+def _agent_names() -> dict[str, str]:
+    try:
+        library = AgentLibrary.read(load_setting("agent_profiles"))
+    except ValueError:
+        library = AgentLibrary()
+    return {key: profile.name for key, profile in library.by_id().items()}
+
 
 def _confirmed(button: KeyboardButton) -> bool:
     if button.property("confirm"):
@@ -168,15 +178,12 @@ class Automations(SlidingPanel):
         entries = rules()
         taken = {rule.trigger for rule in entries if rule.trigger != TIMER}
         self._triggers = [t for t in TRIGGERS if trigger_available(t) and t not in taken]
+        agents = _agent_names()
         self._skill_rows.clear()
         if self._skill_tasks:
             try:
                 tasks = self._skill_tasks.store.schedules()
                 if tasks:
-                    try:
-                        agents = AgentLibrary.read(load_setting("agent_profiles")).by_id()
-                    except ValueError:
-                        agents = AgentLibrary().by_id()
                     layout.addWidget(_label(f"Scheduled skills ({len(tasks)})", "ruleTitle"))
                     layout.addWidget(
                         _label("Keep the app open for daily briefings and new matches.")
@@ -184,9 +191,12 @@ class Automations(SlidingPanel):
                 for owner, task in tasks:
                     key = task["automation_id"]
                     store = self._skill_tasks.store
-                    name = agents[owner].name if owner in agents else "Unavailable profile"
                     search = SkillTaskRow(
-                        task, store.messages(key), store.sources(key), store, agent=name
+                        task,
+                        store.messages(key),
+                        store.sources(key),
+                        store,
+                        agent=agents.get(owner, _NO_AGENT),
                     )
                     search.change_requested.connect(self._change_skill_task)
                     self._skill_rows[key] = search
@@ -210,7 +220,9 @@ class Automations(SlidingPanel):
             saved = self._follow_ups.store if self._follow_ups else None
             for item in watches:
                 row = follow_up_row.FollowUpRow(
-                    item, saved if isinstance(saved, AlertStore) else None
+                    item,
+                    saved if isinstance(saved, AlertStore) else None,
+                    agent=agents.get(item.profile_id, _NO_AGENT),
                 )
                 row.change_requested.connect(self._change_follow_up)
                 self._watch_rows[item.watch_id] = row

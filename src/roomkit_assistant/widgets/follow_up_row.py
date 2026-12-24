@@ -40,9 +40,12 @@ def _stamp(when: datetime) -> str:
 class FollowUpRow(QFrame):
     change_requested = Signal(object, str, object)
 
-    def __init__(self, item: FollowUp, store: AlertStore | None = None) -> None:
+    def __init__(
+        self, item: FollowUp, store: AlertStore | None = None, *, agent: str = ""
+    ) -> None:
         super().__init__()
         self.item = item
+        self._agent = agent
         self.setObjectName("ruleCard")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 8)
@@ -194,7 +197,8 @@ class FollowUpRow(QFrame):
         self.toggle.setText("Pause" if state == "active" else "Resume")
         self.toggle.setAccessibleName(f"{self.toggle.text()} {rule.title}")
         self.more.setAccessibleName(f"Details for {rule.title}")
-        self.source.setText(f"{rule.measurement}\n{rule.host}")
+        lines = [rule.measurement, rule.host, f"Agent  ·  {self._agent}" if self._agent else ""]
+        self.source.setText("\n".join(filter(None, lines)))
         self.source.setToolTip(rule.resource)
         self.timing.setText(f"Started {_stamp(item.started)}  ·  Ends {_stamp(item.expires)}")
         self.timing.setVisible(state in ("active", "paused"))

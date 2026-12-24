@@ -79,7 +79,7 @@ async def test_live_review_is_private_and_never_repeated(window, qtbot, decision
         return
     if decision == "failed":
 
-        def fail(_rule):
+        def fail(*_):
             raise ValueError("No access")
 
         monkeypatch.setattr(window.follow_ups, "approve", fail)

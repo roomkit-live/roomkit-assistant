@@ -14,6 +14,7 @@ from PySide6.QtCore import QLockFile, QObject, Signal
 
 from roomkit_assistant.account_review import Approval
 from roomkit_assistant.agent_profiles import CONVERSATION
+from roomkit_assistant.desktop_profiles import profile_settings
 from roomkit_assistant.follow_ups.service import wait_until
 from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
@@ -24,7 +25,6 @@ from roomkit_assistant.skill_tasks.model import (
     criteria,
     grants,
     permits,
-    profile_settings,
 )
 from roomkit_assistant.skill_tasks.search import Search
 from roomkit_assistant.skill_tasks.sources import Scan

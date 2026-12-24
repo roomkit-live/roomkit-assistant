@@ -196,6 +196,12 @@ deleting the profile pauses affected schedules. After restoring access,
 choose **Resume** in **Automations**. You can still remove a schedule there
 if its agent is unavailable.
 
+Follow-ups work the same way. Each profile sees and changes only the ones
+approved in its own conversations, and reads only their alerts. Follow-ups
+from earlier versions belong to **Conversation**. Turning off **Follow-ups**
+or **Read web pages** for a profile pauses its follow-ups only. Their agent
+appears under **Details** in **Automations**.
+
 ### Limiting history
 
 Open **Settings → Agent profiles → Manage → Memory**. Each custom profile

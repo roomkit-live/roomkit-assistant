@@ -6,9 +6,10 @@ import json
 import re
 from datetime import datetime
 
-from roomkit_assistant import desktop_profiles, tool_catalog
+from roomkit_assistant import tool_catalog
 from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.cards.schema import Snapshot
+from roomkit_assistant.desktop_profiles import session_scope
 from roomkit_assistant.skill_tasks import custom
 from roomkit_assistant.skill_tasks.briefing import Criteria as Briefing
 from roomkit_assistant.skill_tasks.registry import SEARCHES
@@ -64,25 +65,12 @@ def enabled(settings: dict) -> tuple[str, ...]:
     return tuple(n for n in SEARCHES if n in available.selected) + tuple(available.local)
 
 
-def profile_settings(settings: dict, profile_id: str) -> dict:
-    """Resolve the saved owner, independent of today's default conversation."""
-    scoped = {**settings, desktop_profiles.SETTING: profile_id}
-    try:
-        profile = desktop_profiles.selected(scoped)
-    except ValueError:
-        # An unavailable profile must never fall back to Conversation.
-        return {"disabled_tools": tool_catalog.stored(tool_catalog.APP_TOOL_NAMES)}
-    return desktop_profiles.tool_settings(scoped, profile) if profile else scoped
-
-
 def session_permissions(
     settings: dict, session: dict | None, off: frozenset[str]
 ) -> tuple[str, frozenset[str], Grants]:
     """Apply revocations immediately and keep the session's original upper bound."""
     session = session or {}
-    profile_id = session.get(desktop_profiles.SETTING, CONVERSATION)
-    scoped = profile_settings(settings, profile_id)
-    off = off | tool_catalog.disabled_tools(scoped) | tool_catalog.disabled_tools(session)
+    profile_id, scoped, off = session_scope(settings, session, off)
     skills = grants(scoped, off)
     if profile_id != CONVERSATION or "enabled_skills" in session:
         original = grants(session, off)

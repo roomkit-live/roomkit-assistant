@@ -9,12 +9,12 @@ from typing import Any
 
 from roomkit_assistant.alert_channels import AlertStore
 from roomkit_assistant.cards.follow_up.model import ACTIONS, FollowUpCard
+from roomkit_assistant.desktop_profiles import session_scope
 from roomkit_assistant.follow_ups import stock
-from roomkit_assistant.follow_ups.model import COMPARISONS, FollowUp, Proposal
+from roomkit_assistant.follow_ups.model import COMPARISONS, FollowUp, Proposal, watch_key
 from roomkit_assistant.follow_ups.reading import blocked
 from roomkit_assistant.follow_ups.service import FollowUps, available
 from roomkit_assistant.settings import load_settings
-from roomkit_assistant.tool_catalog import disabled_tools
 
 NAME = "manage_watches"
 
@@ -125,21 +125,24 @@ async def call(
     arguments: dict,
     off: frozenset[str],
     display: Callable[[FollowUpCard], None] | None,
+    *,
+    session: dict | None = None,
 ) -> str:
     from roomkit_tools import ToolError
 
-    settings = load_settings()
-    if NAME in disabled_tools(settings) or NAME in off or not available():
+    profile_id, settings, off = session_scope(load_settings(), session, off)
+    if NAME in off or not available():
         return '{"error":"Follow-ups unavailable"}'
     args = {k: v for k, v in arguments.items() if v is not None and v != ""}
     action = args.get("action")
     if not isinstance(action, str):
         return '{"error":"Missing action"}'
     try:
+        # Another agent's follow-ups stay with it.
+        entries = [item for item in manager.store.entries() if item.profile_id == profile_id]
         if action == "list":
             if args.keys() != {"action"}:
                 return '{"error":"Use list with no other fields"}'
-            entries = manager.store.entries()
             if entries and display:
                 display(
                     FollowUpCard(
@@ -172,11 +175,7 @@ async def call(
             if not backend:
                 return '{"error":"Watch source unavailable"}'
         else:
-            matches = [
-                item
-                for item in manager.store.entries()
-                if item.watch_id[:12] == args.get("watch_id")
-            ]
+            matches = [item for item in entries if item.watch_id[:12] == args.get("watch_id")]
             if len(matches) != 1:
                 return '{"error":"Use list first and copy an exact watch_id."}'
             before = matches[0]
@@ -187,7 +186,7 @@ async def call(
                 and backend not in _sources(settings, off).values()
             ):
                 return '{"error":"Original watch source unavailable"}'
-        result = (await manager.tool(backend).call(args))["data"]
+        result = (await manager.tool(backend, profile_id=profile_id).call(args))["data"]
         if before and before.snapshot() != result["watches"][0] and result["approval_required"]:
             return '{"error":"Watch changed. Check status again."}'
         if result["proposal"]:
@@ -197,14 +196,12 @@ async def call(
         else:
             return '{"error":"Missing watch"}'
         if action == "create":
-            existing = next(
-                (item for item in manager.store.entries() if item.proposal.key == rule.key), None
-            )
+            existing = next((item for item in entries if item.proposal.key == rule.key), None)
             if existing:
                 before = existing
                 rule = existing.proposal
                 action = "status"
-            elif original := manager.store.get(rule.key):
+            elif original := manager.store.get(watch_key(rule, profile_id)):
                 # Edits preserve the original ID. Restoring these settings is an
                 # update of that watch and must go through its normal review.
                 changes = rule.model_dump(
@@ -215,13 +212,16 @@ async def call(
                     dict(action="update", watch_id=original.watch_id[:12], **changes),
                     off,
                     display,
+                    session=session,
                 )
         if before and before.checking and action == "check_now":
             return json.dumps(_summary(manager, before))
         if action in ACTIONS and not display:
             return '{"error":"Enable Assistant cards to review changes."}'
         if display:
-            display(FollowUpCard(action=action, request=rule, before=before))
+            display(
+                FollowUpCard(action=action, request=rule, before=before, profile_id=profile_id)
+            )
         if action in ACTIONS:
             return json.dumps(
                 {

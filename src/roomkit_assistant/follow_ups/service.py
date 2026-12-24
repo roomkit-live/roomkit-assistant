@@ -11,8 +11,10 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from roomkit_assistant.agent_profiles import CONVERSATION
+from roomkit_assistant.desktop_profiles import profile_settings
 from roomkit_assistant.follow_ups import stock
-from roomkit_assistant.follow_ups.model import FollowUp, Proposal
+from roomkit_assistant.follow_ups.model import FollowUp, Proposal, watch_key
 from roomkit_assistant.follow_ups.reading import blocked, read_measurement
 from roomkit_assistant.follow_ups.store import FollowUpStore, WatchStorage
 
@@ -88,11 +90,14 @@ class FollowUps(QObject):
         self._slot = asyncio.Semaphore(1)
         self._running = False
 
-    def tool(self, backend: str, approved: Proposal | None = None) -> Any:
+    def tool(
+        self, backend: str, approved: Proposal | None = None, profile_id: str = CONVERSATION
+    ) -> Any:
         from roomkit_tools import WatchTool
 
         return WatchTool(
-            backend=BoundSource(backend, self._read, approved), store=WatchStorage(self.store)
+            backend=BoundSource(backend, self._read, approved),
+            store=WatchStorage(self.store, profile_id),
         )
 
     def pause_disabled(self) -> None:
@@ -104,7 +109,8 @@ class FollowUps(QObject):
         try:
             settings = load_settings()
             for item in self.store.entries():
-                reason = blocked(item.proposal.backend, settings)
+                scoped = profile_settings(settings, item.profile_id)
+                reason = blocked(item.proposal.backend, scoped)
                 if item.state == "active" and reason:
                     self._suspend(item, reason)
         except Exception:
@@ -143,22 +149,24 @@ class FollowUps(QObject):
             self._arm(paused)
             self.changed.emit(item.watch_id)
 
-    def approve(self, request: Proposal) -> FollowUp:
+    def approve(self, request: Proposal, profile_id: str = CONVERSATION) -> FollowUp:
         """Only the local approval button calls this. A proposal does not schedule work."""
         # An edited watch keeps its original key. Do not approve stale settings.
         for existing in self.store.entries():
-            if existing.proposal.key == request.key:
+            if existing.profile_id == profile_id and existing.proposal.key == request.key:
                 return existing
-        self._commit("create", None, request)
-        item = self.store.get(request.key)
+        self._commit("create", None, request, profile_id)
+        item = self.store.get(watch_key(request, profile_id))
         if not item:
             raise RuntimeError("Follow-up was removed")
         return item
 
     def change(self, item: FollowUp, action: str, proposal: Proposal | None = None) -> None:
-        self._commit(action, item, proposal)
+        self._commit(action, item, proposal, item.profile_id)
 
-    def _commit(self, action: str, before: FollowUp | None, proposal: Proposal | None) -> None:
+    def _commit(
+        self, action: str, before: FollowUp | None, proposal: Proposal | None, profile_id: str
+    ) -> None:
         from roomkit_tools import ToolError
 
         from roomkit_assistant.settings import load_settings
@@ -168,9 +176,11 @@ class FollowUps(QObject):
         rule = proposal or (before.proposal if before else None)
         if rule is None:
             raise ValueError("Missing follow-up")
-        if action not in ("remove", "pause") and blocked(rule.backend, load_settings()):
+        if action not in ("remove", "pause") and blocked(
+            rule.backend, profile_settings(load_settings(), profile_id)
+        ):
             raise ValueError("Source unavailable")
-        key = before.watch_id if before else rule.key
+        key = before.watch_id if before else watch_key(rule, profile_id)
         change = {
             "action": action,
             "watches": [before.snapshot()] if before else [],
@@ -178,7 +188,7 @@ class FollowUps(QObject):
             "approval_required": True,
         }
         try:
-            self.tool(rule.backend).commit(change, key)
+            self.tool(rule.backend, profile_id=profile_id).commit(change, key)
         except ToolError as exc:
             self.changed.emit(key)
             raise ValueError("Refresh this follow-up before retrying") from exc
@@ -187,6 +197,15 @@ class FollowUps(QObject):
         elif task := self._workers.pop(key, None):
             task.cancel()
         self.changed.emit(key)
+
+    @staticmethod
+    def _denied(item: FollowUp) -> str:
+        """Why this agent may no longer read the source. The read checks the app's settings."""
+        from roomkit_assistant.settings import load_settings
+
+        if item.profile_id == CONVERSATION:
+            return ""
+        return blocked(item.proposal.backend, profile_settings(load_settings(), item.profile_id))
 
     async def _run(self, item: FollowUp) -> None:
         from roomkit_tools import AccessRefusedError
@@ -198,8 +217,13 @@ class FollowUps(QObject):
                 self.changed.emit(key)
                 async with self._slot:
                     source = item.proposal
+                    if reason := self._denied(item):
+                        self._suspend(item, reason)
+                        return
                     try:
-                        snapshot = await self.tool(source.backend, source).check(item.snapshot())
+                        snapshot = await self.tool(source.backend, source, item.profile_id).check(
+                            item.snapshot()
+                        )
                     except (PermissionError, AccessRefusedError):
                         reason = {
                             "web": "Web fetch disabled",
@@ -209,7 +233,7 @@ class FollowUps(QObject):
                         return
                     if not self._running or snapshot is None:
                         return
-                    item = FollowUp.from_snapshot(snapshot)
+                    item = FollowUp.from_snapshot(snapshot, item.profile_id)
                 self.changed.emit(key)
                 if item.state == "matched":
                     self.matched.emit(item)

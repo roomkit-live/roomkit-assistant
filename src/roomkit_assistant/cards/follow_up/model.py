@@ -1,7 +1,8 @@
 """A private, host-built watch summary or approval request."""
 
+from roomkit_assistant.agent_profiles import CONVERSATION
 from roomkit_assistant.cards.schema import Snapshot
-from roomkit_assistant.follow_ups.model import FollowUp, Proposal
+from roomkit_assistant.follow_ups.model import FollowUp, Proposal, watch_key
 
 ACTIONS = {
     "create": "Start follow-up",
@@ -19,10 +20,13 @@ class FollowUpCard(Snapshot):
     request: Proposal
     before: FollowUp | None = None
     listing: tuple[str, ...] = ()
+    profile_id: str = CONVERSATION
 
     @property
     def key(self) -> str:
-        return self.before.watch_id if self.before else self.request.key
+        if self.before:
+            return self.before.watch_id
+        return watch_key(self.request, self.profile_id)
 
     @property
     def title(self) -> str:

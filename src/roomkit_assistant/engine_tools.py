@@ -593,6 +593,7 @@ class ToolMixin:
                 arguments,
                 self._disabled_tools,
                 display if self._cards_allowed() else None,
+                session=self._session_settings,
             )
 
         private = await services.call_private(name, arguments, allowed, display)

@@ -606,3 +606,101 @@ async def test_edited_watch_original_request(tmp_path):
         assert len(store.entries()) == 1
     finally:
         await svc.stop()
+
+
+@requires_watches
+async def test_each_agent_has_its_own_follow_ups(tmp_path):
+    from roomkit_assistant import desktop_profiles
+    from roomkit_assistant.agent_profiles import AgentLibrary, AgentProfile
+    from roomkit_assistant.follow_ups.tools import call
+    from roomkit_assistant.notification_tool import call as inbox
+    from roomkit_assistant.notifications import NotificationHistory
+    from roomkit_assistant.settings import load_settings, save_settings
+    from roomkit_assistant.skill_tasks.store import TaskStore
+
+    tools = ("manage_watches", "web_fetch", "show_card", "list_notifications")
+
+    def grant(jack_tools):
+        agents = [
+            AgentProfile(id="a" * 32, name="Jack", tools=jack_tools),
+            AgentProfile(id="b" * 32, name="Ann", tools=tools),
+        ]
+        library = AgentLibrary(profiles=(*AgentLibrary().profiles, *agents))
+        save_settings({"agent_profiles": library.model_dump_json()})
+        return agents
+
+    jack, ann = grant(tools)
+    store = SQLiteFollowUpStore(tmp_path / "db")
+    read = AsyncMock(return_value=200.0)
+    service = FollowUps(store, read)
+    service.start()
+
+    async def ask(agent, **args):
+        session = desktop_profiles.session_settings(load_settings(), agent, typed=True)
+        cards = []
+        answer = await call(service, args, frozenset(), cards.append, session=session)
+        return json.loads(answer), cards
+
+    request = json.loads(
+        (Path(__file__).resolve().parents[1] / "skills/price-watch/SKILL.md")
+        .read_text()
+        .split("```json")[1]
+        .split("```")[0]
+    )
+    try:
+        # The same rule for two agents: two follow-ups, neither known to the other.
+        for agent in (jack, ann):
+            answer, (card,) = await ask(agent, **request)
+            assert answer["approval_required"] and card.profile_id == agent.id
+            service.approve(card.request, card.profile_id)
+            assert (await ask(agent, action="list"))[0]["total"] == 1
+        service.approve(example())
+        assert len({item.watch_id for item in store.entries()}) == 3
+        (mine,) = [item for item in store.entries() if item.profile_id == jack.id]
+        refused, _ = await ask(ann, action="pause", watch_id=mine.watch_id[:12])
+        assert "error" in refused
+        await until(lambda: all(item.checked for item in store.entries()))
+
+        # Taking a tool from Jack pauses only what Jack created.
+        grant(("manage_watches", "show_card"))
+        service.pause_disabled()
+        states = {item.profile_id: item.state for item in store.entries()}
+        assert states == {jack.id: "paused", ann.id: "active", "conversation": "active"}
+        with pytest.raises(ValueError):
+            service.change(store.get(mine.watch_id), "resume")
+
+        (hers,) = [item for item in store.entries() if item.profile_id == ann.id]
+        matched = hers.model_copy(update={"state": "matched", "due": None, "value": 1.0})
+        await service.stop()
+        assert store.replace(hers, matched)
+        history = NotificationHistory(store, TaskStore(tmp_path / "tasks"))
+        jack, ann = grant(tools)
+        for agent, total in ((ann, 1), (jack, 0)):
+            session = desktop_profiles.session_settings(load_settings(), agent, typed=True)
+            answer = json.loads(inbox(history, {}, frozenset(), None, session=session))
+            assert answer["total"] == total
+    finally:
+        await service.stop()
+
+
+@requires_watches
+async def test_an_agent_that_lost_a_tool_is_checked_before_the_page_is_read(tmp_path):
+    from roomkit_assistant.agent_profiles import AgentLibrary, AgentProfile
+    from roomkit_assistant.settings import save_settings
+
+    agent = AgentProfile(id="a" * 32, name="Jack", tools=("manage_watches",))
+    library = AgentLibrary(profiles=(*AgentLibrary().profiles, agent))
+    save_settings({"agent_profiles": library.model_dump_json()})
+    store = SQLiteFollowUpStore(tmp_path / "db")
+    item = FollowUp(proposal=example(), profile_id=agent.id, started=now(), due=now())
+    assert store.insert(item)
+    read = AsyncMock(return_value=200.0)
+    service = FollowUps(store, read)
+    service._running = True
+    service._arm(item)  # an edit of the profile that has not reached the service yet
+    try:
+        await until(lambda: store.get(item.watch_id).state == "paused")
+        assert store.get(item.watch_id).problem == "Web fetch disabled"
+        read.assert_not_awaited()
+    finally:
+        await service.stop()

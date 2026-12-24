@@ -12,12 +12,13 @@ from PySide6.QtCore import QObject, Signal
 
 from roomkit_assistant import phone_tools, whatsapp_access
 from roomkit_assistant.alert_channels import AlertStore, Channels
+from roomkit_assistant.desktop_profiles import profile_settings
 from roomkit_assistant.engine_state import EngineState
 from roomkit_assistant.message_backends import WHATSAPP_MESSAGES, enabled_services
 from roomkit_assistant.message_tools import MAX_TEXT
 from roomkit_assistant.notifications import Notification
 from roomkit_assistant.settings import load_settings
-from roomkit_assistant.skill_tasks.model import grants, profile_settings
+from roomkit_assistant.skill_tasks.model import grants
 from roomkit_assistant.tool_catalog import disabled_tools
 from roomkit_assistant.whatsapp_accounts import alert_slot
 
@@ -185,20 +186,20 @@ class AlertDelivery(QObject):
             if self._closed or not store.can_send(event.watch_id, event.stamp, choices):
                 return False
             settings = load_settings()
-            off = disabled_tools(settings)
             try:
                 current, key, _ = _route(_alert_device(settings), settings)
             except phone_tools.PhoneSetupError:
                 return False
             if not current or current != destination or key != choices.whatsapp:
                 return False
+            scoped = profile_settings(settings, event.profile_id)
             if event.skill:
-                skills = grants(profile_settings(settings, event.profile_id))
+                skills = grants(scoped)
                 if not event.shareable or not skills.permits(
                     event.skill, event.required, event.skill_revision
                 ):
                     return False
-            elif "manage_watches" in off:
+            elif "manage_watches" in disabled_tools(scoped):
                 return False
             return True
 

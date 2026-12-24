@@ -230,6 +230,7 @@ class FollowUpButton(Panel):
                         action="cancelled",
                         request=data.before.proposal if data.before else rule,
                         before=data.before,
+                        profile_id=data.profile_id,
                     )
                 )
                 self.reviewed.emit(data, "cancelled")
@@ -237,7 +238,7 @@ class FollowUpButton(Panel):
             try:
                 with approval():
                     if data.action == "create":
-                        self.manager.approve(rule)
+                        self.manager.approve(rule, data.profile_id)
                     elif data.before:
                         self.manager.change(
                             data.before, data.action, rule if data.action == "update" else None
