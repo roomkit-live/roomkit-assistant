@@ -139,9 +139,7 @@ class ToolMixin:
             voice_note=voice_note,
             voice=not self.is_text,
             live_views=self._services.views is not None and self._services.views.gemini_live,
-            personal=not self.in_call
-            and not self._event_started
-            and not settings.get("join_call"),
+            personal=not self.in_call and not self._event_started,
         )
         self._memory_recap = self._resume_context
         attitude = self._attitude or resolve_attitude(settings)
@@ -310,7 +308,7 @@ class ToolMixin:
 
     def _setup_home(self, settings: dict, builtin: list[dict], off: frozenset[str]) -> None:
         self._services.home = None
-        if self.in_call or self._event_started or settings.get("join_call"):
+        if self.in_call or self._event_started:
             return
 
         def active() -> bool:

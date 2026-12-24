@@ -235,10 +235,14 @@ def test_incomplete_home_connection_guidance_is_private(qtbot):
     for settings in (
         SETTINGS,
         {**incomplete, PROVIDER: ""},
-        {**incomplete, "join_call": True},
         {**incomplete, "disabled_tools": json.dumps([NAME])},
     ):
         assert "Smart home → Connection" not in engine._compose_session_prompt(settings)
+    waiting = {**incomplete, "join_call": True}  # on, with no call to join
+    assert "Smart home → Connection" in engine._compose_session_prompt(waiting)
+    engine._call_apps = [("com.example.meet", "Meet")]
+    assert "Smart home → Connection" not in engine._compose_session_prompt(waiting)
+    engine._call_apps = []
     engine._event_started = True
     assert "Smart home → Connection" not in engine._compose_session_prompt(incomplete)
 

@@ -235,11 +235,17 @@ async def test_voice_reply_is_a_new_user_turn_and_is_scoped(qapp, monkeypatch):
             {"conversation_mode": "realtime", "model": "gemini-live-duplex-1"},
             {"conversation_mode": "realtime", "provider": "openai_live"},
             {"conversation_mode": "realtime", "disabled_tools": '["show_ui"]'},
-            {"conversation_mode": "realtime", "join_call": True},
         ):
             tools = await engine._setup_tools(restricted)
             assert not set(VIEW_TOOLS).intersection(t["name"] for t in tools.builtin)
             assert "Unknown tool" in await engine._handle_tool_call("show_ui", FORM)
+        waiting = {"conversation_mode": "realtime", "join_call": True}
+        for joined in (False, True):
+            engine._call_apps = [("com.example.meet", "Meet")] if joined else []
+            tools = await engine._setup_tools(waiting)
+            offered = set(VIEW_TOOLS) & {t["name"] for t in tools.builtin}
+            assert bool(offered) is not joined
+        engine._call_apps = []
     finally:
         engine._kit = None
         await engine.shutdown()

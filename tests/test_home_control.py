@@ -115,17 +115,33 @@ def test_selection_and_permission_are_independent_and_bound_to_the_endpoint(qtbo
     assert not page.home.control.isEnabled() and not page.get_settings()[GRANT]
 
 
+@pytest.mark.parametrize("joined", [True, False])
+async def test_control_leaves_only_a_session_that_joined_a_call(hub, joined):
+    engine = Engine()
+    engine._call_apps = [("com.example.meet", "Meet")] if joined else []
+    try:
+        tools = await engine._setup_tools({**WRITE, "join_call": True})
+        assert (CONTROL in {t["name"] for t in tools.all}) is not joined
+        engine._set_state(EngineState.ACTIVE)
+        if joined:
+            result = await engine._handle_tool_call(CONTROL, dict(action="off", device="Lamp"))
+            assert "error" in result and not hub.calls
+    finally:
+        engine._set_state(EngineState.IDLE)
+        engine._call_apps = []
+        await engine._cleanup()
+
+
 @pytest.mark.parametrize(
     "settings",
     [
         READ,
         {**WRITE, GRANT: True},
         {**WRITE, "disabled_tools": [CONTROL]},
-        {**WRITE, "join_call": True},
         {**WRITE, "mcp_servers": json.dumps([dict(HUB, url="https://b.invalid")])},
     ],
 )
-async def test_control_is_private_and_opt_in(hub, settings):
+async def test_control_is_opt_in(hub, settings):
     engine = Engine()
     try:
         tools = await engine._setup_tools(settings)

@@ -261,7 +261,13 @@ def test_connection_guidance_only_for_missing_sources(qapp, sources):
     assert "Reminders provider" not in prompt
     assert "Settings → Tools & Skills → Built-in tools → Calendar and reminders" in prompt
     assert "Calendar provider" not in engine._compose_session_prompt(CONNECTED)
-    for option in ({"disabled_tools": '["get_agenda"]'}, {"join_call": True}):
-        assert "Calendar provider" not in engine._compose_session_prompt({**settings, **option})
+    off = {**settings, "disabled_tools": '["get_agenda"]'}
+    assert "Calendar provider" not in engine._compose_session_prompt(off)
+    # "Join a call" may stay on: only a session that joined one is no longer personal.
+    waiting = {**settings, "join_call": True}
+    assert "Calendar provider" in engine._compose_session_prompt(waiting)
+    engine._call_apps = [("com.example.meet", "Meet")]
+    assert "Calendar provider" not in engine._compose_session_prompt(waiting)
+    engine._call_apps = []
     engine._event_started = True
     assert "Calendar provider" not in engine._compose_session_prompt(settings)

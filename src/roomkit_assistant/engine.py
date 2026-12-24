@@ -1080,7 +1080,6 @@ class Engine(CallbackMixin, ToolMixin, RealtimeMixin, VoiceChannelMixin, TextMix
             self.present_view is not None
             and "show_ui" not in off
             and not self.in_call
-            and not settings.get("join_call")
             and not self._event_started
             and (
                 self.is_text or settings.get("conversation_mode") == "voice_channel" or gemini_live

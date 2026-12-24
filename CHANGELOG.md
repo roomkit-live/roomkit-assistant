@@ -74,6 +74,9 @@ Each released section is the source for that version's GitHub release notes.
   and fixed the default models to the current ones.
 - Editing MCP servers right after an update no longer loses the Apple and
   Microsoft connections made in an older version.
+- With **Join a call** on and no call running, Live keeps the smart home
+  controls, the interactive views and the help to connect your sources.
+  Only a session that joined a call goes without them.
 
 ## [0.10.0] - 2026-12-22
 
