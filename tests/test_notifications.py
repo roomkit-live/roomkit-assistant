@@ -50,6 +50,24 @@ async def window(qtbot, monkeypatch):
     await win.shutdown()
 
 
+def test_a_burst_of_events_never_deletes_a_saved_alert(window, monkeypatch):
+    monkeypatch.setattr("roomkit_assistant.widgets.event_inbox.LIMIT", 3)
+    inbox = window._agent_activity.inbox
+    deliver(window, "Park admission")
+    for number in range(6):
+        inbox.receive(Observation("desktop", f"New file {number}", "a.pdf", ""))
+    assert [e.title for e in inbox._events()] == ["New file 5", "New file 4", "Park admission"]
+    assert inbox.unread_count == 3
+
+    # Alerts alone over the limit: the oldest leaves the list, not the store.
+    for title in ("Concert", "Train", "Hotel"):
+        deliver(window, title)
+    assert [e.title for e in inbox.notifications()] == ["Hotel", "Train", "Concert"]
+    assert len(window.follow_ups.store.notifications()) == 4
+    inbox.dismiss.click()
+    assert len(window.follow_ups.store.notifications()) == 3
+
+
 def test_card_pages_open_one_result_then_restore_badges(window, qtbot, qapp):
     deliver(window, "Park admission")
     deliver(window, "Concert tickets")

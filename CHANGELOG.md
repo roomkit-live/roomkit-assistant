@@ -37,6 +37,7 @@ Each released section is the source for that version's GitHub release notes.
   now give the reason.
 - Quitting always ends the open session and saves the conversation. Before, a
   service that failed or did not stop, such as WhatsApp, could prevent both.
+- Many events in a short time no longer delete saved alerts from Activity.
 
 ## [0.10.0] - 2026-12-22
 

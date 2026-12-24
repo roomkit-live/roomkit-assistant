@@ -199,8 +199,19 @@ class EventInbox(QWidget):
     def receive(self, event: Observation) -> None:
         self._insert(event, isinstance(event, Notification) or not self.isVisible())
         if self.items.count() > LIMIT:
-            self._take(LIMIT)
+            self._trim()
         self.changed.emit()
+
+    def _trim(self) -> None:
+        """Drop the oldest temporary event, never the one just received or being read.
+
+        With watch alerts alone, the oldest leaves the list and not the store:
+        only the user, or the check it belongs to, deletes it.
+        """
+        events = self._events()
+        shown = self.items.currentRow() if self.isVisible() else -1
+        old = [row for row in range(len(events) - 1, 0, -1) if row != shown]
+        self._drop(next((row for row in old if not isinstance(events[row], Notification)), old[0]))
 
     def delivery_status(self, event: Notification, status: str) -> None:
         # Delivery text does not affect identity, selection or unread state.
@@ -305,11 +316,13 @@ class EventInbox(QWidget):
         self.changed.emit()
 
     def _take(self, row: int) -> None:
-        item = self.items.takeItem(row)
-        event = item.data(Qt.UserRole)
-        self._save([event], None)
+        self._save([self._drop(row)], None)
+
+    def _drop(self, row: int) -> Observation:
+        event: Observation = self.items.takeItem(row).data(Qt.UserRole)
         self._unread.discard(event)
         self._actions()
+        return event
 
     def forget(self, room: str) -> None:
         for i in reversed(range(self.items.count())):
