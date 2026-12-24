@@ -99,6 +99,8 @@ The installer is not signed with a Windows certificate, so SmartScreen can say
 that the publisher is unknown. If you downloaded it from the page above, click
 **More info**, then **Run anyway**.
 
+The icon near the clock may be behind the **^** arrow. Right-click it to quit.
+
 To update, run the installer of the new version. To remove the app, open
 Windows **Settings → Apps → Installed apps**. Your conversations, settings and
 saved keys stay on the computer.
@@ -156,7 +158,9 @@ it and run `roomkit assistant.exe`.
 - **Dark & Light themes** — Apple-inspired UI with theme switcher
 - **System tray** — tray icon with dictation status, quick toggle, and notifications.
   Closing the window leaves the app running for the wake word, dictation and schedules.
-  On macOS, click its Dock icon to open the window again and press ⌘Q to quit
+  On macOS, click its Dock icon to open the window again and press ⌘Q to quit.
+  On Windows, click its icon near the clock, or start the app again; to quit,
+  right-click that icon or use **Settings → About**
 - **Multi-language STT** — 14+ languages for dictation (auto-detect, English, French, Spanish, etc.)
 - **Whisper translation** — translate speech to English using Whisper models
 

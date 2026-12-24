@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from roomkit_assistant.component_installer import quit_app
+from roomkit_assistant.component_installer import QUIT_WAITS, quit_app
 from roomkit_assistant.icons import svg_icon
 from roomkit_assistant.widgets.event_banner import EventBanner
 
@@ -139,11 +139,7 @@ class TrayService(QObject):
 
     def _quit(self) -> None:
         if not quit_app():
-            self.show_message(
-                "roomkit assistant",
-                "An install is running: roomkit assistant quits once it is done.",
-                QSystemTrayIcon.MessageIcon.Information,
-            )
+            self.show_message("roomkit assistant", QUIT_WAITS)
 
     def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         """Left-click the tray icon to show the main window (Windows, Linux)."""
@@ -247,11 +243,12 @@ class TrayService(QObject):
 
     @Slot()
     def on_window_closed(self) -> None:
-        self._notify(
-            "roomkit assistant is still running",
-            "Reopen it from the Dock, or ⌘Q to quit",
-            opens="window",
+        detail = (
+            "Reopen it from the Dock, or ⌘Q to quit"
+            if sys.platform == "darwin"
+            else "Right-click its icon near the clock to quit"
         )
+        self._notify("roomkit assistant is still running", detail, opens="window")
 
     def _notify(self, title: str, detail: str, *, opens: str) -> None:
         if _has_notification_host():

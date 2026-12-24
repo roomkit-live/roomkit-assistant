@@ -252,6 +252,9 @@ def installer() -> ComponentInstaller:
     return _installer
 
 
+QUIT_WAITS = "An install is running: roomkit assistant quits once it is done."
+
+
 def quit_app(app: QCoreApplication | None = None) -> bool:
     """Quit now, or once the running install or update is done: quitting kills
     it midway, and a `uv tool install` cut short can leave the environment half

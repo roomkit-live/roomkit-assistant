@@ -100,6 +100,11 @@ from roomkit_assistant.whatsapp_accounts import Slot as WhatsAppSlot  # noqa: E4
 from roomkit_assistant.widgets.dictation_log import DictationLog  # noqa: E402
 from roomkit_assistant.widgets.main_window import MainWindow  # noqa: E402
 from roomkit_assistant.widgets.menus import install_menu_style  # noqa: E402
+from roomkit_assistant.windows_instance import (  # noqa: E402
+    RunningApp,
+    another_is_open,
+    running_app,
+)
 
 
 def build_wake_word(window):
@@ -234,8 +239,20 @@ def _show_window(window: MainWindow) -> None:
     window.activateWindow()
 
 
-# Cmd+Q closes the window too, just before the quit: wait to know which it was.
+# A quit closes the window too, just before it: wait to know which it was.
 _CLOSE_HINT_DELAY_MS = 600
+
+
+def _explain_first_close(app: _Application, window: MainWindow, tray: TrayService) -> None:
+    """The first time the window is closed, say that the app goes on, and how to quit."""
+
+    def explain() -> None:
+        if app.closing or window.isVisible() or load_setting("window_close_explained"):
+            return
+        save_settings({"window_close_explained": True})
+        tray.on_window_closed()
+
+    window.closed.connect(lambda: QTimer.singleShot(_CLOSE_HINT_DELAY_MS, window, explain))
 
 
 def _wire_mac_window(app: _Application, window: MainWindow, tray: TrayService) -> None:
@@ -250,15 +267,23 @@ def _wire_mac_window(app: _Application, window: MainWindow, tray: TrayService) -
     def handle_dock() -> None:
         app.dock_handler = mac_dock.on_reopen(reopen)
 
-    def explain() -> None:
-        if app.closing or window.isVisible() or load_setting("window_close_explained"):
-            return
-        save_settings({"window_close_explained": True})
-        tray.on_window_closed()
-
     QShortcut(QKeySequence(QKeySequence.StandardKey.Close), window, window.close)
-    window.closed.connect(lambda: QTimer.singleShot(_CLOSE_HINT_DELAY_MS, window, explain))
+    _explain_first_close(app, window, tray)
     QTimer.singleShot(0, window, handle_dock)
+
+
+def _wire_windows_window(
+    app: _Application, window: MainWindow, tray: TrayService, running: RunningApp
+) -> None:
+    """The window of a Windows app: closed, the app goes on near the clock, and
+    starting it again opens the window. The first close says so, once."""
+
+    def reopen() -> None:
+        if not app.closing:
+            _show_window(window)
+
+    running.on_started_again(reopen)
+    _explain_first_close(app, window, tray)
 
 
 def _wire_tray_and_dictation(
@@ -436,6 +461,10 @@ def main() -> None:
         print_report()
         return
 
+    if another_is_open():  # before its log is opened, and overwritten
+        return
+    running = running_app()
+
     # Before the first connection: the macOS build's OpenSSL finds no root
     # certificates of its own (ca_bundle explains).
     ca_file = ca_bundle.apply()
@@ -482,6 +511,8 @@ def main() -> None:
     if sys.platform == "darwin":
         _wire_mac_window(app, window, tray)
         QTimer.singleShot(2000, lambda: _check_macos_permissions(tray))
+    if running:
+        _wire_windows_window(app, window, tray, running)
 
     # Kept referenced for the app's lifetime: Qt connections alone do not.
     dictation_log = _wire_tray_and_dictation(app, window, stt, tray)  # noqa: F841
@@ -501,6 +532,8 @@ def main() -> None:
         try:
             loop.run_forever()
         finally:
+            if running:
+                running.release()  # started again from here on, it is a new app
             _close(app, loop, window, stt)
     activity.info("RoomKit Assistant stopped")
     relaunch_if_asked()

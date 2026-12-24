@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -940,6 +941,11 @@ PAGE_SPECS = (
         _AboutPage,
         search=(
             SearchTarget("About roomkit assistant", "credits à propos version", "copy_info"),
+            *(
+                ()
+                if sys.platform == "darwin"
+                else (SearchTarget("Quit roomkit assistant", "exit quitter", "quit_button"),)
+            ),
             SearchTarget(
                 "Check for updates automatically",
                 "update upgrade new version mise à jour nouvelle version",

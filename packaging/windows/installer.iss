@@ -48,8 +48,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [CustomMessages]
-en.QuitFirst=roomkit assistant is running. Quit it from its icon near the clock, then click Retry.
-fr.QuitFirst=roomkit assistant est ouvert. Quittez-le depuis son icône près de l'horloge, puis cliquez sur Réessayer.
+en.QuitFirst=roomkit assistant is running. Right-click its icon near the clock and choose Quit, then click Retry.
+fr.QuitFirst=roomkit assistant est ouvert. Faites un clic droit sur son icône près de l'horloge et choisissez Quit, puis cliquez sur Réessayer.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

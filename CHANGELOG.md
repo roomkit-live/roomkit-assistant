@@ -16,6 +16,15 @@ Each released section is the source for that version's GitHub release notes.
   administrator, adds the app to the Start menu and removes it from Windows
   **Settings → Apps**. The next versions install over it. The ZIP stays
   available.
+- On Windows and Linux, **Settings → About** has a **Quit** button.
+
+### Changed
+- On Windows, the first time you close the window, a message says that the app
+  is still running and how to quit it.
+
+### Fixed
+- On Windows, starting the app while it was already running opened a second
+  copy, with its own icon and microphone. It now opens the window of the first.
 
 ## [0.11.0] - 2026-12-24
 

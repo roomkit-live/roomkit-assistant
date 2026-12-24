@@ -13,7 +13,8 @@ function Assert([bool]$condition, [string]$message) {
 }
 
 function Invoke-Program([string]$path, [string[]]$options) {
-    $process = Start-Process $path -ArgumentList $options -PassThru
+    $given = if ($options) { @{ ArgumentList = $options } } else { @{} }
+    $process = Start-Process $path @given -PassThru
     $null = $process.Handle  # else PowerShell forgets the exit code
     if (-not $process.WaitForExit(300000)) { throw "$path did not finish" }
     return $process.ExitCode
@@ -28,6 +29,8 @@ Assert ((Invoke-Program $app "--doctor") -eq 0) "runs --doctor"
 $running = Start-Process $app -PassThru
 Start-Sleep 15
 Assert (-not $running.HasExited) "starts and stays open"
+Assert ((Invoke-Program $app) -eq 0) "started again, leaves the place to the open one"
+Assert (-not $running.HasExited) "the open one goes on"
 
 $uninstaller = "$folder\unins000.exe"
 Assert ((Invoke-Program $uninstaller $silent) -ne 0) "is not removed while it runs"

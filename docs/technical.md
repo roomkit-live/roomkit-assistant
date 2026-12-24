@@ -47,7 +47,7 @@ src/roomkit_assistant/
 ├── mcp_manager.py, mcp_config.py, mcp_http_auth.py, mcp_auth.py, mcp_app_bridge.py, mcp_skills.py, url_policy.py
 ├── cli_tools.py, cli_exec.py, cli_help.py, cli_tools_config.py, env_config.py, ca_bundle.py
 ├── skill_manager.py, skill_git.py, skill_well_known.py, skills_sh_client.py, skill_approval.py
-├── stt_engine.py, stt_sessions.py, dictation_stream.py, hotkey.py, front_app.py, tray.py, mac_dock.py, sounds.py
+├── stt_engine.py, stt_sessions.py, dictation_stream.py, hotkey.py, front_app.py, tray.py, mac_dock.py, windows_instance.py, sounds.py
 ├── desktop_tools.py     # roomkit-tools' desktop tools (and dictation's paste)
 ├── file_tools.py, web_tools.py   # roomkit-tools' file tools (chosen folders) and web tools
 ├── tool_catalog.py      # The app's own tools for Tools & Skills → Built-in tools, and those turned off

@@ -1,6 +1,7 @@
 """Application identity, updates, support information and licenses: the project's, complete,
 the local models' and those of the software it runs on."""
 
+import sys
 from importlib.metadata import PackageNotFoundError, version
 from platform import system
 
@@ -9,7 +10,13 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from roomkit_assistant import third_party, updates
-from roomkit_assistant.component_installer import UPDATE, installer, restart_app
+from roomkit_assistant.component_installer import (
+    QUIT_WAITS,
+    UPDATE,
+    installer,
+    quit_app,
+    restart_app,
+)
 from roomkit_assistant.features import DISTRIBUTION
 from roomkit_assistant.install_env import FORMER_DISTRIBUTION, InstallKind, former_install
 from roomkit_assistant.model_licenses import MODEL_LICENSES
@@ -64,6 +71,14 @@ class _AboutPage(QWidget):
         platform_name = {"Darwin": "macOS"}.get(system(), system())
         self.platform = label(f"{platform_name} · Qt {qVersion()}", "settingsHint")
         identity.add_row("Runtime", "System and interface toolkit", self.platform)
+        if sys.platform != "darwin":  # there ⌘Q quits, and every app's menu says so
+            self.quit_button = self._button("Quit", self._quit)
+            identity.add_row(
+                "Quit roomkit assistant",
+                "Closing the window leaves the app running for the wake word, dictation "
+                "and schedules.",
+                self.quit_button,
+            )
         layout.addWidget(identity)
         layout.addWidget(self._updates_section(settings or {}))
         self.copy_info = QPushButton("Copy version info")
@@ -208,10 +223,21 @@ class _AboutPage(QWidget):
             self._show_update()
 
     def _restart(self) -> None:
+        self._close_settings()
+        QTimer.singleShot(0, restart_app)
+
+    def _quit(self) -> None:
+        if installer().busy:
+            quit_app()  # once the install is done
+            self.feedback.set_status(QUIT_WAITS)
+            return
+        self._close_settings()
+        QTimer.singleShot(0, quit_app)
+
+    def _close_settings(self) -> None:
         window = self.window()
         if window is not self and hasattr(window, "accept"):
             window.accept()  # Settings saves on the way out
-        QTimer.singleShot(0, restart_app)
 
     def _on_job_started(self, _key: str) -> None:
         self._show_update()  # any job hides Restart now
