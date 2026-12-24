@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import logging
 import shutil
+import stat
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from roomkit_assistant import skill_manager
@@ -86,7 +88,7 @@ async def clone_repo(url: str) -> Path:
             raise _git_error("clone", result)
         swap_in(staging / "repo", dest)
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        _remove_tree(staging, ignore_errors=True)
     logger.info("Cloned %s → %s", url, dest)
     return dest
 
@@ -129,8 +131,22 @@ async def pull_repo(repo_path: Path) -> bool:
     return ok
 
 
+def _remove_tree(folder: Path, *, ignore_errors: bool = False) -> None:
+    """Remove a clone. git makes its objects read-only, which Windows refuses to delete."""
+
+    def writable(function: Callable[..., object], path: str, error: BaseException) -> None:
+        try:
+            Path(path).chmod(stat.S_IWRITE)
+            function(path)
+        except OSError:
+            if not ignore_errors:
+                raise error from None
+
+    shutil.rmtree(folder, onexc=writable)
+
+
 def remove_repo(repo_path: Path) -> None:
     """Remove a cloned repo directory."""
     if repo_path.exists():
-        shutil.rmtree(repo_path)
+        _remove_tree(repo_path)
         logger.info("Removed %s", repo_path)

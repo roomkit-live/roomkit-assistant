@@ -87,6 +87,7 @@ Each released section is the source for that version's GitHub release notes.
   read and change the other files of your user folder.
 - On Windows, scheduled skills run. The app could not find any time zone, so
   every check failed.
+- On Windows, a skill source installed from Git can be removed.
 
 ## [0.10.0] - 2026-12-22
 

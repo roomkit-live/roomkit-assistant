@@ -83,13 +83,23 @@ async def test_clone_installs_a_repo(skills_root, tmp_path):
 async def test_a_failed_reclone_keeps_the_installed_skills(skills_root, tmp_path):
     upstream = _make_repo(tmp_path / "up")
     dest = await sg.clone_repo(upstream.as_uri())
-    shutil.rmtree(upstream)  # the remote is gone: the next clone fails
+    sg.remove_repo(upstream)  # the remote is gone: the next clone fails
 
     with pytest.raises(RuntimeError, match="clone failed"):
         await sg.clone_repo(upstream.as_uri())
 
     assert (dest / "demo" / "SKILL.md").exists()
     assert [p.name for p in skills_root.iterdir()] == ["repos"]
+
+
+async def test_a_clone_and_its_read_only_objects_are_removed(skills_root, tmp_path):
+    dest = await sg.clone_repo(_make_repo(tmp_path / "up").as_uri())
+    objects = [f for f in (dest / ".git" / "objects").rglob("*") if f.is_file()]
+    assert objects and not any(f.stat().st_mode & 0o222 for f in objects)
+
+    sg.remove_repo(dest)
+
+    assert not dest.exists()
 
 
 async def test_a_url_starting_with_a_dash_is_not_read_as_an_option(skills_root, tmp_path):
