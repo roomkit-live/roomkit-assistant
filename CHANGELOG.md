@@ -82,6 +82,9 @@ Each released section is the source for that version's GitHub release notes.
   accounts failed to connect and MCP sign-in tokens went to the app's
   settings unencrypted. The app now uses several entries, and moves those
   tokens there when it reads them.
+- On Windows, the assistant can use the folders you chose in **Built-in
+  tools**, and only them. Before, it was refused in those folders, and could
+  read and change the other files of your user folder.
 
 ## [0.10.0] - 2026-12-22
 

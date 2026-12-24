@@ -8,6 +8,9 @@ per session, which serializes the changes: its primary root is the home folder,
 closed, and each chosen folder is a root of its own, so a path anywhere else
 (``~/.ssh``, another folder of the home) is refused before anything is read.
 Paths are absolute: each tool's description ends with the folders it may use.
+On Windows roomkit-tools compares paths as the system writes them in full,
+``\\\\?\\C:\\…``: the folders are given in that form (:func:`_full`), or none
+matches and the home folder is not closed.
 A folder that no longer exists is left out; with none left, no file tool is
 declared, since a dead tool teaches the model to call into a void.
 """
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +35,7 @@ FILE_CHANGE_TOOL_NAMES = ("move", "copy", "make_directory", "trash")
 
 # Every file tool, in the order the model reads them.
 FILE_TOOL_NAMES = ("list", "read", "pdf_read", *FILE_CHANGE_TOOL_NAMES)
+_READERS = ("read", "pdf_read")  # what they return is the file's own text
 
 
 def default_folders() -> list[Path]:
@@ -116,10 +121,10 @@ class FileTools:
         if not home.is_dir():
             # No home folder to close: the first chosen folder is the root.
             home = folders[0]
-        roots = [(str(folder), str(folder)) for folder in folders if folder != home]
+        roots = [(_full(folder), str(folder)) for folder in folders if folder != home]
         # The home folder chosen whole opens it; otherwise it stays closed
         # and only the chosen folders inside it (or elsewhere) are reachable.
-        closed = [] if home in folders else [str(home)]
+        closed = [] if home in folders else [_full(home)]
         workspace = Workspace(home).scoped(roots, closed)
         kinds = {
             "list": (List, ListTool),
@@ -157,4 +162,16 @@ class FileTools:
         """Run file tool *name*; roomkit-tools raises ``ToolRefusedError`` for a
         path outside the folders and ``ToolFailedError`` when reading fails."""
         output: str | list[Any] = await self._adapters[name].handler(name, arguments)
+        if sys.platform == "win32" and isinstance(output, str) and name not in _READERS:
+            # Paths alone, in the form the model is asked for.
+            output = output.replace("//?/UNC/", "//").replace("//?/", "")
         return output
+
+
+def _full(folder: Path) -> str:
+    """A resolved folder as the system writes it in full: on Windows with the
+    ``\\\\?\\`` prefix ``Path.resolve`` takes off."""
+    text = str(folder)
+    if sys.platform != "win32" or text.startswith("\\\\?\\"):
+        return text
+    return f"\\\\?\\UNC{text[1:]}" if text.startswith("\\\\") else f"\\\\?\\{text}"

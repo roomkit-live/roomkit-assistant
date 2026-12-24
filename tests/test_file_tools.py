@@ -36,9 +36,26 @@ async def test_the_chosen_folders_are_read_and_nothing_else(home):
 
     assert "pdf" in listed
     assert "hello" in read
-    for outside in (home / ".ssh" / "id", home, Path("Downloads/notes.txt")):
+    assert "//?/" not in listed  # Windows' full form is not what the model is asked for
+    for outside in (
+        home / ".ssh" / "id",
+        home,
+        Path("Downloads/notes.txt"),
+        Path(".ssh/id"),
+        home / "Downloads" / ".." / ".ssh" / "id",
+    ):
         with pytest.raises(ToolRefusedError):
             await tools.call("read", {"path": str(outside)})
+
+
+def test_folders_are_given_in_full_on_windows(monkeypatch):
+    drive, share = r"C:\Users\ann\Documents", r"\\nas\team\Reports"
+    monkeypatch.setattr(file_tools.sys, "platform", "linux")
+    assert file_tools._full(drive) == drive
+    monkeypatch.setattr(file_tools.sys, "platform", "win32")
+    assert file_tools._full(drive) == r"\\?\C:\Users\ann\Documents"
+    assert file_tools._full(share) == r"\\?\UNC\nas\team\Reports"
+    assert file_tools._full(r"\\?\C:\long") == r"\\?\C:\long"
 
 
 async def test_each_description_names_the_folders(home):
