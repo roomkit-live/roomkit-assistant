@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from contextlib import nullcontext
 from typing import Any
 
 from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Signal, Slot
@@ -234,6 +235,8 @@ class HotkeyListener(QObject):
         if self._listener is not None and self._listener.is_alive():
             return  # paused on macOS: the new matcher puts it back to work
 
+        if sys.platform == "darwin":
+            _read_keyboard_layout()
         listener_ref: list[keyboard.Listener] = []
 
         def on_press(key):
@@ -336,6 +339,23 @@ class HotkeyListener(QObject):
     def _on_activate(self) -> None:
         logger.info("Hotkey activated: %s", self._hotkey)
         self.hotkey_pressed.emit()
+
+
+def _read_keyboard_layout() -> None:
+    """Read the keyboard layout here, for the pynput listener about to start.
+
+    pynput reads it on the listener's own thread. Once the app has shown a
+    window and come to the front, macOS allows that on the main thread only
+    and ends the process (Trace/BPT trap, SIGTRAP).
+    """
+    try:
+        from pynput._util.darwin import keycode_context
+        from pynput.keyboard import _darwin
+
+        with keycode_context() as layout:
+            _darwin.keycode_context = lambda: nullcontext(layout)
+    except (ImportError, AttributeError):
+        logger.warning("Cannot read the keyboard layout ahead of pynput", exc_info=True)
 
 
 class _ModifierTap:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -184,6 +186,41 @@ def test_a_listener_macos_refused_is_tried_again(keys, qapp, reloaded, monkeypat
 
     assert len(FakePynputListener.created) == 2
     assert _typed(qapp, listener, keys.Key.ctrl, keys.char("j")) == 1
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS keyboard layouts")
+def test_the_listeners_thread_never_reads_the_keyboard_layout(keys, qapp, monkeypatch):
+    # macOS ended the app there once it had been in front: the layout is the main thread's.
+    from pynput._util import darwin
+    from pynput.keyboard import _darwin
+
+    readers: list[threading.Thread] = []
+    real = darwin.keycode_context
+
+    def keycode_context():
+        readers.append(threading.current_thread())
+        return real()
+
+    contexts: list[object] = []
+
+    class Listener(FakePynputListener):
+        def start(self) -> None:
+            def run() -> None:
+                with _darwin.keycode_context() as layout:
+                    contexts.append(layout)
+
+            thread = threading.Thread(target=run)
+            thread.start()
+            thread.join()
+
+    monkeypatch.setattr(darwin, "keycode_context", keycode_context)
+    monkeypatch.setattr(_darwin, "keycode_context", keycode_context)
+    monkeypatch.setattr("pynput.keyboard.Listener", Listener)
+    HotkeyListener(hotkey="<ctrl>+<shift>+h").start()
+
+    assert readers == [threading.main_thread()]
+    ((keyboard_type, layout_data),) = contexts
+    assert layout_data
 
 
 def test_elsewhere_the_listener_ends_with_the_shortcut(keys, qapp, reloaded, monkeypatch):
