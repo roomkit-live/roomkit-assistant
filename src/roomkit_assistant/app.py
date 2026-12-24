@@ -73,7 +73,7 @@ for _key, _value in _graphics_env(_has_opengl).items():
     os.environ.setdefault(_key, _value)
 
 from PySide6.QtCore import QEvent, QTimer  # noqa: E402
-from PySide6.QtGui import QIcon  # noqa: E402
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut  # noqa: E402
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 from qasync import QEventLoop  # noqa: E402
 
@@ -88,7 +88,11 @@ from roomkit_assistant.paths import (  # noqa: E402
     migrate_legacy_mac_data,
     remove_retired_data,
 )
-from roomkit_assistant.settings import load_settings  # noqa: E402
+from roomkit_assistant.settings import (  # noqa: E402
+    load_setting,
+    load_settings,
+    save_settings,
+)
 from roomkit_assistant.stt_engine import STTEngine  # noqa: E402
 from roomkit_assistant.theme import get_stylesheet  # noqa: E402
 from roomkit_assistant.tray import TrayService  # noqa: E402
@@ -117,6 +121,7 @@ class _Application(QApplication):
     """The app, which quits once: asked again while it closes, it goes on closing."""
 
     closing = False
+    dock_handler: object = None  # mac_dock's, kept for the app's lifetime
 
     def event(self, event: QEvent) -> bool:
         # Ctrl+C again, the tray's Quit, Cmd+Q: a quit stops the loop that is
@@ -219,6 +224,43 @@ def _check_macos_permissions(tray: TrayService) -> None:
         pass
 
 
+def _show_window(window: MainWindow) -> None:
+    """Open the window again where it was, or bring it to the front."""
+    if window.isMaximized():
+        window.showMaximized()
+    else:
+        window.showNormal()
+    window.raise_()
+    window.activateWindow()
+
+
+# Cmd+Q closes the window too, just before the quit: wait to know which it was.
+_CLOSE_HINT_DELAY_MS = 600
+
+
+def _wire_mac_window(app: _Application, window: MainWindow, tray: TrayService) -> None:
+    """The window of a Mac app: Cmd+W closes it, the Dock icon opens it again,
+    and the app goes on in between. The first close says so, once."""
+    from roomkit_assistant import mac_dock
+
+    def reopen() -> None:
+        if not app.closing and (window.isMinimized() or not window.isVisible()):
+            _show_window(window)
+
+    def handle_dock() -> None:
+        app.dock_handler = mac_dock.on_reopen(reopen)
+
+    def explain() -> None:
+        if app.closing or window.isVisible() or load_setting("window_close_explained"):
+            return
+        save_settings({"window_close_explained": True})
+        tray.on_window_closed()
+
+    QShortcut(QKeySequence(QKeySequence.StandardKey.Close), window, window.close)
+    window.closed.connect(lambda: QTimer.singleShot(_CLOSE_HINT_DELAY_MS, window, explain))
+    QTimer.singleShot(0, window, handle_dock)
+
+
 def _wire_tray_and_dictation(
     app: QApplication, window: MainWindow, stt: STTEngine, tray: TrayService
 ) -> DictationLog:
@@ -228,10 +270,8 @@ def _wire_tray_and_dictation(
     """
     from roomkit_assistant.sounds import NotificationSounds
 
-    def _show_window() -> None:
-        window.showNormal()
-        window.raise_()
-        window.activateWindow()
+    def show_window() -> None:
+        _show_window(window)
 
     window._engine.acp_permission.connect(
         lambda request: (
@@ -239,14 +279,14 @@ def _wire_tray_and_dictation(
         )
     )
     window._engine.acp_result.connect(tray.on_agent_result)
-    tray.show_action.triggered.connect(_show_window)
+    tray.show_action.triggered.connect(show_window)
     window.event_sources.notification.connect(tray.on_event)
     # Only the dedicated assistant can accept requests, on either linked account.
     for slot in WhatsAppSlot:
         window.whatsapp_chat.for_slot(slot).requests.changed.connect(tray.on_guest_requests)
-    tray.guests_requested.connect(_show_window)
+    tray.guests_requested.connect(show_window)
     tray.guests_requested.connect(window.review_whatsapp_requests)
-    tray.activity_requested.connect(_show_window)
+    tray.activity_requested.connect(show_window)
     tray.activity_requested.connect(window._agent_activity.open_activity)
     tray.dictate_action.triggered.connect(stt.toggle_recording)
 
@@ -436,6 +476,7 @@ def main() -> None:
     stt = window._stt
     tray = TrayService()
     if sys.platform == "darwin":
+        _wire_mac_window(app, window, tray)
         QTimer.singleShot(2000, lambda: _check_macos_permissions(tray))
 
     # Kept referenced for the app's lifetime: Qt connections alone do not.

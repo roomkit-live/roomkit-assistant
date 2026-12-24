@@ -64,6 +64,14 @@ def _has_notification_host() -> bool:
         return bool(getattr(sys, "frozen", False))
 
 
+# What a click on an alert opens, and what its local banner calls it.
+_DESTINATIONS = {
+    "activity": "Open Activity",
+    "guests": "Review WhatsApp requests",
+    "window": "Show Window",
+}
+
+
 class TrayService(QObject):
     """Manages a ``QSystemTrayIcon`` showing dictation and session status."""
 
@@ -73,8 +81,8 @@ class TrayService(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._event_banner: EventBanner | None = None
-        self._guest_banner = False
-        self._guest_message = False
+        self._banner_opens = "activity"
+        self._message_opens = ""
 
         self._recording = False
         self._session_active = False
@@ -194,57 +202,67 @@ class TrayService(QObject):
         icon: QSystemTrayIcon.MessageIcon = QSystemTrayIcon.MessageIcon.Information,
         duration: int = 10000,
         *,
-        guests: bool = False,
+        opens: str = "",
     ) -> None:
         # Qt reports a click without a notification ID. Clear the destination
         # whenever dictation, agent updates or another alert replaces it.
-        self._guest_message = guests
+        self._message_opens = opens
         self._tray.showMessage(title, detail, icon, duration)
 
     @Slot()
     def _on_message_clicked(self) -> None:
-        if self._guest_message and self._guests.isVisible():
-            self._guest_message = False
+        opens, self._message_opens = self._message_opens, ""
+        if opens == "guests" and self._guests.isVisible():
             self.guests_requested.emit()
+        elif opens == "window":
+            self._show_action.trigger()
 
     @Slot()
     def _on_banner_clicked(self) -> None:
-        if self._guest_banner:
-            if self._guests.isVisible():
-                self.guests_requested.emit()
-        else:
+        if self._banner_opens == "activity":
             self.activity_requested.emit()
+        elif self._banner_opens == "window":
+            self._show_action.trigger()
+        elif self._guests.isVisible():
+            self.guests_requested.emit()
 
     @Slot(int, bool)
     def on_guest_requests(self, count: int, notify: bool) -> None:
         self._guests.setText(f"WhatsApp requests ({count})")
         self._guests.setVisible(count > 0)
         if not count:
-            self._guest_message = False
-            if self._guest_banner and self._event_banner is not None:
+            if self._message_opens == "guests":
+                self._message_opens = ""
+            if self._banner_opens == "guests" and self._event_banner is not None:
                 self._event_banner.dismiss()
         elif notify:
             self._notify(
-                "WhatsApp access request", "Review pending requests in Guests.", guests=True
+                "WhatsApp access request", "Review pending requests in Guests.", opens="guests"
             )
 
     @Slot(str, str)
     def on_event(self, title: str, detail: str) -> None:
-        self._notify(title, detail, guests=False)
+        self._notify(title, detail, opens="activity")
 
-    def _notify(self, title: str, detail: str, *, guests: bool) -> None:
+    @Slot()
+    def on_window_closed(self) -> None:
+        self._notify(
+            "roomkit assistant is still running",
+            "Reopen it from the Dock, or ⌘Q to quit",
+            opens="window",
+        )
+
+    def _notify(self, title: str, detail: str, *, opens: str) -> None:
         if _has_notification_host():
             logger.info("Event notification requested from the system tray")
-            self.show_message(title, detail, duration=5000, guests=guests)
+            self.show_message(title, detail, duration=5000, opens=opens)
             return
         if self._event_banner is None:
             self._event_banner = EventBanner()
             self._event_banner.activated.connect(self._on_banner_clicked)
-        self._guest_banner = guests
+        self._banner_opens = opens
         logger.info("Showing local event banner because native notifications are unavailable")
-        self._event_banner.present(
-            title, detail, action="Review WhatsApp requests" if guests else "Open Activity"
-        )
+        self._event_banner.present(title, detail, action=_DESTINATIONS[opens])
 
     @Slot(str)
     def on_error(self, message: str) -> None:

@@ -137,7 +137,9 @@ Grant microphone permission when prompted.
 - **GPU inference** — optional CUDA (NVIDIA) or CoreML (Apple) acceleration for local STT models
 - **Audio device selection** — pick your microphone and speaker from settings
 - **Dark & Light themes** — Apple-inspired UI with theme switcher
-- **System tray** — tray icon with dictation status, quick toggle, and notifications
+- **System tray** — tray icon with dictation status, quick toggle, and notifications.
+  Closing the window leaves the app running for the wake word, dictation and schedules.
+  On macOS, click its Dock icon to open the window again and press ⌘Q to quit
 - **Multi-language STT** — 14+ languages for dictation (auto-detect, English, French, Spanish, etc.)
 - **Whisper translation** — translate speech to English using Whisper models
 

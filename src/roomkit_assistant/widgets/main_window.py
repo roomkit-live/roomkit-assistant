@@ -76,6 +76,7 @@ class MainWindow(QMainWindow):
     settings_opened = Signal()  # paired with settings_saved, emitted on close
     session_active_changed = Signal(bool)
     no_session_opened = Signal()  # a start was refused, dropped or failed
+    closed = Signal()  # by the user, or as the app quits
 
     def __init__(self) -> None:
         super().__init__()
@@ -978,6 +979,7 @@ class MainWindow(QMainWindow):
             task = asyncio.ensure_future(self._engine.stop())
             task.add_done_callback(lambda _: None)  # prevent "task not awaited" warning
         super().closeEvent(event)
+        self.closed.emit()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

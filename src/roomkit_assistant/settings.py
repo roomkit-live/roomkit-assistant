@@ -467,6 +467,8 @@ _DEFAULTS = {
     "update_latest": "",
     "update_etag": "",
     "update_dismissed": "",
+    # macOS: the first close of the window said that the app goes on (app.py)
+    "window_close_explained": False,
 }
 
 # Keys renamed since a release shipped: new key → (old key, old value → new value).

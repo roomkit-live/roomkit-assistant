@@ -19,8 +19,12 @@ Each released section is the source for that version's GitHub release notes.
 ### Changed
 - **Tools & Skills → Skills** now says that a custom agent profile also needs
   each skill selected under its **Tools**.
+- On macOS, ⌘W closes the window. The first time you close it, a message says
+  that the app is still running and how to quit it.
 
 ### Fixed
+- On macOS, clicking the Dock icon opens the window again after you close it.
+  Before, only the menu bar icon did.
 - On macOS, Google and Microsoft accounts and API keys saved by another copy
   of the app can be updated and disconnected. This covers moving between the
   downloaded app and a uv or pip install, or from Python 3.12 to 3.13. Before,
