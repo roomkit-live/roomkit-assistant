@@ -714,6 +714,8 @@ accounts already configured on your Mac. It does not ask for an Apple password.
 - **Apple Calendar** and **Apple Reminders** use the same
   [read-only providers](#calendar-and-reminders) as **Tools**. Selecting
   Apple Reminders replaces the local automations provider if selected.
+  Choose **Test Calendar** or **Test Reminders** and allow access when macOS
+  asks. The test reads the current day and discards it.
 - Under **iCloud Drive**, click **Add folder…** and choose a folder in Finder.
   Use **Manage folders** to review or remove access. These are shared with
   **Tools → Files**. Enabled file tools can also move, copy or trash items

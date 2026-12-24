@@ -6,6 +6,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from roomkit_assistant import scheduled_events
@@ -16,6 +17,10 @@ from roomkit_assistant.cards.schema import Snapshot
 
 logger = logging.getLogger(__name__)
 SETTINGS = {"get_agenda": "calendar_provider", "get_reminders": "reminders_provider"}
+
+
+class AccessError(Exception):
+    """Why a source cannot be read, safe to show."""
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,25 @@ def providers(name: str) -> dict[str, Provider]:
                 " Returns the next occurrence per active local automation in the requested range.",
             )
     return choices
+
+
+async def check_access(name: str, key: str) -> None:
+    """Read today from one source and discard it, when the user asks in Settings.
+    macOS asks for access the first time."""
+    from roomkit_tools import LimitExceededError, ToolError
+
+    source = providers(name).get(key)
+    if source is None:
+        raise AccessError("Unavailable on this Mac.")
+    backend, today = source.build(), date.today().isoformat()
+    try:
+        await (backend.events if name == "get_agenda" else backend.reminders)(today)
+    except LimitExceededError:
+        raise AccessError(
+            "No answer in time. If macOS asked for access, allow it, then test again."
+        ) from None
+    except ToolError as exc:
+        raise AccessError(str(exc)) from None
 
 
 def connection_hint(settings: dict, off: frozenset[str]) -> str:

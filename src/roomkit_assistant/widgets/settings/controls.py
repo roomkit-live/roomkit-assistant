@@ -68,13 +68,22 @@ def focus_in_view(widget: QWidget, *, reveal: QWidget | None = None) -> None:
         if not widget.isVisible():
             return
         widget.setFocus()
-        parent = widget.parentWidget()
-        while parent is not None and not isinstance(parent, QScrollArea):
-            parent = parent.parentWidget()
-        if parent is not None:
-            parent.ensureWidgetVisible(reveal or widget, 16, 108)
+        _scroll_to(reveal or widget)
 
     QTimer.singleShot(0, widget, focus)
+
+
+def show_in_view(widget: QWidget) -> None:
+    """Scroll to a message that may stand out of view, once it is laid out."""
+    QTimer.singleShot(0, widget, lambda: _scroll_to(widget))
+
+
+def _scroll_to(widget: QWidget) -> None:
+    parent = widget.parentWidget()
+    while parent is not None and not isinstance(parent, QScrollArea):
+        parent = parent.parentWidget()
+    if parent is not None:
+        parent.ensureWidgetVisible(widget, 16, 108)
 
 
 class SettingsForm(QVBoxLayout):

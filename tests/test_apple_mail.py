@@ -1,25 +1,28 @@
 """Local, simulated Mail and Finder. Never ask macOS for private data in tests."""
 
 import asyncio
+import datetime
 import json
 import sys
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 import roomkit_tools
 from PySide6.QtWidgets import QFileDialog
 from roomkit import ToolFailedError
-from roomkit_tools import AccessRefusedError
+from roomkit_tools import AccessRefusedError, LimitExceededError
 
 from roomkit_assistant import apple_mail as mail
 from roomkit_assistant import file_tools
 from roomkit_assistant.account_config import apple_service
 from roomkit_assistant.account_tools import AccountTools
-from roomkit_assistant.agenda_tools import Provider
+from roomkit_assistant.agenda_tools import AccessError, Provider
 from roomkit_assistant.agent_profiles import AgentProfile
 from roomkit_assistant.desktop_profiles import session_settings
 from roomkit_assistant.mcp_manager import MCPManager
 from roomkit_assistant.settings import load_settings, save_settings
+from roomkit_assistant.widgets.settings.controls import show_in_view
 from roomkit_assistant.widgets.settings.integrations_page import IntegrationsPage
 from roomkit_assistant.widgets.settings.panel import SettingsPanel
 
@@ -183,6 +186,75 @@ async def test_apple_settings_share_existing_tools_and_preserve_other_accounts(
     restored.apple.mail.click()
     assert json.loads(restored.get_settings()["mcp_servers"]) == original
     assert json.loads(restored.get_settings()["account_tools"]) == []
+
+
+async def test_calendar_and_reminders_are_tested_one_at_a_time_and_say_why_they_fail(
+    qtbot, monkeypatch, mac
+):
+    days, asked = [], asyncio.Event()
+
+    class Calendar:
+        async def events(self, date):
+            days.append(date)
+            await asked.wait()
+            return [{"title": "Private event", "start": date, "end": date}]
+
+    class Reminders:
+        async def reminders(self, date):
+            days.append(date)
+            raise AccessRefusedError("Allow access to Reminders.")
+
+    sources = {
+        "get_agenda": {"apple-calendar": Provider("Apple Calendar", Calendar)},
+        "get_reminders": {"apple-reminders": Provider("Apple Reminders", Reminders)},
+    }
+    monkeypatch.setattr("roomkit_assistant.widgets.settings.agenda_section.providers", sources.get)
+    monkeypatch.setattr("roomkit_assistant.agenda_tools.providers", sources.get)
+    page = IntegrationsPage({})
+    qtbot.addWidget(page)
+    apple = page.apple
+    assert not apple.test_calendar.isEnabled() and not apple.test_reminders.isEnabled()
+    apple.calendar.click()
+    apple.reminders.click()
+    assert apple.test_calendar.isEnabled() and apple.test_reminders.isEnabled() and not days
+    apple.test_calendar.click()
+    await asyncio.sleep(0)
+    assert "Checking Calendar" in apple.status.text()
+    assert not apple.test_calendar.isEnabled() and not apple.test_reminders.isEnabled()
+    asked.set()
+    await apple._task
+    await asyncio.sleep(0)
+    assert apple.status.text() == "Calendar access verified."
+    apple.test_reminders.click()
+    with pytest.raises(AccessError):
+        await apple._task
+    await asyncio.sleep(0)
+    assert apple.status.text() == "Allow access to Reminders."
+    assert days == [datetime.date.today().isoformat()] * 2
+    monkeypatch.setattr(Reminders, "reminders", AsyncMock(side_effect=LimitExceededError("30 s")))
+    apple.test_reminders.click()
+    with pytest.raises(AccessError, match="allow it, then test again"):
+        await apple._task
+    await asyncio.sleep(0)
+    page.tools.toggles["get_agenda"].click()
+    assert not apple.test_calendar.isEnabled() and apple.test_reminders.isEnabled()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Apple settings on macOS")
+def test_the_result_of_a_test_is_scrolled_into_view(qtbot, qapp):
+    panel = SettingsPanel()
+    qtbot.addWidget(panel)
+    panel.resize(900, 640)
+    panel.show()
+    apple = panel.page("integrations").apple
+    panel._search.setText("Apple Mail")
+    panel._search_results.activate_current()
+    qapp.processEvents()
+    apple.status.set_status("Mail access verified.", "success")
+    qapp.processEvents()
+    assert apple.status.visibleRegion().isEmpty()
+    show_in_view(apple.status)
+    qtbot.waitUntil(lambda: not apple.status.visibleRegion().isEmpty())
 
 
 def test_apple_is_absent_and_cannot_run_off_mac(qtbot, monkeypatch):
