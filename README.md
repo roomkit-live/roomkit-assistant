@@ -238,7 +238,7 @@ Markdown links and web addresses in the panel's text open in your default
 browser when you click them. Hover over a link to see its destination.
 Opening a link leaves the form and its answers in place.
 
-RoomKit Assistant 0.11.0 includes the A2UI tools from
+RoomKit Assistant 0.11.1 includes the A2UI tools from
 [roomkit-tools](https://github.com/roomkit-live/roomkit-tools/blob/v0.8.0/guide/ui.md) 0.8.0.
 
 Use **Settings → Tools & Skills → Built-in tools → Conversation** to disable the tools.
