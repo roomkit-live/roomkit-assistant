@@ -158,6 +158,8 @@ def _private(
         call = off("Answer audio calls is off for this chat.", CHAT)
     elif whatsapp_calls.backend() is None:
         call = off(whatsapp_calls.UPDATE, "models")
+    elif not owner and (refused := whatsapp_calls.guest_problem(settings)):
+        call = off(refused, VOICE)
     else:
         call = voice
     result["incoming_calls"] = call or Permission("Allowed", "Answers private audio calls.", CHAT)

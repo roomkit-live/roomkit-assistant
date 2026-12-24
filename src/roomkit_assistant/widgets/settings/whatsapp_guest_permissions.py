@@ -62,7 +62,7 @@ class GuestPermissionsEditor(SettingsSection):
         self.add_row(
             "Answer audio calls",
             "Auto-answer this guest. Providers receive audio and, if the profile allows, "
-            "recent text from this guest’s chat."
+            "recent text from this guest’s chat. ElevenLabs never answers guests."
             if self._calls
             else whatsapp_calls.UPDATE,
             self.incoming_calls,

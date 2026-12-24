@@ -143,6 +143,10 @@ async def _take_call(session: ChatSession, engine: Any, line: Any, caller: _Call
     except whatsapp_agents.UnavailableError:
         session.call_problem = whatsapp_agents.MISSING
         return
+    if guest and (problem := whatsapp_calls.guest_problem(settings)):
+        logger.warning("WhatsApp inbound refused=guest_voice")
+        session.call_problem = problem
+        return
     session.call_problem = ""
     call = session.call = whatsapp_calls.Call(guest=guest)
     task = asyncio.create_task(

@@ -30,6 +30,9 @@ Each released section is the source for that version's GitHub release notes.
   with all your tools. An automation may lose access to a tool your default
   agent does not have. If that agent does not save conversations, or was
   deleted, a notification says why the task did not start.
+- ElevenLabs no longer answers WhatsApp calls from guests. The instructions
+  and tools set on its website applied to them, whatever you allowed here. The
+  guest's agent page says so. Your own calls still work.
 
 ### Fixed
 - On macOS, clicking the Dock icon opens the window again after you close it.

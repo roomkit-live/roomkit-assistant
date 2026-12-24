@@ -413,3 +413,27 @@ async def test_a_call_during_a_written_reply_waits_for_it(live, monkeypatch, in_
         # The listener is back for the next call, and the lock is free.
         await until(lambda: session.calls_ready and not session.owner_lock.locked())
         assert whatsapp_calls.MISSED in live.service.status
+
+
+async def test_elevenlabs_never_answers_a_guest(live):
+    from test_whatsapp_guests import FIRST, A
+
+    from roomkit_assistant import whatsapp_guests as guests
+
+    live.configure(incoming_calls=True)
+    allowed = guests.GuestPermissions(guest=FIRST, incoming_calls=True)
+    policy = guests.Guests(grant=live.role.guest_grant, approved=(FIRST,), permissions=(allowed,))
+    save_settings({guests.SETTING: policy.model_dump_json(), "provider": "elevenlabs"})
+    live.service.start()
+    await until(lambda: live.service._session and live.service._session.calls_ready)
+    live.offers.append((1, A.lid))
+    await until(lambda: live.service._session.call_problem == whatsapp_calls.GUEST_VOICE)
+    live.voice.assert_not_called()
+    live.text.answer_call.assert_not_called()
+    # The owner may still talk to the agent they set up.
+    live.offers.append((2, LID))
+    await until(lambda: live.service.on_call)
+    live.text.answer_call.assert_called_once_with(2)
+    assert whatsapp_calls.guest_problem({"provider": "elevenlabs"})
+    voice = {"provider": "elevenlabs", "conversation_mode": "voice_channel"}
+    assert not whatsapp_calls.guest_problem(voice)

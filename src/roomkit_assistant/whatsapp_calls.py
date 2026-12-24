@@ -30,6 +30,10 @@ UPDATE = "Update roomkit-providers to answer incoming WhatsApp calls."
 LISTENER_FAILED = "Could not listen for WhatsApp calls. Retrying…"
 FAILED = "Could not complete the WhatsApp call. Check Conversation voice settings and the link."
 MISSED = "Missed a WhatsApp call: the assistant was still replying to a message."
+GUEST_VOICE = (
+    "ElevenLabs cannot answer guests: the instructions and tools set on its website would "
+    "apply to them. Choose another voice provider, or an agent with its own voice."
+)
 _PENDING = ("pending", "")
 _BEGIN = "The caller just connected. Greet them briefly and wait for them to speak."
 
@@ -43,6 +47,12 @@ def backend() -> Any:
     if all(callable(getattr(WhatsAppVoiceBackend, m, None)) for m in ("poll_incoming", "answer")):
         return WhatsAppVoiceBackend
     return None
+
+
+def guest_problem(settings: dict) -> str:
+    """Why the voice of *settings* must not talk to a guest."""
+    realtime = settings.get("conversation_mode", "realtime") == "realtime"
+    return GUEST_VOICE if realtime and settings.get("provider") == "elevenlabs" else ""
 
 
 def _prompt(
