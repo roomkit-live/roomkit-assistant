@@ -57,6 +57,10 @@ Each released section is the source for that version's GitHub release notes.
   if you clicked **Deny** or **Allow** for a key that another copy of the app
   had saved, macOS asked again each time the app read its settings. **Always
   Allow** stops the question for good. A key you denied stays saved.
+- On macOS, the app says beforehand that macOS will ask for your password, how
+  many times and for which keys. This happens when another copy of the app, such
+  as a uv or pip install, saved them. The windows of macOS all look the same, so
+  a series of them looked like a bug.
 - Apple Calendar works in the downloaded app for Mac. The app was signed without
   the calendar permission, so macOS refused access without asking and did not
   list the app under **Privacy & Security → Calendars**.

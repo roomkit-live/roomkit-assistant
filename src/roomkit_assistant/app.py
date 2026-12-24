@@ -462,6 +462,10 @@ def main() -> None:
         )
 
     app = _create_app()
+    if sys.platform == "darwin":
+        from roomkit_assistant.widgets.keychain_notice import announce_keychain_questions
+
+        announce_keychain_questions()  # before load_settings reads the saved keys
     settings = load_settings()
     app.setStyleSheet(get_stylesheet(settings.get("theme", "dark")))
     install_menu_style(app)
