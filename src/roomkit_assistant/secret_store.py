@@ -11,11 +11,13 @@ from __future__ import annotations
 import base64
 import logging
 import secrets
+import sys
 from typing import Any
 
 from PySide6.QtCore import QSettings
 
 from roomkit_assistant import mac_keychain
+from roomkit_assistant.split_keyring import SplitKeyring
 
 logger = logging.getLogger(__name__)
 
@@ -284,4 +286,4 @@ def _load_keyring() -> Any | None:
         import keyring
     except ImportError:
         return None
-    return keyring
+    return SplitKeyring(keyring) if sys.platform == "win32" else keyring

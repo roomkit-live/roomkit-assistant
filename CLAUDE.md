@@ -156,6 +156,7 @@ src/roomkit_assistant/
 ├── settings.py          # QSettings persistence (~150 keys), defaults, migrations
 ├── settings_secrets.py  # Keyring hand-off: API keys, MCP OAuth secrets, MCP/CLI env secrets
 ├── secret_store.py      # SecretStore: OS keyring, QSettings fallback
+├── split_keyring.py     # Windows: a secret over 1280 characters in several Credential Manager entries — leaf
 ├── mac_keychain.py      # Changes a keychain entry another copy of the app saved: in place, or deleted by reference (keyring's delete is refused, -25244) — leaf
 ├── icons.py             # Heroicons SVG rendering
 ├── theme.py             # Dark/Light theme stylesheets

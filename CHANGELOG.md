@@ -77,6 +77,11 @@ Each released section is the source for that version's GitHub release notes.
 - With **Join a call** on and no call running, Live keeps the smart home
   controls, the interactive views and the help to connect your sources.
   Only a session that joined a call goes without them.
+- On Windows, Google and Microsoft accounts and other long secrets can be
+  saved. The Credential Manager refuses more than 1,280 characters, so
+  accounts failed to connect and MCP sign-in tokens went to the app's
+  settings unencrypted. The app now uses several entries, and moves those
+  tokens there when it reads them.
 
 ## [0.10.0] - 2026-12-22
 
