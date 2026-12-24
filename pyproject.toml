@@ -43,6 +43,8 @@ dependencies = [
     # Root certificates where the macOS build's OpenSSL has none (ca_bundle).
     "certifi>=2024.2.2",
     "keyring>=25.0",
+    # Windows keeps no time zones that Python can read: scheduled skills need them.
+    "tzdata>=2025.2 ; sys_platform == 'win32'",
     "cryptography>=44",
     # The desktop tools: screen, clipboard and paste (dictation's too), the
     # window in front, volume and media keys, timers, applications.

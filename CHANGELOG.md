@@ -85,6 +85,8 @@ Each released section is the source for that version's GitHub release notes.
 - On Windows, the assistant can use the folders you chose in **Built-in
   tools**, and only them. Before, it was refused in those folders, and could
   read and change the other files of your user folder.
+- On Windows, scheduled skills run. The app could not find any time zone, so
+  every check failed.
 
 ## [0.10.0] - 2026-12-22
 

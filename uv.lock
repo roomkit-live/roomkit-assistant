@@ -4446,6 +4446,7 @@ dependencies = [
     { name = "roomkit", extra = ["acp", "local-audio", "mcp", "webrtc-aec"] },
     { name = "roomkit-devices", extra = ["call", "focus"], marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine != 'arm64' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (platform_machine != 'arm64' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build') or (sys_platform != 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (sys_platform != 'darwin' and extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
     { name = "roomkit-tools" },
+    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'extra-17-roomkit-assistant-smart-turn') or (extra == 'extra-17-roomkit-assistant-qwen3-tts' and extra == 'group-17-roomkit-assistant-desktop-build')" },
 ]
 
 [package.optional-dependencies]
@@ -4680,6 +4681,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "sherpa-onnx", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
     { name = "sherpa-onnx-core", marker = "extra == 'local-voice'", specifier = ">=2.0.4" },
+    { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2025.2" },
 ]
 provides-extras = ["anthropic", "openai", "gemini", "native-realtime", "deepgram", "elevenlabs", "gradium", "azure-speech", "meta-stt", "typesafe", "local-voice", "mlx-audio", "qwen3-tts", "llamacpp", "uzu", "phonon", "pocket-tts", "vui", "smart-turn", "sip", "dictation", "mcp-apps", "camera", "wakeword", "telemetry", "cloud", "all", "dev"]
 
