@@ -80,14 +80,39 @@ def child_env() -> dict[str, str]:
     return env
 
 
+def split_command(command: str) -> list[str]:
+    """Split a command line typed in Settings. ValueError when a quote is not closed.
+
+    Quoted paths survive, and ``uv run <cli>`` works as a prefix. On Windows a
+    backslash separates folders, where a POSIX shell would drop it.
+    """
+    lexer = shlex.shlex(command or "", posix=True, punctuation_chars=False)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    if sys.platform == "win32":
+        lexer.escape = ""
+    return list(lexer)
+
+
+def command_problem(command: str) -> str:
+    """Why :func:`resolve_command` returned None, in words the user can act on."""
+    try:
+        split_command(command)
+    except ValueError:
+        return f"Close or remove the quote in: {command}"
+    return f"Not found on PATH: {command}"
+
+
 def resolve_command(command: str) -> list[str] | None:
     """Split *command* and resolve its binary to an absolute path.
 
-    ``shlex`` so quoted paths survive, and so ``uv run <cli>`` works as a
-    prefix — same convention as ``mcp_manager._parse_stdio_config``.
-    Returns None when the binary cannot be found.
+    Returns None when it cannot be split or its binary cannot be found
+    (:func:`command_problem` says which).
     """
-    parts = shlex.split(command or "")
+    try:
+        parts = split_command(command)
+    except ValueError:
+        return None
     if not parts:
         return None
     binary = shutil.which(parts[0], path=search_path())

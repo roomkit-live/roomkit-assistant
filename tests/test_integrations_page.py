@@ -548,3 +548,14 @@ async def test_skills_sh_search_install_and_return_to_installed_skills(
         assert json.loads(saved["skill_sources"])[0]["url"] == skill.github_url
     finally:
         shiboken6.delete(panel)
+
+
+@pytest.mark.parametrize("key", ["integrations", "tools_skills"])
+def test_a_saved_command_with_an_unclosed_quote_does_not_close_the_page(qapp, key):
+    command = "/Users/me/Ann's tools/cli"
+    save_settings({"cli_tools": json.dumps([{"name": "x", "command": command, "enabled": True}])})
+    panel = SettingsPanel()
+    try:
+        assert panel.page(key) is not None
+    finally:
+        panel.deleteLater()

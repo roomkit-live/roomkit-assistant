@@ -46,6 +46,10 @@ Each released section is the source for that version's GitHub release notes.
   database is busy or when another copy of the app runs one. A notification
   says when one cannot start or stops. Before, they all stopped without a
   message until the next start.
+- A CLI tool whose command has a quote that is not closed no longer prevents
+  **Settings → Integrations** and **Tools & Skills** from opening. The page
+  says what to correct. On Windows, commands for CLI tools and MCP servers
+  keep the backslashes of a path such as `C:\Tools\mycli.exe`.
 
 ## [0.10.0] - 2026-12-22
 

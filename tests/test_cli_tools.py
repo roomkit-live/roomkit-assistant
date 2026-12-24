@@ -6,7 +6,14 @@ import pytest
 from roomkit import ToolFailedError, ToolRefusedError
 from roomkit.tools.result import is_unknown_tool_answer
 
-from roomkit_assistant.cli_exec import ProcessRegistry, resolve_command, run_sync, truncate
+from roomkit_assistant.cli_exec import (
+    ProcessRegistry,
+    command_problem,
+    resolve_command,
+    run_sync,
+    split_command,
+    truncate,
+)
 from roomkit_assistant.cli_help import clear_help_cache, parse_subcommands, probe_help
 from roomkit_assistant.cli_tools import OUTPUT_CAP, CliToolManager
 from roomkit_assistant.env_config import invalid_env_lines, parse_env_block
@@ -145,6 +152,35 @@ def test_resolve_command_keeps_trailing_args_and_honours_quoting():
 def test_resolve_command_returns_none_for_missing_binary():
     assert resolve_command("definitely-not-a-real-binary-xyz") is None
     assert resolve_command("") is None
+
+
+def test_an_unclosed_quote_skips_the_tool_and_says_why():
+    typed = 'echo "hello'
+    assert resolve_command(typed) is None
+    assert command_problem(typed) == f"Close or remove the quote in: {typed}"
+    manager = CliToolManager([{"name": "Broken", "command": typed, "enabled": True}])
+    assert manager.failed_tools == ["Broken"]
+
+
+def test_a_windows_path_keeps_its_backslashes(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert split_command(r"C:\Tools\mycli.exe --flag") == [r"C:\Tools\mycli.exe", "--flag"]
+    assert split_command(r'"C:\Program Files\my cli.exe" run') == [
+        r"C:\Program Files\my cli.exe",
+        "run",
+    ]
+
+
+def test_a_backslash_escapes_a_space_elsewhere(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert split_command(r"/opt/my\ cli run # not a comment") == [
+        "/opt/my cli",
+        "run",
+        "#",
+        "not",
+        "a",
+        "comment",
+    ]
 
 
 # -- execution -----------------------------------------------------------

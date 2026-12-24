@@ -16,7 +16,6 @@ import asyncio
 import json
 import logging
 import os
-import shlex
 import sys
 import webbrowser
 from collections.abc import Callable
@@ -27,7 +26,7 @@ from roomkit_assistant import operation_catalog
 from roomkit_assistant.account_config import RESERVED
 from roomkit_assistant.account_review import Approval
 from roomkit_assistant.app_logging import activity, debug_enabled
-from roomkit_assistant.cli_exec import resolve_command, search_path
+from roomkit_assistant.cli_exec import resolve_command, search_path, split_command
 from roomkit_assistant.env_config import parse_env_block
 from roomkit_assistant.google_account import GoogleError
 from roomkit_assistant.google_workspace import ENDPOINTS
@@ -178,7 +177,7 @@ async def negotiate_era(session: Any) -> None:
 def _parse_stdio_config(cfg: dict[str, Any]) -> tuple[str, list[str], dict[str, str]]:
     """Parse a stdio server config into (command, args, env).
 
-    shlex honours quoting, so executables with spaces in their path
+    Quotes are honoured, so executables with spaces in their path
     (e.g. ``"/Applications/My App/server"``) parse as one token.
 
     A macOS .app launched from the Dock inherits only
@@ -189,12 +188,12 @@ def _parse_stdio_config(cfg: dict[str, Any]) -> tuple[str, list[str], dict[str, 
     The SDK merges *env* over a handful of inherited variables (HOME, USER…),
     never the whole environment, so no PyInstaller library path leaks in.
     """
-    command_parts = shlex.split(cfg.get("command", ""))
+    command_parts = split_command(cfg.get("command", ""))
     # Not found: keep the name, so the SDK's spawn error names it.
     resolved = resolve_command(cfg.get("command", ""))
     command = resolved[0] if resolved else (command_parts[0] if command_parts else "")
     args = cfg.get("args", "")
-    arg_list = command_parts[1:] + (shlex.split(args) if args else [])
+    arg_list = command_parts[1:] + split_command(args)
 
     env = {"PATH": search_path(), **parse_env_block(cfg.get("env", ""))}
     return command, arg_list, env

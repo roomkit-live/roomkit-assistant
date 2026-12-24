@@ -19,7 +19,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from roomkit_assistant.account_config import RESERVED
-from roomkit_assistant.cli_exec import ProcessRegistry, resolve_command, run_sync, truncate
+from roomkit_assistant.cli_exec import (
+    ProcessRegistry,
+    command_problem,
+    resolve_command,
+    run_sync,
+    truncate,
+)
 from roomkit_assistant.cli_help import probe_help
 from roomkit_assistant.cli_tools_config import (
     help_depth,
@@ -104,7 +110,7 @@ class CliToolManager:
         command = str(cfg.get("command", "")).strip()
         argv = resolve_command(command)
         if argv is None:
-            self._reject(declared, f"command not found: {command!r}")
+            self._reject(declared, command_problem(command))
             return None
 
         return _Spec(

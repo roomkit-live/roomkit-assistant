@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from roomkit_assistant.cli_exec import resolve_command
+from roomkit_assistant.cli_exec import command_problem, resolve_command
 from roomkit_assistant.cli_tools_config import (
     DEFAULT_HELP_DEPTH,
     DEFAULT_TIMEOUT,
@@ -309,7 +309,7 @@ class _CliToolsPage(QWidget):
             return
         argv = resolve_command(command)
         if argv is None:
-            self._set_status(self._command_status, f"Not found on PATH: {command}", ok=False)
+            self._set_status(self._command_status, command_problem(command), ok=False)
         else:
             self._set_status(self._command_status, " ".join(argv), ok=True)
 
