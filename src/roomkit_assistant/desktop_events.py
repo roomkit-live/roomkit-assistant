@@ -195,7 +195,10 @@ def _text_of(path: Path, size: int) -> str | None:
         return "" if _still(path.lstat(), size) else None
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     with os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0)), "rb") as stream:
-        if not _still(os.fstat(stream.fileno()), size):
+        opened, named = os.fstat(stream.fileno()), path.lstat()
+        # Windows has no O_NOFOLLOW: a link opened there is told by its name,
+        # which is not the file that was opened.
+        if not _still(opened, size) or not os.path.samestat(opened, named):
             return None
         data = stream.read(MAX_TEXT_BYTES + 1)
     return data.decode("utf-8", errors="replace").strip() if len(data) <= MAX_TEXT_BYTES else ""
