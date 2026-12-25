@@ -1,4 +1,4 @@
-"""Typing and reactions scoped to the current authorized WhatsApp message."""
+"""Typing, reactions and read receipts scoped to the current authorized WhatsApp message."""
 
 from __future__ import annotations
 
@@ -18,6 +18,23 @@ _EYES_SECONDS = 5.0
 
 def _rejected(receipt: ProviderResult | None) -> bool:
     return receipt is not None and not receipt.success and receipt.error != "whatsapp_unconfirmed"
+
+
+async def mark_read(source: Any, message: InboundMessage) -> None:
+    """Show the sender that a dedicated assistant took up this message.
+
+    Never call it for a personal account. It would clear the owner's unread badge.
+    """
+    if not callable(getattr(source, "mark_read", None)):
+        return
+    try:
+        async with asyncio.timeout(0.75):
+            status = await source.mark_read(message)
+    except Exception:
+        # A missing receipt must not hold back the reply. Keep the payload out of the log.
+        status = "failed"
+    if status != "sent":
+        logger.info("WhatsApp read receipt not sent")
 
 
 @dataclass

@@ -578,6 +578,16 @@ async def test_no_implicit_activation_and_invalid_settings_fail_closed(linked, m
     )
 
 
+async def test_personal_account_leaves_group_messages_unread(running):
+    service, source, _ = running
+    source.mark_read = AsyncMock(return_value="sent")
+    await source.receive(message("request", "Noémie, are you there?"))
+    await source.receive(message("context", "See you at six", TEAM))
+    await drain(service)
+    assert len(source.sent) == 1
+    source.mark_read.assert_not_awaited()
+
+
 async def test_only_me_rejects_other_members_before_history_and_generation(running, linked):
     service, _, model = running
     save_settings(

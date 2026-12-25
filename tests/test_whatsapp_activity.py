@@ -115,3 +115,19 @@ async def test_typing_errors_are_private_and_independent_of_the_timer(turn, capl
             await wait_for_eyes(turn)
     assert "start=failed" in caplog.text and "pause=unknown" in caplog.text
     assert "sensitive details" not in caplog.text and "private-id" not in caplog.text
+
+
+async def test_read_receipt_is_best_effort_and_keeps_the_message_out_of_logs(monkeypatch, caplog):
+    message = SimpleNamespace(provider_message_id="private-id")
+    await activity.mark_read(SimpleNamespace(), message)
+    source = SimpleNamespace(mark_read=AsyncMock(return_value="sent"))
+    with caplog.at_level(logging.INFO, logger=activity.__name__):
+        await activity.mark_read(source, message)
+        source.mark_read.assert_awaited_once_with(message)
+        assert not caplog.text
+        source.mark_read.side_effect = RuntimeError("private-id")
+        await activity.mark_read(source, message)
+        source.mark_read = AsyncMock(return_value="unavailable")
+        await activity.mark_read(source, message)
+    assert caplog.text.count("read receipt not sent") == 2
+    assert "private-id" not in caplog.text

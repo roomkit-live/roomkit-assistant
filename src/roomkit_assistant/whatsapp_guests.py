@@ -25,6 +25,7 @@ from roomkit_assistant.whatsapp_access import (
     PrivateChat,
     Sender,
 )
+from roomkit_assistant.whatsapp_activity import mark_read
 from roomkit_assistant.whatsapp_groups import Inbox
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
 
@@ -205,6 +206,7 @@ class GuestInbox(Inbox):
             if reason := text_chat_unavailable(settings):
                 self.problem = reason
                 return
+            await mark_read(chats.source, message)
             turn = Turn(
                 chats.source, self.guest.recipient(sender), None, chats.allowed, guest_chat=chat
             )

@@ -23,6 +23,13 @@ Each released section is the source for that version's GitHub release notes.
 - A coding task whose agent is signed out said only “Authentication required”.
   It now says where to sign in, and the next task uses the new account without
   a restart.
+- Messages to a dedicated WhatsApp assistant stayed unread after its reply.
+  They now show as delivered, then as read once the assistant handles them.
+  This needs a RoomKit providers version with read receipts.
+- A dedicated WhatsApp assistant ignored private messages sent while the app
+  was closed or the computer was asleep. When it reconnects, it now answers
+  those of the last hour, for the owner and approved guests. This needs the
+  same version of RoomKit providers.
 
 ## [0.11.1] - 2026-12-24
 

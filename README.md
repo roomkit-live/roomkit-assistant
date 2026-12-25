@@ -514,7 +514,19 @@ The template is in French for French speakers and in English otherwise.
 Only live messages from the verified owner enter this conversation. A verified
 hidden WhatsApp ID also works. Linking another personal account does not
 grant it access. Replacing the owner or unlinking the assistant clears the
-permission. The assistant ignores its own messages and offline deliveries.
+permission. The assistant ignores its own messages.
+
+If Assistant was closed or the computer was asleep, it answers the private
+messages it missed during the last hour when it reconnects, for you and
+approved guests. Older messages, group messages and Message yourself are not
+caught up. This needs a provider with `offline_grace`.
+
+The dedicated account shows WhatsApp's delivered and read check marks. A
+message becomes read when the assistant starts handling it, for you, approved
+guests and groups. A message it ignores stays unread. This needs a provider
+with `mark_read`. Read marks also depend on the **Read receipts** privacy
+setting of both accounts. A personal account never marks messages as read,
+so your own unread badges stay accurate.
 
 The chat uses the agent's text model or the **Text chat** default and
 keeps up to 12 recent exchanges in

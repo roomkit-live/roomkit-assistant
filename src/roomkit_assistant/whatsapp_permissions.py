@@ -26,6 +26,8 @@ from roomkit_assistant.whatsapp_accounts import Slot
 SETTING = "whatsapp_self_chat_account"
 UPDATE = "Update roomkit-providers to use WhatsApp self-chat."
 RELINK = "The linked account changed. Enable self-chat again for the current account."
+# Answer private messages missed during a restart or while the computer slept.
+OFFLINE_GRACE_SECONDS = 3600
 
 
 def assignments(
@@ -153,6 +155,16 @@ def supports_private_media(factory: Any) -> bool:
         return False
 
 
+def dedicated_options(factory: Any) -> dict[str, Any]:
+    """What an assistant's own number needs when nobody looks after its phone."""
+    wanted = {"delivery_receipts": True, "offline_grace": OFFLINE_GRACE_SECONDS}
+    try:
+        supported = inspect.signature(factory).parameters
+    except (TypeError, ValueError):
+        return {}
+    return {name: value for name, value in wanted.items() if name in supported}
+
+
 def supports_own_groups(factory: Any) -> bool:
     """Older sources cannot distinguish the owner's group texts from local sends."""
     try:
@@ -186,7 +198,7 @@ def connect(
     if profiles and not callable(getattr(factory, "reply_text", None)):
         problem = whatsapp_groups.UPDATE
         profiles = {}
-    options = {}
+    options = dedicated_options(factory) if dedicated else {}
     if not dedicated and any(profile.audience != "others" for profile in profiles.values()):
         if supports_own_groups(factory):
             options["own_group_messages"] = True

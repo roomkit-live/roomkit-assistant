@@ -159,6 +159,78 @@ async def test_only_live_authenticated_owner_text_reaches_typing_or_model(privat
     source.send_self_poll.assert_not_awaited()
 
 
+async def test_only_accepted_owner_messages_are_marked_as_read(private):
+    service, source, model, _ = private
+    interactions(source)
+    steps = Mock()
+    source.mark_read = AsyncMock(return_value="sent")
+    steps.attach_mock(source.mark_read, "read")
+    steps.attach_mock(source.send_text, "reply")
+    for rejected in (
+        message("Unknown", sender=OTHER, raw="9876@lid"),
+        message("Offline", is_offline=True),
+        message("Echo", is_from_me=True),
+        message("Group", group=GROUP),
+        message("Photo", private_media="photo"),
+        message("Button", button_message_id="unknown", callback_data="0"),
+    ):
+        await source.receive(rejected)
+    source.mark_read.assert_not_awaited()
+    first = message("Salut")
+    await source.receive(first)
+    await source.receive(message("Salut"))
+    # A failed receipt never holds back the reply.
+    source.mark_read.side_effect = RuntimeError
+    second = message("Et toi ?", mid="two")
+    await source.receive(second)
+    assert steps.mock_calls == [
+        call.read(first),
+        call.reply(OWNER, "Bonjour"),
+        call.read(second),
+        call.reply(OWNER, "Très bien"),
+    ]
+    assert len(model.calls) == 2
+
+
+async def test_only_a_dedicated_account_reports_delivery_and_catches_up(pair, monkeypatch):
+    requested = {}
+
+    class ReceiptSource(DualSource):
+        def __init__(
+            self,
+            device,
+            *,
+            groups,
+            live_only,
+            self_chat,
+            group_media=False,
+            delivery_receipts=False,
+            offline_grace=0,
+        ):
+            super().__init__(
+                device,
+                groups=groups,
+                live_only=live_only,
+                self_chat=self_chat,
+                group_media=group_media,
+            )
+            requested[device.account] = (live_only, delivery_receipts, offline_grace)
+
+    monkeypatch.setattr(chat, "source_type", lambda: ReceiptSource)
+    configure(pair, Slot.PRIMARY)
+    bot, personal = (slot.device() for slot in Slot)
+    service = chat.chat_service()
+    service.start()
+    try:
+        await until(lambda: all(service.for_slot(slot).connected for slot in Slot))
+        assert requested == {
+            bot.account: (True, True, 3600),
+            personal.account: (True, False, 0),
+        }
+    finally:
+        await service.stop()
+
+
 def test_only_authenticated_addresses_can_receive_replies(pair):
     account = chat.account_key(Slot.PRIMARY.device())
     for number, lid, target in [(OWNER, "", OWNER), ("", LID, LID)]:

@@ -110,6 +110,23 @@ async def test_guest_history_is_private_with_no_owner_instructions_or_tools(acti
     source.send_rich.assert_not_awaited()
 
 
+async def test_only_accepted_guest_messages_are_marked_as_read(active):
+    service, source, _, _ = active
+    source.mark_read = AsyncMock(return_value="sent")
+    for rejected in (
+        text(access.Sender("+14165555555", "111@lid")),
+        text(A, is_offline=True),
+        text(A, "", private_media="photo"),
+    ):
+        await source.receive(rejected)
+    source.mark_read.assert_not_awaited()
+    accepted = text(A, "Hello")
+    await source.receive(accepted)
+    await service._session.guests.inboxes[FIRST].task
+    source.mark_read.assert_awaited_once_with(accepted)
+    source.send_text.assert_awaited_once()
+
+
 async def test_conflicting_aliases_unknown_and_invalid_traffic_do_nothing(active):
     service, source, model, policy = active
     for event in [

@@ -286,6 +286,31 @@ async def test_only_verified_owner_before_media_context_and_reactions(device, mo
         await service.stop()
 
 
+async def test_dedicated_account_marks_only_accepted_group_messages_as_read(device, monkeypatch):
+    save_settings(settings_for(verified(device), audience="everyone"))
+    monkeypatch.setattr(groups.GroupRoom, "_answer", AsyncMock(return_value="Salut"))
+    service = chat.chat_service()
+    service.start()
+    await asyncio.gather(*service._changes)
+    await asyncio.sleep(0)
+    try:
+        source = device.source
+        source.mark_read = AsyncMock(return_value="sent")
+        room = service._session.groups[groups.group_key(GROUP)]
+        await source.receive(message("Matcha ?", group=GROUP, is_offline=True))
+        await source.receive(message("Photo", group=GROUP, group_media="photo"))
+        assert room.inbox.task is None
+        context = message("See you", sender=OTHER, raw="321@lid", group=GROUP, mid="context")
+        request = message("Matcha ?", group=GROUP, mid="request")
+        for accepted in (context, request):
+            await source.receive(accepted)
+            await room.inbox.task
+        assert [args.args for args in source.mark_read.await_args_list] == [(context,), (request,)]
+        assert len(source.sent) == 1
+    finally:
+        await service.stop()
+
+
 async def test_stale_settings_and_changing_owner_never_transfer_access(device):
     settings = settings_for(verified(device), audience="everyone")
     for raw in (

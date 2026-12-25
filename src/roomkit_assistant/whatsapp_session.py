@@ -27,6 +27,7 @@ from roomkit_assistant.whatsapp_access import (
     account_key,
 )
 from roomkit_assistant.whatsapp_accounts import Slot
+from roomkit_assistant.whatsapp_activity import mark_read
 from roomkit_assistant.whatsapp_interactions import Choice, Reaction, Turn
 from roomkit_assistant.whatsapp_permissions import Permissions
 
@@ -283,6 +284,8 @@ class ChatSession:
                     else "Configure a model in Conversation → Text chat."
                 )
                 return InboundResult()
+            if self.permissions.owner_chat:
+                await mark_read(self.source, message)
             text = message.content.body
             turn = Turn(
                 self.source,

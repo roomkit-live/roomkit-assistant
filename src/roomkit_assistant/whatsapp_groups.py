@@ -31,7 +31,7 @@ from roomkit_assistant.providers import create_ai_provider, has_own_llm, llm_set
 from roomkit_assistant.settings import load_settings
 from roomkit_assistant.text_chat import text_chat_unavailable
 from roomkit_assistant.whatsapp_access import Owner, Sender
-from roomkit_assistant.whatsapp_activity import Activity
+from roomkit_assistant.whatsapp_activity import Activity, mark_read
 
 SETTING = "whatsapp_groups"
 _REACTIONS = ("👍", "❤️", "😂", "🎉", "🙏")
@@ -220,6 +220,12 @@ class GroupRoom:
             room_id=self.room.id, index=self._index, source=source, content=TextContent(body=body)
         )
 
+    async def _mark_read(self, message: InboundMessage) -> None:
+        # Only a dedicated account has an owner. On a personal account, the user
+        # still has to see the group's unread messages.
+        if self.owner is not None:
+            await mark_read(self.source, message)
+
     async def _process(self, message: InboundMessage) -> None:
         if not self.allowed() or not isinstance(message.content, TextContent):
             return
@@ -228,6 +234,7 @@ class GroupRoom:
         invited = self.profile.addressed(text, message.metadata)
         if not invited:
             self.history.append(event)
+            await self._mark_read(message)
             return
         settings = load_settings()
         if self.profile.agent_id:
@@ -248,6 +255,7 @@ class GroupRoom:
             )
             return
         self.inbox.problem = ""
+        await self._mark_read(message)
         activity = Activity(
             source=self.source,
             recipient=message.metadata["group_jid"],
