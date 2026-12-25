@@ -17,6 +17,9 @@ Each released section is the source for that version's GitHub release notes.
   ways to sign in that the agent offers, in your browser or in a terminal, then
   checks the connection again. RoomKit Code needs a version with `--setup`.
 
+### Changed
+- Assistant now uses `roomkit-providers` 0.18.0 on supported platforms.
+
 ### Fixed
 - **Test connection** said **Connected** for Claude Code while it was signed
   out, and each task then failed.
@@ -25,11 +28,9 @@ Each released section is the source for that version's GitHub release notes.
   a restart.
 - Messages to a dedicated WhatsApp assistant stayed unread after its reply.
   They now show as delivered, then as read once the assistant handles them.
-  This needs a RoomKit providers version with read receipts.
 - A dedicated WhatsApp assistant ignored private messages sent while the app
   was closed or the computer was asleep. When it reconnects, it now answers
-  those of the last hour, for the owner and approved guests. This needs the
-  same version of RoomKit providers.
+  those of the last hour, for the owner and approved guests.
 
 ## [0.11.1] - 2026-12-24
 

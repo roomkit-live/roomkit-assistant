@@ -50,12 +50,23 @@ def test_native_provider_capabilities():
 
     from roomkit_providers.whatsapp.personal import WhatsAppDevice
 
-    from roomkit_assistant import features, whatsapp_calls, whatsapp_chat, whatsapp_voice
+    from roomkit_assistant import (
+        features,
+        whatsapp_calls,
+        whatsapp_chat,
+        whatsapp_permissions,
+        whatsapp_voice,
+    )
 
     source = whatsapp_chat.source_type()
     assert source is not None
     assert callable(WhatsAppDevice.list_groups)
     assert callable(source.reply_text)
+    assert callable(source.mark_read)
+    assert set(whatsapp_permissions.dedicated_options(source)) == {
+        "delivery_receipts",
+        "offline_grace",
+    }
     assert whatsapp_chat.supports_own_groups(source)
     assert whatsapp_chat.supports_group_media(source)
     assert whatsapp_chat.supports_private_media(source)

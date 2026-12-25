@@ -208,7 +208,7 @@ Duplex and Fish Audio count connected time, including silence. Disconnect when
 finished. Assistant disables photo prompts on both. The Duplex greeting is part
 of the initial instructions, so you may need to speak first.
 
-These options use `roomkit-providers` 0.2.x. The `native-realtime`
+These options use `roomkit-providers` 0.18.x. The `native-realtime`
 extra is included with `gemini` and `all`. Published wheels support CPython
 on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
 Other Gemini models continue to use the existing Google adapter.
@@ -276,7 +276,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the
-[roomkit-providers 0.2.0](https://pypi.org/project/roomkit-providers/0.2.0/)
+[roomkit-providers 0.18.0](https://pypi.org/project/roomkit-providers/0.18.0/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -519,14 +519,13 @@ permission. The assistant ignores its own messages.
 If Assistant was closed or the computer was asleep, it answers the private
 messages it missed during the last hour when it reconnects, for you and
 approved guests. Older messages, group messages and Message yourself are not
-caught up. This needs a provider with `offline_grace`.
+caught up.
 
 The dedicated account shows WhatsApp's delivered and read check marks. A
 message becomes read when the assistant starts handling it, for you, approved
-guests and groups. A message it ignores stays unread. This needs a provider
-with `mark_read`. Read marks also depend on the **Read receipts** privacy
-setting of both accounts. A personal account never marks messages as read,
-so your own unread badges stay accurate.
+guests and groups. A message it ignores stays unread. Read marks also depend
+on the **Read receipts** privacy setting of both accounts. A personal account
+never marks messages as read, so your own unread badges stay accurate.
 
 The chat uses the agent's text model or the **Text chat** default and
 keeps up to 12 recent exchanges in

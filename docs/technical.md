@@ -15,7 +15,7 @@ System context lives in [architecture.md](architecture.md); feature-to-code mapp
 | Voice/AI framework | roomkit with `acp`, `local-audio`, `mcp` and `webrtc-aec` | 0.126.0 |
 | Call audio, audio focus and system playback on Apple silicon | roomkit-devices | 0.6.0 |
 | Desktop, conversation and event tools | roomkit-tools | 0.8.0 |
-| WhatsApp Personal, Gemini Live 1 and Duplex 1, Fish Audio Realtime, native Phonon, MLX Audio bridge and Uzu | roomkit-providers | 0.2.0 |
+| WhatsApp Personal, Gemini Live 1 and Duplex 1, Fish Audio Realtime, native Phonon, MLX Audio bridge and Uzu | roomkit-providers | 0.18.0 |
 | Tool protocol | mcp (>=2.3.0, <3) | 2.3.0 |
 | HTTP | httpx (the app's own requests); httpx2 (roomkit, mcp) | 0.28.1; 2.18.1 |
 | Secrets | keyring | 25.7.0 |
