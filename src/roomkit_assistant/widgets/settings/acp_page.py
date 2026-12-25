@@ -35,9 +35,11 @@ from roomkit_assistant.acp_adapters import (
 )
 from roomkit_assistant.acp_model import CODE_MODES, SessionChoice, SessionSettings
 from roomkit_assistant.acp_projects import ACPProject, acp_projects, test_connection
+from roomkit_assistant.acp_sign_in import SignInRequiredError
 from roomkit_assistant.component_installer import installer
 from roomkit_assistant.components import Installer
 from roomkit_assistant.widgets.dialogs import open_dialog
+from roomkit_assistant.widgets.settings.acp_sign_in_choices import SignInChoices
 from roomkit_assistant.widgets.settings.controls import FeedbackLabel, SettingsForm
 from roomkit_assistant.widgets.settings.integration_controls import IntegrationCatalog
 
@@ -164,10 +166,23 @@ class _ProjectDialog(QDialog):
         self._reset_options()
         self.feedback = FeedbackLabel()
         layout.addWidget(self.feedback)
+        self.sign_in = SignInChoices()
+        self.sign_in.chosen.connect(self._sign_in)
+        self.sign_in.signed_in.connect(self._test)
+        self.sign_in.terminal_opened.connect(
+            lambda: self.feedback.set_status(
+                "Sign in in the terminal window. The connection is checked when you finish."
+            )
+        )
+        self.sign_in.terminal_failed.connect(
+            lambda message: self.feedback.set_status(message, "error")
+        )
+        layout.addWidget(self.sign_in)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         self.test = buttons.addButton("Test connection", QDialogButtonBox.ActionRole)
         self.test.clicked.connect(self._test)
         self.task: asyncio.Task[SessionSettings] | None = None
+        self._signing_in = False
         self._discovery_context: tuple[str, str, str, str] | None = None
         self._refresh_on_return = False
         self._load_timer = QTimer(self)
@@ -405,6 +420,7 @@ class _ProjectDialog(QDialog):
 
     def _cancel_test(self) -> None:
         self._load_timer.stop()
+        self.sign_in.clear()
         if self.task is not None:
             self.task.cancel()
             self.task = None
@@ -423,14 +439,25 @@ class _ProjectDialog(QDialog):
             self.save_button.setEnabled(True)
             if ready:
                 self._load_timer.start()
-        self.test.setEnabled(ready and self.task is None)
+        self.test.setEnabled(ready and (self.task is None or self._signing_in))
 
     def _test(self) -> None:
+        self._cancel_test()
         self._start_probe(self.project())
 
-    def _start_probe(self, project: ACPProject) -> None:
+    def _sign_in(self, method: str) -> None:
+        self._start_probe(self.project(), method)
+        self.feedback.set_status(
+            f"Finish signing in to {self.agent.currentText()} in your browser. "
+            "To start over, click Test connection."
+        )
+
+    def _start_probe(self, project: ACPProject, sign_in: str = "") -> None:
         self._load_timer.stop()
-        self.test.setEnabled(False)
+        self.sign_in.clear()
+        # The user may give up in the browser, which the agent never learns.
+        self._signing_in = bool(sign_in)
+        self.test.setEnabled(self._signing_in)
         # Discovery can finish in the background. Only a user-selected change
         # needs the agent's confirmation before it can be saved.
         changing = project != self.project()
@@ -438,7 +465,7 @@ class _ProjectDialog(QDialog):
         for key, combo in self.selectors.items():
             combo.setEnabled(key == "mode" and project.agent == "roomkit-code")
         self.feedback.set_status("Loading agent settings…", "neutral")
-        self.task = asyncio.create_task(test_connection(project))
+        self.task = asyncio.create_task(test_connection(project, sign_in))
         self.task.add_done_callback(partial(self._probe_finished, project, changing))
 
     def _probe_finished(
@@ -453,9 +480,15 @@ class _ProjectDialog(QDialog):
         if error is not None:
             for key, combo in self.selectors.items():
                 combo.setCurrentIndex(combo.findData(self.preferences[key]))
-            if project.agent == "roomkit-code" and self.selectors["model"].isHidden():
+            methods = error.methods if isinstance(error, SignInRequiredError) else ()
+            if (
+                project.agent == "roomkit-code"
+                and self.selectors["model"].isHidden()
+                and not methods
+            ):
                 self.choose_model.show()
             self.feedback.set_status(str(error) or "Connection timed out.", "error")
+            self.sign_in.offer(project, methods)
         else:
             settings = task.result()
             self._show_options(settings, project, changing)

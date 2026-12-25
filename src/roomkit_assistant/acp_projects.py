@@ -6,7 +6,7 @@ import asyncio
 import json
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import NAMESPACE_URL, uuid5
 
 from roomkit_assistant.acp_adapters import ADAPTER_PACKAGES, AGENTS, agent_command
@@ -16,7 +16,23 @@ from roomkit_assistant.acp_model import (
     code_state_env,
     configure_session,
 )
+from roomkit_assistant.acp_sign_in import (
+    browser_env,
+    is_sign_in_error,
+    sign_in_methods,
+    sign_in_required,
+    signed_out,
+)
 from roomkit_assistant.cli_exec import search_path
+from roomkit_assistant.terminal_launch import can_run
+from roomkit_assistant.updates import current_version
+
+if TYPE_CHECKING:
+    from acp.schema import InitializeResponse
+
+_PROBE_TIME = 20
+# The user signs in with a browser meanwhile.
+_SIGN_IN_TIME = 600
 
 
 def action_summary(tool: str, arguments: dict) -> str:
@@ -124,9 +140,13 @@ def accept_status_notifications(connection: Any) -> None:
             connection._conn._handler.add_route(Route(method, None, "notification", optional=True))
 
 
-async def test_connection(project: ACPProject) -> SessionSettings:
-    """Negotiate ACP and open a session in the project. Send no prompt."""
-    from acp import PROTOCOL_VERSION, spawn_agent_process
+async def test_connection(project: ACPProject, sign_in: str = "") -> SessionSettings:
+    """Negotiate ACP and open a session in the project. Send no prompt.
+
+    *sign_in* names the method to sign in with first. Raises SignInRequiredError,
+    with the methods to choose from, when the agent asks for it.
+    """
+    from acp import PROTOCOL_VERSION, RequestError, spawn_agent_process
     from acp.schema import DeniedOutcome, RequestPermissionResponse
 
     from roomkit_assistant.cleanup import app_sockets
@@ -144,23 +164,61 @@ async def test_connection(project: ACPProject) -> SessionSettings:
     command, *args = project.command()
     async with (
         app_sockets(),
-        asyncio.timeout(20),
+        asyncio.timeout(_PROBE_TIME) as limit,
         spawn_agent_process(
-            Probe(),  # type: ignore[arg-type]  # No optional client capabilities advertised.
+            Probe(),  # type: ignore[arg-type]  # Files and terminals stay the agent's own.
             command,
             *args,
             cwd=project.folder,
             env={
                 "PATH": search_path(),
                 **(code_state_env() if project.agent == "roomkit-code" else {}),
+                **(browser_env() if sign_in else {}),
             },
         ) as (connection, _process),
     ):
         accept_status_notifications(connection)
-        hello = await connection.initialize(protocol_version=PROTOCOL_VERSION)
+        hello, capabilities = await _initialize(connection, terminal=can_run(command))
         if hello.protocol_version != PROTOCOL_VERSION:
             raise ValueError(f"Unsupported ACP version {hello.protocol_version}")
-        opened = await connection.new_session(cwd=project.folder, mcp_servers=[])
+        methods = sign_in_methods(hello.auth_methods)
+        try:
+            if sign_in:
+                now = asyncio.get_running_loop().time
+                limit.reschedule(now() + _SIGN_IN_TIME)
+                await connection.authenticate(method_id=sign_in)
+                limit.reschedule(now() + _PROBE_TIME)
+            elif await signed_out(connection, capabilities):
+                raise sign_in_required(project, None, methods)
+            opened = await connection.new_session(cwd=project.folder, mcp_servers=[])
+        except RequestError as exc:
+            if is_sign_in_error(exc):
+                raise sign_in_required(project, exc, methods) from exc
+            raise
         settings = await configure_session(project, connection, opened, preview=True)
         version = hello.agent_info.version if hello.agent_info else ""
         return replace(settings, agent_version=version)
+
+
+async def _initialize(connection: Any, *, terminal: bool) -> tuple[InitializeResponse, dict]:
+    """The agent's answer, and its capabilities as sent: the 0.12 SDK drops some."""
+    from acp import PROTOCOL_VERSION
+    from acp.schema import (
+        AuthCapabilities,
+        ClientCapabilities,
+        Implementation,
+        InitializeRequest,
+        InitializeResponse,
+    )
+    from acp.utils import serialize_params
+
+    request = InitializeRequest(
+        protocol_version=PROTOCOL_VERSION,
+        client_capabilities=ClientCapabilities(auth=AuthCapabilities(terminal=terminal)),
+        client_info=Implementation(
+            name="roomkit-assistant", title="roomkit assistant", version=current_version()
+        ),
+    )
+    answer = await connection._conn.send_request("initialize", serialize_params(request))
+    capabilities = answer.get("agentCapabilities") if isinstance(answer, dict) else None
+    return InitializeResponse.model_validate(answer), capabilities or {}

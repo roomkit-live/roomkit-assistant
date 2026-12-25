@@ -22,6 +22,7 @@ from roomkit.tools import PolicyExternalToolHandler, ToolDecision
 from roomkit_assistant.acp_adapters import adapter_version
 from roomkit_assistant.acp_model import AgentModel, code_state_env, configure_session
 from roomkit_assistant.acp_projects import ACPProject, accept_status_notifications, action_summary
+from roomkit_assistant.acp_sign_in import SignInRequiredError, is_sign_in_error
 from roomkit_assistant.cleanup import app_sockets, registered_fds
 from roomkit_assistant.cli_exec import search_path
 
@@ -148,6 +149,8 @@ class _ProjectConnection:
         self.report = report
         self.can_close_session = False
         self.can_steer = False
+        self.signed_out = False
+        self.prompts = 0
         self.sessions: dict[str, str] = {}
 
     def __getattr__(self, name: str) -> Any:
@@ -162,8 +165,33 @@ class _ProjectConnection:
         self.can_steer = isinstance(steering, dict) and steering.get("supported") is True
         return response
 
+    def _sign_in_first(self) -> SignInRequiredError:
+        """Where to sign in: a task has no way to do it itself."""
+        self.signed_out = True
+        return SignInRequiredError(
+            f"{self.project.label} needs you to sign in. Open Settings → Integrations → "
+            "ACP agents, then Manage on this project."
+        )
+
+    async def prompt(self, *args: Any, **kwargs: Any) -> Any:
+        self.prompts += 1
+        try:
+            return await self.connection.prompt(*args, **kwargs)
+        except Exception as exc:
+            if is_sign_in_error(exc):
+                raise self._sign_in_first() from exc
+            raise
+        finally:
+            self.prompts -= 1
+
     async def new_session(self, **kwargs: Any) -> Any:
-        opened = await self.connection.new_session(**kwargs)
+        try:
+            opened = await self.connection.new_session(**kwargs)
+        except Exception as exc:
+            if is_sign_in_error(exc):
+                raise self._sign_in_first() from exc
+            raise
+        self.signed_out = False
         room = kwargs.get("roomkit.live/roomId")
         try:
             settings = await configure_session(self.project, self.connection, opened)
@@ -226,6 +254,12 @@ class _ProjectTransport(StdioACPTransport):
             self.fds = registered_fds() - before
             self.peer = _ProjectConnection(connection, self.project, self.report)
             return self.peer
+
+    def is_alive(self) -> bool:
+        # An agent may read its account only when it starts. Once one asked for
+        # a sign-in, the next task starts another, but never under a running task.
+        peer = self.peer
+        return super().is_alive() and not (peer and peer.signed_out and not peer.prompts)
 
     async def close(self) -> None:
         self.peer = None

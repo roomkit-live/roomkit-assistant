@@ -142,7 +142,7 @@ async def test_install_failure_retry_and_reopen_while_installing(
     assert project.command() == [str(binary)]
     qtbot.waitUntil(lambda: replacement.task is not None)
     await replacement.task
-    discover.assert_awaited_once_with(project)
+    discover.assert_awaited_once_with(project, "")
     assert "installed-model" in replacement.feedback.text()
     assert "2.14.1" not in replacement.feedback.text()
     if external:

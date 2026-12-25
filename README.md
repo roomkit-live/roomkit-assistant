@@ -1245,6 +1245,13 @@ The dialog detects existing adapters. If Node.js and npm are missing, **Get Node
 opens the download page. After installing Node.js, return to the project to install the
 adapter. RoomKit shares it across your projects for that agent.
 
+When an agent needs you to sign in, the project shows the ways it offers. Codex signs in
+to ChatGPT in your browser. Claude Code opens your terminal, as do the RoomKit Code
+versions with `--setup`. The project shows the command first and checks the connection
+again once you finish. If RoomKit finds no terminal, or Claude Code runs on Windows,
+sign in with the agent's own command, then click **Test connection**. A
+coding task whose agent is signed out says so and names this page.
+
 The Codex adapter includes its own Codex CLI. If a model works in your terminal
 but a coding task reports it as unsupported, check **ACP agents**. When a project
 shows **Update available**, open **Manage** and click **Update adapter**. RoomKit

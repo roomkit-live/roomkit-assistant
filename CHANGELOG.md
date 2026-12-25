@@ -11,6 +11,19 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Settings → Integrations → ACP agents** signs you in to a coding agent. When
+  Codex, Claude Code or RoomKit Code needs an account, its project shows the
+  ways to sign in that the agent offers, in your browser or in a terminal, then
+  checks the connection again. RoomKit Code needs a version with `--setup`.
+
+### Fixed
+- **Test connection** said **Connected** for Claude Code while it was signed
+  out, and each task then failed.
+- A coding task whose agent is signed out said only “Authentication required”.
+  It now says where to sign in, and the next task uses the new account without
+  a restart.
+
 ## [0.11.1] - 2026-12-24
 
 ### Added

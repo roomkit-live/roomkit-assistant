@@ -976,7 +976,7 @@ async def test_automatic_discovery_uses_only_the_current_agent_and_folder(
     started = asyncio.Event()
     calls = []
 
-    async def discover(project):
+    async def discover(project, _sign_in):
         calls.append((project.agent, project.folder))
         if project.folder == str(first):
             started.set()
