@@ -16,6 +16,8 @@ Each released section is the source for that version's GitHub release notes.
   Codex, Claude Code or RoomKit Code needs an account, its project shows the
   ways to sign in that the agent offers, in your browser or in a terminal, then
   checks the connection again. RoomKit Code needs a version with `--setup`.
+- **Tools & Skills → MCP servers → Discover** suggests Météo simple: weather,
+  official warnings, snow, roads, tides and gas prices for Quebec, with no account.
 
 ### Changed
 - Assistant now uses `roomkit-providers` 0.18.0 on supported platforms.

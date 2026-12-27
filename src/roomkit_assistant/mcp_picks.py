@@ -2,6 +2,7 @@
 
 Authentication hints belong only to these chosen endpoints. Blender Lab
 distributes its bundle directly, so pin that release and its digest here.
+Météo simple is not in the registry: its address identifies it.
 """
 
 from roomkit_assistant.mcp_registry import Listing, Source
@@ -101,5 +102,15 @@ PICKS = (
         "https://mcp.stripe.com",
         "Which invoices are still unpaid?",
         "billing paiements factures clients",
+    ),
+    Listing(
+        "meteosimple.org/mcp",
+        "Météo simple",
+        "Covers Quebec only. Free, with no account.",
+        "",
+        (Source("streamable_http", "https://meteosimple.org/mcp"),),
+        "How much snow will Saint-Sauveur get by Sunday?",
+        "weather forecast warnings roads tides gas prices "
+        "météo Québec prévisions avis neige routes marées fleuve essence bornes",
     ),
 )

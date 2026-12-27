@@ -252,7 +252,9 @@ def test_typing_is_local_then_lookup_paginates_with_no_implicit_add(page, qtbot)
     qtbot.waitUntil(lambda: len(visible_rows(discover)) == len(PICKS))
 
 
-@pytest.mark.parametrize("query,auth", [("Notion", "oauth2"), ("GitHub", "bearer")])
+@pytest.mark.parametrize(
+    "query,auth", [("Notion", "oauth2"), ("GitHub", "bearer"), ("Météo simple", "none")]
+)
 def test_remote_review_add_and_manage_no_duplicate(page, qtbot, query, auth):
     discover = page.discover
     discover.search.setText(query)
