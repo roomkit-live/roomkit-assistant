@@ -11,6 +11,8 @@ Each released section is the source for that version's GitHub release notes.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
 ### Added
 - **Settings → Integrations → ACP agents** signs you in to a coding agent. When
   Codex, Claude Code or RoomKit Code needs an account, its project shows the
@@ -1743,7 +1745,8 @@ phone numbers, QR codes, private messages and account details.
 - Initial release: RoomKit UI desktop voice assistant, with a cross-platform build
   script and a GitHub Actions workflow.
 
-[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/roomkit-live/roomkit-assistant/compare/v0.9.1...v0.10.0
