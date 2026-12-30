@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import shutil
@@ -32,7 +33,9 @@ from roomkit_assistant.model_catalog import (
     SMART_TURN_MODEL_ID,
     SMART_TURN_SHA256,
     SMART_TURN_URL,
+    TINYASR_WAKE_FILES,
     WAKEWORD_ARCHIVE,
+    GzipFile,
     ReleaseArchive,
     get_models_dir,
     is_wakeword_model_downloaded,
@@ -314,6 +317,38 @@ def _download_wakeword_model_sync(progress: ProgressCallback | None = None) -> N
     if is_wakeword_model_downloaded():
         return
     _download_archive(WAKEWORD_ARCHIVE, wakeword_model_path(), progress)
+
+
+@single_flight
+def _download_tinyasr_wake_model_sync(progress: ProgressCallback | None = None) -> None:
+    """Download and decompress TinyASR's wake word files (blocking)."""
+    if is_wakeword_model_downloaded("tinyasr"):
+        return
+    dest = wakeword_model_path("tinyasr")
+    dest.mkdir(parents=True, exist_ok=True)
+    on_bytes = _progress_sink(progress, sum(file.size for file in TINYASR_WAKE_FILES))
+    for file in TINYASR_WAKE_FILES:
+        _download_gzip(file, dest / file.name, on_bytes)
+
+
+def _download_gzip(file: GzipFile, target: Path, on_bytes: Callable[[int], None]) -> None:
+    """Download *file*, check it, decompress it to *target*, all or nothing."""
+    archive = target.with_name(f".{target.name}.gz")
+    unpacked = target.with_name(f"{target.name}.part")
+    try:
+        _download_file(
+            file.url,
+            archive,
+            expected_size=file.size,
+            on_bytes=on_bytes,
+            expected_sha256=file.sha256,
+        )
+        with gzip.open(archive, "rb") as source, unpacked.open("wb") as out:
+            shutil.copyfileobj(source, out)
+        unpacked.replace(target)
+    finally:
+        archive.unlink(missing_ok=True)
+        unpacked.unlink(missing_ok=True)
 
 
 def _download_archive(

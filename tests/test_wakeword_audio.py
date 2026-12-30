@@ -124,7 +124,7 @@ async def test_wake_replays_original_request_once_in_realtime(qapp, monkeypatch,
     denoiser.process.side_effect = lambda frame, stream: frame
     build = Mock(return_value=denoiser)
     monkeypatch.setattr(engine_audio, "build_denoiser", build)
-    monkeypatch.setattr(phrase, "not_ready_reason", lambda typed: None)
+    monkeypatch.setattr(phrase, "not_ready_reason", lambda *_: None)
     monkeypatch.setattr(
         "roomkit.voice.SherpaOnnxWakeWordDetector.kroko_fr", lambda *a, **k: recognizer
     )

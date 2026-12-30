@@ -54,7 +54,7 @@ def devices(monkeypatch):
 def test_reference_requires_explicit_opt_in(devices, monkeypatch):
     recognizer = Mock(spec=WakeWordDetector)
     recognizer.process.return_value = None
-    monkeypatch.setattr(phrase, "not_ready_reason", lambda _: None)
+    monkeypatch.setattr(phrase, "not_ready_reason", lambda *_: None)
     monkeypatch.setattr(
         "roomkit.voice.SherpaOnnxWakeWordDetector.kroko_fr", lambda *a, **k: recognizer
     )
@@ -212,7 +212,7 @@ async def test_standing_down_releases_tap_and_only_replays_microphone(qapp, monk
     recognizer.process.side_effect = lambda frame, key: (
         MATCH if key.endswith(":playback") else None
     )
-    monkeypatch.setattr(phrase, "not_ready_reason", lambda _: None)
+    monkeypatch.setattr(phrase, "not_ready_reason", lambda *_: None)
     monkeypatch.setattr(
         "roomkit.voice.SherpaOnnxWakeWordDetector.kroko_fr", lambda *a, **k: recognizer
     )
@@ -296,7 +296,7 @@ async def test_filtered_match_replays_clean_microphone_once_then_keeps_live_inpu
     recognizer.process.side_effect = lambda frame, key: (
         MATCH if key.endswith(":playback") else None
     )
-    monkeypatch.setattr(phrase, "not_ready_reason", lambda _: None)
+    monkeypatch.setattr(phrase, "not_ready_reason", lambda *_: None)
     monkeypatch.setattr(
         "roomkit.voice.SherpaOnnxWakeWordDetector.kroko_fr", lambda *a, **k: recognizer
     )

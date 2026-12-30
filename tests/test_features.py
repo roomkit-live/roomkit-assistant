@@ -22,6 +22,7 @@ from roomkit_assistant.features import (
     STT_PROVIDER_FEATURES,
     TTS_PROVIDER_FEATURES,
     TURN_DETECTOR_FEATURES,
+    WAKE_ENGINE_FEATURES,
     FeatureUnavailableError,
     format_report,
     install_command,
@@ -95,6 +96,7 @@ def test_exclusive_extras_mirror_the_uv_conflicts():
         REALTIME_PROVIDER_FEATURES,
         TURN_DETECTOR_FEATURES,
         SPEAK_POLICY_FEATURES,
+        WAKE_ENGINE_FEATURES,
     ],
 )
 def test_provider_maps_point_at_known_features(provider_map):

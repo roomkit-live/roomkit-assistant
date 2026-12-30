@@ -212,10 +212,11 @@ def delete_dpdfnet() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Wake word model (Kroko's French streaming recognizer)
+# Wake word models, by recognizer (setting ``wakeword_engine``)
 # ---------------------------------------------------------------------------
-# Not the Kroko that dictation offers (kroko-streaming-fr): RoomKit's wake word
-# detector is made for, and was measured on, these weights.
+# Kroko's French streaming recognizer. Not the Kroko that dictation offers
+# (kroko-streaming-fr): RoomKit's wake word detector is made for, and was
+# measured on, these weights.
 
 WAKEWORD_MODEL_ID = "wakeword-kroko-fr"
 WAKEWORD_MODEL_SIZE = "~57 MB"
@@ -229,18 +230,59 @@ WAKEWORD_ARCHIVE = ReleaseArchive(
 )
 _WAKEWORD_FILES = ("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
 
+# TinyASR's French and German pack, published as gzip files.
+TINYASR_WAKE_MODEL_ID = "wakeword-tinyasr-fr"
+TINYASR_WAKE_MODEL_SIZE = "~34 MB"
+_TINYASR_URL = (
+    "https://huggingface.co/TelegramMessenger/TinyASR/resolve/"
+    "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/"
+)
 
-def wakeword_model_path() -> Path:
-    """The folder of the wake word model's files."""
-    return get_models_dir() / WAKEWORD_MODEL_ID / "v1"
+
+@dataclass(frozen=True)
+class GzipFile:
+    """A file published compressed, held to the size and sha256 of its archive."""
+
+    url: str
+    sha256: str
+    size: int
+    name: str
 
 
-def is_wakeword_model_downloaded() -> bool:
-    return all((wakeword_model_path() / name).is_file() for name in _WAKEWORD_FILES)
+# The sha256 roomkit-providers pins for the same files (roomkit_providers.local_models).
+TINYASR_WAKE_FILES = (
+    GzipFile(
+        f"{_TINYASR_URL}fr-de.tzf.gz",
+        "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226",
+        32_274_593,
+        "fr-de.tzf",
+    ),
+    GzipFile(
+        f"{_TINYASR_URL}silero_vad.onnx.gz",
+        "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+        1_936_861,
+        "silero_vad.onnx",
+    ),
+)
+
+_WAKEWORD_MODELS = {
+    "kroko": (WAKEWORD_MODEL_ID, _WAKEWORD_FILES),
+    "tinyasr": (TINYASR_WAKE_MODEL_ID, tuple(file.name for file in TINYASR_WAKE_FILES)),
+}
 
 
-def delete_wakeword_model() -> None:
-    d = get_models_dir() / WAKEWORD_MODEL_ID
+def wakeword_model_path(engine: str = "kroko") -> Path:
+    """The folder of the files *engine* recognizes the wake phrase with."""
+    return get_models_dir() / _WAKEWORD_MODELS[engine][0] / "v1"
+
+
+def is_wakeword_model_downloaded(engine: str = "kroko") -> bool:
+    folder = wakeword_model_path(engine)
+    return all((folder / name).is_file() for name in _WAKEWORD_MODELS[engine][1])
+
+
+def delete_wakeword_model(engine: str = "kroko") -> None:
+    d = wakeword_model_path(engine).parent
     if d.exists():
         shutil.rmtree(d)
 

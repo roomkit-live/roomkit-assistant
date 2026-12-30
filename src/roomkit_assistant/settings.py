@@ -136,6 +136,7 @@ _DEFAULTS = {
     "event_quiet_end": "08:00",
     "wakeword_enabled": False,
     "wakeword_cancel_playback": False,
+    "wakeword_engine": "kroko",  # kroko | tinyasr
     "wakeword_phrases": "",  # French, as typed, separated by commas
     "wakeword_sensitivity": "balanced",  # cautious | balanced | responsive
     "telemetry_provider": "none",  # "none" | "console" | "otlp"

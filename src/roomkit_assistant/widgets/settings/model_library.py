@@ -48,6 +48,18 @@ def wakeword_model() -> LibraryModel:
     )
 
 
+def tinyasr_wake_model() -> LibraryModel:
+    return LibraryModel(
+        catalog.TINYASR_WAKE_MODEL_ID,
+        "TinyASR wake word (FR)",
+        "Recognize the phrase you type · French · Commercial use allowed",
+        catalog.TINYASR_WAKE_MODEL_SIZE,
+        partial(catalog.is_wakeword_model_downloaded, "tinyasr"),
+        models.download_tinyasr_wake_model,
+        partial(catalog.delete_wakeword_model, "tinyasr"),
+    )
+
+
 def mlx_model(model: mlx_stt.Checkpoint, token: Callable[[], str] | None) -> LibraryModel:
     async def download(progress: Progress) -> None:
         await model.download(progress, token=token() if token else "")
@@ -217,6 +229,6 @@ def model_groups(token: Callable[[], str] | None = None) -> tuple[ModelGroup, ..
             "wakeword",
             "Wake word",
             "Start a conversation with the phrase you type in Wake Word.",
-            (wakeword_model(),),
+            (wakeword_model(), tinyasr_wake_model()),
         ),
     )

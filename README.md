@@ -1458,8 +1458,10 @@ permissions for the app or terminal that launched it.
 
 1. Go to **Settings > Wake Word** and type a French phrase with at least five
    spoken sounds. Separate phrases with commas ("Hey Nova, OK Nova"). No recording is needed.
-2. Download the model that recognizes it (~57 MB). It is free for noncommercial use only.
-   The download goes on if you close Settings
+2. Choose the **Recognizer** and download its model. Kroko (~57 MB) confuses similar phrases
+   less often and is free for noncommercial use only. TinyASR (~34 MB) allows commercial use
+   and needs macOS 26 or later on Apple silicon, or Linux x86-64. The download goes on if
+   you close Settings
 3. Switch on **Listen for the wake word**, then close Settings. Saying the phrase opens a
    session, and what you say right after it reaches the assistant. **Automatic hangup**
    ends that session after the configured quiet period and returns to listening; a

@@ -1,5 +1,7 @@
 """Model downloads: bounded waits, checked files, one download at a time."""
 
+import gzip
+import hashlib
 import io
 import socket
 import threading
@@ -294,3 +296,35 @@ def test_a_small_file_whose_write_is_cut_short_is_not_taken_for_downloaded(tmp_p
     with pytest.raises(OSError):
         md._fetch_or_plan("https://example.com/tokens.txt", target)
     assert not target.exists()
+
+
+# -- TinyASR's wake word files, published as gzip ---------------------------
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_tinyasr_files_are_checked_then_decompressed(models_dir, monkeypatch, damaged):
+    contents = {"fr-de.tzf": b"weights", "silero_vad.onnx": b"voice activity"}
+    published = {f"https://models/{name}.gz": gzip.compress(contents[name]) for name in contents}
+    files = tuple(
+        catalog.GzipFile(url, hashlib.sha256(data).hexdigest(), len(data), name)
+        for (url, data), name in zip(published.items(), contents, strict=True)
+    )
+    if damaged:
+        url = files[1].url
+        published[url] = bytes(len(published[url]))
+    monkeypatch.setattr(md, "TINYASR_WAKE_FILES", files)
+    monkeypatch.setattr(md, "_urlopen", lambda req: _FakeResponse(published[req.full_url]))
+    reported = []
+    folder = catalog.wakeword_model_path("tinyasr")
+    if damaged:
+        with pytest.raises(RuntimeError, match="sha256 mismatch"):
+            md._download_tinyasr_wake_model_sync()
+        assert not catalog.is_wakeword_model_downloaded("tinyasr")
+        assert [path.name for path in folder.iterdir()] == ["fr-de.tzf"]
+        return
+    md._download_tinyasr_wake_model_sync(lambda done, total: reported.append((done, total)))
+    assert {path.name: path.read_bytes() for path in folder.iterdir()} == contents
+    size = sum(file.size for file in files)
+    assert (reported[0], reported[-1]) == ((0, size), (size, size))
+    assert catalog.is_wakeword_model_downloaded("tinyasr")
+    assert not catalog.is_wakeword_model_downloaded()

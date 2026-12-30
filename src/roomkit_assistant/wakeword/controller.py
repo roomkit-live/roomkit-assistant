@@ -221,14 +221,18 @@ def build_listener(settings: dict, source: Any) -> Any:
     Raises :class:`WakeWordNotReadyError` when it cannot run.
     """
     from roomkit_assistant.wakeword.listener import WakeWordListener
-    from roomkit_assistant.wakeword.phrase import load_detector, not_ready_reason
+    from roomkit_assistant.wakeword.phrase import load_detector, not_ready_reason, wake_engine
 
     typed = str(settings.get("wakeword_phrases", ""))
-    if reason := not_ready_reason(typed):
+    engine = wake_engine(settings.get("wakeword_engine"))
+    if reason := not_ready_reason(typed, engine):
         raise WakeWordNotReadyError(reason)
     sensitivity = str(settings.get("wakeword_sensitivity", "balanced"))
     denoise = str(settings.get("denoise", "none"))
     playback = settings.get("wakeword_cancel_playback") is True
     return WakeWordListener(
-        source, lambda: load_detector(typed, sensitivity, denoise, cancel_playback=playback)
+        source,
+        lambda: load_detector(
+            typed, sensitivity, denoise, engine=engine, cancel_playback=playback
+        ),
     )

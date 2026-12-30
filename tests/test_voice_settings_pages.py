@@ -105,6 +105,7 @@ def test_wakeword_refresh_preserves_intent_when_a_prerequisite_is_missing(world,
         world.backend = "Install the wakeword component"
     settings = {
         "wakeword_enabled": True,
+        "wakeword_engine": "kroko",
         "wakeword_cancel_playback": True,
         "wakeword_phrases": "" if blocked == "phrase" else "salut marcel",
         "wakeword_sensitivity": "responsive",
@@ -240,6 +241,23 @@ async def test_download_failure_survives_reopening_and_can_be_retried(world, mon
     assert len(attempts) == 2
     assert reopened._enabled.isEnabled()
     assert not reopened._model_row.error.text()
+
+
+def test_the_page_follows_the_chosen_recognizer(world):
+    _model_exists()
+    settings = {"wakeword_enabled": True, "wakeword_phrases": "salut marcel"}
+    page = world.open(wakeword_page._WakeWordPage, settings)
+    kroko, tinyasr = page._model_rows["kroko"], page._model_rows["tinyasr"]
+    assert (kroko.isHidden(), tinyasr.isHidden()) == (False, True)
+    assert "Ready" in page._status.text()
+    page._engine.setCurrentIndex(page._engine.findData("tinyasr"))
+    assert (kroko.isHidden(), tinyasr.isHidden()) == (True, False)
+    assert page._status.text() == "Download the wake word model."
+    assert "Commercial use allowed" in page._engine_hint.text()
+    assert page.get_settings()["wakeword_engine"] == "tinyasr"
+    assert page.get_settings()["wakeword_enabled"] is True  # kept while its model is missing
+    reopened = world.open(wakeword_page._WakeWordPage, page.get_settings())
+    assert reopened._engine.currentData() == "tinyasr"
 
 
 def test_the_wakeword_model_is_deleted_whole(world):

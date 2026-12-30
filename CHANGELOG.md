@@ -18,6 +18,9 @@ Each released section is the source for that version's GitHub release notes.
   checks the connection again. RoomKit Code needs a version with `--setup`.
 - **Tools & Skills → MCP servers → Discover** suggests Météo simple: weather,
   official warnings, snow, roads, tides and gas prices for Quebec, with no account.
+- **Settings → Wake Word → Recognizer** chooses what listens for the phrase: Kroko, as
+  before, or TinyASR (~34 MB), whose model allows commercial use. TinyASR works less in
+  silence and uses less memory. Similar phrases may activate it more often.
 
 ### Changed
 - Assistant now uses `roomkit-providers` 0.18.0 on supported platforms.

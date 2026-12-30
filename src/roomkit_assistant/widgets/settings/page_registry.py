@@ -401,6 +401,7 @@ PAGE_SPECS = (
         "refresh",
         search=(
             SearchTarget("Wake phrases", "mot réveil éveil phrase activation", "_phrases"),
+            SearchTarget("Wake word recognizer", "mot réveil éveil kroko tinyasr", "_engine"),
             SearchTarget(
                 "Wake word model", "mot réveil éveil kroko modèle fichiers prérequis", "_model_row"
             ),

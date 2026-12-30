@@ -93,4 +93,7 @@ MODEL_LICENSES: dict[str, ModelLicense] = {
         f"{_HF}/Banafo/Kroko-ASR/blob/c683ee760ec77c86ab49dd9bf524e72ef1a47b3d/README.md",
         "Free for noncommercial use only. Commercial use needs a license from Banafo.",
     ),
+    "wakeword-tinyasr-fr": ModelLicense(
+        "Apache-2.0", "Telegram Messenger", f"{_HF}/TelegramMessenger/TinyASR"
+    ),
 }

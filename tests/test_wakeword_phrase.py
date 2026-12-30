@@ -75,6 +75,47 @@ def test_every_phrase_and_the_sensitivity_reach_the_recognizer(ready, monkeypatc
     }
 
 
+def test_tinyasr_listens_with_its_own_model(ready, monkeypatch):
+    wake = pytest.importorskip("roomkit_providers.pipeline.wake")
+    if not hasattr(wake, "TinyAsrWakeWordDetector"):
+        pytest.skip("roomkit-providers without TinyASR")
+    asked = {}
+
+    def french(phrases, config, *, directory):
+        asked.update(phrases=phrases, distance=config.max_distance, directory=directory)
+
+    monkeypatch.setattr(wake.TinyAsrWakeWordDetector, "french", french)
+    wake_phrase.load_detector("Hey Nova, OK Nova", "cautious", engine="tinyasr")
+    assert asked == {
+        "phrases": ["Hey Nova", "OK Nova"],
+        "distance": wake_phrase.MAX_DISTANCE["cautious"],
+        "directory": model_catalog.wakeword_model_path("tinyasr"),
+    }
+
+
+def test_each_recognizer_needs_its_own_model_and_component(ready, monkeypatch):
+    asked = []
+    monkeypatch.setattr(wake_phrase, "unavailable_reason", asked.append)
+    settings = {"wakeword_phrases": "salut marcel", "wakeword_engine": "tinyasr"}
+    with pytest.raises(WakeWordNotReadyError, match="Download the wake word model"):
+        build_listener(settings, source=None)
+    assert wake_phrase.not_ready_reason("salut marcel") is None
+    assert asked == ["wakeword-tinyasr", "wakeword"]
+
+
+@pytest.mark.parametrize("stored", [None, "", "porcupine", 3])
+def test_an_unknown_recognizer_leaves_the_default(stored):
+    assert wake_phrase.wake_engine(stored) == "kroko"
+    assert wake_phrase.wake_engine("tinyasr") == "tinyasr"
+
+
+def test_the_tinyasr_model_is_the_one_its_detector_is_made_for():
+    local_models = pytest.importorskip("roomkit_providers.local_models")
+    files = local_models.find_local_model("tinyasr-fr-de").files
+    pinned = [(file.url, file.sha256) for file in model_catalog.TINYASR_WAKE_FILES]
+    assert [(file.url, file.sha256) for file in files] == pinned
+
+
 def test_the_model_is_the_one_roomkit_s_detector_is_made_for():
     files = find_local_model("zipformer-fr-kroko-2025-08-06").files
     archive = model_catalog.WAKEWORD_ARCHIVE

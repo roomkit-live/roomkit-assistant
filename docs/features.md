@@ -246,9 +246,13 @@ locally and continuously; nothing leaves the machine until the phrase is heard.
 - **Phrases** — enter French words and separate phrases with commas. Each phrase needs
   at least five sounds to limit false activations. The detector checks pronunciation
   as you type. If the phrase is too short, add a word. Spell out digits.
-- **Model** — Kroko's French streaming recognizer (~57 MB), free for noncommercial use
-  only, which the page says before the download. It shares its progress and retry state
-  with the library; closing Settings does not interrupt it.
+- **Recognizer** — Kroko's French streaming recognizer (~57 MB), free for noncommercial
+  use only, or TinyASR (~34 MB), which allows commercial use and needs the native
+  providers (macOS 26 or later on Apple silicon, Linux x86-64). The page shows the terms
+  before the download. TinyASR works little in silence and uses less memory. Similar
+  phrases activate it more often: choose a distinctive phrase, or Cautious. A download
+  shares its progress and retry state with the library; closing Settings does not
+  interrupt it.
 - **Sensitivity** — Cautious, Balanced or Responsive: how far from the phrase speech may
   sound.
 - **Music and background noise** — in Audio & voice → Processing, choose

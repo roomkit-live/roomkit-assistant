@@ -114,6 +114,9 @@ FEATURES: dict[str, Feature] = {
     # on macOS the AppKit it pulls in.  Local dictation also needs sherpa-onnx.
     "hotkey": Feature("dictation", "Global hotkey support", ("pynput",)),
     "wakeword": Feature("wakeword", "Wake word detection", ("sherpa_onnx",)),
+    "wakeword-tinyasr": Feature(
+        "wakeword", "TinyASR wake word detection", ("roomkit_providers.pipeline.wake.tinyasr",)
+    ),
     "mcp-apps": Feature(
         "mcp-apps",
         "MCP Apps, notification sounds and audio preview",
@@ -215,6 +218,12 @@ SPEAK_POLICY_FEATURES: dict[str, str] = {
     "jev": "typesafe",
 }
 
+# What recognizes the wake phrase (wakeword_engine) → feature key.
+WAKE_ENGINE_FEATURES: dict[str, str] = {
+    "kroko": "wakeword",
+    "tinyasr": "wakeword-tinyasr",
+}
+
 # Voice-channel turn detectors (vc_turn_detector) → feature key.
 TURN_DETECTOR_FEATURES: dict[str, str] = {
     "smart-turn": "smart-turn",
@@ -300,7 +309,7 @@ def install_command(key: str) -> str:
     return f"pip install '{DISTRIBUTION}[{FEATURES[key].extra}]'"
 
 
-def native_realtime_unsupported() -> str | None:
+def native_unsupported(what: str) -> str | None:
     """Keep the component installer aligned with the wheel markers."""
     if sys.implementation.name == "cpython":
         if sys.platform == "darwin" and platform.machine() == "arm64":
@@ -308,10 +317,11 @@ def native_realtime_unsupported() -> str | None:
                 return None
         elif sys.platform == "linux" and platform.machine() == "x86_64":
             return None
-    return (
-        "Gemini Live 1, Duplex 1 and Fish Audio require CPython on macOS 26+ "
-        "(Apple Silicon) or Linux x86-64."
-    )
+    return f"{what} CPython on macOS 26+ (Apple Silicon) or Linux x86-64."
+
+
+def native_realtime_unsupported() -> str | None:
+    return native_unsupported("Gemini Live 1, Duplex 1 and Fish Audio require")
 
 
 def unavailable_reason(key: str) -> str | None:
@@ -322,6 +332,8 @@ def unavailable_reason(key: str) -> str | None:
     if is_available(key):
         return None
     if key == "native-realtime" and (reason := native_realtime_unsupported()):
+        return reason
+    if key == "wakeword-tinyasr" and (reason := native_unsupported("TinyASR requires")):
         return reason
     if key == "mlx-audio" and (reason := mlx_runtime.unavailable(missing_modules(key))):
         return reason

@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from PySide6.QtCore import Qt, QTime, Signal, Slot
 from PySide6.QtWidgets import QComboBox, QLineEdit, QSpinBox, QTimeEdit, QWidget
 
+from roomkit_assistant.features import WAKE_ENGINE_FEATURES
 from roomkit_assistant.wakeword import playback
-from roomkit_assistant.wakeword.phrase import not_ready_reason, phrase_error, split_phrases
+from roomkit_assistant.wakeword.phrase import (
+    not_ready_reason,
+    phrase_error,
+    split_phrases,
+    wake_engine,
+)
 from roomkit_assistant.widgets.install_offer import InstallOffer
 from roomkit_assistant.widgets.settings.controls import (
     FeedbackLabel,
@@ -17,9 +25,22 @@ from roomkit_assistant.widgets.settings.controls import (
     page_layout,
 )
 from roomkit_assistant.widgets.settings.model_jobs import model_downloads
-from roomkit_assistant.widgets.settings.model_library import wakeword_model
+from roomkit_assistant.widgets.settings.model_library import tinyasr_wake_model, wakeword_model
 from roomkit_assistant.widgets.settings.models_widgets import _ModelRow
 
+_ENGINES = (
+    (
+        "Kroko",
+        "kroko",
+        "Confuses similar phrases less often. Its model is free for noncommercial use only.",
+    ),
+    (
+        "TinyASR",
+        "tinyasr",
+        "Commercial use allowed. Little work in silence and less memory. "
+        "Similar phrases may activate it more often.",
+    ),
+)
 _SENSITIVITY = (
     ("Cautious", "cautious", "Fewer accidental activations; you may need to repeat the phrase."),
     ("Balanced", "balanced", "A balance between recognition and accidental activations."),
@@ -57,14 +78,26 @@ class _WakeWordPage(QWidget):
         layout.addWidget(phrase)
 
         model = SettingsSection("Local model")
+        self._engine = QComboBox()
+        for title, value, _description in _ENGINES:
+            self._engine.addItem(title, value)
+        self._engine.setCurrentIndex(
+            self._engine.findData(wake_engine(settings.get("wakeword_engine")))
+        )
+        model.add_row("Recognizer", "What listens for your phrase.", self._engine)
+        self._engine_hint = label("", "settingsHint")
+        self._engine_hint.setContentsMargins(18, 0, 18, 16)
+        model.content.addWidget(self._engine_hint)
         self.component_offer = InstallOffer("wakeword")
         self.component_offer.installed.connect(self.refresh)
         model.content.addWidget(self.component_offer)
-        self._model_row = _ModelRow(wakeword_model(), allow_delete=False)
-        self._model_row.action_btn.clicked.connect(
-            lambda: self._runner.start(self._model_row.model)
-        )
-        model.content.addWidget(self._model_row)
+        self._model_rows = {
+            "kroko": _ModelRow(wakeword_model(), allow_delete=False),
+            "tinyasr": _ModelRow(tinyasr_wake_model(), allow_delete=False),
+        }
+        for row in self._model_rows.values():
+            row.action_btn.clicked.connect(partial(self._start_download, row))
+            model.content.addWidget(row)
         layout.addWidget(model)
         self.models_link = navigation_link("Manage files in Models & components →")
         self.models_link.clicked.connect(lambda: self.navigate_requested.emit("models"))
@@ -162,6 +195,7 @@ class _WakeWordPage(QWidget):
             quiet.add_row(title, "", widget)
         layout.addWidget(quiet)
         layout.addStretch()
+        self._engine.currentIndexChanged.connect(self.refresh)
         self._phrases.textChanged.connect(self.refresh)
         self._enabled.toggled.connect(self.refresh)
         self._runner.changed.connect(self._download_changed)
@@ -170,7 +204,11 @@ class _WakeWordPage(QWidget):
     @Slot()
     def refresh(self) -> None:
         typed = self._phrases.text()
-        missing = not_ready_reason(typed)
+        engine = self._engine.currentData()
+        self._engine_hint.setText(_ENGINES[self._engine.currentIndex()][2])
+        for key, row in self._model_rows.items():
+            row.setVisible(key == engine)
+        missing = not_ready_reason(typed, engine)
         download = self._runner.states.get(self._model_row.model.id)
         # A missing file must not erase the stored choice, or prevent switching it off.
         self._enabled.setEnabled(missing is None or self._enabled.isChecked())
@@ -184,7 +222,15 @@ class _WakeWordPage(QWidget):
         else:
             self._status.set_status(missing)
         self._model_row.refresh(download)
-        self.component_offer.set_feature("wakeword")
+        self.component_offer.set_feature(WAKE_ENGINE_FEATURES[engine])
+
+    @property
+    def _model_row(self) -> _ModelRow:
+        """The model of the recognizer that is chosen."""
+        return self._model_rows[self._engine.currentData()]
+
+    def _start_download(self, row: _ModelRow) -> None:
+        self._runner.start(row.model)
 
     @Slot(str)
     def _download_changed(self, model_id: str) -> None:
@@ -211,6 +257,7 @@ class _WakeWordPage(QWidget):
     def get_settings(self) -> dict:
         return {
             "wakeword_enabled": self._enabled.isChecked(),
+            "wakeword_engine": self._engine.currentData(),
             "wakeword_cancel_playback": self._playback.isChecked(),
             "wakeword_phrases": ", ".join(split_phrases(self._phrases.text())),
             "wakeword_sensitivity": self._sensitivity.currentData(),
