@@ -208,7 +208,7 @@ Duplex and Fish Audio count connected time, including silence. Disconnect when
 finished. Assistant disables photo prompts on both. The Duplex greeting is part
 of the initial instructions, so you may need to speak first.
 
-These options use `roomkit-providers` 0.18.x. The `native-realtime`
+These options use `roomkit-providers` 0.31.x. The `native-realtime`
 extra is included with `gemini` and `all`. Published wheels support CPython
 on Apple silicon with macOS 26+ and on Linux x86-64 with glibc 2.34+.
 Other Gemini models continue to use the existing Google adapter.
@@ -276,7 +276,7 @@ The `send_message` tool sends one plain text after you approve its contents,
 recipient and service. WhatsApp Personal is the first service.
 
 The `all` and `dev` extras include the
-[roomkit-providers 0.18.0](https://pypi.org/project/roomkit-providers/0.18.0/)
+[roomkit-providers 0.31.1](https://pypi.org/project/roomkit-providers/0.31.1/)
 package on CPython for Apple silicon with macOS 26 or newer and Linux x86-64.
 The published Linux wheel requires glibc 2.34 or newer. Other Linux environments
 may attempt a source build. Windows and Intel Macs can still use SIP.
@@ -953,7 +953,7 @@ the call. Joined calls and background tasks cannot initiate calls.
 | `llamacpp` | llama.cpp, a local GGUF model. RoomKit can fetch `llama-server` and the model at first use. |
 | `uzu` | Embedded Uzu for Mirai models on Apple Silicon with macOS 27 or newer. |
 | `dictation` | Global-hotkey dictation (implies `local-voice`) |
-| `wakeword` | Wake word detection (same packages as `local-voice`) |
+| `wakeword` | Wake word detection: `local-voice` for Kroko, `roomkit-providers` for TinyASR |
 | `mcp-apps` | Embedded MCP App web UIs, notification sounds, audio preview |
 | `camera` | Camera capture and review for image attachments |
 | `telemetry` | OpenTelemetry / OTLP trace export |

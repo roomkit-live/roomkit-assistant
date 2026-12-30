@@ -73,6 +73,7 @@ def test_native_provider_capabilities():
     assert whatsapp_voice.supported(source)
     assert whatsapp_calls.backend() is not None
     assert features.native_phonon()
+    assert not features.missing_modules("wakeword-tinyasr")
 
     if mac:
         # The bridge ships with Assistant. The runtime is an optional download.

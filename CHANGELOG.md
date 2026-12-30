@@ -23,7 +23,7 @@ Each released section is the source for that version's GitHub release notes.
   silence and uses less memory. Similar phrases may activate it more often.
 
 ### Changed
-- Assistant now uses `roomkit-providers` 0.18.0 on supported platforms.
+- Assistant now uses `roomkit-providers` 0.31.1 on supported platforms.
 
 ### Fixed
 - **Test connection** said **Connected** for Claude Code while it was signed

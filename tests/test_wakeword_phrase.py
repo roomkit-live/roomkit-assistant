@@ -77,8 +77,6 @@ def test_every_phrase_and_the_sensitivity_reach_the_recognizer(ready, monkeypatc
 
 def test_tinyasr_listens_with_its_own_model(ready, monkeypatch):
     wake = pytest.importorskip("roomkit_providers.pipeline.wake")
-    if not hasattr(wake, "TinyAsrWakeWordDetector"):
-        pytest.skip("roomkit-providers without TinyASR")
     asked = {}
 
     def french(phrases, config, *, directory):
